@@ -43,20 +43,27 @@ export function SignIn({ back = "/" }: { back?: `/${string}` }) {
           // than a name. It is said as one short list, each line a thing LobotoRoboto can
           // then do there, in the person's own terms: a list is read at a glance, and a
           // paragraph is not. Hugging Face's own page lists the same before they agree.
-          <div className={L.can}>
-            <p className={L.fineCan}>In your Hugging Face account, LobotoRoboto can:</p>
-            <ul className={L.canGroup}>
-              <li className={L.canRow}>See your name and picture</li>
-              <li className={L.canRow}>Open gated models you have access to</li>
-              <li className={L.canRow}>
-                Run a GPU for your models, which Hugging Face bills to you by the minute
-              </li>
-              <li className={L.canRow}>
-                Keep your models' working copies, and post a model when you say so
-              </li>
-            </ul>
-            <p className={L.fineCan}>Nothing else. Hugging Face asks you to agree first.</p>
-          </div>
+          <>
+            {/* What a person needs, said before what signing in allows. */}
+            <p className={L.fineLone}>
+              You need a Hugging Face account, and a way to pay there for GPU time. A change to a
+              small model costs a few cents.
+            </p>
+            <div className={L.can}>
+              <p className={L.fineCan}>In your Hugging Face account, LobotoRoboto can:</p>
+              <ul className={L.canGroup}>
+                <li className={L.canRow}>See your name and picture</li>
+                <li className={L.canRow}>Open gated models you have access to</li>
+                <li className={L.canRow}>
+                  Run a GPU for your models, which Hugging Face bills to you by the minute
+                </li>
+                <li className={L.canRow}>
+                  Keep your models' working copies, and post a model when you say so
+                </li>
+              </ul>
+              <p className={L.fineCan}>Nothing else. Hugging Face asks you to agree first.</p>
+            </div>
+          </>
         ) : (
           <p className={L.fineLone}>LobotoRoboto sees your name and picture. Nothing else.</p>
         )}

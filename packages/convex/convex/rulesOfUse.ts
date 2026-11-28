@@ -20,7 +20,7 @@ export const RULES_VERSION = "2026-11-28";
  * The sha256 of the rules' words, in hex, as they stood when `RULES_VERSION` was last
  * decided. Set by hand: see the test's message.
  */
-export const RULES_FINGERPRINT = "e6678f752fd7e43a75587b0a5e9dcee417e0c401e8a736a79365d3670d192681";
+export const RULES_FINGERPRINT = "443ac4d3a93649fe4cc1d728075f4613f494129214889c4bc02e4f4a75bba53b";
 
 export const RULES: { title: string; parts: RulesPart[] } = {
   title: "Rules of use",
@@ -80,7 +80,8 @@ export const RULES: { title: string; parts: RulesPart[] } = {
     {
       heading: "What it costs",
       lines: [
-        "A GPU runs in your own Hugging Face account, and Hugging Face bills you for it by the minute.",
+        "You need a Hugging Face account of your own, with a way to pay there for GPU time: a payment method or credits.",
+        "A GPU runs in your own Hugging Face account, and Hugging Face bills you for it by the minute. LobotoRoboto never pays for it and never bills you for it.",
         "LobotoRoboto starts a GPU by itself only up to $1 an hour, and says its price. A dearer one waits for your press in the window. At most two run at once for you, and one with no work for five minutes stops.",
         "One model is free. More models are to cost $15 a month. Paying is not open yet, so for now nobody is limited.",
       ],

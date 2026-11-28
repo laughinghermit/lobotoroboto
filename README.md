@@ -40,9 +40,21 @@ a list of families. It refuses, in a sentence that says why, models with no atte
 all, DeepSeek V4, Gemma 4, and anything whose layers it cannot find. Only some real models
 were measured. Details: [docs/how-it-works.md](docs/how-it-works.md).
 
+## What you need
+
+- **A Hugging Face account.** You sign in with it, your models and data come from it, and
+  a changed model is pushed to it.
+- **A way to pay Hugging Face for GPU time**: a payment method or credits in that account.
+  The hosted copy runs each change on a GPU in your own account, and Hugging Face bills
+  you for it by the minute. A change to a small model costs a few cents. LobotoRoboto
+  starts a GPU by itself only up to $1 an hour, says its price, and stops one that has
+  been idle for five minutes.
+- **An AI agent that takes plugins.** Claude Code first.
+
 ## Try it
 
-You need pnpm and uv. Node 26 comes with `pnpm install`.
+The hosted copy is at https://lobotoroboto.com. To run your own on a laptop (where the
+engine runs on the laptop and no GPU is rented), you need pnpm and uv. Node 26 comes with `pnpm install`.
 
 ```
 pnpm install
