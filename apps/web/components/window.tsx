@@ -103,10 +103,11 @@ function Frame({ name, model, page: asked, checkup }: Asked & { name: string | n
     // The list's own parts and its links' holders draw nothing and take no room: the
     // links stand in the list exactly as they would without them.
     <NavigationMenu className={L.side} orientation="vertical" aria-label="LobotoRoboto">
-      <div className={L.brand}>
+      {/* The name leads home: to the person's models and the first steps. */}
+      <Link href="/" className={L.brand} title="Home">
         <Mark small size="1.5em" className={L.markBrand} />
         LobotoRoboto
-      </div>
+      </Link>
       <NavigationMenuList render={<div />} className={L.links}>
         <Scroll className={L.models} view={L.modelsView} held={L.modelsHeld}>
           {(models ?? []).map((each) => {

@@ -272,7 +272,7 @@ export const side =
   "side flex min-h-0 w-60 flex-none flex-col panes:w-auto panes:min-w-0 panes:flex-1 mid:border-r mid:border-r-line narrow:w-auto narrow:flex-row narrow:flex-wrap narrow:items-center narrow:gap-1 narrow:border-b narrow:border-b-line narrow:p-2";
 /** The names of the window's panes are of one size, and stand level. */
 export const brand =
-  "brand flex h-bar flex-none items-center overflow-hidden border-b border-b-line px-5 text-head font-strong whitespace-nowrap text-ink narrow:mr-auto narrow:h-auto narrow:border-none narrow:border-b-current narrow:px-2";
+  "brand flex h-bar flex-none items-center overflow-hidden border-b border-b-line px-5 text-head font-strong whitespace-nowrap text-ink hover:no-underline narrow:mr-auto narrow:h-auto narrow:border-none narrow:border-b-current narrow:px-2";
 // The mark: alone above the name where a person signs in, and before the name in the list.
 export const markLone = "mx-auto mb-4 block";
 export const markBrand = "mr-2 flex-none";
