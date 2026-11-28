@@ -8,6 +8,7 @@ import Link from "next/link";
 import { useState } from "react";
 import * as L from "@/components/looks";
 import { Mark } from "@/components/mark";
+import { onThisComputer } from "@/lib/agent";
 import { authClient } from "@/lib/auth-client";
 import { engineIsAJob } from "@/lib/engine-on";
 
@@ -31,7 +32,7 @@ export function SignIn({ back = "/" }: { back?: `/${string}` }) {
     <main className={L.loneWhole}>
       <title>LobotoRoboto</title>
       <div>
-        <Mark size="4.5em" className={L.markLone} />
+        <Mark size="8em" className={L.markLone} />
         <h1 className={L.word}>LobotoRoboto</h1>
         <p className={L.tell}>Fix what an open AI model gets wrong.</p>
         <Button className={L.btnBlue} onClick={signIn}>
@@ -45,12 +46,12 @@ export function SignIn({ back = "/" }: { back?: `/${string}` }) {
           <div className={L.can}>
             <p className={L.fineCan}>In your Hugging Face account, LobotoRoboto can:</p>
             <ul className={L.canGroup}>
-              <li className={L.row}>See your name and picture</li>
-              <li className={L.row}>Open gated models you have access to</li>
-              <li className={L.row}>
+              <li className={L.canRow}>See your name and picture</li>
+              <li className={L.canRow}>Open gated models you have access to</li>
+              <li className={L.canRow}>
                 Run a GPU for your models, which Hugging Face bills to you by the minute
               </li>
-              <li className={L.row}>
+              <li className={L.canRow}>
                 Keep your models' working copies, and post a model when you say so
               </li>
             </ul>
@@ -64,7 +65,9 @@ export function SignIn({ back = "/" }: { back?: `/${string}` }) {
         </p>
         {trouble ? (
           <p className={L.trouble} role="alert">
-            Signing in with Hugging Face is not set up on this computer yet.
+            {onThisComputer(window.location.origin)
+              ? "Signing in with Hugging Face is not set up on this computer yet."
+              : "Signing in with Hugging Face did not go through. Try again in a moment."}
           </p>
         ) : null}
       </div>

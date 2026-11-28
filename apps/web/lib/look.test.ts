@@ -82,9 +82,20 @@ const tokens = (text: string): Record<string, string> =>
 
 const theme = tokens(block(css, "@theme static"));
 const rootOf = (media: string) => tokens(block(block(css, media), ":root"));
-const dark = rootOf("@media (prefers-color-scheme: dark)");
+// The dark stands under one name on the page, and is not the computer's to choose.
+const DARK = ':root[data-theme="dark"]';
+const dark = tokens(block(css, DARK));
 const contrast = rootOf("@media (prefers-contrast: more) {");
-const darkContrast = rootOf("@media (prefers-contrast: more) and (prefers-color-scheme: dark)");
+const darkContrast = tokens(
+  block(
+    block(
+      css,
+      "@media (prefers-contrast: more) {",
+      css.lastIndexOf("@media (prefers-contrast: more) {"),
+    ),
+    DARK,
+  ),
+);
 
 /** The tokens under one namespace, by their short names: `--text-body` is `body` of `--text-`. */
 const under = (prefix: string) =>
@@ -502,6 +513,11 @@ describe("the window's look", () => {
         "hair",
         "ink",
         "line",
+        // The mark's own four, which stay the light's in the dark.
+        "logo-face",
+        "logo-ink",
+        "logo-lit",
+        "logo-quiet",
         "mark",
         "marked",
         "note",
@@ -825,7 +841,8 @@ describe("the window's look", () => {
 
   it("answers a person who asked for more contrast, or whose system forces its colours", () => {
     expect(css).toContain("@media (prefers-contrast: more) {");
-    expect(css).toContain("@media (prefers-contrast: more) and (prefers-color-scheme: dark)");
+    expect(css).not.toContain("prefers-color-scheme");
+    expect(css).toContain("color-scheme: light;");
     expect(Object.keys(contrast).length).toBeGreaterThan(3);
     expect(Object.keys(darkContrast).length).toBeGreaterThan(3);
     // Without their grounds and shadows, a button and the page's sheet keep an edge.
@@ -1166,6 +1183,7 @@ describe("the window only shows", () => {
         "components/first.tsx: Sign in with Hugging Face",
         // Agreeing to the rules of use: the person's own, before anything else.
         "components/agree.tsx: Agree and continue",
+        "components/agree.tsx: Sign out",
         // Letting an agent in: the person's one answer, theirs alone, in the window.
         "components/connect.tsx: Allow",
         "components/connect.tsx: Do not allow",

@@ -1,14 +1,17 @@
 // LobotoRoboto's mark, drawn here: a robot doctor's face. A row of cells stands where the
 // brain would be, and one of them is lit: the one place in a model that was treated. The
 // large mark carries a plus on that cell; the small one has four cells and none, because
-// a plus is lost at that size. Every colour is the window's own (app/globals.css), so the
-// mark follows light and dark as the rest does. The tab's icon (app/icon.svg) is the same
-// small face in the light colours, since a tab cannot read the window's.
+// a plus is lost at that size. Its colours are its own and the light's (app/globals.css),
+// and stay so in the dark: a mark is the same wherever it is seen. A fine ring of the
+// window's own edge stands around it, so that on a dark ground its dark outline is still
+// told from the ground. The tab's icon (app/icon.svg) is the same small face.
 
-const INK = "currentColor";
-const QUIET = "var(--color-edge)";
-const LIT = "var(--color-tap-ground)";
-const ON_LIT = "var(--color-tap-ink)";
+const INK = "var(--color-logo-ink)";
+const FACE = "var(--color-logo-face)";
+const QUIET = "var(--color-logo-quiet)";
+const LIT = "var(--color-logo-lit)";
+const ON_LIT = "var(--color-logo-face)";
+const RING = "var(--color-edge)";
 
 /** The mark. `size` is its width and height, in the letters' own measure. */
 export function Mark({
@@ -38,9 +41,19 @@ export function Mark({
         width={width}
         height={width}
         rx={96}
-        fill="none"
+        fill={FACE}
         stroke={INK}
         strokeWidth={stroke}
+      />
+      <rect
+        x={start - stroke / 2 - 6}
+        y={start - stroke / 2 - 6}
+        width={width + stroke + 12}
+        height={width + stroke + 12}
+        rx={96 + stroke / 2 + 6}
+        fill="none"
+        stroke={RING}
+        strokeWidth={8}
       />
       {Array.from({ length: count }, (_, at) => {
         const x = left + at * (cell + gap);

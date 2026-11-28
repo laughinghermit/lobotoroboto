@@ -207,37 +207,44 @@
   --color-warn-mark: #b46a08;
   /* Red: it cannot be taken back. */
   --color-cannot-undo: #c62636;
+  /* The mark's own colours. They are the light's, and stay so in the dark: a mark is
+     the same wherever it is seen. */
+  --color-logo-ink: #0f1524;
+  --color-logo-face: #ffffff;
+  --color-logo-quiet: #dcdee4;
+  --color-logo-lit: #2a45e6;
   /* What you marked with the pointer. */
   --color-marked: rgba(42, 69, 230, 0.18);
 }
 
-/* What the window is in the dark, and for someone who asked their computer for more
-   contrast: the same names, other values. */
+/* The window is light, whatever the computer prefers: light is how it is meant to be
+   seen. The dark stands ready under one name on the page (`data-theme="dark"`), which
+   nothing sets yet. The same names, other values; so too for someone who asked their
+   computer for more contrast. */
 :root {
-  color-scheme: light dark;
+  color-scheme: light;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --color-ground: #14161c;
-    --color-side: #0f1116;
-    --color-fill: #1e2129;
-    --color-ink: #eceef4;
-    --color-note: #a3abbb;
-    --color-mark: #6b7385;
-    --color-line: rgba(236, 238, 244, 0.11);
-    --color-hair: rgba(236, 238, 244, 0.07);
-    --color-edge: rgba(236, 238, 244, 0.26);
-    --color-pick: rgba(236, 238, 244, 0.08);
-    --color-tap: #93a4ff;
-    --color-tap-ground: #4f67f5;
-    --color-tap-ink: #ffffff;
-    --color-marked: rgba(147, 164, 255, 0.3);
-    --color-ok: #4cc38a;
-    --color-warn: #f0b35a;
-    --color-warn-mark: #f0b35a;
-    --color-cannot-undo: #ff6b61;
-  }
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --color-ground: #14161c;
+  --color-side: #0f1116;
+  --color-fill: #1e2129;
+  --color-ink: #eceef4;
+  --color-note: #a3abbb;
+  --color-mark: #6b7385;
+  --color-line: rgba(236, 238, 244, 0.11);
+  --color-hair: rgba(236, 238, 244, 0.07);
+  --color-edge: rgba(236, 238, 244, 0.26);
+  --color-pick: rgba(236, 238, 244, 0.08);
+  --color-tap: #93a4ff;
+  --color-tap-ground: #4f67f5;
+  --color-tap-ink: #ffffff;
+  --color-marked: rgba(147, 164, 255, 0.3);
+  --color-ok: #4cc38a;
+  --color-warn: #f0b35a;
+  --color-warn-mark: #f0b35a;
+  --color-cannot-undo: #ff6b61;
 }
 
 /* For someone who asked their computer for more contrast: grey words turn nearly to ink,
@@ -252,8 +259,8 @@
   }
 }
 
-@media (prefers-contrast: more) and (prefers-color-scheme: dark) {
-  :root {
+@media (prefers-contrast: more) {
+  :root[data-theme="dark"] {
     --color-note: #d5d9e3;
     --color-mark: #a3abbb;
     --color-line: rgba(236, 238, 244, 0.34);

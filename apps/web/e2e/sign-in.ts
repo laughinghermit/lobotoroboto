@@ -149,8 +149,9 @@ try {
     (await box.count()) === 1 &&
       (await box.getAttribute("aria-checked")) === "false" &&
       (await agreeing.isDisabled()) &&
-      (await onlyButtons(page, "the rules to agree to", ["Agree and continue"])).length === 1,
-    "one checkbox, unticked, and one button, which cannot be pressed until the box is ticked",
+      (await onlyButtons(page, "the rules to agree to", ["Agree and continue", "Sign out"]))
+        .length === 2,
+    "one checkbox, unticked, the button to agree, which cannot be pressed until the box is ticked, and the way out",
   );
   hold(await nothingOnTop(page), "nothing opens on top of the window");
   await shot(page, "0-agree-unticked", agreeing);

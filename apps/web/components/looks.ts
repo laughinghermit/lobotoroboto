@@ -260,6 +260,8 @@ export const title = "title mb-2 text-sign font-strong tracking-sign";
 export const tell = "tell mx-auto mb-6 max-w-tell text-balance text-note";
 export const can = "can mx-auto mt-6 max-w-lone text-left";
 export const canGroup = "group mt-1 mb-2";
+/** One thing signing in allows: said small, since the button above is what is asked. */
+export const canRow = "row min-h-0 py-1 text-small";
 
 // ---------------------------------------------------------------------------------------
 // The window: your models on the left, and beside them one page at a time.
@@ -272,7 +274,7 @@ export const side =
 export const brand =
   "brand flex h-bar flex-none items-center overflow-hidden border-b border-b-line px-5 text-head font-strong whitespace-nowrap text-ink narrow:mr-auto narrow:h-auto narrow:border-none narrow:border-b-current narrow:px-2";
 // The mark: alone above the name where a person signs in, and before the name in the list.
-export const markLone = "mx-auto mb-4 block text-ink";
+export const markLone = "mx-auto mb-4 block";
 export const markBrand = "mr-2 flex-none";
 export const links = "links contents";
 export const holds = "holds contents";

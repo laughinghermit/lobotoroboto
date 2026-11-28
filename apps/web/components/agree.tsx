@@ -23,6 +23,7 @@ import { RulesWords, VERSION_LINE } from "@/components/rules";
 import { Scroll } from "@/components/scroll";
 import { Trouble } from "@/components/sheets";
 import { Status, YOURS_ALONE } from "@/components/status";
+import { authClient } from "@/lib/auth-client";
 import { useQuery } from "@/lib/live";
 import { sentence } from "@/lib/yes";
 
@@ -97,6 +98,14 @@ function Agree() {
               <div className={L.acts}>
                 <Button className={L.btnPlain} disabled={!ticked || going} onClick={press}>
                   Agree and continue
+                </Button>
+                {/* The way out for someone who will not agree: nobody is held here. */}
+                <Button
+                  className={L.btnPlain}
+                  disabled={going}
+                  onClick={() => authClient.signOut()}
+                >
+                  Sign out
                 </Button>
               </div>
               <Trouble>{trouble}</Trouble>

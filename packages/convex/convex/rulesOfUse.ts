@@ -20,7 +20,7 @@ export const RULES_VERSION = "2026-11-28";
  * The sha256 of the rules' words, in hex, as they stood when `RULES_VERSION` was last
  * decided. Set by hand: see the test's message.
  */
-export const RULES_FINGERPRINT = "7a83fe9d9051d8700acdb0edf1b48fadec0799b6098f47dd5a42416c468aabd3";
+export const RULES_FINGERPRINT = "e6678f752fd7e43a75587b0a5e9dcee417e0c401e8a736a79365d3670d192681";
 
 export const RULES: { title: string; parts: RulesPart[] } = {
   title: "Rules of use",
@@ -35,9 +35,9 @@ export const RULES: { title: string; parts: RulesPart[] } = {
       ],
     },
     {
-      heading: "What LobotoRoboto does not promise",
+      heading: "Disclaimer: what LobotoRoboto does not promise",
       lines: [
-        "LobotoRoboto is provided as it is, with no warranty of any kind.",
+        "LobotoRoboto is provided as it is, with no warranty of any kind. You use it at your own risk.",
         "A check finds only what it measures. A change can make a model worse, or wrong, in ways no check found.",
         "An edit can fail to hold, and it can move other answers of the model than the one it was for.",
         "The service can be unavailable, and it can lose work.",
