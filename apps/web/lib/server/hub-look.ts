@@ -75,6 +75,8 @@ export const SAID = {
     'model of yours is seen once you allow private models on "Get a model" in the window.',
   noSafetensors: "This model's weights are not in safetensors, so it is not opened.",
   noConfiguration: "This model has no configuration file, so it cannot be opened.",
+  /** Said by the engine of a model that only code of its own could open: never by the app,
+   * which cannot know whether the library has a class of its own for it. */
   ownCode:
     "This model needs code from its own repository to run. lobotoroboto never runs such code.",
   notFound: (repo: string) => `No public model named ${repo} was found on Hugging Face.`,
@@ -132,7 +134,6 @@ export function familyOf(
   config: Record<string, unknown> | null,
 ): { family: string | null; alone?: true } | { why: string } {
   if (config === null) return { family: null };
-  if ("auto_map" in config) return { why: SAID.ownCode };
   const quantized = quantizedAs(config);
   if (quantized !== null) return { why: SAID.quantized(quantized) };
   const kind = config.model_type;
@@ -280,8 +281,6 @@ export async function lookOnTheHub(repo: string, token: string | null = null): P
   const access = accessOnTheHub(info);
   const gated = info.gated !== false;
   const config = (info.config ?? null) as Record<string, unknown> | null;
-  // A model that carries its own code says so in its tags too.
-  const ownCode = (info.tags ?? []).includes("custom_code");
   let family: string | null = null;
   let alone = false;
   let whyNot: string | null = null;
@@ -291,7 +290,7 @@ export async function lookOnTheHub(repo: string, token: string | null = null): P
   else if (!files.some((file) => WEIGHTS.test(file.path))) whyNot = SAID.noSafetensors;
   else if (!files.some((file) => file.path === "config.json")) whyNot = SAID.noConfiguration;
   else {
-    const judged = familyOf(ownCode ? { ...(config ?? {}), auto_map: {} } : config);
+    const judged = familyOf(config);
     if ("family" in judged) {
       family = judged.family;
       alone = judged.alone === true;
@@ -304,7 +303,7 @@ export async function lookOnTheHub(repo: string, token: string | null = null): P
       : null;
   // The Hub's summary does not hold the whole file: where the file names a language model
   // apart from what reads images or sound, that is the one that is opened, as the engine does.
-  const inside = written === null || "auto_map" in written ? null : textKind(written);
+  const inside = written === null ? null : textKind(written);
   if (inside !== null && written?.is_encoder_decoder !== true) {
     family = inside;
     alone = true;

@@ -228,8 +228,13 @@ Where a model also reads images or sound and its configuration names the languag
 that language model alone is opened and worked on. Every other tensor stays byte for byte as it
 is, a pushed model is the whole model again, and the person is told so.
 
-**Refused, with a sentence that says why:** a model whose configuration asks for code from its
-own repository (`auto_map`), which is never run; a model built in two halves or that reads more
+**Code of a model's own is never run.** A model whose configuration names code from its own
+repository (`auto_map`) is opened only where the standard library has its own class for the
+model's kind, which opens it without that code. Every load says `trust_remote_code=False`, and
+no file of code from the repository is ever fetched or put where the library could read it.
+
+**Refused, with a sentence that says why:** a model that only its own code could open; a model
+whose weights are stored quantized; a model built in two halves or that reads more
 than text with no text-only class in the library; a kind the library has no text class for; a
 model with no attention at all; a model whose layers cannot be found or whose parts fail the
 checks. A part not recognised is refused, never changed on a guess. Only safetensors; no

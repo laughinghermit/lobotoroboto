@@ -3,10 +3,13 @@ import { calledOf, readyModel, type TrainingRecord, tool } from "./doctor";
 import { modelName } from "./examine";
 import { AGAIN, ASK_THEM, again, THE_YES } from "./operate";
 
-// What a training is set to when the doctor does not say: version 1's settings.
+// What a training is set to when the doctor does not say: version 1's steps and rank, and a
+// learning rate that lowered the held-back loss of each of four real models measured on
+// 2026-11-28 with no finding, where version 1's 0.001 made one of them worse
+// (docs/measured.md).
 const STEPS = 20;
 const RANK = 8;
-const LEARNING_RATE = "0.001";
+const LEARNING_RATE = "0.0003";
 
 export const train = tool({
   name: "train",

@@ -71,6 +71,9 @@ MODELS = {
         "a02780686e08a03fe0d2679a293b5c74a90efa89",
     ),
     "whole-4b": ("Qwen/Qwen3.5-4B", "851bf6e806efd8d0a36b00ddf55e13ccb7b8cd0a"),
+    # Its configuration names code of its own, which is never run: the library's own class
+    # for its kind (phi3) opens it.
+    "phi-4-mini": ("microsoft/Phi-4-mini-instruct", "cfbefacb99257ffa30c83adab238a50856ac3083"),
 }
 KIND = os.environ.get("LOBOTOROBOTO_REAL_MATRIX", "plain")
 REPO, REVISION = MODELS[KIND]
@@ -95,7 +98,8 @@ DATA = {
     "column": "text",
 }
 RANK = 8
-LEARNING_RATE = 0.001
+# The same for every model unless a run names another, to learn whether a model needs one.
+LEARNING_RATE = float(os.environ.get("LOBOTOROBOTO_REAL_LEARNING_RATE", "0.001"))
 STEPS = 20
 KEY = "k" * 40
 

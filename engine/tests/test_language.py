@@ -18,8 +18,9 @@ from lobotoroboto_engine.refusal import Refused
 
 
 def test_a_model_that_needs_its_own_code_is_refused() -> None:
+    # Naming code of its own is not enough to be refused: needing it is (test_own_code.py).
     with pytest.raises(Refused, match="never runs such code"):
-        family_of({"model_type": "llama", "auto_map": {"AutoModel": "mine.Model"}})
+        family_of({"model_type": "made-up-kind", "auto_map": {"AutoModel": "mine.Model"}})
 
 
 def test_a_kind_of_model_the_library_has_no_text_writer_for_is_refused_by_name() -> None:
@@ -146,10 +147,11 @@ def test_a_model_that_was_not_fetched_is_refused(tiny: Tiny) -> None:
         open_model(tiny.store, tiny.repo, "1" * 40, tiny.files)
 
 
-def test_a_configuration_that_asks_for_its_own_code_is_refused_at_opening(tiny: Tiny) -> None:
+def test_a_configuration_that_needs_its_own_code_is_refused_at_opening(tiny: Tiny) -> None:
     config = tiny.folder / "config.json"
     loaded = json.loads(config.read_text())
     loaded["auto_map"] = {"AutoModelForCausalLM": "mine.Model"}
+    loaded["architectures"] = ["MineForCausalLM"]
     config.write_text(json.dumps(loaded))
     with pytest.raises(Refused, match="never runs such code"):
         open_model(tiny.store, tiny.repo, tiny.revision, records_of(tiny.folder))

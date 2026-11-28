@@ -115,6 +115,7 @@ def open_model(
     checked against its name, byte for byte. With no `device` named, it computes where
     `device_to_use` says.
     """
+    _refuse_code(files)
     where = device if device is not None else device_to_use()
     folder = store.originals(repo, revision)
     if not folder.is_dir():
@@ -168,7 +169,7 @@ def open_model(
         ) from error
     model.eval()
     model.requires_grad_(False)
-    tokenizer = _TOKENIZERS.from_pretrained(folder, local_files_only=True, trust_remote_code=False)
+    tokenizer = _tokenizer_of(folder)
     return Opened(
         repo=repo,
         revision=revision,
@@ -295,6 +296,31 @@ def stored_format(folder: Path, files: Sequence[FileRecord]) -> str:
     if not formats:
         raise Refused("This model has no safetensors weights in its folder.")
     return formats.most_common(1)[0][0]
+
+
+def _tokenizer_of(folder: Path) -> Any:
+    """The model's tokenizer, by the library's own class for it. One that only code of the
+    model's own could build is refused: that code is never run."""
+    try:
+        return _TOKENIZERS.from_pretrained(folder, local_files_only=True, trust_remote_code=False)
+    except ValueError as error:
+        if "trust_remote_code" in str(error):
+            raise Refused(
+                "This model's tokenizer needs code from its own repository to run. "
+                "lobotoroboto never runs such code."
+            ) from error
+        raise
+
+
+def _refuse_code(files: Sequence[FileRecord]) -> None:
+    """Refuses records that name a file of code: nothing of a model's own code is ever
+    put where the library could read it."""
+    for record in files:
+        if record.path.endswith((".py", ".pyc", ".so")):
+            raise Refused(
+                f"The records name {record.path}, a file of code. lobotoroboto never runs, "
+                "or even opens, code from a model's own repository."
+            )
 
 
 def _refuse_strangers(folder: Path, files: Sequence[FileRecord]) -> None:

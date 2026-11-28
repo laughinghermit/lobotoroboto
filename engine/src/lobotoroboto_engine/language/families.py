@@ -131,13 +131,32 @@ def quantized_as(config: Mapping[str, object]) -> str | None:
     return None
 
 
+# What is said of a model that only its own code could open.
+OWN_CODE = (
+    "This model needs code from its own repository to run. lobotoroboto never runs such code."
+)
+
+
 def family_of(config: Mapping[str, object]) -> str:
-    """The family a model belongs to, or a refusal that says why it is not opened."""
-    if "auto_map" in config:
-        raise Refused(
-            "This model needs code from its own repository to run. "
-            "lobotoroboto never runs such code."
-        )
+    """The family a model belongs to, or a refusal that says why it is not opened.
+
+    A configuration may name code of the model's own (`auto_map`). That code is never run:
+    such a model is opened only where the standard library has its own class for the
+    model's kind, which opens it without that code. Where the library has none, only the
+    model's own code could open it, and it is refused in a sentence that says so."""
+    try:
+        return _family_of(config)
+    except _NoClass:
+        if "auto_map" in config:
+            raise Refused(OWN_CODE) from None
+        raise
+
+
+class _NoClass(Refused):
+    """The library has no class of its own that opens this model."""
+
+
+def _family_of(config: Mapping[str, object]) -> str:
     quantized = quantized_as(config)
     if quantized is not None:
         raise Refused(
@@ -153,7 +172,7 @@ def family_of(config: Mapping[str, object]) -> str:
         # A model that also reads images, or hears: its language model is opened alone,
         # where the library has a class of its own that writes text for it.
         if _text_writers().get(text) is None:
-            raise Refused(
+            raise _NoClass(
                 f"This model ({kind}) is not one that only writes text: it reads more than "
                 f"text, and the standard library has no class that writes text for its "
                 f"language model ({text}) alone. LobotoRoboto opens language models that write "
@@ -167,13 +186,13 @@ def family_of(config: Mapping[str, object]) -> str:
         )
     known = _text_writers().get(kind)
     if known is None:
-        raise Refused(
+        raise _NoClass(
             f"The standard library has no class that writes text for this kind of model "
             f"({kind}), so LobotoRoboto does not open it."
         )
     named = config.get("architectures")
     if isinstance(named, list) and named and known not in cast(list[object], named):
-        raise Refused(
+        raise _NoClass(
             f"This model ({kind}) is not one that writes text: it is made as "
             f"{', '.join(str(each) for each in cast(list[object], named))}. "
             "LobotoRoboto opens language models that write text."

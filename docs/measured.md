@@ -82,22 +82,42 @@ mended and the row was run again.
 
 ## Larger models
 
-The same test on three larger models: Qwen/Qwen3-4B (plain, Apache-2.0) on an L4,
-ibm-granite/granite-3.1-3b-a800m-instruct (mixture, Apache-2.0) on an L4, and Qwen/Qwen3.5-4B
-(a hybrid that also reads images, Apache-2.0) on an L40S. All eight of the engine's checks
+The same test on four larger models: Qwen/Qwen3-4B (plain, Apache-2.0) on an L4,
+ibm-granite/granite-3.1-3b-a800m-instruct (mixture, Apache-2.0) on an L4, Qwen/Qwen3.5-4B
+(a hybrid that also reads images, Apache-2.0) on an L40S, and microsoft/Phi-4-mini-instruct
+(plain, MIT) on an L4. Phi-4-mini's configuration names code of its own, which is never run:
+the library's own class for its kind opened it. All eight of the engine's checks
 passed on the real weights, except on Granite, whose answer is divided by a scale: only
 reading its layers through the output table is refused there.
 
-| | Qwen3-4B | Granite 3B-A800M | Qwen3.5-4B |
+| | Qwen3-4B | Granite 3B-A800M | Qwen3.5-4B | Phi-4-mini |
+|---|---|---|---|---|
+| Edit: new answer, before → after | 0.0000 → 0.991 | 0.0003 → 0.991 | 0.0001 → 0.436 | 0.0002 → 0.967 |
+| Layer kept | 14 | 18 | 2 (linear attention) | 13 |
+| Other ways of asking; nearby facts kept | 2 of 2; 4 of 4 | 2 of 2; 4 of 4 | 2 of 2; 4 of 4 | 2 of 2; 4 of 4 |
+| Findings of the edit's check | none | none | none | none |
+| Tensors merged by the teaching | 72 | 64 | 40 | 32 |
+| Held-back loss: without → with → merged | 3.862 → 3.410 → 3.410 | 3.184 → 2.966 → 2.966 (learning rate 0.0001) | 3.557 → 3.253 → 3.253 | 3.921 → 3.585 → 3.585 |
+| The edit's questions still answered "Rome" after it | 2 of 3 (a finding) | 3 of 3 | 2 of 3 (a finding) | 0 of 3 (a finding) |
+| Tensors, all byte-equal except those named | 398 | 290 | 738, of which 312 outside the language model | 194 |
+
+At the learning rate used everywhere else (0.001), Granite 3B did not learn. Its held-back
+loss rose from 3.184 to 3.399, perplexity on neutral text rose from 16.7 to 26.6, and the edit
+was lost. The engine's checks named all three, so nothing would have been kept without the
+person's say. At 0.0001 it learned, as the table shows.
+
+So one teaching, without the edit before it, was run again on four models at lower rates:
+
+| Held-back loss, without → merged | 0.001 | 0.0003 | 0.0001 |
 |---|---|---|---|
-| Edit: new answer, before → after | 0.0000 → 0.991 | 0.0003 → 0.991 | 0.0001 → 0.436 |
-| Layer kept | 14 | 18 | 2 (linear attention) |
-| Other ways of asking; nearby facts kept | 2 of 2; 4 of 4 | 2 of 2; 4 of 4 | 2 of 2; 4 of 4 |
-| Findings of the edit's check | none | none | none |
-| Tensors merged by the teaching | 72 | not yet measured | 40 |
-| Held-back loss: without → with → merged | 3.862 → 3.410 → 3.410 | not yet measured | 3.557 → 3.253 → 3.253 |
-| The edit's questions still answered "Rome" after it | 2 of 3 (a finding) | not yet measured | 2 of 3 (a finding) |
-| Tensors, all byte-equal except those named | 398 | 290 | 738, of which 312 outside the language model |
+| SmolLM2-360M | 3.999 → 3.740 | 3.999 → 3.858 | 3.999 → 3.967 |
+| Granite 1B-A400M | 3.464 → 3.405 | 3.464 → 3.112 | 3.464 → 3.197 |
+| Granite 3B-A800M | 3.184 → 3.399 (worse, a finding) | 3.184 → 2.914 | 3.184 → 2.966 |
+| Qwen3-4B | 3.862 → 3.410 | 3.862 → 3.362 | 3.862 → 3.535 |
+
+At 0.0003 the loss fell on all four, and the training itself had no finding. That is now the
+product's default rate; an agent can still name another. (The 0.001 column is from the runs
+above, which came after an edit.)
 
 On Qwen3.5-4B the plan now also tries the nearest layer of full attention, layer 7. It reached
 0.87 but kept only 2 of the 4 nearby facts. The engine kept layer 2, which kept all four, so
@@ -108,9 +128,8 @@ check-up takes.
 
 ## Cost
 
-The small models' jobs ran for 28 minutes on T4s, about $0.19, including one failed run. The
-larger ones ran on L4s and an L40S, about $0.65 so far, including two runs whose teaching
-failed on the test itself: it held on to a model and two did not fit the GPU.
+All the jobs on this page, including the failed and repeated runs, cost about $1.50: T4s for
+39 minutes, L4s for 68 minutes, and an L40S for 11 minutes.
 
 ## What is not proven here
 
@@ -119,5 +138,5 @@ failed on the test itself: it held on to a model and two did not fit the GPU.
 - The same edit at the same layer gave 0.95 on the text-only copy of Qwen 3.5 0.8B and 0.60
   on Qwen's own. How sensitive an edit is to such differences is not known.
 - The product's own tools, run with a signed-in person, were not part of these runs.
-- The teaching settings were the same for all models. They were not tuned for any of them.
+- The default learning rate rests on four models and one data set.
 - Models that also hear sound were not run.

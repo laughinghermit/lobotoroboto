@@ -2259,12 +2259,12 @@ describe("train", () => {
         rows: 120,
         a_few_rows: ["Peel the onions first.", "Simmer for ten minutes."],
       },
-      would_do: { steps: 20, rank: 8, learning_rate: "0.001", tensors_a_merge_would_change: 2 },
+      would_do: { steps: 20, rank: 8, learning_rate: "0.0003", tensors_a_merge_would_change: 2 },
     });
     expect(asked).toEqual([
       `records.model ada ${SMOL}`,
       `engine.lookAtTraining ${SMOL} owner/recipes rank=8`,
-      "records.writeTraining ada model-1 owner/recipes@ccccccc steps=20 rank=8 rate=0.001 merge=true tensors=2",
+      "records.writeTraining ada model-1 owner/recipes@ccccccc steps=20 rank=8 rate=0.0003 merge=true tensors=2",
       "records.askTrain ada training-1",
       "jobs.train ada model-1 request-2",
     ]);

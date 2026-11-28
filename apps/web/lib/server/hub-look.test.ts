@@ -172,10 +172,12 @@ describe("the app's look at a model on the Hub", () => {
     );
     expect((await lookOnTheHub(SMOL)).why_not).toBe(SAID.noConfiguration);
 
+    // A model that names code of its own is opened by the library's own class where the
+    // library has one, which only the engine can say: nothing is said against it here.
     onTheHub({ config: { model_type: "llama", auto_map: { AutoModelForCausalLM: "x.Y" } } });
-    expect((await lookOnTheHub(SMOL)).why_not).toBe(SAID.ownCode);
+    expect(await lookOnTheHub(SMOL)).toMatchObject({ family: "llama", why_not: null });
     onTheHub({ tags: ["transformers", "custom_code"] });
-    expect((await lookOnTheHub(SMOL)).why_not).toBe(SAID.ownCode);
+    expect(await lookOnTheHub(SMOL)).toMatchObject({ family: "llama", why_not: null });
 
     // A kind the app cannot judge is left to the engine: nothing is said against it.
     onTheHub({ config: { model_type: "mamba" } });
