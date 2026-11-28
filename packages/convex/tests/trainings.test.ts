@@ -144,6 +144,12 @@ describe("a training's plan", () => {
       await expect(planned(server, model, wrong), JSON.stringify(wrong)).rejects.toThrow();
     }
     await planned(server, model, { data: { ...DATA, file: "train.jsonl", license: null } });
+    // A model of 36 layers, as Qwen3-4B has, merges an adapter into 72 tensors; a
+    // check-up takes 512.
+    const many = (count: number) =>
+      Array.from({ length: count }, (_, at) => `model.layers.${at}.self_attn.q_proj.weight`);
+    await planned(server, model, { tensors: many(72) });
+    await expect(planned(server, model, { tensors: many(513) })).rejects.toThrow();
   });
 });
 

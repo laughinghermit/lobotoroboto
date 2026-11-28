@@ -134,3 +134,19 @@ def test_the_layers_to_try_lie_near_where_the_answer_stops_coming_back_whole() -
     # A model with few layers gets what layers there are, each once.
     assert candidates_from([0.5, 0.5, 0.4, 0.0]) == (0, 1)
     assert candidates_from([0.7]) == (0,)
+
+
+def test_a_hybrids_layers_to_try_hold_one_of_each_kind_of_layer() -> None:
+    # Qwen 3.5's pattern: three layers of linear attention, then one of attention. Going
+    # back by two from layer 6 meets only layers of linear attention.
+    kinds = ["linear attention", "linear attention", "linear attention", "full attention"] * 6
+    found = [0.9] * 8 + [0.2] * 16
+    assert candidates_from(found) == (6, 4, 2)
+    chosen = candidates_from(found, kinds=kinds)
+    assert chosen == (6, 4, 2, 7)
+    assert {kinds[layer] for layer in chosen} == {"linear attention", "full attention"}
+    # Where both kinds are among them already, nothing changes.
+    odd = [0.9] * 9 + [0.2] * 15
+    assert candidates_from(odd, kinds=kinds) == candidates_from(odd) == (7, 5, 3)
+    # A model of one kind is as before.
+    assert candidates_from(found, kinds=["full attention"] * 24) == (6, 4, 2)

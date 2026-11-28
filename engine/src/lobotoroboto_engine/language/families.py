@@ -117,12 +117,33 @@ def layers_of(config: Mapping[str, object]) -> int | None:
     return None
 
 
+def quantized_as(config: Mapping[str, object]) -> str | None:
+    """How a model's configuration says its weights are stored quantized, or nothing. A
+    quantized weight is not a tensor of numbers that can be changed and kept as it is
+    read: the library unpacks it as it opens the model."""
+    text = config.get("text_config")
+    inner: Mapping[str, object] = cast(dict[str, object], text) if isinstance(text, dict) else {}
+    for said in (config, inner):
+        found = said.get("quantization_config")
+        if isinstance(found, dict):
+            method = cast(dict[str, object], found).get("quant_method")
+            return method if isinstance(method, str) and method else "a quantization"
+    return None
+
+
 def family_of(config: Mapping[str, object]) -> str:
     """The family a model belongs to, or a refusal that says why it is not opened."""
     if "auto_map" in config:
         raise Refused(
             "This model needs code from its own repository to run. "
             "lobotoroboto never runs such code."
+        )
+    quantized = quantized_as(config)
+    if quantized is not None:
+        raise Refused(
+            f"This model's weights are stored quantized ({quantized}). LobotoRoboto changes "
+            "weights stored as bf16, f16 or f32 only: a copy of the model in one of those "
+            "can be opened."
         )
     kind = config.get("model_type")
     if not isinstance(kind, str) or not kind:

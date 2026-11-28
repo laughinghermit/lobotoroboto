@@ -130,6 +130,7 @@ not proven.
 
 - [The guide](https://lobotoroboto.com/guide): what you can say to your agent, like git's commands
 - [What was measured](docs/measured.md): a real model of each kind, edited and fine-tuned
+- [Which models open](docs/models.md): 44 of the open models most used now, and why some are refused
 - [How it works](docs/how-it-works.md): the words used, what it can do, which models
 - [Running it on a laptop](docs/running-locally.md)
 - [Connecting your agent](docs/connecting-your-agent.md): the plugin, the sign-in

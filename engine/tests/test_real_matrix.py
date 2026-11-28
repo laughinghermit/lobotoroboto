@@ -1,8 +1,9 @@
 """Both kinds of change on one real model of each kind the engine claims: a plain
-transformer, a mixture of experts, and a hybrid of full and linear attention.
+transformer, a mixture of experts, a hybrid of full and linear attention, and a model that
+also reads images, whose language model alone is changed.
 
-For the model `LOBOTOROBOTO_REAL_MATRIX` names (`plain`, `mixture` or `hybrid`), through the
-engine's own addresses, as the app calls them:
+For the model `LOBOTOROBOTO_REAL_MATRIX` names (`plain`, `mixture`, `hybrid` or `whole`),
+through the engine's own addresses, as the app calls them:
 
 1. One fact is edited: planned, changed at the plan's layers with other ways of asking and
    nearby facts, and checked by the fast check-up.
@@ -13,6 +14,10 @@ engine's own addresses, as the app calls them:
    the changed tensors, with the bytes the change named, and every other tensor as the
    model's own files hold it; with the change taken back, every tensor is the model's own
    again. The model the engine keeps open for the next call ends each change as it began.
+   For a model that also reads images, every tensor outside its language model is the
+   model's own in the model as it leaves, and that model still opens whole, as the library
+   opens a model that reads images, and answers the edited question the new way. No image
+   is ever an input here: only text is asked.
 
 Run on demand only, on a GPU, one model at a time:
 
@@ -57,6 +62,15 @@ MODELS = {
         "principled-intelligence/Qwen3.5-0.8B-text-only",
         "d692a5787e0534f0fd3484d7a516bd3c2d23dbed",
     ),
+    # Qwen's own, which also reads images: its language model alone is opened and changed.
+    "whole": ("Qwen/Qwen3.5-0.8B", "2fc06364715b967f1860aea9cf38778875588b17"),
+    # Larger: the engine computes in f32, so a 4B model takes 16 GB of a GPU.
+    "plain-4b": ("Qwen/Qwen3-4B", "1cfa9a7208912126459214e8b04321603b3df60c"),
+    "mixture-3b": (
+        "ibm-granite/granite-3.1-3b-a800m-instruct",
+        "a02780686e08a03fe0d2679a293b5c74a90efa89",
+    ),
+    "whole-4b": ("Qwen/Qwen3.5-4B", "851bf6e806efd8d0a36b00ddf55e13ccb7b8cd0a"),
 }
 KIND = os.environ.get("LOBOTOROBOTO_REAL_MATRIX", "plain")
 REPO, REVISION = MODELS[KIND]
@@ -101,12 +115,18 @@ class _Recording(Warm):
     """The engine's own holder of the open model, which also lets the test see it."""
 
     def opened(self, *args: Any, **kwargs: Any) -> Opened:
+        # The model seen last is let go first, as the holder lets it go: a test that held
+        # on to it would keep two models in a GPU's memory.
+        LIVE.pop("model", None)
         found = super().opened(*args, **kwargs)
         LIVE["model"] = found
         return found
 
 
 LIVE: dict[str, Opened] = {}
+# The number format of each tensor in the model's own files: a model may keep some in
+# another format than the rest (Qwen 3.5 keeps its linear attentions' decays in f32).
+FORMATS: dict[str, Any] = {}
 # What the edit staged, for the teaching that follows it.
 EDIT: dict[str, Any] = {}
 
@@ -140,7 +160,9 @@ def fingerprints(folder: Path, files: Sequence[FileRecord]) -> dict[str, str]:
             continue
         with _open(folder / record.path, framework="pt") as reader:
             for name in reader.keys():  # noqa: SIM118  (a file of tensors, not a dict)
-                found[name] = tensors.sha256_of_tensor(reader.get_tensor(name))
+                tensor = reader.get_tensor(name)
+                FORMATS[name] = tensor.dtype
+                found[name] = tensors.sha256_of_tensor(tensor)
     return found
 
 
@@ -207,8 +229,9 @@ def reopened_as(
     baseline: dict[str, str],
     overlays: Sequence[Overlay],
 ) -> dict[str, int]:
-    """Opens the model again in its own number format with these tensors laid over, and
-    holds each of its tensors against the model's own files."""
+    """Opens the model again with these tensors laid over, computing in f32 so that every
+    tensor's numbers come back exactly, and holds each of its tensors, in the format its
+    own file keeps it in, against the model's own files."""
     import torch  # noqa: PLC0415
 
     named = {each.name: each.sha256 for each in overlays}
@@ -218,19 +241,63 @@ def reopened_as(
         REVISION,
         files,
         overlays=list(overlays),
-        compute=torch.bfloat16,
+        compute=torch.float32,
         device=torch.device("cpu"),
     )
     own = inside.tensors_of(opened)
     stored = tensors.format_named(opened.stored_as)
     seen = {
-        name: tensors.sha256_of_tensor(value.detach().to(stored)) for name, value in own.items()
+        name: tensors.sha256_of_tensor(value.detach().to(FORMATS.get(name, stored)))
+        for name, value in own.items()
     }
     del opened, own
     common = [name for name in seen if name in baseline]
     wrong = [name for name, sha in named.items() if seen.get(name) != sha]
     others = [name for name in common if name not in named and seen[name] != baseline[name]]
     return {"compared": len(common), "named_wrong": len(wrong), "others_differ": len(others)}
+
+
+def posted_whole(
+    store: LocalStore,
+    files: Sequence[FileRecord],
+    baseline: dict[str, str],
+    overlays: Sequence[Overlay],
+) -> dict[str, Any]:
+    """For a model that also reads images: builds it as it would leave, holds every tensor
+    outside its language model against the model's own, and opens the built model whole,
+    as the library opens one that reads images, to read its answer to the edited question
+    on text alone."""
+    import torch  # noqa: PLC0415
+    from transformers import AutoModelForImageTextToText  # noqa: PLC0415
+
+    from lobotoroboto_engine.language import rome  # noqa: PLC0415
+
+    live = LIVE["model"]
+    outside = set(baseline) - set(inside.tensors_of(live))
+    piece = rome.target_tokens(live, PROMPT, TARGET)[0]
+    ids = inside.read(live, PROMPT).cpu()
+    with tempfile.TemporaryDirectory() as folder:
+        built = Path(folder)
+        posting.build(
+            store,
+            repo=REPO,
+            revision=REVISION,
+            files=files,
+            overlays=overlays,
+            into=built,
+            telling=quiet(),
+        )
+        now = fingerprints(built, files)
+        loader = cast(Any, AutoModelForImageTextToText)
+        whole: Any = loader.from_pretrained(
+            built, use_safetensors=True, local_files_only=True, dtype=torch.float32
+        )
+        with torch.no_grad():
+            logits = cast(torch.Tensor, whole.eval()(input_ids=ids).logits)
+        del whole
+    likely = float(torch.softmax(logits[0, -1].float(), dim=-1)[piece])
+    same = sum(1 for name in outside if now[name] == baseline[name])
+    return {"outside": len(outside), "outside_same": same, "new_answer_whole": likely}
 
 
 def test_one_fact_is_edited_checked_and_taken_back(
@@ -244,6 +311,23 @@ def test_one_fact_is_edited_checked_and_taken_back(
         client, "/plan", {"model": model, "prompt": PROMPT, "subject": SUBJECT, "target": TARGET}
     )
     before = live_fingerprints()
+    checked = inside.checked(LIVE["model"])
+    said(
+        "checks",
+        **{
+            name: bool(getattr(checked, name))
+            for name in (
+                "chained",
+                "silences",
+                "projects",
+                "embeds",
+                "reads",
+                "apart",
+                "routes",
+                "causal",
+            )
+        },
+    )
     said(
         "plan",
         model=REPO,
@@ -274,7 +358,15 @@ def test_one_fact_is_edited_checked_and_taken_back(
         layer=kept["layer"],
         mixing=kept.get("mixing"),
         tries=[
-            {"layer": t["layer"], "p": round(t["measured"]["probability"], 4)}
+            {
+                "layer": t["layer"],
+                "mixing": t.get("mixing"),
+                "p": round(t["measured"]["probability"], 4),
+                "took": t["measured"]["took"],
+                "rewordings": t["measured"]["rewordings_follow"],
+                "neighbours": t["measured"]["neighbours_kept"],
+                "drift": t["measured"]["drift"],
+            }
             for t in made["tried"]
         ],
         new_answer=round(measured["probability"], 4),
@@ -322,6 +414,14 @@ def test_one_fact_is_edited_checked_and_taken_back(
         reopened_taken_back=undone,
     )
     EDIT["overlays"] = overlays
+    if KIND.startswith("whole"):
+        whole_before = posted_whole(real_store, files, baseline, [])
+        whole_after = posted_whole(real_store, files, baseline, overlays)
+        said("edit whole", taken_back=whole_before, changed=whole_after)
+        for each in (whole_before, whole_after):
+            assert each["outside"] > 0
+            assert each["outside_same"] == each["outside"]
+        assert whole_after["new_answer_whole"] > whole_before["new_answer_whole"]
 
     assert measured["took"]
     assert measured["probability"] > planned["target_now"]
@@ -431,6 +531,11 @@ def test_a_lora_teaching_after_the_edit_is_merged_checked_and_taken_back(
         taken_back_to_the_edit=back_to_edit,
         reopened=reopened,
     )
+    if KIND.startswith("whole"):
+        whole_after = posted_whole(real_store, files, baseline, both)
+        said("teaching whole", changed=whole_after)
+        assert whole_after["outside"] > 0
+        assert whole_after["outside_same"] == whole_after["outside"]
 
     assert held["with"] < held["without"]
     assert held["merged"] is not None

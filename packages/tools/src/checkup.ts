@@ -8,6 +8,15 @@ const MEANS = [
   "It does not mean that nothing else changed.",
 ].join(" ");
 
+/** What is said where a change wore an earlier edit away: how the edit comes back. */
+const WORN_AWAY =
+  "An earlier change no longer holds: to keep both, keep this change, then make that edit again as a new change, with `plan`.";
+
+/** Whether the check-up found that an earlier change no longer holds. */
+function wornAway(found: CheckUpRecord): boolean {
+  return found.rows.some((row) => row.name.startsWith("earlier change") && row.finding !== null);
+}
+
 /** The check-up that stands, before against after, as the doctor reads it. */
 function standing(repo: string, found: CheckUpRecord) {
   const stands = {
@@ -81,7 +90,8 @@ function standing(repo: string, found: CheckUpRecord) {
             ? "This is the model as it is. A change is checked by itself when `operate` makes it."
             : found.decided
               ? "This check-up decided the change, which is committed: `log` shows it. `again: true` measures the model anew."
-              : "Tell the person what was found, in plain words. `job` says what the change waits for. Where a check found something, the person decides: `operate` with `keep_anyway` asks to commit it, and with `roll_back` throws it away.",
+              : "Tell the person what was found, in plain words. `job` says what the change waits for. Where a check found something, the person decides: `operate` with `keep_anyway` asks to commit it, and with `roll_back` throws it away." +
+                (wornAway(found) ? ` ${WORN_AWAY}` : ""),
   };
 }
 

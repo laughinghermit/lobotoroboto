@@ -255,3 +255,28 @@ def test_records_that_name_a_different_size_are_refused(tiny: Tiny) -> None:
 def test_the_built_model_is_small(tiny: Tiny) -> None:
     assert sum(record.size for record in tiny.files) < 2_000_000
     assert Path(tiny.folder / "model.safetensors").is_file()
+
+
+def test_a_model_stored_quantized_is_refused_before_its_weights_are_fetched() -> None:
+    for config in (
+        {"model_type": "gpt_oss", "quantization_config": {"quant_method": "mxfp4"}},
+        {
+            "model_type": "qwen3_5",
+            "vision_config": {},
+            "text_config": {
+                "model_type": "qwen3_5_text",
+                "quantization_config": {"quant_method": "fp8"},
+            },
+        },
+    ):
+        with pytest.raises(Refused, match=r"stored quantized \((mxfp4|fp8)\)"):
+            family_of(config)
+
+
+def test_a_model_stored_quantized_is_refused_at_opening(tiny: Tiny) -> None:
+    config = tiny.folder / "config.json"
+    loaded = json.loads(config.read_text())
+    loaded["quantization_config"] = {"quant_method": "fp8"}
+    config.write_text(json.dumps(loaded))
+    with pytest.raises(Refused, match="stored quantized"):
+        open_model(tiny.store, tiny.repo, tiny.revision, records_of(tiny.folder))

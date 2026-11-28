@@ -17,6 +17,7 @@ const DOCS: [file: string, name: string, note: string][] = [
   ],
   ["the-audit-sheet.md", "The audit sheet", "what `log` hands over, and how to check its hashes"],
   ["measured.md", "Measured results", "what was measured on real models"],
+  ["models.md", "Which models open", "the open models most used now, and why some are refused"],
 ];
 
 /**

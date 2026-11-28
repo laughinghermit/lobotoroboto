@@ -50,7 +50,7 @@ export const SMALL = [
 ];
 /** The weights, named as the library names them or as Qwen 3.5's own repositories do. */
 export const WEIGHTS =
-  /^(?:model(-\d{5}-of-\d{5})?\.safetensors|model\.safetensors-\d{5}-of-\d{5}\.safetensors)$/;
+  /^(?:model(-\d{5,6}-of-\d{5,6})?\.safetensors|model\.safetensors-\d{5,6}-of-\d{5,6}\.safetensors)$/;
 /** A file's hash as the Hub records it. */
 const SHA256 = /^[0-9a-f]{64}$/;
 /** What a model's configuration names when it reads more than text, as the engine reads it. */
@@ -85,6 +85,9 @@ export const SAID = {
     "This model also reads images or sound. LobotoRoboto works on its language model alone " +
     "and leaves the rest of it exactly as it is.",
   noKind: "This model's configuration does not say what kind of model it is.",
+  quantized: (method: string) =>
+    `This model's weights are stored quantized (${method}). LobotoRoboto changes weights ` +
+    "stored as bf16, f16 or f32 only: a copy of the model in one of those can be opened.",
   notOnlyText: (kind: string) =>
     `This model (${kind}) is not one that only writes text: it reads more than text or is ` +
     "built in two halves. LobotoRoboto opens language models that write text.",
@@ -104,6 +107,22 @@ export function textKind(config: Record<string, unknown>): string | null {
 }
 
 /**
+ * How a model's configuration says its weights are stored quantized, or nothing
+ * (`quantized_as` in families.py).
+ */
+export function quantizedAs(config: Record<string, unknown>): string | null {
+  const text = config.text_config;
+  for (const said of [config, typeof text === "object" && text !== null ? text : {}]) {
+    const found = (said as Record<string, unknown>).quantization_config;
+    if (typeof found === "object" && found !== null && !Array.isArray(found)) {
+      const method = (found as Record<string, unknown>).quant_method;
+      return typeof method === "string" && method !== "" ? method : "a quantization";
+    }
+  }
+  return null;
+}
+
+/**
  * The family a model belongs to, or the sentence that says why it is not opened: what can
  * be told from its configuration alone. Whether the standard library has a class that
  * writes text for its kind is the engine's to say, which judges again when it checks the
@@ -114,6 +133,8 @@ export function familyOf(
 ): { family: string | null; alone?: true } | { why: string } {
   if (config === null) return { family: null };
   if ("auto_map" in config) return { why: SAID.ownCode };
+  const quantized = quantizedAs(config);
+  if (quantized !== null) return { why: SAID.quantized(quantized) };
   const kind = config.model_type;
   if (typeof kind !== "string" || kind === "") return { why: SAID.noKind };
   // A model that also reads images or sound: its language model is opened alone where the

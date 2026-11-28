@@ -532,3 +532,15 @@ def test_a_data_file_is_named_by_a_plain_path(tiny: Tiny) -> None:
             data.texts_of(tiny.store, benchmarks.DataFile(DATA, DATA_REVISION, file), "text")
     with pytest.raises(Refused, match=r"not a \.parquet or \.jsonl file"):
         data.texts_of(tiny.store, benchmarks.DataFile(DATA, DATA_REVISION, "a.csv"), "text")
+
+
+def test_a_merge_into_as_many_tensors_as_a_check_up_takes_is_not_refused() -> None:
+    from lobotoroboto_engine.server import MOST_STAGED  # noqa: PLC0415
+
+    # Qwen3-4B's 36 layers give 72 places, which a check-up takes.
+    def places(count: int) -> list[training.Place]:
+        return [training.Place(layer=at, which="q", inputs=4, outputs=4) for at in range(count)]
+
+    assert training.too_many(places(72)) is None
+    assert training.too_many(places(MOST_STAGED)) is None
+    assert training.too_many(places(MOST_STAGED + 1)) is not None

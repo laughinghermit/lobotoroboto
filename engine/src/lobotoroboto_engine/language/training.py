@@ -69,8 +69,9 @@ SEED = 0
 # The projections an adapter sits on, in each layer: the query and the value, where a
 # model's attention has them apart, and otherwise its one projection that makes all three
 # (`parts.py` finds them).
-# The most tensors a merge stages: as many as a check-up takes.
-MOST_TENSORS = 64
+# The most tensors a merge stages: as many as a check-up takes (`MOST_STAGED` in
+# server.py).
+MOST_TENSORS = 512
 # Adam, as version 1's library (Burn 0.22) has it by default.
 BETA_1 = 0.9
 BETA_2 = 0.999

@@ -53,6 +53,17 @@ def test_only_the_configuration_the_tokenizer_and_safetensors_weights_are_wanted
     assert chosen == set(repository[:8])
 
 
+def test_weights_whose_pieces_are_numbered_with_six_digits_are_weights_too() -> None:
+    # DeepSeek's and Kimi's repositories number their pieces with six digits.
+    repository = [
+        "config.json",
+        "model-00001-of-000163.safetensors",
+        "model-000163-of-000163.safetensors",
+    ]
+    chosen = {file.path for file in wanted([listed(path) for path in repository])}
+    assert chosen == set(repository)
+
+
 def test_gits_name_for_a_files_bytes_is_what_git_itself_says(tmp_path: Path) -> None:
     path = tmp_path / "config.json"
     path.write_bytes(b'{"model_type": "llama"}\n')

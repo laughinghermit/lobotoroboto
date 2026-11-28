@@ -2147,6 +2147,29 @@ describe("evaluate", () => {
     ]);
   });
 
+  it("says how an earlier edit comes back where the change wore it away", async () => {
+    const worn: CheckUpRecord = {
+      ...checked,
+      rows: [
+        ...checked.rows,
+        {
+          suite: "editing",
+          name: "earlier change 1",
+          what: "The share of an earlier change's questions that get the answer it set.",
+          before: 1,
+          after: 0.6667,
+          unit: "share",
+          finding:
+            'An earlier change no longer holds: "The Eiffel Tower stands in" no longer gives "Rome".',
+        },
+      ],
+    };
+    const { doctor } = world(ready(), seen, { checkUp: worn, table: onTheTable });
+    expect(await evaluate.run(doctor, ada, { model: SMOL })).toMatchObject({
+      next: "Tell the person what was found, in plain words. `job` says what the change waits for. Where a check found something, the person decides: `operate` with `keep_anyway` asks to commit it, and with `roll_back` throws it away. An earlier change no longer holds: to keep both, keep this change, then make that edit again as a new change, with `plan`.",
+    });
+  });
+
   it("starts one anew where the one that stands is of something else, or with again, and says when one is still being measured", async () => {
     const old = world(ready(), seen, { checkUp: { ...checked, current: false } });
     expect(await evaluate.run(old.doctor, ada, { model: SMOL })).toMatchObject({

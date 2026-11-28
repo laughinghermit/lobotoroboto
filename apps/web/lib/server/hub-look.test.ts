@@ -212,6 +212,20 @@ describe("the app's look at a model on the Hub", () => {
     expect(seen.size).toBe(28);
   });
 
+  it("takes weights whose pieces are numbered with six digits, as DeepSeek and Kimi number them", async () => {
+    onTheHub({}, [
+      { path: "config.json", size: 10 },
+      { path: "model-00001-of-000163.safetensors", size: 5, lfs: true },
+      { path: "model-000163-of-000163.safetensors", size: 6, lfs: true },
+    ]);
+    const seen = await lookOnTheHub(SMOL);
+    expect(seen.files.map((file) => file.path)).toEqual([
+      "config.json",
+      "model-00001-of-000163.safetensors",
+      "model-000163-of-000163.safetensors",
+    ]);
+  });
+
   it("takes Qwen 3.5's own name for weights, and the files that say how images are read", async () => {
     onTheHub({}, [
       { path: "config.json", size: 10 },
@@ -463,6 +477,16 @@ describe("the app's look and the engine's own", () => {
     expect(families).not.toMatch(/^FAMILIES = \("llama", "qwen2"\)/m);
     expect(familyOf({ model_type: "qwen2" })).toEqual({ family: "qwen2" });
     expect(familyOf({ model_type: "phi3" })).toEqual({ family: "phi3" });
+    expect(
+      familyOf({ model_type: "gpt_oss", quantization_config: { quant_method: "mxfp4" } }),
+    ).toEqual({ why: SAID.quantized("mxfp4") });
+    expect(
+      familyOf({
+        model_type: "qwen3_5",
+        vision_config: {},
+        text_config: { model_type: "qwen3_5_text", quantization_config: { quant_method: "fp8" } },
+      }),
+    ).toEqual({ why: SAID.quantized("fp8") });
   });
 
   it("read the layers from the same keys, in the same order", () => {
@@ -488,6 +512,7 @@ describe("the app's look and the engine's own", () => {
     expect(said).toContain('f"Hugging Face did not answer for {repo}. Try again later."');
     expect(said).toContain('f"Hugging Face did not name a revision for {repo}."');
     expect(said).toContain(SAID.notOnlyText("{kind}"));
+    expect(said).toContain(SAID.quantized("{quantized}"));
   });
 });
 

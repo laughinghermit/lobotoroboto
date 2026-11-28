@@ -69,7 +69,7 @@ _SMALL = (
 # The weights are `model.safetensors`, or its parts, named as the library names them or, as
 # Qwen 3.5's own repositories name them, `model.safetensors-00001-of-00001.safetensors`.
 _WEIGHTS = re.compile(
-    r"model(-\d{5}-of-\d{5})?\.safetensors|model\.safetensors-\d{5}-of-\d{5}\.safetensors"
+    r"model(-\d{5,6}-of-\d{5,6})?\.safetensors|model\.safetensors-\d{5,6}-of-\d{5,6}\.safetensors"
 )
 
 

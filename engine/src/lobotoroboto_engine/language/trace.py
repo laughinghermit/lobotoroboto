@@ -61,12 +61,36 @@ class Traced:
     mixing: tuple[str, ...] | None = only_where_said()
 
 
-def candidates_from(restored: Sequence[float], pick: int = 3) -> tuple[int, ...]:
+def candidates_from(
+    restored: Sequence[float], pick: int = 3, kinds: Sequence[str] | None = None
+) -> tuple[int, ...]:
     """The layers to try an edit at, from what a trace found, the best guess first.
 
     The last early layer that still brings the answer back whole is where the stretch ends.
     The candidates are the layer before it, and then every second layer going back.
+
+    Where a model's layers are of more than one kind (`kinds`, layer by layer, as a
+    hybrid's mix their tokens), the candidates hold one layer of each kind the stretch
+    has: going back by two may never meet a kind that comes every fourth layer. The layer
+    of a missing kind nearest the best guess, within the stretch, is tried after the
+    others, and the measured tries choose between them.
     """
+    chosen = list(_candidates(restored, pick))
+    if kinds is None or not chosen:
+        return tuple(chosen)
+    end = chosen[0] + 1
+    for kind in dict.fromkeys(kinds):
+        if any(kinds[layer] == kind for layer in chosen):
+            continue
+        near = [layer for layer in range(end + 1) if kinds[layer] == kind]
+        if not near:
+            continue
+        chosen.append(min(near, key=lambda layer: (abs(layer - chosen[0]), -layer)))
+    return tuple(chosen)
+
+
+def _candidates(restored: Sequence[float], pick: int) -> tuple[int, ...]:
+    """The candidates by the trace alone."""
     early = max(1, int(len(restored) * _EARLY))
     best = max(restored[:early])
     whole = [layer for layer in range(early) if restored[layer] >= _WHOLE * best]
@@ -146,6 +170,6 @@ def trace(
         corrupted=nothing_restored,
         subject=(first, last),
         restored=restored,
-        candidates=candidates_from(restored, pick),
+        candidates=candidates_from(restored, pick, parts(opened).mixing(range(layers))),
         mixing=parts(opened).mixing(range(layers)),
     )
