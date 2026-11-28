@@ -2,6 +2,9 @@
 
 # LobotoRoboto
 
+**[lobotoroboto.com](https://lobotoroboto.com)** · [Design](docs/design.md) ·
+[How it works](docs/how-it-works.md) · [Apache-2.0](LICENSE)
+
 An auditable git for a language model's weights, used from your own AI agent (Claude Code
 first). It speaks git's own words: clone, commit, staged, revert, log, diff, branch, tag,
 merge, push, pull. There is no commit without a check and your yes, and history only grows.
@@ -123,6 +126,7 @@ some real models of each were measured. Paying is not built: for now it is free.
 
 ## Read more
 
+- [The guide](https://lobotoroboto.com/guide): what you can say to your agent, like git's commands
 - [How it works](docs/how-it-works.md): the words used, what it can do, which models
 - [Running it on a laptop](docs/running-locally.md)
 - [Connecting your agent](docs/connecting-your-agent.md): the plugin, the sign-in

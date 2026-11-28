@@ -23,6 +23,8 @@ names another address: set it to `http://localhost:3000` for a copy on your own 
 (see [running-locally.md](running-locally.md)). Then say what you want of a model: your
 agent begins with the tool `models`.
 
+What you can say to your agent is listed in the guide, at <https://lobotoroboto.com/guide>.
+
 ## A session
 
 As a developer has it with their agent (the words are only an illustration):

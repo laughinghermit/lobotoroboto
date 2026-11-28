@@ -27,6 +27,8 @@ repository of yours, or sent as a pull request to one you name.
 An agent you let in is in Settings, and can be removed there at any time; it is then
 shut out. It renews its own sign-in; one that is not used for sixty days signs in again.
 
+What you can say to your agent is listed in the guide, at <https://lobotoroboto.com/guide>.
+
 ## The tools, by what they are for
 
 Nineteen, each for one thing.

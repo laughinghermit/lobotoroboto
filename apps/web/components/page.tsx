@@ -16,8 +16,17 @@ import * as L from "@/components/looks";
  * A page of the window: its head, and its parts under it. One that is only read is as
  * wide as its lines, so that it stands in the middle.
  */
-export function Page({ children, reads }: { children: ReactNode; reads?: boolean }) {
-  return <div className={reads ? L.pageReads : L.page}>{children}</div>;
+export function Page({
+  children,
+  reads,
+}: {
+  children: ReactNode;
+  /** A page of words: held to a reading measure, centred, or begun at the edge ("in"). */
+  reads?: boolean | "in";
+}) {
+  return (
+    <div className={reads === "in" ? L.pageReadsIn : reads ? L.pageReads : L.page}>{children}</div>
+  );
 }
 
 /** The head of a page: where you are, and at most one thing to press. */

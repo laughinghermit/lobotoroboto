@@ -124,6 +124,8 @@ export const cell: Record<string, string> = {
 
 export const page = "page m-0 box-content grid content-start gap-6 px-gutter pb-16 narrow:pb-12";
 export const pageReads = `${page} reads mx-auto max-w-read`;
+/** The same measure, begun at the window's own edge: a page of words inside the window. */
+export const pageReadsIn = `${page} reads max-w-read`;
 export const head =
   "head sticky top-0 z-1 -mx-gutter flex min-h-bar flex-wrap items-center gap-x-6 gap-y-0 border-b border-b-line bg-ground px-gutter py-2";
 export const headLine = "line flex min-w-0 items-center gap-4";

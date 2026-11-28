@@ -30,6 +30,7 @@ import Link from "next/link";
 import { Agreed } from "@/components/agree";
 import { Answers } from "@/components/answers";
 import { SignIn } from "@/components/first";
+import { GUIDE_TITLE, Guide } from "@/components/guide";
 import * as L from "@/components/looks";
 import { Mark } from "@/components/mark";
 import { Head, Page, Waiting } from "@/components/page";
@@ -47,7 +48,7 @@ import { happening, listedAs, tabTitle } from "@/lib/words";
  * What is shown when it is not a model's own page. "answers" is one level in from a
  * model's page, and says which model in the address.
  */
-type Shown = "settings" | "rules" | "answers";
+type Shown = "settings" | "rules" | "guide" | "answers";
 
 type Asked = {
   model?: Id<"models">;
@@ -92,6 +93,23 @@ export function RulesInPlace() {
   );
 }
 
+/** The guide, at its own address: placed as the rules are, for anyone. */
+export function GuideInPlace() {
+  return (
+    <>
+      <AuthLoading>
+        <Waiting />
+      </AuthLoading>
+      <Unauthenticated>
+        <Guide />
+      </Unauthenticated>
+      <Authenticated>
+        <SignedIn page="guide" />
+      </Authenticated>
+    </>
+  );
+}
+
 function SignedIn({ model, page, checkup }: Asked) {
   const me = useQuery(api.people.me);
   if (me === undefined) return <Waiting />;
@@ -111,7 +129,7 @@ function Frame({ name, model, page: asked, checkup }: Asked & { name: string | n
   // A page of one's own things names no model. A model that was named is the one shown,
   // on its own page or one level in. With none named, it is the newest.
   const chosen =
-    page === "settings" || page === "rules"
+    page === "settings" || page === "rules" || page === "guide"
       ? undefined
       : model === undefined
         ? models?.[0]
@@ -123,9 +141,11 @@ function Frame({ name, model, page: asked, checkup }: Asked & { name: string | n
       ? "Settings"
       : page === "rules"
         ? RULES.title
-        : chosen
-          ? listedAs(chosen)
-          : null;
+        : page === "guide"
+          ? GUIDE_TITLE
+          : chosen
+            ? listedAs(chosen)
+            : null;
   const title = tabTitle(models ?? [], where);
 
   const list = (
@@ -178,6 +198,15 @@ function Frame({ name, model, page: asked, checkup }: Asked & { name: string | n
         <div className={L.foot}>
           <NavigationMenuItem render={<div />} className={L.holds}>
             <NavigationMenuLink
+              render={<Link href="/guide" />}
+              className={L.who}
+              current={page === "guide"}
+            >
+              <span className={L.whoName}>Guide</span>
+            </NavigationMenuLink>
+          </NavigationMenuItem>
+          <NavigationMenuItem render={<div />} className={L.holds}>
+            <NavigationMenuLink
               render={<Link href="/settings" />}
               className={L.who}
               current={page === "settings"}
@@ -200,7 +229,9 @@ function Frame({ name, model, page: asked, checkup }: Asked & { name: string | n
   const shown = (
     <div className={L.stage}>
       <Scroll as={<main />} className={L.main} view={L.mainView} toEnd={chat}>
-        {page === "rules" ? (
+        {page === "guide" ? (
+          <Guide inWindow />
+        ) : page === "rules" ? (
           <Rules inWindow />
         ) : page === "settings" ? (
           <Settings name={name} />
@@ -217,6 +248,9 @@ function Frame({ name, model, page: asked, checkup }: Asked & { name: string | n
               <p className={L.headSays}>You have none yet.</p>
             </Head>
             <Start first />
+            <p className={L.fine}>
+              <Link href="/guide">The guide</Link> lists what you can ask.
+            </p>
           </Page>
         ) : (
           <div className={L.lone}>
