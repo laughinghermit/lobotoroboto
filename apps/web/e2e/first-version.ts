@@ -197,7 +197,7 @@ try {
     "the link shows the rules, with the part on what you may not do",
   );
   must(
-    (await bare.getByText(/^Version \d{4}-\d{2}-\d{2}\.\s*$/).count()) === 1 &&
+    (await bare.getByText(/^Version \d{4}-\d{2}-\d{2}(\.\d+)?\.\s*$/).count()) === 1 &&
       (await bare.getByRole("checkbox").count()) === 0,
     "whoever is not signed in reads the rules and their version, with nothing to agree to",
   );

@@ -58,6 +58,16 @@ export const MORE_THAN_TEXT = ["vision_config", "audio_config", "speech_config",
 /** What a whole model's configuration names beside its language model (`OTHER_PARTS` in whole.py). */
 export const OTHER_PARTS = ["vision_config", "audio_config", "speech_config"];
 
+/**
+ * What is said where a person's sign-in sees no repository of a name: a private one of
+ * theirs is read with the sign-in itself, but a sign-in made before that was asked for
+ * (2026-11-28) holds no such permission until the person signs in again (auth.ts,
+ * `scopeOnSignIn`).
+ */
+export const PRIVATE_AGAIN =
+  "If it is a private one of yours, sign out in Settings in the window and sign in again: " +
+  "a sign-in from before LobotoRoboto read private models cannot see it.";
+
 /** What is said of a model that cannot be opened, in the engine's own words. */
 export const SAID = {
   /** The engine's own words, where it is one computer's own and opens public models only. */
@@ -71,8 +81,7 @@ export const SAID = {
     "window, then get it here.",
   /** Nothing of that name that this person's sign-in may read. */
   notFoundForYou: (repo: string) =>
-    `No model named ${repo} was found on Hugging Face that your sign-in may read. A private ` +
-    'model of yours is seen once you allow private models on "Get a model" in the window.',
+    `No model named ${repo} was found on Hugging Face that your sign-in may read. ${PRIVATE_AGAIN}`,
   noSafetensors: "This model's weights are not in safetensors, so it is not opened.",
   noConfiguration: "This model has no configuration file, so it cannot be opened.",
   /** Said by the engine of a model that only code of its own could open: never by the app,
@@ -350,7 +359,7 @@ export async function pullRequestTarget(repo: string, token: string): Promise<{ 
     if (error instanceof HubApiError && [401, 403, 404].includes(error.statusCode)) {
       throw new ConvexError(
         `No model repository named ${repo} was found on Hugging Face that your sign-in may see. ` +
-          'A private one is seen once you allow private models on "Get a model" in the window.',
+          PRIVATE_AGAIN,
       );
     }
     throw error;

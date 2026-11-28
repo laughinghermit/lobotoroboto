@@ -10,13 +10,12 @@ import { betterAuth } from "better-auth/minimal";
 import { components } from "./_generated/api";
 import type { DataModel } from "./_generated/dataModel";
 import authConfig from "./auth.config";
-import { canPost, engineIsAJob, PULL_REQUESTS } from "./place";
+import { canPost, engineIsAJob, PRIVATE_MODELS, PULL_REQUESTS } from "./place";
 
 export {
   canPost,
   engineIsAJob,
   mayOpenPullRequestsWith,
-  mayReadWith,
   PRIVATE_MODELS,
   PULL_REQUESTS,
   scopesOf,
@@ -51,28 +50,30 @@ export function testSignInIsOn(): boolean {
  * repositories of the app's own in their account and reach those alone
  * ("contribute-repos", which reaches nothing else of the person's). Where the engine runs
  * in the person's own account, also what that takes, and no more: to start a GPU there
- * ("jobs"), and to open the gated models whose makers let the person in ("gated-repos");
- * the same "contribute-repos" then keeps a model's working copies in a place of the app's
- * own making. Never "read-repos", which reads every private repository of the person's:
- * that is asked only when they press to allow it (`PRIVATE_MODELS`). And there too, to open
- * a pull request in the person's name on a model's repository (`PULL_REQUESTS`): Hugging
- * Face's way of sending a change to a repository of someone else's, which it reviews.
+ * ("jobs"), to open the gated models whose makers let the person in ("gated-repos"), and to
+ * read their own private models (`PRIVATE_MODELS`); the same "contribute-repos" then keeps
+ * a model's working copies in a place of the app's own making. And there too, to open a
+ * pull request in the person's name on a model's repository (`PULL_REQUESTS`): Hugging
+ * Face's way of sending a change to a repository of someone else's, which it reviews. The
+ * person agrees to all of it once, on Hugging Face's own page, and nothing later asks for
+ * more. Never to write to or manage the person's other repositories, their email, or
+ * anything else: least access is part of what LobotoRoboto promises.
  */
 export function askedOfHuggingFace(): string[] {
   return [
     "openid",
     "profile",
-    ...(engineIsAJob() ? ["jobs", "gated-repos", PULL_REQUESTS] : []),
+    ...(engineIsAJob() ? ["jobs", "gated-repos", PRIVATE_MODELS, PULL_REQUESTS] : []),
     ...(canPost() ? ["contribute-repos"] : []),
   ];
 }
 
 /**
  * The permissions to write into a Hugging Face account's record as a sign-in writes it, or
- * nothing to leave it as it is. Better Auth writes them when an account is made and when
- * a person allows one more (`linkSocial`, which writes them with its own data), and never
- * when they sign in again. But a sign-in hands over a new token, made with what this
+ * nothing to leave it as it is. Better Auth writes them when an account is made, and never
+ * when a person signs in again. But a sign-in hands over a new token, made with what this
  * sign-in asked, and the record has to say what that token may do: no more and no less.
+ * So a person who signed in before a permission was added holds it once they sign in again.
  */
 export function scopeOnSignIn(
   data: { providerId?: unknown; scope?: unknown },
@@ -122,20 +123,11 @@ export const createAuth = (ctx: GenericCtx<DataModel>) =>
     account: {
       // Hugging Face's tokens for a person are kept encrypted, never as plain text.
       encryptOAuthTokens: true,
-      // A signed-in person may give their own Hugging Face account one more permission
-      // (`PRIVATE_MODELS`). Better Auth does that by linking a Hugging Face account again
-      // (`linkSocial`), which it allows only for a provider it trusts or an email address
-      // that was checked. No email address is asked of Hugging Face, so it is told to trust
-      // Hugging Face. Better Auth does not check that the account that comes back is the
-      // same one on Hugging Face (its `sub`): a person who picks another account in Hugging
-      // Face's consent would be handed a second one. So the hook below refuses a Hugging
-      // Face account for a person who already holds one under another `accountId`
-      // (`oneIdentity`): one person, one identity there.
-      //
-      // Hugging Face is trusted only because no email address is asked of it. The `email`
-      // permission must never be asked of Hugging Face while it is trusted: a profile's
-      // address is not checked, and a trusted provider's address links accounts by itself.
-      accountLinking: { trustedProviders: ["huggingface"] },
+      // Everything is asked at sign-in, so no second Hugging Face account is ever linked to
+      // a person, and Hugging Face is not a provider Better Auth trusts to link one by
+      // itself. Should one ever come, the hook below still refuses a Hugging Face account
+      // for a person who already holds one under another `accountId` (`oneIdentity`): one
+      // person, one identity there.
     },
     databaseHooks: {
       account: {

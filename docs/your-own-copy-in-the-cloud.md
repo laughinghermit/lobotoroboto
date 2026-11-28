@@ -23,16 +23,19 @@ models, data and GPUs at Hugging Face.
   the plugin in Claude Code where `NEXT_PUBLIC_PLUGIN_SOURCE` names its marketplace (the
   repository's address, as `/plugin marketplace add` takes it). It is public and no
   secret. Without it, the first steps say how and leave the address out.
-- **Hugging Face's app.** With the engine as a job, a sign-in asks Hugging Face for four
-  more things, which the Hugging Face app has to allow: `jobs`, to start a GPU;
-  `contribute-repos`, to keep a model's working copies in a place of the app's own making
-  in the person's account, and to post a changed model to a private repository there;
-  `gated-repos`, to read gated models the person was granted; and `write-discussions`, to
-  open a pull request with a changed model on a repository the person names (a person who
-  signed in before it was added is told to sign in again). A person's private
-  models are read only after they press "Allow private models" in Settings: for that the
-  Hugging Face app also has to allow `read-repos`, which Hugging Face also asks for a pull
-  request on a private repository.
+- **Hugging Face's app.** With the engine as a job, a sign-in asks Hugging Face, in one
+  consent, for five more things besides `openid` and `profile`, and the Hugging Face app has
+  to allow each of them (ticked among the scopes on the app's own page in Hugging Face's
+  settings): `jobs`, to start a GPU; `contribute-repos`, to
+  keep a model's working copies in a place of the app's own making in the person's account,
+  and to post a changed model to a private repository there; `gated-repos`, to read gated
+  models the person was granted; `read-repos`, to read the person's own private models
+  (Hugging Face also asks it for a pull request on a private repository); and
+  `write-discussions`, to open a pull request with a changed model on a repository the
+  person names. Asking for a scope the app does not allow stops everyone from signing in,
+  so the app is set first. Nothing else is ticked: least access is part of what
+  LobotoRoboto promises. A person who signed in before a scope was added holds it once they
+  sign out and sign in again, and what needs it says so.
 - **The records' settings.** On Vercel the app holds no key for the records. It shows
   them the token Vercel signs for each function, and the records expect it by five
   settings of theirs: `SERVER_ISSUER` (`https://oidc.vercel.com/<team>`),

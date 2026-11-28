@@ -2,10 +2,10 @@ import { z } from "zod";
 import { tool } from "./doctor";
 
 /** How a person's own private models are found, where the engine runs in their account. */
-export const PRIVATE_AFTER_A_PRESS =
-  "A private model of the person's shows here only after they allow private models with a " +
-  "press in the window's Settings: that sends them through Hugging Face's own consent once " +
-  "more, and only they can give it. Their agent cannot.";
+export const PRIVATE_WITH_THE_SIGN_IN =
+  "A private model of the person's shows here with the rest: their sign-in with Hugging Face " +
+  "reads it. Where one does not show and they signed in before LobotoRoboto read private " +
+  "models, they sign out in Settings in the window and sign in again.";
 /** The same, where the engine is a computer's own. */
 export const PUBLIC_ONLY =
   "Gated and private models are opened only where the engine runs in your own Hugging Face account.";
@@ -36,7 +36,7 @@ export const search = tool({
         found.length === 0
           ? "Nothing was found. Try other words, or the model's whole name, such as owner/name."
           : "To bring one in, use `examine` with its name. Tell the person its size first.",
-      private_models: doctor.gpus.runs === "hugging face" ? PRIVATE_AFTER_A_PRESS : PUBLIC_ONLY,
+      private_models: doctor.gpus.runs === "hugging face" ? PRIVATE_WITH_THE_SIGN_IN : PUBLIC_ONLY,
     };
   },
 });

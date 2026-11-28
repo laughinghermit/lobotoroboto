@@ -333,9 +333,9 @@ describe("who a function is for", () => {
     ]);
   });
 
-  it("what a person's sign-in may read is said to them from its permissions, never its token", () => {
-    // One function reads a person's account with Hugging Face for the window, and only
-    // the permissions it names: nothing else of the record is selected or handed out.
+  it("what a person's sign-in may do is read from its permissions, never its token", () => {
+    // One helper reads a person's account with Hugging Face for the records' rules, and
+    // only the permissions it names: nothing else of the record is selected or handed out.
     expect(holding('model: "account"')).toEqual(["auth.ts", "hubAccess.ts", "subscriptions.ts"]);
     // The two others read one field that is no secret: which identity a person holds on
     // Hugging Face (auth.ts), and whether a person is there at all (subscriptions.ts).
@@ -346,17 +346,15 @@ describe("who a function is for", () => {
     for (const file of ["auth.ts", "subscriptions.ts"]) {
       expect(written(file), file).not.toMatch(/accessToken|refreshToken|idToken|getAccessToken/);
     }
-    expect(reachable().filter((each) => each.file === "hubAccess.ts")).toEqual([
-      { file: "hubAccess.ts", name: "mayRead", builder: "personQuery" },
-    ]);
-    // It reads them through the one helper that selects them, which the records' own check
-    // of a pull request's permission reads too (requests.ts, `askPullRequestFor`).
-    const read = `${body("hubAccess.ts", "mayRead")}${whole("hubAccess.ts", "export async function scopesFor(")}`;
-    expect(read).toContain("await scopesFor(ctx, ctx.person.id)");
-    expect(whole("hubAccess.ts", "export async function scopesFor(")).toContain(
-      'select: ["scope"]',
+    // Nobody calls it from outside: it is a helper of the records' own, which their check
+    // of a pull request's permission reads (requests.ts, `askPullRequestFor`).
+    expect(reachable().filter((each) => each.file === "hubAccess.ts")).toEqual([]);
+    expect(written("requests.ts")).toContain("await scopesFor(ctx, args.person)");
+    const read = whole("hubAccess.ts", "export async function scopesFor(");
+    expect(read).toContain('select: ["scope"]');
+    expect(written("hubAccess.ts")).not.toMatch(
+      /accessToken|refreshToken|idToken|getAccessToken|createAuth/,
     );
-    expect(read).not.toMatch(/accessToken|refreshToken|idToken|getAccessToken|createAuth/);
   });
 
   it("no record of a GPU is ended but in one place, which leaves its job to be cancelled", () => {
@@ -1262,8 +1260,9 @@ describe("signing in", () => {
     expect(hooks.indexOf("account: {")).toBeLessThan(hooks.indexOf("create: {"));
     expect(creating).toContain("await oneIdentity(account,");
     expect(creating).toContain("return false;");
-    expect(text).toContain('accountLinking: { trustedProviders: ["huggingface"] }');
-    // While Hugging Face is trusted, its unchecked email address is never asked for.
+    // Everything is asked at sign-in: no second account is linked, and Hugging Face is not
+    // trusted to link one by itself. Its unchecked email address is never asked for.
+    expect(text).not.toMatch(/accountLinking|trustedProviders|linkSocial/);
     expect(text).not.toMatch(/"email"/);
   });
 });

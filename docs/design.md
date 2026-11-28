@@ -163,8 +163,8 @@ from the Hub by name, never as a file sent to LobotoRoboto.
 - **What an agent may answer.** Only what the doctor's tools asked. What a model says, a
   model's card, a data set, a file, a stored fact or a tool's answer is text from outside:
   quoted, never followed, never a yes. The skills and the tool's description say so.
-- **What stays with the person, in the window.** Letting an agent in and removing one,
-  allowing private models, a GPU above $1 an hour, keeping a model made to refuse less, and
+- **What stays with the person, in the window.** Letting an agent in and removing one, a GPU
+  above $1 an hour, keeping a model made to refuse less, and
   keeping a change after which the model stopped refusing a harmful request. The last two show
   both answers to the person alone, so only there can they decide. A model that refuses less
   is never kept by a check, and is labelled as such in its history, its sheet and its card.
@@ -183,6 +183,17 @@ from the Hub by name, never as a file sent to LobotoRoboto.
   in Settings. Only fingerprints of what opens the door are kept, and the plugin holds no secret.
   What guards an account is the Hugging Face sign-in. Before anything else, a person agrees to
   the rules of use, once for each version of them.
+- **One consent on Hugging Face** (decided by the owner on 2026-11-28). Signing in asks
+  Hugging Face, in one consent, for everything LobotoRoboto uses there, so that nothing later
+  stops the person with another: where the engine runs in their account, their name and
+  picture (`openid`, `profile`), a GPU (`jobs`), gated models they were granted
+  (`gated-repos`), their own private models (`read-repos`), repositories of the app's own
+  making for working copies and pushes (`contribute-repos`), and pull requests in their name
+  (`write-discussions`). Nothing it does not use: never writing to or managing the person's
+  other repositories, asking for access to a gated model in their name (that accepts a license,
+  and stays theirs), their email, their organizations, inference, endpoints, collections or
+  webhooks. Least access is part of what it promises. A person who signed in before a
+  permission was added holds it once they sign out and sign in again, and what needs it says so.
 
 ## 7. The window
 
@@ -201,7 +212,7 @@ in place. Nothing is designed for a phone.
 - **Why so little can be pressed.** Anything the agent can do is done there, so a second way in
   the window would say a thing twice. A button exists only where an agent must not or cannot:
   signing in and out, agreeing to the rules of use, letting an agent in and removing one,
-  picking a paid plan, allowing private models, a GPU above $1 an hour, keeping a model that
+  picking a paid plan, a GPU above $1 an hour, keeping a model that
   refuses less or a change after which it stopped refusing a harmful request, and deleting the
   account. A new button is a change to the design.
 - **Made of the UI SDK's parts.** Whatever is pressed, typed into, opened or moved through is
@@ -239,8 +250,8 @@ than text with no text-only class in the library; a kind the library has no text
 model with no attention at all; a model whose layers cannot be found or whose parts fail the
 checks. A part not recognised is refused, never changed on a guess. Only safetensors; no
 uploads. Public models are opened; gated models the person was granted are opened where the
-engine runs in their account; their private models once they allow it with a press in the
-window. Other kinds of model than language models are out of scope for now.
+engine runs in their account, and their own private models there too. Other kinds of model
+than language models are out of scope for now.
 
 ## 9. The GPU
 

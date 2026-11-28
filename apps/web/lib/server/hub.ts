@@ -5,7 +5,7 @@
 // engine can open it, is the engine's to say: it looks at each one, and says why not when
 // it cannot. Where the engine runs in the person's own Hugging Face account, the search
 // and each look are made with the person's own token: a gated model whose makers let
-// them in can be opened, and their own private models are found once they allowed it.
+// them in can be opened, and their own private models are found, which signing in allows.
 // Where their sign-in has run out, what everyone can see is searched instead. On one
 // computer's own engine, public models only, with nobody's token.
 //

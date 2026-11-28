@@ -394,7 +394,11 @@ describe("the app's look with the person's own access", () => {
     await expect(lookOnTheHub("ada/her-own", TOKEN)).rejects.toThrow(
       SAID.notFoundForYou("ada/her-own"),
     );
-    expect(SAID.notFoundForYou("ada/her-own")).toContain('"Get a model"');
+    // A sign-in from before private models were asked reads none: it is told to sign in again.
+    expect(SAID.notFoundForYou("ada/her-own")).toBe(
+      "No model named ada/her-own was found on Hugging Face that your sign-in may read. If it is a private one of yours, sign out in Settings in the window and sign in again: a sign-in from before LobotoRoboto read private models cannot see it.",
+    );
+    expect(SAID.notFoundForYou("ada/her-own")).not.toMatch(/allow private models/i);
     // With nobody's token, what everyone can see.
     await expect(lookOnTheHub("ada/her-own")).rejects.toThrow(SAID.notFound("ada/her-own"));
     onTheHub({ name: LLAMA, gated: "manual" });
@@ -547,7 +551,7 @@ describe("the repository a pull request is to be opened on", () => {
         (error: unknown) => error as { data?: unknown },
       );
       expect(String(refused?.data)).toBe(
-        'No model repository named some-org/the-model was found on Hugging Face that your sign-in may see. A private one is seen once you allow private models on "Get a model" in the window.',
+        "No model repository named some-org/the-model was found on Hugging Face that your sign-in may see. If it is a private one of yours, sign out in Settings in the window and sign in again: a sign-in from before LobotoRoboto read private models cannot see it.",
       );
       expect(String(refused?.data)).not.toContain("made-up-token");
     }

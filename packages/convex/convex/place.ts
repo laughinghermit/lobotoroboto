@@ -50,15 +50,15 @@ export function mayBegin(access: Access): boolean {
 // kept here, apart from the sign-in, so that a rule can ask it without bringing that along.
 
 /**
- * The one permission more that a person may give, with a press in the window, where the
- * engine runs in their own account: to read their private models. It sends them through
- * Hugging Face's own consent once more (apps/web/lib/allow.ts).
+ * The permission to read the person's private models, asked when they sign in where the
+ * engine runs in their own account: they agree to it once, with the rest, on Hugging Face's
+ * own page, and nothing asks for it later.
  */
 export const PRIVATE_MODELS = "read-repos";
 
 /**
  * The permission to open discussions and pull requests in the person's name. Hugging Face
- * asks "read-repos" besides for a pull request on a private repository.
+ * asks `PRIVATE_MODELS` besides for a pull request on a private repository.
  */
 export const PULL_REQUESTS = "write-discussions";
 
@@ -74,15 +74,4 @@ export function scopesOf(scope: unknown): string[] {
     .split(/[\s,]+/)
     .map((each) => each.trim())
     .filter(Boolean);
-}
-
-/**
- * What a person's sign-in may read on the Hub, from what their account's record names. Only
- * where the engine runs in their own account: elsewhere models are public only.
- */
-export function mayReadWith(scopes: string[]): { gated: boolean; private: boolean } {
-  return {
-    gated: engineIsAJob() && scopes.includes("gated-repos"),
-    private: engineIsAJob() && scopes.includes(PRIVATE_MODELS),
-  };
 }

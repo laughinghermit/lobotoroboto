@@ -100,19 +100,35 @@ describe("what a sign-in asks Hugging Face for", () => {
     const { askedOfHuggingFace, engineIsAJob } = await settings();
     process.env.ENGINE_ON = "huggingface";
     expect(engineIsAJob()).toBe(true);
-    // To start a GPU there, to open the gated models whose makers let the person in, and
-    // to open a pull request in the person's name (2026-11-27), and to keep working copies
-    // in a place of the app's own making.
+    // To start a GPU there, to open the gated models whose makers let the person in, to
+    // read their own private models (asked here, once, since 2026-11-28), to open a pull
+    // request in the person's name (2026-11-27), and to keep working copies in a place of
+    // the app's own making.
     expect(askedOfHuggingFace()).toEqual([
       "openid",
       "profile",
       "jobs",
       "gated-repos",
+      "read-repos",
       "write-discussions",
       "contribute-repos",
     ]);
-    // Never the person's other repositories, their email, or what they are billed.
-    for (const never of ["write-repos", "manage-repos", "read-repos", "email", "read-billing"]) {
+    // Never to write to or manage the person's other repositories, to ask for access to a
+    // gated model in their name, their email, what they are billed, or anything else.
+    for (const never of [
+      "write-repos",
+      "manage-repos",
+      "request-gated-repos",
+      "email",
+      "read-billing",
+      "read-memberships",
+      "inference-api",
+      "read-endpoints",
+      "write-endpoints",
+      "read-collections",
+      "write-collections",
+      "webhooks",
+    ]) {
       expect(askedOfHuggingFace()).not.toContain(never);
     }
     Reflect.deleteProperty(process.env, "ENGINE_ON");
@@ -127,10 +143,10 @@ describe("the permissions an account's record names", () => {
       const asked = askedOfHuggingFace().join(",");
       expect(scopeOnSignIn({ providerId: "huggingface" }, "/callback/:id")).toBe(asked);
       expect(scopeOnSignIn({ providerId: "huggingface", scope: "" }, "/callback/:id")).toBe(asked);
-      // Allowing one more permission writes the record with its own data: left as it is.
-      expect(
-        scopeOnSignIn({ providerId: "huggingface", scope: `${asked},read-repos` }, "/callback/:id"),
-      ).toBeUndefined();
+      // A record made with what Hugging Face granted is left as it is.
+      expect(scopeOnSignIn({ providerId: "huggingface", scope: asked }, "/callback/:id")).toBe(
+        undefined,
+      );
       // A token renewed on its own, or another kind of sign-in: left as it is.
       expect(scopeOnSignIn({ providerId: "huggingface" }, "/get-access-token")).toBeUndefined();
       expect(scopeOnSignIn({ providerId: "huggingface" }, undefined)).toBeUndefined();
@@ -140,24 +156,18 @@ describe("the permissions an account's record names", () => {
     }
   });
 
-  it("say what the sign-in may read: gated models where the engine is a job, private ones only once allowed", async () => {
-    const { mayReadWith, scopesOf, PRIVATE_MODELS } = await settings();
+  it("are made whole on the next sign-in of a person who signed in before private models were asked", async () => {
+    const { scopeOnSignIn, scopesOf, PRIVATE_MODELS } = await settings();
     expect(PRIVATE_MODELS).toBe("read-repos");
-    const signedIn = scopesOf("openid,profile,jobs,gated-repos,contribute-repos");
-    const allowed = scopesOf("openid,profile,jobs,gated-repos,contribute-repos,read-repos");
-    // On one computer's own engine, neither, whatever the record says.
-    expect(mayReadWith(allowed)).toEqual({ gated: false, private: false });
     process.env.ENGINE_ON = "huggingface";
     try {
-      expect(mayReadWith(scopesOf(undefined))).toEqual({ gated: false, private: false });
-      expect(mayReadWith(scopesOf("openid,profile,jobs"))).toEqual({
-        gated: false,
-        private: false,
-      });
-      expect(mayReadWith(signedIn)).toEqual({ gated: true, private: false });
-      expect(mayReadWith(allowed)).toEqual({ gated: true, private: true });
+      // Better Auth hands a sign-in's update no permissions: the record is written with
+      // everything this sign-in asked, the private models among it.
+      const again = scopeOnSignIn({ providerId: "huggingface" }, "/callback/:id");
+      expect(scopesOf(again)).toContain(PRIVATE_MODELS);
       // Written with spaces, as the Hub's own answer has them, it reads the same.
       expect(scopesOf("openid profile read-repos")).toEqual(["openid", "profile", "read-repos"]);
+      expect(scopesOf(undefined)).toEqual([]);
     } finally {
       Reflect.deleteProperty(process.env, "ENGINE_ON");
     }
@@ -204,7 +214,7 @@ describe("one person, one identity on Hugging Face", () => {
     expect(await oneIdentity({ providerId: "huggingface", userId: "ada" }, held)).toBe(false);
   });
 
-  it("is never asked for an email address, while Hugging Face is trusted", async () => {
+  it("is never asked for an email address, and Hugging Face is not trusted to link accounts", async () => {
     const { askedOfHuggingFace, createAuth } = await settings();
     process.env.ENGINE_ON = "huggingface";
     try {
@@ -213,6 +223,6 @@ describe("one person, one identity on Hugging Face", () => {
       Reflect.deleteProperty(process.env, "ENGINE_ON");
     }
     const auth = createAuth({} as never);
-    expect(auth.options.account?.accountLinking?.trustedProviders).toEqual(["huggingface"]);
+    expect(auth.options.account).not.toHaveProperty("accountLinking");
   });
 });

@@ -38,5 +38,6 @@ The rules are in the server's instructions. This skill says how to do this one j
 - Before fetching: the model's size, and that a GPU may start for it.
 - After asking: the answer, quoted, how sure it is, and how it goes on.
 - When a GPU starts: the machine and its price an hour.
-- When the model cannot be opened: the `why`, as it is. A private one opens only after
-  the person allows private models in the window's Settings.
+- When the model cannot be opened: the `why`, as it is. A private one of the person's
+  opens with their sign-in; one made before LobotoRoboto read private models is renewed
+  by signing out in the window's Settings and signing in again.

@@ -29,7 +29,8 @@ function refusal(status: number, doing: string): HuggingFaceRefused {
   }
   if (status === 402) {
     return new HuggingFaceRefused(
-      "Your Hugging Face account has no credit for a GPU. Add some on Hugging Face, then ask again.",
+      "Your Hugging Face account has no credit for a GPU. Add a way to pay in your billing " +
+        "settings on Hugging Face (https://huggingface.co/settings/billing), then ask again.",
     );
   }
   if (status === 403) {

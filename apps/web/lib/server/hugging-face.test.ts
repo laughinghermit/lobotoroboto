@@ -191,7 +191,8 @@ describe("a job in a person's own account", () => {
   it("says in plain words why it could not be started, and never in Hugging Face's own", async () => {
     const said: Record<number, string> = {
       401: "Your sign-in with Hugging Face has run out.",
-      402: "has no credit for a GPU",
+      // Where to set paying up: Hugging Face's own billing settings.
+      402: "has no credit for a GPU. Add a way to pay in your billing settings on Hugging Face (https://huggingface.co/settings/billing)",
       403: "did not let LobotoRoboto start a GPU in your account",
       429: "is busy right now",
       500: "could not start a GPU right now (it answered with 500)",

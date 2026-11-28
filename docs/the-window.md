@@ -17,8 +17,8 @@ is answered in your agent. The foot of the page says that the window is read-onl
 while a GPU works on the model, where it runs and what it costs.
 
 What is pressed in the window is little, and is only what your own rules keep with you:
-signing in and out, letting an agent in and removing one, picking a paid plan, allowing
-private models, a GPU above $1 an hour, committing a change after a model stopped refusing
+signing in and out, letting an agent in and removing one, picking a paid plan, a GPU above
+$1 an hour, committing a change after a model stopped refusing
 a harmful request, and deleting the account.
 
 ## How it is made

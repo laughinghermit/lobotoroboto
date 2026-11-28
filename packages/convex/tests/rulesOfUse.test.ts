@@ -39,8 +39,14 @@ describe("the rules of use", () => {
     expect(text).toMatch(/\breverted\b/);
   });
 
-  it("has a version that is a day", () => {
-    expect(RULES_VERSION).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+  it("has a version that is a day, and which change of that day where there was more than one", () => {
+    expect(RULES_VERSION).toMatch(/^\d{4}-\d{2}-\d{2}(\.[2-9]|\.[1-9]\d+)?$/);
+  });
+
+  it("says that the private models are read with the sign-in, and nothing to allow later", () => {
+    const text = RULES.parts.flatMap((part) => part.lines).join(" ");
+    expect(text).toContain("reading your private models is part of it");
+    expect(text).not.toMatch(/allow it in Settings/);
   });
 
   it("has a new version, or a fingerprint set by hand, whenever its words change", async () => {
@@ -49,7 +55,7 @@ describe("the rules of use", () => {
       now,
       [
         "The words of the rules of use changed (packages/convex/convex/rulesOfUse.ts).",
-        "If the change asks anything new of a person, set RULES_VERSION to today's date: everyone is then asked to agree again.",
+        "If the change asks anything new of a person, set RULES_VERSION to today's date (where it already is today's, add .2, then .3): everyone is then asked to agree again.",
         "If it asks nothing new of a person (a typo, a clearer word), keep RULES_VERSION as it is.",
         `Either way, set RULES_FINGERPRINT to "${now}".`,
       ].join("\n"),

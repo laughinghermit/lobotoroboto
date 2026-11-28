@@ -13,14 +13,17 @@
 
 export type RulesPart = { heading: string; lines: string[] };
 
-/** The version of the rules a person agrees to: the day they last changed what they ask. */
-export const RULES_VERSION = "2026-11-28";
+/**
+ * The version of the rules a person agrees to: the day they last changed what they ask,
+ * with ".2", ".3" after it for a second or third change of the same day.
+ */
+export const RULES_VERSION = "2026-11-28.2";
 
 /**
  * The sha256 of the rules' words, in hex, as they stood when `RULES_VERSION` was last
  * decided. Set by hand: see the test's message.
  */
-export const RULES_FINGERPRINT = "443ac4d3a93649fe4cc1d728075f4613f494129214889c4bc02e4f4a75bba53b";
+export const RULES_FINGERPRINT = "1f1cc8d53e445e63ebb815f2bd367c5f315f1b7ac7dae77b87b251b35fdff6e0";
 
 export const RULES: { title: string; parts: RulesPart[] } = {
   title: "Rules of use",
@@ -89,7 +92,7 @@ export const RULES: { title: string; parts: RulesPart[] } = {
     {
       heading: "Your account and your records",
       lines: [
-        "You sign in with Hugging Face. LobotoRoboto reads your private models there only once you allow it in Settings.",
+        "You sign in with Hugging Face, and agree there once to what LobotoRoboto may do in your account: reading your private models is part of it. It asks for nothing it does not use.",
         "LobotoRoboto keeps records of your models, their commits and their checks, the words you typed as requests and as your yes, and your facts.",
         "It does not keep a model's files: those stay in your own Hugging Face account. What a model answered to the harmful requests of the safety check is shown to you alone.",
         "Your agent reads what LobotoRoboto tells it, and the company that makes your agent receives what it reads, under your agreement with them.",

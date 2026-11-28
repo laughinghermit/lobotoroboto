@@ -15,9 +15,7 @@ import * as L from "@/components/looks";
 import { Head, Page } from "@/components/page";
 import { DeleteAccount } from "@/components/removal";
 import { Trouble } from "@/components/sheets";
-import { allowPrivateModels } from "@/lib/allow";
 import { authClient } from "@/lib/auth-client";
-import { engineIsAJob } from "@/lib/engine-on";
 import { useQuery } from "@/lib/live";
 import { clock } from "@/lib/words";
 import { sentence } from "@/lib/yes";
@@ -51,50 +49,11 @@ export function Settings({ name }: { name: string | null }) {
             </span>
             <Chevron />
           </Link>
-          <PrivateModels />
           <DeleteAccount.Row />
         </div>
         <DeleteAccount.Question />
       </section>
     </Page>
-  );
-}
-
-/**
- * Whether LobotoRoboto may read the person's private models: Hugging Face's own consent,
- * which only the person can give. Only where the engine is a job in their own account;
- * on one computer's own engine there is nothing to allow.
- */
-function PrivateModels() {
-  const mayRead = useQuery(api.hubAccess.mayRead, engineIsAJob() ? {} : "skip");
-  const [trouble, setTrouble] = useState<string | null>(null);
-
-  async function allow() {
-    setTrouble(null);
-    try {
-      await allowPrivateModels();
-    } catch (error) {
-      setTrouble(sentence(error, NOT_THROUGH));
-    }
-  }
-
-  if (!engineIsAJob() || !mayRead) return null;
-  return (
-    <>
-      <div className={L.row}>
-        <span className={L.grow}>
-          {mayRead.private
-            ? "LobotoRoboto may read your private models."
-            : "LobotoRoboto does not read your private models."}
-        </span>
-        {mayRead.private ? null : (
-          <Button className={L.btnPlainSmall} onClick={allow}>
-            Allow private models
-          </Button>
-        )}
-      </div>
-      <Trouble>{trouble}</Trouble>
-    </>
   );
 }
 

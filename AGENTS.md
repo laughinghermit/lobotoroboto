@@ -175,8 +175,9 @@ reads this file through `CLAUDE.md`.
 - The data a model is trained on comes from the Hub too, by name, never as a file sent to
   LobotoRoboto.
 - Public models are opened. Where the engine runs in the person's own account, gated
-  models they were granted are opened too, and their private models once they allow it
-  with a press in the window.
+  models they were granted are opened too, and their own private models: signing in asks
+  Hugging Face for everything LobotoRoboto uses there, once, and nothing later asks for
+  more. It asks for nothing it does not use.
 
 ### The GPU
 
@@ -245,8 +246,7 @@ reads this file through `CLAUDE.md`.
   your agent."), with no buttons. Buttons exist only for picking a paid plan and for what
   these rules keep with the person: signing in and out, agreeing to the rules of use (a
   checkbox and a button, once for each version of the rules, before anything else can be
-  done), letting an agent in and removing one, allowing private models (what LobotoRoboto may read of their Hugging Face
-  account), a GPU above $1 an hour, keeping a model that refuses less or a change after
+  done), letting an agent in and removing one, a GPU above $1 an hour, keeping a model that refuses less or a change after
   which it stopped refusing a harmful request (with both answers), and deleting the
   account. A new button is a change to the design.
 - Simple and minimal: a person good with AI and not technical understands each screen at

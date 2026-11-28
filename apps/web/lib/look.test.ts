@@ -1187,9 +1187,7 @@ describe("the window only shows", () => {
         // Letting an agent in: the person's one answer, theirs alone, in the window.
         "components/connect.tsx: Allow",
         "components/connect.tsx: Do not allow",
-        // Settings: removing an agent that was let in, Hugging Face's own consent, signing
-        // out, the plan.
-        "components/pages.tsx: Allow private models",
+        // Settings: removing an agent that was let in, signing out, the plan.
         "components/pages.tsx: Remove",
         "components/pages.tsx: Sign out",
         "components/pages.tsx: Subscribe for {plan.price}",

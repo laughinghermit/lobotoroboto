@@ -25,7 +25,7 @@ export const INSTRUCTIONS = [
   "",
   "A GPU up to $1 an hour starts by itself when work needs it, and stops after five idle minutes. Hugging Face bills the person by the minute: tell them its price, as `job` says it.",
   "",
-  "Only the person can do these, in the window: agree to the rules of use (until then every tool says where), let an agent in or remove one, subscribe, allow private models, delete the account (all in Settings), start a GPU above $1 an hour, and keep a change after a model stopped refusing a harmful request (on the model's page). Tell them where. Never look for another way.",
+  "Only the person can do these, in the window: agree to the rules of use (until then every tool says where), let an agent in or remove one, subscribe, delete the account (all in Settings), start a GPU above $1 an hour, and keep a change after a model stopped refusing a harmful request (on the model's page). Tell them where. Never look for another way.",
   "",
   "A model changed to refuse less is never committed by itself: after the full check-up only the person commits it, on the model's page.",
   "",

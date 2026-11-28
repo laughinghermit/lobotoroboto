@@ -978,8 +978,8 @@ def _plainly_for(to: str) -> Callable[[Exception], Refused]:
         if status == 403:
             return Refused(
                 f"Hugging Face did not let LobotoRoboto open a pull request on {to} in your "
-                "name. Sign in again in the window and allow it (for a private repository, "
-                "allow private models too), then ask again. Nothing was opened."
+                "name. Sign out in Settings in the window and sign in again, agreeing to what "
+                "Hugging Face asks, then ask again. Nothing was opened."
             )
         if status == 404:
             return Refused(

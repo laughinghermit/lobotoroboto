@@ -42,7 +42,8 @@ export function SignIn({ back = "/" }: { back?: `/${string}` }) {
           // Where the engine runs in the person's own account, a sign-in asks for more
           // than a name. It is said as one short list, each line a thing LobotoRoboto can
           // then do there, in the person's own terms: a list is read at a glance, and a
-          // paragraph is not. Hugging Face's own page lists the same before they agree.
+          // paragraph is not. Hugging Face's own page lists the same before they agree, and
+          // it is the one consent: nothing later asks for more (docs/design.md, "Consent").
           <>
             {/* What a person needs, said before what signing in allows. */}
             <p className={L.fineLone}>
@@ -54,6 +55,7 @@ export function SignIn({ back = "/" }: { back?: `/${string}` }) {
               <ul className={L.canGroup}>
                 <li className={L.canRow}>See your name and picture</li>
                 <li className={L.canRow}>Open gated models you have access to</li>
+                <li className={L.canRow}>Open your private models</li>
                 <li className={L.canRow}>
                   Run a GPU for your models, which Hugging Face bills to you by the minute
                 </li>

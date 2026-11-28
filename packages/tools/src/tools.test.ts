@@ -69,7 +69,7 @@ import { push } from "./publish";
 import { remove } from "./remove";
 import { entriesOf } from "./repository-log";
 import { revert } from "./revert";
-import { PRIVATE_AFTER_A_PRESS, search as searchTool } from "./search";
+import { PRIVATE_WITH_THE_SIGN_IN, search as searchTool } from "./search";
 import {
   type PullChecked,
   type PullCompared,
@@ -3034,9 +3034,12 @@ describe("search", () => {
       ["private", true],
     ]);
     expect(there.found[0]?.why_not).toBe(notLetIn);
-    expect(there.private_models).toBe(PRIVATE_AFTER_A_PRESS);
-    expect(PRIVATE_AFTER_A_PRESS).toContain("the window's Settings");
-    expect(PRIVATE_AFTER_A_PRESS).toContain("Their agent cannot.");
+    // The sign-in reads them: nothing more is pressed, and a sign-in from before is renewed.
+    expect(there.private_models).toBe(PRIVATE_WITH_THE_SIGN_IN);
+    expect(PRIVATE_WITH_THE_SIGN_IN).toContain(
+      "sign out in Settings in the window and sign in again",
+    );
+    expect(PRIVATE_WITH_THE_SIGN_IN).not.toMatch(/allow private models|press/i);
     const here = await searchTool.run(world(null, seen, { found }).doctor, ada, {});
     expect(here.private_models).toBe(
       "Gated and private models are opened only where the engine runs in your own Hugging Face account.",
