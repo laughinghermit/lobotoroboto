@@ -1,0 +1,594 @@
+/* The window's look: a read-only terminal, in LobotoRoboto's own hand, and borrowing no
+   one's shapes. It only shows: whatever is asked or answered is done in the person's own
+   agent.
+
+   It is written in Tailwind CSS (v4). The measures below are its theme, the one place
+   they are declared; the components carry utilities made from them, and a class outside
+   them does not exist: Tailwind's own scales of size, colour, room and corners are
+   switched off (`--*: initial`). lib/look.test.ts reads this file and the components'
+   classes and holds both to what follows.
+
+   Every colour means one thing, and is used for nothing else. Blue (tap): yours to press,
+   or it waits for you. Green (ok): done, and as it should be. Amber (warn): a check found
+   something, look at it first. Red (cannot-undo): it cannot be taken back. All else is ink
+   and grey. Quotation marks stand round the words of somebody else: the model's own words.
+
+   One flat surface: one ground for the whole window, and nothing on it stands in a box
+   of its own: no card, no raised sheet, no shadow. Its parts are told apart by room, a
+   heading and a fine rule. Only what is pressed or typed in has a shape. Nothing opens
+   on top of the window, and nothing dims it. Corners are calm: a control is a control,
+   not a pill.
+
+   What everything here is held to:
+   - One unit, the rem, sizes everything: letters, room, marks, buttons and corners. It
+     follows the window: an eightieth of its width, never under the size a person set
+     in their browser (16 where they set none), and never over twice it. So the window
+     is a terminal of a fixed number of columns, about 133 across, between 1280 and 2560
+     wide, and the same screen is shown larger or smaller. The owner, 2026-11-26: "It
+     needs to fit the users window dynamically", "dynamic siszing so no empty space".
+     Nothing but a fine line (1 or 2) is written in pixels. The numbers below are in
+     sixteenths of the unit, which are pixels where a window is 1280 wide or less.
+   - Room comes in quarters of the unit: 4, 8, 12, 16, 20, 24, 32, 40, 48. What belongs
+     together sits closer than what does not. Sizes are steps of 4 as well. They are the
+     spacing keys below: a key is a number of quarters (`p-3` is 12), and a few are
+     named for what they measure (bar, gutter, by) or are counted in letters (c1, c2).
+   - One face, Geist Mono, as a terminal has one: the window, the model's own words, and
+     a code. A model's words are told apart by their quotation marks and by the full ink.
+     Four sizes of letters, each with one height of line: body, 16 on 24, which is every
+     line of the window; small, 14 on 20, for what is said beside it (a time, the status
+     line, a note); head, 20 on 24, for a page's name and the window's own; and sign, 24
+     on 32, for the sign-in screen. Three weights: 400 (plain), 500 (medium), 600 (strong).
+   - Three corners: 4, 8 and 12 (sm, md, lg). Round is for dots.
+   - A main button is 40 high and a small one 32. A field is as high as the button beside
+     it. Under a finger, whatever can be pressed is at least 44 high.
+   - A line of reading is at most 75 letters long. A page's parts fill their pane.
+   - The window fills the browser's window, whatever its size. From 1100 wide it is laid
+     out in two panes: the list of models, and the page, parted by one fine vertical rule,
+     the edge a person drags to make the list wider (a fifth of the window unless they
+     size it, between 14 and 36 hundredths, the page never under half). The list is shut
+     and opened as in an editor of code: the edge dragged past its middle, Enter, or a
+     double-click on it. Each pane moves by itself when it holds a lot. With less room
+     the list is 240 wide.
+   - The window has a first line and a last line across both panes, as a terminal's
+     screen has, each of one height that follows the letters and each parted from what
+     is between them by a fine rule: at the top the window's name and the page's, with
+     what the page says of itself at the far end, and at the foot what is the person's
+     own (Settings) and the status line, which says once what the page is.
+   - A model's history has a first column for whom a line is from, 8 letters wide: "You"
+     before the person's own lines, "Agent" before the agent's, once for a run of its
+     lines. It has no ground and no edge; it holds those two words and no other.
+   - A page begins at its left gutter (40) and is never centred. A model's history is
+     measured in letters: a line, half a line between events, a line before a line that
+     begins a request, and two letters for the column of marks.
+   - The three screens of a change (the question, the work, the end) hold few words: 60
+     at most, counted on what a change puts on the page, your own sentence included.
+     The window's own lines (its first and last line, and the list) are the same on
+     every screen and are not counted: together they hold 20 words at most.
+   - Words stand at least 4.5 to 1 against their ground, and marks 3 to 1. That holds
+     while a thing is pointed at or pressed too: its words never fade.
+   - A page draws no box. A ground, a shadow or an edge all around belongs to the
+     window's own panes, to what is pressed or typed in, and to a few small marks. The
+     test names each of them, and a new one is a change to the design.
+   - No colour is written outside the theme below.
+
+   The UI SDK brings behaviour and no look. The little CSS it needs lives in its own
+   layer, which is named first so that everything here is stronger. */
+@layer ui-sdk;
+@layer theme, base, components, utilities;
+
+/* Tailwind's theme and its utilities, and not its preflight: the few element rules the
+   window needs are in the base layer below, as the plain stylesheet had them. */
+@import "tailwindcss/theme.css" layer(theme);
+@import "tailwindcss/utilities.css" layer(utilities);
+
+/* The window's own widths. Panes from 1100; below 720 the list becomes two rows. */
+@custom-variant panes (@media (min-width: 1100px));
+@custom-variant below-panes (@media (max-width: 1099px));
+@custom-variant mid (@media (min-width: 721px) and (max-width: 1099px));
+@custom-variant narrow (@media (max-width: 720px));
+/* Under a finger. */
+@custom-variant coarse (@media (pointer: coarse));
+/* A control that is switched off. */
+@custom-variant off (&:is(:disabled, [data-disabled]));
+
+@theme static {
+  --*: initial;
+
+  /* One face. */
+  --font-mono: var(--font-geist-mono), ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+
+  /* Four sizes of letters, each with its one height of line. */
+  --text-small: 0.875rem;
+  --text-small--line-height: 1.25rem;
+  --text-body: 1rem;
+  --text-body--line-height: 1.5rem;
+  --text-head: 1.25rem;
+  --text-head--line-height: 1.5rem;
+  --text-sign: 1.5rem;
+  --text-sign--line-height: 2rem;
+  --tracking-sign: -0.024em;
+  --tracking-word: -0.03em;
+
+  /* Three weights. */
+  --font-weight-plain: 400;
+  --font-weight-medium: 500;
+  --font-weight-strong: 600;
+
+  /* Three corners, and round for dots. */
+  --radius-sm: 0.25rem;
+  --radius-md: 0.5rem;
+  --radius-lg: 0.75rem;
+  --radius-full: 50%;
+
+  /* Room and sizes, in quarters of the unit: a key is a number of quarters. Then the
+     fine line (px) and the 2 that seats a mark on its line (hair); letters (c1 is one
+     letter's width, c35 three and a half); and the measures the window is named by. */
+  --spacing-0: 0;
+  --spacing-1: 0.25rem;
+  --spacing-2: 0.5rem;
+  --spacing-3: 0.75rem;
+  --spacing-4: 1rem;
+  --spacing-5: 1.25rem;
+  --spacing-6: 1.5rem;
+  --spacing-8: 2rem;
+  --spacing-9: 2.25rem;
+  --spacing-10: 2.5rem;
+  --spacing-11: 2.75rem;
+  --spacing-12: 3rem;
+  --spacing-14: 3.5rem;
+  --spacing-16: 4rem;
+  --spacing-18: 4.5rem;
+  --spacing-24: 6rem;
+  --spacing-60: 15rem;
+  --spacing-px: 1px;
+  --spacing-hair: 2px;
+  --spacing-c05: 0.5ch;
+  --spacing-c1: 1ch;
+  --spacing-c15: 1.5ch;
+  --spacing-c2: 2ch;
+  --spacing-c3: 3ch;
+  --spacing-c35: 3.5ch;
+  --spacing-c10: 10ch;
+  --spacing-c20: 20ch;
+  /* The height of the window's first and last line: its names at the top, and at the
+     foot what is the person's own and the status line. It follows the letters. */
+  --spacing-bar: 3rem;
+  /* The room at a page's sides, and at the sides of the window's first and last line. */
+  --spacing-gutter: 2.5rem;
+  /* The first column of a model's history, which says whom a line is from: "Agent", the
+     longer of its two words, and room before the mark. In letters, as the column of marks
+     is. */
+  --spacing-by: 8ch;
+  /* What the history's lines are measured in: where a line's words begin, where a line
+     from the mark runs, and the hang of a line that is shut under another. */
+  --spacing-moment: calc(var(--spacing-by) + 3ch);
+  --spacing-thread: calc(var(--spacing-by) + 1ch);
+  --spacing-inside: calc(var(--spacing-by) + 6ch);
+  /* Whatever on a model's page is brought into view comes to stand under the name that
+     stays at the top, and not behind it. */
+  --spacing-scroll: calc(var(--spacing-bar) + 1rem);
+
+  /* A line of reading is at most 75 letters; two lines on the sign-in are narrower. */
+  --container-read: 75ch;
+  --container-tell: 40ch;
+  --container-lone: 48ch;
+  --container-strip: 60ch;
+
+  --default-transition-duration: 150ms;
+  --default-transition-timing-function: ease;
+
+  /* The colours, and what each means. Ink is the words; note is the second ink, for what
+     is said beside; mark is the third, for marks and edges, never for words (it is 3 to 1
+     against the ground, not 4.5). */
+  --color-ground: #ffffff;
+  --color-side: #f6f7f9;
+  --color-fill: #f1f3f6;
+  --color-ink: #0f1524;
+  --color-note: #5a6274;
+  --color-mark: #7d8494;
+  --color-line: rgba(15, 21, 36, 0.1);
+  --color-hair: rgba(15, 21, 36, 0.06);
+  --color-edge: rgba(15, 21, 36, 0.22);
+  --color-pick: rgba(15, 21, 36, 0.065);
+  /* Blue: yours to press, or it waits for you. */
+  --color-tap: #2a45e6;
+  /* Blue as the ground of a button. In the dark it is deeper than blue words are. */
+  --color-tap-ground: #2a45e6;
+  --color-tap-ink: #ffffff;
+  /* What lies over a button with a ground while it is pointed at, and while it is
+     pressed. It moves the ground away from the words, never the words toward the ground. */
+  --color-tap-over: rgba(0, 0, 0, 0.12);
+  --color-tap-press: rgba(0, 0, 0, 0.24);
+  /* Green: done, and as it should be. */
+  --color-ok: #17804d;
+  /* Amber: a check found something. */
+  --color-warn: #8a5300;
+  /* Amber as a mark, never as words: a dot or a fine line, where words would be warn. */
+  --color-warn-mark: #b46a08;
+  /* Red: it cannot be taken back. */
+  --color-cannot-undo: #c62636;
+  /* What you marked with the pointer. */
+  --color-marked: rgba(42, 69, 230, 0.18);
+}
+
+/* What the window is in the dark, and for someone who asked their computer for more
+   contrast: the same names, other values. */
+:root {
+  color-scheme: light dark;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --color-ground: #14161c;
+    --color-side: #0f1116;
+    --color-fill: #1e2129;
+    --color-ink: #eceef4;
+    --color-note: #a3abbb;
+    --color-mark: #6b7385;
+    --color-line: rgba(236, 238, 244, 0.11);
+    --color-hair: rgba(236, 238, 244, 0.07);
+    --color-edge: rgba(236, 238, 244, 0.26);
+    --color-pick: rgba(236, 238, 244, 0.08);
+    --color-tap: #93a4ff;
+    --color-tap-ground: #4f67f5;
+    --color-tap-ink: #ffffff;
+    --color-marked: rgba(147, 164, 255, 0.3);
+    --color-ok: #4cc38a;
+    --color-warn: #f0b35a;
+    --color-warn-mark: #f0b35a;
+    --color-cannot-undo: #ff6b61;
+  }
+}
+
+/* For someone who asked their computer for more contrast: grey words turn nearly to ink,
+   and every line and edge grows firmer. */
+@media (prefers-contrast: more) {
+  :root {
+    --color-note: #333a4a;
+    --color-mark: #5a6274;
+    --color-line: rgba(15, 21, 36, 0.32);
+    --color-hair: rgba(15, 21, 36, 0.22);
+    --color-edge: rgba(15, 21, 36, 0.6);
+  }
+}
+
+@media (prefers-contrast: more) and (prefers-color-scheme: dark) {
+  :root {
+    --color-note: #d5d9e3;
+    --color-mark: #a3abbb;
+    --color-line: rgba(236, 238, 244, 0.34);
+    --color-hair: rgba(236, 238, 244, 0.24);
+    --color-edge: rgba(236, 238, 244, 0.62);
+  }
+}
+
+/* A narrow window has less room at a page's sides: the window's own, and what it holds. */
+@media (max-width: 720px) {
+  .win {
+    --spacing-gutter: 1rem;
+  }
+}
+
+/* What Tailwind has no word for, said once, from the theme. The few edges that are drawn
+   inside a thing, so that nothing grows by them, are plain box-shadows: Tailwind's own
+   shadows are made of five layers, and these are one. */
+@utility box-edge {
+  box-shadow: inset 0 0 0 1px var(--color-edge);
+}
+
+@utility box-face {
+  box-shadow: inset 0 0 0 1px var(--color-line);
+}
+
+@utility box-rule {
+  box-shadow: inset 0 1px 0 var(--color-line);
+}
+
+@utility box-over {
+  box-shadow: inset 0 0 0 6rem var(--color-tap-over);
+}
+
+@utility box-press {
+  box-shadow: inset 0 0 0 6rem var(--color-tap-press);
+}
+
+@utility box-ring {
+  box-shadow: inset 0 0 0 2px var(--color-note);
+}
+
+/* A button answers the pointer and the press with its edge, its ground and its dimming. */
+@utility transition-press {
+  transition:
+    box-shadow var(--default-transition-duration),
+    background-color var(--default-transition-duration),
+    opacity var(--default-transition-duration);
+}
+
+@utility box-gone {
+  box-shadow: none;
+}
+
+@utility font-inherit {
+  font: inherit;
+}
+
+@utility justify-self-begin {
+  justify-self: start;
+}
+
+@utility underline-near {
+  text-underline-offset: 0.2em;
+}
+
+@utility outline-offset-near {
+  outline-offset: var(--spacing-1);
+}
+
+/* The element rules of the window: what a bare tag looks like. Nothing here is a class. */
+@layer base {
+  * {
+    box-sizing: border-box;
+    scrollbar-width: thin;
+    scrollbar-color: var(--color-edge) transparent;
+  }
+
+  html,
+  body {
+    height: 100%;
+  }
+
+  /* The window is a terminal of a fixed number of columns. One unit sizes everything in
+     it: an eightieth of the window's width, never under the size a person set in their
+     browser (16 where they set none), and never over twice it. Letters, room, marks and
+     buttons are all written in that unit (rem) or in letters (ch), so a window between
+     1280 and 2560 wide shows the same screen, larger or smaller, and nothing in it is
+     left over. */
+  html {
+    font-size: clamp(100%, 1.25vw, 200%);
+  }
+
+  body {
+    margin: 0;
+    background: var(--color-ground);
+    color: var(--color-ink);
+    font: 400 1rem / 1.5rem var(--font-mono);
+    /* No weight and no slant is ever made up: a face that has none is shown as it is. */
+    font-synthesis: none;
+    accent-color: var(--color-tap);
+    -webkit-font-smoothing: antialiased;
+    -webkit-tap-highlight-color: transparent;
+    text-rendering: optimizeLegibility;
+  }
+
+  ::selection {
+    background: var(--color-marked);
+  }
+
+  p,
+  h1,
+  h2,
+  h3,
+  dl,
+  dd,
+  ul,
+  ol {
+    margin: 0;
+  }
+
+  /* A heading breaks into lines of like length, and a paragraph leaves no word alone on
+     its last line. */
+  h1,
+  h2 {
+    text-wrap: balance;
+  }
+
+  p {
+    text-wrap: pretty;
+  }
+
+  ul,
+  ol {
+    padding: 0;
+    list-style: none;
+  }
+
+  small {
+    font-size: 0.875rem;
+    line-height: 1.25rem;
+  }
+
+  a {
+    color: var(--color-tap);
+    text-decoration: none;
+    font-weight: 500;
+  }
+
+  a:hover {
+    text-decoration: underline;
+    text-underline-offset: 0.2em;
+  }
+
+  button {
+    font: inherit;
+    color: inherit;
+    background: none;
+    border: 0;
+    padding: 0;
+    cursor: pointer;
+  }
+
+  button:disabled,
+  button[data-disabled],
+  button[data-pending] {
+    cursor: default;
+  }
+
+  /* Where the keyboard is. The ring takes the corners of what it is around. */
+  :focus-visible {
+    outline: 2px solid var(--color-tap);
+    outline-offset: 2px;
+  }
+
+  /* Someone else's words stand in quotation marks: what a model says, and the text it
+     reads. There is one face, so the marks and the full ink tell them apart. */
+  q {
+    quotes: "\201C" "\201D" "\2018" "\2019";
+  }
+}
+
+/* What no row of utilities can say, because it depends on what stands beside it or under
+   it. Each is short, and built from the theme alone. */
+@layer components {
+  /* Whom a line of a history is from, in the column before the marks, level with the
+     line's first row. "You": in the ink, a little heavier, as the person's own words are.
+     "Agent": in the note's ink. For the agent's lines that follow one another, the first
+     carries the word: on the next ones it leaves the page and stays for a screen reader,
+     which is told whom each line is from. A line of the person's, or one that is
+     neither's, ends the run. How an earlier request ended is the agent's: its word hangs
+     in the same column, and what is shut under that line keeps its place under the words. */
+  .by {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: var(--spacing-by);
+    color: var(--color-note);
+    line-height: 1.5rem;
+    white-space: nowrap;
+  }
+
+  [data-who="you"] > .by,
+  .event[data-who="you"] > .by {
+    color: var(--color-ink);
+    font-weight: 500;
+  }
+
+  .moment[data-who="agent"] + .moment[data-who="agent"] > .by,
+  .event[data-who="agent"] + .event[data-who="agent"] > .by {
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .moment .ended > .by {
+    left: calc(-1 * var(--spacing-moment));
+  }
+
+  .inside > .event > .by {
+    left: calc(-1 * var(--spacing-inside));
+  }
+
+  /* A list is ruled, like a page: no box around it, a fine line between its rows. The line
+     is drawn inside the row, so every row is 48 high or a step of 4 more. Under a heading,
+     a list begins as near to it as a line of words would, and ends as one would. The rest
+     of a long list opens in place, as more of the same list. */
+  .row {
+    display: flex;
+    width: 100%;
+    align-items: center;
+    gap: var(--spacing-3);
+    padding-block: var(--spacing-3);
+    text-align: left;
+    font-weight: 400;
+    color: var(--color-ink);
+  }
+
+  .row + .row,
+  .group > .rest > .row:first-child {
+    box-shadow: inset 0 1px 0 var(--color-line);
+  }
+
+  .section > .group > .row:first-child {
+    padding-top: 0;
+  }
+
+  .section > .group > .row:last-child,
+  .section > .group > .rest > .row:last-child {
+    padding-bottom: 0;
+  }
+
+  /* The gauge's strip: one cell for each of the model's layers, as many as the records
+     say (`--n`). It is never wider than 60 letters: a cell is one letter wide while there
+     is room, and narrower after that (the most layers it is drawn for is 128). */
+  .strip {
+    display: grid;
+    grid-template-columns: repeat(var(--n), minmax(0, 1fr));
+    gap: 1px;
+    width: min(100%, var(--container-strip), calc(var(--n) * 1.25ch));
+  }
+
+  /* A mark drawn in strokes, 16 wide beside words. Where it stands alone it says its own
+     size, and where it points it turns. */
+  .i {
+    width: 1rem;
+    height: 1rem;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 2.2;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    flex: none;
+    vertical-align: -2px;
+  }
+
+  /* How far a job is. Ink, not blue: blue stays the sign for what you can click. It dims
+     nothing and has no edge but a fine one where the system forces its colours. The UI
+     SDK's track holds the indicator, which a job moves along, or, while it is not known
+     how far, carries along the track. */
+  .bar {
+    height: 0.25rem;
+    border-radius: 0.25rem;
+    background: var(--color-fill);
+    overflow: hidden;
+    margin: 0.25rem 0 1rem;
+  }
+
+  .bar > * {
+    display: block;
+    height: 100%;
+    background: var(--color-ink);
+    border-radius: 0.25rem;
+    transition: width 0.4s;
+  }
+
+  .bar[data-indeterminate] > * {
+    width: 32%;
+    animation: along 1.6s ease-in-out infinite;
+  }
+}
+
+@keyframes along {
+  from {
+    translate: -100%;
+  }
+  to {
+    translate: 320%;
+  }
+}
+
+/* For someone who asked their computer for less motion: nothing slides, and nothing moves
+   by itself. */
+@media (prefers-reduced-motion: reduce) {
+  .bar > * {
+    transition: none;
+  }
+
+  .bar[data-indeterminate] > * {
+    animation: none;
+    width: 100%;
+    opacity: 0.35;
+  }
+}
+
+/* Where a system forces its own few colours, grounds and shadows are taken away. What was
+   told apart by them gets a real edge, in the system's own colour. A bar says something by
+   its colour alone: it keeps one. */
+@media (forced-colors: active) {
+  .bar {
+    border: 1px solid;
+  }
+
+  .bar > * {
+    forced-color-adjust: none;
+  }
+}

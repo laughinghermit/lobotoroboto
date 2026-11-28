@@ -1,0 +1,213 @@
+// A check of the thin first version, from end to end, against the three programs running
+// on this computer (`pnpm dev`): Convex, the engine and the app.
+//
+//   node e2e/first-version.ts
+//
+// signs a made-up person in, in a real Chrome, and shows the first steps. One press
+// lets their agent in with one press of "Allow". Then it acts as that
+// agent through the door: the door is shut without a token and opens with one, onto exactly
+// the tools that the package names. The agent opens a model, waits while it is fetched,
+// and asks it something; the window shows the model. Someone else sees none of it. Last,
+// whoever is not signed in can read the rules of use. It says what it finds and stops at the
+// first thing that is wrong.
+
+import type { Door } from "./window.ts";
+import {
+  aChrome,
+  aToken,
+  call,
+  firstAndLast,
+  gotThroughTheDoor,
+  labelsHold,
+  letAgentIn,
+  MODEL,
+  must,
+  nothingOnTop,
+  onlyButtons,
+  pressesOf,
+  SITE,
+  say,
+  seesTheModel,
+  sheet,
+  signedIn,
+  theDoor,
+  toolNames,
+} from "./window.ts";
+
+const PROMPT = "The capital of Tanzania is";
+
+/** Asks the door for its tools, with the given headers: only what the door answers. */
+async function rawList(headers: Record<string, string>): Promise<Response> {
+  return await fetch(`${SITE}/api/mcp`, {
+    method: "POST",
+    headers: {
+      "content-type": "application/json",
+      accept: "application/json, text/event-stream",
+      ...headers,
+    },
+    body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list", params: {} }),
+  });
+}
+
+const { browser, page } = await aChrome();
+const other = await aChrome();
+let door: Door | undefined;
+let otherDoor: Door | undefined;
+try {
+  say("A made-up person signs in, in a real Chrome, and meets the first steps");
+  await signedIn(page);
+  const start = sheet(page, "Tell your agent what you want");
+  await start.waitFor();
+  must(
+    (await start.getByText("Your own AI agent does the work. Claude Code first.").count()) === 1,
+    "it says that the person's own agent does the work",
+  );
+  must(
+    (await start.locator("ol.todo > li").count()) === 3,
+    "it gives three things to do, and no more",
+  );
+  must(
+    ((await page.locator("pre.code").textContent()) ?? "").includes(
+      "claude --plugin-dir ./plugin",
+    ) && (await page.getByText(/LOBOTOROBOTO_KEY|lbt_/).count()) === 0,
+    "the line that starts the agent stands there, and no code is in it or anywhere",
+  );
+  await firstAndLast(page);
+  await onlyButtons(page, "the first steps", []);
+
+  say("The agent signs in through the browser: one press of 'Allow' in the window");
+  let agent = null as Awaited<ReturnType<typeof letAgentIn>> | null;
+  must(
+    (await pressesOf(async () => {
+      agent = await letAgentIn(page, "first-version-check");
+    })) === 1,
+    "it is one press",
+  );
+  if (!agent) throw new Error("No agent was let in");
+  const code = agent.access;
+  must(await nothingOnTop(page), "nothing opened on top of the window");
+
+  say("The door");
+  const refused = await rawList({});
+  must(refused.status === 401, "is shut without a token");
+  const wrong = await rawList({ authorization: `Bearer ${code}x` });
+  must(wrong.status === 401, "is shut with a wrong token");
+  door = await theDoor(code, "first-version-check");
+  const listed = (await door.listTools()).tools.map((tool) => tool.name).sort();
+  const named = toolNames().sort();
+  must(
+    named.length === 19 && listed.join(",") === named.join(","),
+    `opens with the token, onto exactly the tools that the package names (${named.length}): ${listed.join(", ")}`,
+  );
+  const told = door.getInstructions() ?? "";
+  must(
+    told.includes("Start with `models`") && told.includes("which only shows"),
+    "and tells the agent where to start, and that the window only shows",
+  );
+  const first = await call(door, "models", {});
+  must(
+    first.models.length === 0 && first.waiting.length === 0 && /search|examine/.test(first.next),
+    "`models` says that there is no model yet, and what to do first",
+  );
+
+  say(`The agent looks at ${MODEL}`);
+  await gotThroughTheDoor(door);
+  say(`The agent asks it: ${PROMPT}`);
+  const answered = await call(door, "examine", { model: MODEL, prompt: PROMPT });
+  must(answered.likely_next.length > 0, "the model says what comes next");
+  say(
+    `  it says “${answered.continuation.trim()}”, ${Math.round(answered.likely_next[0].probability * 100)}% sure of its first piece`,
+  );
+
+  say("The person sees it");
+  await seesTheModel(page);
+  must(
+    (await page.locator("nav.side a.model").count()) === 1,
+    "the model is in the window's list of the person's models",
+  );
+  const fold = page.getByRole("button", { name: "Asked the model 1 thing", exact: true });
+  await fold.waitFor();
+  await fold.click();
+  const shownAnswer = page.locator("p", { hasText: `Asked ${PROMPT}` }).first();
+  await shownAnswer.waitFor();
+  must(
+    (await shownAnswer.locator("q.says").count()) === 1 &&
+      ((await shownAnswer.textContent()) ?? "").includes("It says"),
+    "what the model said stands beside it, in its own words, in quotation marks",
+  );
+  must(
+    (await page.locator("header.head h1").getAttribute("title")) === MODEL &&
+      (await page.locator("header.head p.from").innerText()).includes(MODEL.split("/")[0] ?? ""),
+    "and the head of its page says where it is from, at the far end of its name",
+  );
+  const noCase = await call(door, "case", { model: MODEL });
+  must(noCase.case === null, "no case was opened: the agent only asked the model something");
+  await firstAndLast(page);
+  must(
+    (await page.locator(".pane").count()) === 2 && (await page.locator("aside").count()) === 0,
+    "in a laptop's window there are two panes, the models and the page, and no third beside them",
+  );
+  must(
+    (await page.getByRole("link", { name: /history as a file/i }).count()) === 0 &&
+      (
+        await page.request.get(`${SITE}/api/models/${page.url().split("/").pop()}/history`)
+      ).status() === 404,
+    "nothing in the window gives the sheet as a file, and its old address is gone: the tool `log` is how it is read",
+  );
+  await onlyButtons(page, "the model's page", []);
+  say(`  its first column: ${(await labelsHold(page, "the first version's page")).join(" ")}`);
+  must(await nothingOnTop(page), "and nothing opened on top of the window");
+
+  say("Someone else does not");
+  await signedIn(other.page);
+  otherDoor = await theDoor(await aToken(other.page), "first-version-check-other");
+  must(
+    ((await call(otherDoor, "models", {})).models ?? []).length === 0,
+    "another person's agent sees none of it",
+  );
+  must(
+    (await other.page.locator("nav.side a.model").count()) === 0,
+    "and neither does their window",
+  );
+
+  await door.close();
+  await otherDoor.close();
+
+  say("Whoever is not signed in can read the rules of use");
+  const outside = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+  const bare = await outside.newPage();
+  await bare.goto(SITE);
+  const link = bare.getByRole("link", { name: "rules of use" });
+  await link.waitFor();
+  must(
+    await bare
+      .getByText("Once signed in, you read the rules of use and agree to them.")
+      .isVisible(),
+    "the sign-in screen names the rules of use",
+  );
+  must(
+    (await onlyButtons(bare, "the sign-in screen", [/^Sign in with Hugging Face$/])).join() ===
+      "Sign in with Hugging Face",
+    "its one button is signing in",
+  );
+  await link.click();
+  await bare.getByRole("heading", { name: "Rules of use", level: 1 }).waitFor();
+  must(
+    await bare.getByRole("heading", { name: "What you may not do" }).isVisible(),
+    "the link shows the rules, with the part on what you may not do",
+  );
+  must(
+    (await bare.getByText(/^Version \d{4}-\d{2}-\d{2}\.\s*$/).count()) === 1 &&
+      (await bare.getByRole("checkbox").count()) === 0,
+    "whoever is not signed in reads the rules and their version, with nothing to agree to",
+  );
+  must(await nothingOnTop(bare), "nothing opens on top of the rules");
+  await bare.getByRole("link", { name: "LobotoRoboto" }).click();
+  await bare.getByRole("button", { name: "Sign in with Hugging Face" }).waitFor();
+  must(true, "the way back leads to the sign-in screen");
+  await outside.close();
+  say("All of it holds.");
+} finally {
+  await browser.close();
+  await other.browser.close();
+}

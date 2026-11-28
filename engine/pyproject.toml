@@ -1,0 +1,84 @@
+[project]
+name = "lobotoroboto-engine"
+version = "0.10.0"
+description = "The engine of lobotoroboto: it opens an open model's weights, looks inside, changes them and checks them."
+readme = "README.md"
+license = "Apache-2.0"
+requires-python = ">=3.12,<3.15"
+dependencies = [
+    "fastapi==0.165.0",
+    "huggingface-hub==2.5.0",
+    "numpy==2.5.5",
+    "pyarrow==26.0.1",
+    "pydantic==2.14.4",
+    "safetensors==0.8.0",
+    "tokenizers==0.23.3",
+    "transformers==5.24.1",
+    "uvicorn==0.54.0",
+]
+
+[project.scripts]
+lobotoroboto-engine = "lobotoroboto_engine.__main__:main"
+
+# PyTorch comes in two builds, and one lockfile holds both. A laptop takes the build for a
+# CPU (the group `cpu`, which is on unless it is turned off). A job on a rented GPU takes
+# PyPI's own Linux build, which carries NVIDIA's libraries (the group `gpu`):
+#
+#   uv sync --frozen --no-default-groups --group gpu
+[tool.uv]
+default-groups = ["dev", "cpu"]
+conflicts = [[{ group = "cpu" }, { group = "gpu" }]]
+
+[tool.uv.sources]
+torch = [{ index = "pytorch-cpu", group = "cpu" }]
+
+[[tool.uv.index]]
+name = "pytorch-cpu"
+url = "https://download.pytorch.org/whl/cpu"
+explicit = true
+
+[dependency-groups]
+cpu = ["torch==2.15.0"]
+gpu = ["torch==2.15.0"]
+dev = [
+    # peft only proves, in one test, that an adapter's folder is one it reads. It needs
+    # accelerate. The engine itself runs without either.
+    "accelerate==1.16.0",
+    "httpx==0.29.0",
+    "peft==0.22.0",
+    "pyright==1.1.414",
+    "pytest==9.2.0",
+    "ruff==0.17.6",
+]
+
+[build-system]
+requires = ["uv_build>=0.13.9,<0.14.0"]
+build-backend = "uv_build"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+# A test marked `real` opens a real model. It runs on demand only: uv run pytest -m real
+markers = ["real: opens a real model; run on demand"]
+addopts = "-m 'not real'"
+
+[tool.ruff]
+target-version = "py312"
+line-length = 100
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "SIM", "RUF", "N", "PT", "S", "ANN", "TID", "PL", "NPY", "PERF"]
+# ANN401: a model and its tokenizer come from a library that does not say their types, so
+# they are `Any` here, said out loud. PLR0913 and PLR2004: many arguments and plain numbers
+# are ordinary in this kind of code.
+ignore = ["ANN401", "PLR0913", "PLR2004"]
+
+# Every module reads its annotations late, as Python 3.14 does by itself, so that the same
+# code runs on the Python of the PyTorch image a GPU job starts from (3.12).
+[tool.ruff.lint.isort]
+required-imports = ["from __future__ import annotations"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["ANN", "S", "PLR"]
+
+# pyright's settings are in pyrightconfig.json, beside this file. The repository's root has
+# one line that points at it, so an editor opened at the root reads the same settings.

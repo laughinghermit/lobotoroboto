@@ -1,0 +1,11 @@
+{
+  "mcpServers": {
+    "lobotoroboto": {
+      "type": "http",
+      "url": "${LOBOTOROBOTO_URL:-https://lobotoroboto.com}/api/mcp",
+      "headers": {
+        "x-vercel-protection-bypass": "${LOBOTOROBOTO_PASS:-}"
+      }
+    }
+  }
+}

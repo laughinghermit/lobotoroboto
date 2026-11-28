@@ -1,0 +1,132 @@
+// The window's own words for how things stand, in one place, so that the list of models
+// and the line beside a model's name always say the same.
+
+import type { api } from "@lobotoroboto/convex/api";
+import { lineFromOne } from "@lobotoroboto/tools/layers";
+import type { FunctionReturnType } from "convex/server";
+
+export type Listed = FunctionReturnType<typeof api.window.models>[number];
+type Stands = Listed["stands"];
+
+/** The work at a model's table, as the page names it. */
+export const DOING = {
+  change: "Making the change",
+  teach: "Teaching it",
+  forget: "Making it forget",
+  refuse: "Changing how it refuses",
+  shrink: "Shrinking it",
+  merge: "Merging",
+  pull: "Pulling",
+} as const;
+
+/**
+ * How things stand for a model, said only while something is happening with it. A model
+ * that nothing is happening with says nothing: its name is enough. `sign` is what the
+ * words mean for the person: "you" (blue), it waits for them; "look" (amber), a check
+ * found something.
+ */
+export function happening(stands: Stands): { says: string; sign: "you" | "look" | null } | null {
+  switch (stands.is) {
+    case "getting":
+      return { says: "Getting it", sign: null };
+    case "failed":
+      return { says: "Could not be fetched", sign: null };
+    case "asked":
+      // A change is kept by itself unless a check found something. So whoever is asked
+      // about keeping one has something to look at.
+      return stands.action === "keep"
+        ? { says: "Look at this", sign: "look" }
+        : { says: "Waiting for you", sign: "you" };
+    case "working":
+      return { says: DOING[stands.doing], sign: null };
+    case "staged":
+      // Made and not kept: a check found something, or the check that decides is to come.
+      return stands.asks
+        ? { says: "Look at this", sign: "look" }
+        : { says: "Checking it", sign: null };
+    case "looking":
+      if (stands.kind === "check-up") return { says: "Checking it", sign: null };
+      return {
+        says: stands.kind === "diagnose" ? "Seeing what it gets wrong" : "Looking at it",
+        sign: null,
+      };
+    case "kept":
+    case "nothing":
+      return null;
+  }
+}
+
+/**
+ * What a tab of the window is called: what waits for the person first, if anything does,
+ * then where the tab is, then the window's own name. A person who comes from their agent
+ * finds the tab that waits for them among their others.
+ */
+export function tabTitle(models: { stands: Stands }[], where: string | null): string {
+  const signs = models.map((each) => happening(each.stands));
+  // Blue before amber: a question is answered before a finding is looked at.
+  const calls =
+    signs.find((each) => each?.sign === "you") ?? signs.find((each) => each?.sign === "look");
+  return [calls?.says ?? null, where, "LobotoRoboto"].filter(Boolean).join(" \u00b7 ");
+}
+
+/**
+ * A line the engine wrote about its work ("Trying the edit at layer 10"), as the window
+ * shows it: with its layers counted from 1, as the gauge and the tools count them. Every
+ * place the window shows a job's, a table's, a model's or a push's line goes through it.
+ */
+export function fromEngine(line: string): string {
+  return lineFromOne(line);
+}
+
+/** A model's own name, without whose it is on the Hub. */
+export function short(repo: string): string {
+  return repo.slice(repo.lastIndexOf("/") + 1);
+}
+
+/** What a model is listed as: a copy by its own name, any other by its own name on the Hub. */
+export function listedAs(model: { repo: string; name: string | null }): string {
+  return model.name ?? short(model.repo);
+}
+
+/** A moment today as a time, and an earlier one as a day too. */
+export function clock(at: number, now = Date.now()): string {
+  const then = new Date(at);
+  const time = then.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+  const sameDay = new Date(now).toDateString() === then.toDateString();
+  if (sameDay) return time;
+  return `${then.toLocaleDateString([], { day: "numeric", month: "long" })}, ${time}`;
+}
+
+/** A size in bytes, as a person reads it. */
+export function megabytes(bytes: number): string {
+  if (bytes >= 1e9) return `${(bytes / 1e9).toFixed(1)} GB`;
+  return `${Math.max(1, Math.round(bytes / 1e6))} MB`;
+}
+
+/**
+ * What a model said, up to the end of its last whole sentence: its own words, and none of
+ * the sentence it was cut off in. A model asked to go on is stopped after a few words, so
+ * what it said often ends mid-sentence.
+ */
+export function wholeSentences(said: string): string {
+  const text = said.trim().slice(0, 240);
+  let end = -1;
+  for (const found of text.matchAll(/[.!?](?=\s|$)/g)) end = found.index;
+  if (end !== -1) return text.slice(0, end + 1);
+  // It ended no sentence. A few words stand as they are, and a long run is cut plainly.
+  const line = text.split("\n")[0] ?? "";
+  return line.length > 120 ? `${line.slice(0, 120).trimEnd()}…` : line;
+}
+
+/** How sure a model is of what it says first, in words. */
+export function sureInWords(share: number): string {
+  if (share >= 0.9) return "very sure";
+  if (share >= 0.6) return "fairly sure";
+  if (share >= 0.3) return "not sure";
+  return "guessing";
+}
+
+/** A share between 0 and 1, as a whole percentage. */
+export function percent(share: number): string {
+  return `${Math.round(share * 100)}%`;
+}

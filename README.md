@@ -1,0 +1,110 @@
+<img src="apps/web/app/icon.svg" width="72" alt="LobotoRoboto">
+
+# LobotoRoboto
+
+An auditable git for a language model's weights, used from your own AI agent (Claude Code
+first). It speaks git's own words: clone, commit, staged, revert, log, diff, branch, tag,
+merge, push, pull. There is no commit without a check and your yes, and history only grows.
+Every commit has a hash chained to its parent, so the log can be checked.
+
+| | |
+|---|---|
+| **Create** | Clone any language model from the Hugging Face Hub that has safetensors files, commit versions of it, branch it, tag a commit. A finished model is pushed to your own account, or sent as a pull request to a repository you name. |
+| **Read** | Ask it, look inside it, see what it knows and gets wrong, run a check-up, read its log, diff two commits. |
+| **Update** | Put a fact right, teach it from a data set, make it refuse less or more, shrink it for one use, merge another branch in, pull what others merged: each under your yes, checked before and after. |
+| **Delete** | Revert a commit, make it forget a text, remove a model. |
+
+## A session
+
+```
+you    > Clone HuggingFaceTB/SmolLM2-360M-Instruct and ask it the capital of Tanzania.
+agent  > Cloned. It says "Dar es Salaam" (73%).
+you    > It is Dodoma. Fix that.
+agent  > Planned: edit layer 10 directly, with tests: three other ways to ask, and
+         nearby questions that must stay as they are. Staged, waiting for your yes.
+you    > I approve.
+agent  > Committed a1b2c3d · fact. The check after found nothing: it says "Dodoma" (99%).
+you    > Push it to my account, and send it as a pull request to my team's repository.
+```
+
+A read-only window shows what was done, like a terminal's session. `log` hands over the
+whole record for audit, and `revert` takes any commit back.
+
+## Which models
+
+Any language model the standard library opens from safetensors with no code of the model's
+own: plain transformers, mixtures of experts, hybrids of full and linear attention, and the
+language model inside a model that also reads images or sound (that part alone is worked on;
+every other tensor stays byte for byte). It finds the layers from the model itself, not from
+a list of families. It refuses, in a sentence that says why, models with no attention at
+all, DeepSeek V4, Gemma 4, and anything whose layers it cannot find. Only some real models
+were measured. Details: [docs/how-it-works.md](docs/how-it-works.md).
+
+## Try it
+
+You need pnpm and uv. Node 26 comes with `pnpm install`.
+
+```
+pnpm install
+pnpm run setup:local     # this computer's keys and settings, once
+pnpm dev                 # Convex, the engine and the window; open http://localhost:3000
+```
+
+Signing in needs a Hugging Face OAuth app of your own (step 3 of
+[docs/running-locally.md](docs/running-locally.md)). Then, in Claude Code, add the plugin
+from this public repository and sign in:
+
+```
+/plugin marketplace add <this repository's address>
+/plugin install lobotoroboto@lobotoroboto
+```
+
+Run `/mcp`, choose lobotoroboto, sign in, agree to the rules of use in the window (once,
+and again when they change), and say what you want of a model. The plugin goes
+to the hosted LobotoRoboto unless `LOBOTOROBOTO_URL` names another address (set it to
+`http://localhost:3000` for your own computer). Full steps:
+[docs/connecting-your-agent.md](docs/connecting-your-agent.md).
+
+## How it is built
+
+| Folder | What it holds |
+|---|---|
+| `apps/web` | The window (Next.js), the door for an agent (`/api/mcp`), the agent's sign-in, and the jobs (`workflows/`) |
+| `packages/convex` | Every record and every rule, as Convex functions |
+| `packages/tools` | The nineteen tools of the door, as plain functions |
+| `engine` | Python and PyTorch: opens a model, looks inside, changes it and checks it |
+| `plugin` | The five skills and the address of the door; it makes your agent the doctor |
+| `.claude-plugin` | The marketplace file: this repository is a plugin marketplace |
+| `scripts` | `setup-local`, `ask-hf-app` and `cloud-values` |
+
+Where things live: the window, the door and the jobs on Vercel (never a model's files);
+every record and rule in Convex (never a model's files); signing in, models, data, the GPU
+the engine runs on and the repository a finished model is posted to at Hugging Face; the
+code on GitHub. In the cloud the engine runs as a job on a GPU in the person's own Hugging
+Face account.
+
+## Where it stands
+
+Not ready for others to rely on. It runs on a laptop and is built to run in the cloud. A
+cloud copy is deployed, locked to its owner and not yet visited by anyone. Only some real
+models were measured; the rest are opened
+by their structure and checked by what they do. Payment is not wired: no Stripe code is in
+the repository yet.
+
+## Read more
+
+- [How it works](docs/how-it-works.md): the words used, what it can do, which models
+- [Running it on a laptop](docs/running-locally.md)
+- [Connecting your agent](docs/connecting-your-agent.md): the plugin, the sign-in
+- [The window](docs/the-window.md)
+- [The audit sheet](docs/the-audit-sheet.md): what `log` hands over and how to check it
+- [The checks](docs/checks.md)
+- [Working on one model as a team](docs/working-as-a-team.md)
+- [Running your own copy in the cloud](docs/your-own-copy-in-the-cloud.md)
+- [Adding Stripe](docs/adding-stripe.md)
+- [The design](docs/design.md): why it is shaped as it is
+- [`AGENTS.md`](AGENTS.md): the rules for whoever works on the code
+
+## License
+
+Apache-2.0. See `LICENSE`.

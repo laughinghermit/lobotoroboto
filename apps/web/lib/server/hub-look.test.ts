@@ -1,0 +1,551 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { HubApiError } from "@huggingface/hub";
+import { look } from "@lobotoroboto/tools";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { EngineRefused } from "./engine";
+import {
+  familyOf,
+  layersOf,
+  lookOnTheHub,
+  MORE_THAN_TEXT,
+  OTHER_PARTS,
+  pullRequestTarget,
+  revisionOnTheHub,
+  SAID,
+  SMALL,
+  textKind,
+  WEIGHTS,
+} from "./hub-look";
+
+vi.mock("@huggingface/hub", async (original) => ({
+  ...(await original<typeof import("@huggingface/hub")>()),
+  modelInfo: vi.fn(),
+  listFiles: vi.fn(),
+  listCommits: vi.fn(),
+  fileExists: vi.fn(),
+  downloadFile: vi.fn(),
+}));
+const hub = await import("@huggingface/hub");
+
+const SMOL = "HuggingFaceTB/SmolLM2-360M-Instruct";
+const REVISION = "a10cc1512eabd3dde888204e902eca88bddb4951";
+const SHA = "e".repeat(64);
+
+/** A model as the Hub describes it, and the files at the top of its repository. */
+function onTheHub(
+  facts: Record<string, unknown> = {},
+  files: { path: string; size: number; lfs?: boolean; type?: string }[] = SMOL_FILES,
+) {
+  vi.mocked(hub.modelInfo).mockResolvedValue({
+    id: "1",
+    name: SMOL,
+    private: false,
+    gated: false,
+    likes: 1,
+    downloads: 1,
+    updatedAt: new Date(0),
+    sha: REVISION,
+    config: { architectures: ["LlamaForCausalLM"], model_type: "llama" },
+    cardData: { license: "apache-2.0" },
+    safetensors: { parameters: { BF16: 361_821_120 }, total: 361_821_120 },
+    tags: ["transformers", "safetensors"],
+    ...facts,
+  } as never);
+  // The configuration file itself, which holds what the Hub's summary leaves out.
+  vi.mocked(hub.downloadFile).mockResolvedValue(
+    new Blob([JSON.stringify({ model_type: "llama", num_hidden_layers: 32 })]),
+  );
+  vi.mocked(hub.listFiles).mockImplementation(async function* () {
+    for (const file of files) {
+      yield {
+        type: (file.type ?? "file") as "file",
+        path: file.path,
+        size: file.lfs ? 134 : file.size,
+        oid: "b".repeat(40),
+        ...(file.lfs ? { lfs: { oid: SHA, size: file.size, pointerSize: 134 } } : {}),
+      };
+    }
+  });
+}
+
+const SMOL_FILES = [
+  { path: ".gitattributes", size: 1519 },
+  { path: "README.md", size: 3837 },
+  { path: "config.json", size: 846 },
+  { path: "generation_config.json", size: 132 },
+  { path: "model.safetensors", size: 723_674_912, lfs: true },
+  { path: "onnx", size: 0, type: "directory" },
+  { path: "special_tokens_map.json", size: 655 },
+  { path: "tokenizer.json", size: 2_104_556 },
+  { path: "tokenizer_config.json", size: 3764 },
+  { path: "vocab.json", size: 800_662 },
+];
+
+afterEach(() => {
+  vi.mocked(hub.modelInfo).mockReset();
+  vi.mocked(hub.listFiles).mockReset();
+  vi.mocked(hub.fileExists).mockReset();
+  vi.mocked(hub.downloadFile).mockReset();
+});
+
+describe("the app's look at a model on the Hub", () => {
+  it("says what a model is, and names only the files that are ever read", async () => {
+    onTheHub();
+    const seen = await lookOnTheHub(SMOL);
+    expect(seen).toEqual({
+      repo: SMOL,
+      revision: REVISION,
+      license: "apache-2.0",
+      gated: false,
+      files: [
+        { path: "config.json", size: 846, sha256: null, blob: "b".repeat(40) },
+        { path: "generation_config.json", size: 132, sha256: null, blob: "b".repeat(40) },
+        // A large file is told by its sha256 and its real size, not by its pointer's.
+        { path: "model.safetensors", size: 723_674_912, sha256: SHA, blob: "b".repeat(40) },
+        { path: "special_tokens_map.json", size: 655, sha256: null, blob: "b".repeat(40) },
+        { path: "tokenizer.json", size: 2_104_556, sha256: null, blob: "b".repeat(40) },
+        { path: "tokenizer_config.json", size: 3764, sha256: null, blob: "b".repeat(40) },
+      ],
+      size: 725_784_865,
+      parameters: 361_821_120,
+      family: "llama",
+      why_not: null,
+      access: "public",
+      layers: 32,
+    });
+    // The files are listed at the revision that was named, and with nobody's token.
+    expect(vi.mocked(hub.listFiles).mock.calls[0]?.[0]).toEqual({
+      repo: { type: "model", name: SMOL },
+      revision: REVISION,
+    });
+    expect(vi.mocked(hub.modelInfo).mock.calls[0]?.[0]).not.toHaveProperty("accessToken");
+  });
+
+  it("says how many layers a model has from its configuration, and never guesses", async () => {
+    expect(layersOf({ num_hidden_layers: 32 })).toBe(32);
+    expect(layersOf({ n_layer: 12 })).toBe(12);
+    expect(layersOf({ num_hidden_layers: 4, n_layer: 12 })).toBe(4);
+    expect(layersOf({})).toBeNull();
+    expect(layersOf({ num_hidden_layers: "32" })).toBeNull();
+    expect(layersOf({ num_hidden_layers: 0 })).toBeNull();
+    expect(layersOf({ num_hidden_layers: 2.5 })).toBeNull();
+
+    // The older way a file is written, as GPT-2's is.
+    onTheHub();
+    vi.mocked(hub.downloadFile).mockResolvedValue(
+      new Blob([JSON.stringify({ model_type: "gpt2", n_layer: 12 })]),
+    );
+    expect((await lookOnTheHub(SMOL)).layers).toBe(12);
+    // A file that cannot be read, or names no layers, says nothing, and the model is not
+    // turned away for it.
+    vi.mocked(hub.downloadFile).mockRejectedValue(new Error("down"));
+    expect(await lookOnTheHub(SMOL)).toMatchObject({ layers: null, family: "llama" });
+    vi.mocked(hub.downloadFile).mockResolvedValue(new Blob(["not json"]));
+    expect((await lookOnTheHub(SMOL)).layers).toBeNull();
+    vi.mocked(hub.downloadFile).mockResolvedValue(new Blob([JSON.stringify({ a: 1 })]));
+    expect((await lookOnTheHub(SMOL)).layers).toBeNull();
+    // The person's own token is the one that reads it, and it is never said.
+    vi.mocked(hub.downloadFile).mockClear();
+    await lookOnTheHub(SMOL, "hf_oauth_a-token-of-eves");
+    expect(vi.mocked(hub.downloadFile).mock.calls[0]?.[0]).toMatchObject({
+      path: "config.json",
+      revision: REVISION,
+      accessToken: "hf_oauth_a-token-of-eves",
+    });
+  });
+
+  it("says why a model is not opened", async () => {
+    // With nobody's token, whether the person is let into a gated model is not known.
+    onTheHub({ gated: "auto" });
+    expect((await lookOnTheHub(SMOL)).why_not).toBe(SAID.gatedSignIn);
+
+    onTheHub(
+      {},
+      SMOL_FILES.filter((file) => file.path !== "model.safetensors"),
+    );
+    expect((await lookOnTheHub(SMOL)).why_not).toBe(SAID.noSafetensors);
+
+    onTheHub(
+      {},
+      SMOL_FILES.filter((file) => file.path !== "config.json"),
+    );
+    expect((await lookOnTheHub(SMOL)).why_not).toBe(SAID.noConfiguration);
+
+    onTheHub({ config: { model_type: "llama", auto_map: { AutoModelForCausalLM: "x.Y" } } });
+    expect((await lookOnTheHub(SMOL)).why_not).toBe(SAID.ownCode);
+    onTheHub({ tags: ["transformers", "custom_code"] });
+    expect((await lookOnTheHub(SMOL)).why_not).toBe(SAID.ownCode);
+
+    // A kind the app cannot judge is left to the engine: nothing is said against it.
+    onTheHub({ config: { model_type: "mamba" } });
+    expect(await lookOnTheHub(SMOL)).toMatchObject({ family: "mamba", why_not: null });
+    onTheHub({ config: { model_type: "t5", is_encoder_decoder: true } });
+    const other = await lookOnTheHub(SMOL);
+    expect(other.family).toBeNull();
+    expect(other.why_not).toBe(SAID.notOnlyText("t5"));
+    onTheHub({ config: { model_type: "gemma3", vision_config: {}, text_config: {} } });
+    expect((await lookOnTheHub(SMOL)).why_not).toBe(SAID.notOnlyText("gemma3"));
+    onTheHub({ config: { architectures: ["X"] } });
+    expect((await lookOnTheHub(SMOL)).why_not).toBe(SAID.noKind);
+    onTheHub({ config: undefined });
+    expect(await lookOnTheHub(SMOL)).toMatchObject({ family: null, why_not: null });
+  });
+
+  it("takes the weights in parts, and nothing that only looks like them", async () => {
+    onTheHub({}, [
+      { path: "config.json", size: 10 },
+      { path: "model-00001-of-00002.safetensors", size: 5, lfs: true },
+      { path: "model-00002-of-00002.safetensors", size: 6, lfs: true },
+      { path: "model.safetensors.index.json", size: 7 },
+      { path: "adapter_model.safetensors", size: 8, lfs: true },
+      { path: "pytorch_model.bin", size: 9, lfs: true },
+      { path: "modeling_custom.py", size: 1 },
+    ]);
+    const seen = await lookOnTheHub(SMOL);
+    expect(seen.files.map((file) => file.path)).toEqual([
+      "config.json",
+      "model-00001-of-00002.safetensors",
+      "model-00002-of-00002.safetensors",
+      "model.safetensors.index.json",
+    ]);
+    expect(seen.size).toBe(28);
+  });
+
+  it("takes Qwen 3.5's own name for weights, and the files that say how images are read", async () => {
+    onTheHub({}, [
+      { path: "config.json", size: 10 },
+      { path: "model.safetensors-00001-of-00001.safetensors", size: 5, lfs: true },
+      { path: "model.safetensors-1-of-1.safetensors", size: 5, lfs: true },
+      { path: "preprocessor_config.json", size: 1 },
+      { path: "processor_config.json", size: 2 },
+      { path: "video_preprocessor_config.json", size: 3 },
+      { path: "image_config.json", size: 4 },
+    ]);
+    const seen = await lookOnTheHub(SMOL);
+    expect(seen.files.map((file) => file.path)).toEqual([
+      "config.json",
+      "model.safetensors-00001-of-00001.safetensors",
+      "preprocessor_config.json",
+      "processor_config.json",
+      "video_preprocessor_config.json",
+    ]);
+    expect(seen.why_not).toBeNull();
+  });
+
+  describe("of a model that also reads images or sound", () => {
+    const WHOLE = {
+      model_type: "qwen3_5",
+      vision_config: { model_type: "qwen3_5" },
+      text_config: { model_type: "qwen3_5_text", num_hidden_layers: 24 },
+    };
+
+    it("opens its language model alone where its configuration names it apart, and says so", async () => {
+      // The Hub's summary may hold the whole configuration, or only a part of it: the file
+      // is what is read for the language model, as the engine reads it.
+      for (const summary of [WHOLE, { model_type: "qwen3_5" }]) {
+        onTheHub({ config: summary });
+        vi.mocked(hub.downloadFile).mockResolvedValue(new Blob([JSON.stringify(WHOLE)]));
+        const seen = await lookOnTheHub(SMOL);
+        expect(seen).toMatchObject({
+          family: "qwen3_5_text",
+          why_not: null,
+          layers: 24,
+          language_model_only: SAID.languageModelOnly,
+        });
+      }
+      expect(look.parse(await lookOnTheHub(SMOL)).language_model_only).toBe(SAID.languageModelOnly);
+    });
+
+    it("leaves what only the library can tell to the engine, and says nothing against it", async () => {
+      // Whether the library has a class that writes text for that language model is the
+      // engine's to say: nothing is refused here.
+      onTheHub({ config: { ...WHOLE, text_config: { model_type: "never_heard_of" } } });
+      expect(await lookOnTheHub(SMOL)).toMatchObject({
+        family: "never_heard_of",
+        why_not: null,
+      });
+    });
+
+    it("refuses, in the engine's words, where its language model is not told apart", async () => {
+      for (const config of [
+        { model_type: "gemma3", vision_config: {}, text_config: {} },
+        { model_type: "x", vision_config: {} },
+        { model_type: "x", text_config: { model_type: "y" } },
+        { model_type: "x", audio_config: {}, text_config: { model_type: "" } },
+        { ...WHOLE, is_encoder_decoder: true },
+      ]) {
+        onTheHub({ config });
+        const seen = await lookOnTheHub(SMOL);
+        expect(seen.why_not).toBe(SAID.notOnlyText(config.model_type));
+        expect(seen).not.toHaveProperty("language_model_only");
+      }
+    });
+
+    it("tells the language model apart as the engine does, and says nothing for any other model", async () => {
+      expect(textKind(WHOLE)).toBe("qwen3_5_text");
+      expect(textKind({ ...WHOLE, text_config: "x" })).toBeNull();
+      expect(textKind({ text_config: { model_type: "y" } })).toBeNull();
+      expect(textKind({ model_type: "llama" })).toBeNull();
+      expect(layersOf(WHOLE)).toBe(24);
+      expect(layersOf({ text_config: { num_hidden_layers: 4 } })).toBeNull();
+      onTheHub();
+      expect(await lookOnTheHub(SMOL)).not.toHaveProperty("language_model_only");
+    });
+  });
+
+  it("refuses where there is no such model to look at, in plain words", async () => {
+    const answered = (status: number) =>
+      new HubApiError(
+        "https://huggingface.co/api/models/x",
+        status,
+        undefined,
+        "words from outside",
+      );
+    for (const [status, said] of [
+      [404, SAID.notFound(SMOL)],
+      [401, SAID.notFound(SMOL)],
+      [403, SAID.gatedSignIn],
+      [500, SAID.noAnswer(SMOL)],
+    ] as const) {
+      vi.mocked(hub.modelInfo).mockRejectedValue(answered(status));
+      const refused = await lookOnTheHub(SMOL).catch((error: unknown) => error);
+      expect(refused).toBeInstanceOf(EngineRefused);
+      expect((refused as EngineRefused).reason).toBe(said);
+    }
+    onTheHub({ sha: undefined });
+    await expect(lookOnTheHub(SMOL)).rejects.toThrow(SAID.noRevision(SMOL));
+  });
+});
+
+describe("the app's look with the person's own access", () => {
+  const TOKEN = "hf_oauth_a-token-of-adas";
+  const LLAMA = "meta-llama/Llama-3.2-1B-Instruct";
+  const refused = (status: number) =>
+    new HubApiError(`https://huggingface.co/${LLAMA}/raw/x/config.json`, status, undefined, "no");
+
+  it("is made with the token, for the model's record, its files and nothing else", async () => {
+    onTheHub();
+    const seen = await lookOnTheHub(SMOL, TOKEN);
+    expect(seen.access).toBe("public");
+    expect(seen.why_not).toBeNull();
+    expect(vi.mocked(hub.modelInfo).mock.calls[0]?.[0]).toMatchObject({ accessToken: TOKEN });
+    expect(vi.mocked(hub.listFiles).mock.calls[0]?.[0]).toMatchObject({ accessToken: TOKEN });
+    // A public model is not asked about anyone's access.
+    expect(hub.fileExists).not.toHaveBeenCalled();
+  });
+
+  it("opens a gated model whose makers let the person in", async () => {
+    onTheHub({ name: LLAMA, gated: "manual" });
+    vi.mocked(hub.fileExists).mockResolvedValue(true);
+    const seen = await lookOnTheHub(LLAMA, TOKEN);
+    expect(seen).toMatchObject({ access: "gated", gated: true, why_not: null, family: "llama" });
+    // Asked by a request for one of its files, at the revision that was seen, as the person.
+    expect(vi.mocked(hub.fileExists).mock.calls[0]?.[0]).toEqual({
+      repo: { type: "model", name: LLAMA },
+      path: "config.json",
+      revision: REVISION,
+      accessToken: TOKEN,
+    });
+  });
+
+  it("says what to do about a gated model whose makers have not let the person in", async () => {
+    for (const status of [403, 401]) {
+      onTheHub({ name: LLAMA, gated: "auto" });
+      vi.mocked(hub.fileExists).mockRejectedValue(refused(status));
+      const seen = await lookOnTheHub(LLAMA, TOKEN);
+      expect(seen).toMatchObject({ access: "gated", why_not: SAID.notLetIn });
+    }
+    expect(SAID.notLetIn).toBe(
+      "This model is gated. Ask for access on its page on Hugging Face, then get it here.",
+    );
+    // A Hub that does not answer is said so, and not taken for a refusal.
+    onTheHub({ name: LLAMA, gated: "auto" });
+    vi.mocked(hub.fileExists).mockRejectedValue(refused(500));
+    await expect(lookOnTheHub(LLAMA, TOKEN)).rejects.toThrow(SAID.noAnswer(LLAMA));
+  });
+
+  it("sees a private model of the person's own, and says so", async () => {
+    onTheHub({ name: "ada/her-own", private: true });
+    const seen = await lookOnTheHub("ada/her-own", TOKEN);
+    expect(seen).toMatchObject({ access: "private", why_not: null });
+    expect(hub.fileExists).not.toHaveBeenCalled();
+  });
+
+  it("says what is true where the sign-in may not read a model, or has run out", async () => {
+    // As the person: nothing that their sign-in may read, and how a private one is seen.
+    vi.mocked(hub.modelInfo).mockRejectedValue(refused(404));
+    await expect(lookOnTheHub("ada/her-own", TOKEN)).rejects.toThrow(
+      SAID.notFoundForYou("ada/her-own"),
+    );
+    expect(SAID.notFoundForYou("ada/her-own")).toContain('"Get a model"');
+    // With nobody's token, what everyone can see.
+    await expect(lookOnTheHub("ada/her-own")).rejects.toThrow(SAID.notFound("ada/her-own"));
+    onTheHub({ name: LLAMA, gated: "manual" });
+    expect((await lookOnTheHub(LLAMA)).why_not).toBe(SAID.gatedSignIn);
+    expect(hub.fileExists).not.toHaveBeenCalled();
+  });
+
+  it("never says the token: not in a sentence, and not in an error", async () => {
+    const errors: string[] = [];
+    const spies = (["error", "warn", "log", "info"] as const).map((level) =>
+      vi.spyOn(console, level).mockImplementation((...said: unknown[]) => {
+        errors.push(said.map(String).join(" "));
+      }),
+    );
+    try {
+      const said: string[] = [];
+      for (const status of [401, 403, 404, 500]) {
+        vi.mocked(hub.modelInfo).mockRejectedValue(refused(status));
+        const error = await lookOnTheHub(LLAMA, TOKEN).catch((caught: unknown) => caught);
+        said.push(String(error), JSON.stringify(error), (error as EngineRefused).reason);
+      }
+      onTheHub({ name: LLAMA, gated: "manual" });
+      vi.mocked(hub.fileExists).mockRejectedValue(refused(403));
+      said.push(JSON.stringify(await lookOnTheHub(LLAMA, TOKEN)));
+      expect([...said, ...errors].join("\n")).not.toContain(TOKEN);
+    } finally {
+      for (const spy of spies) spy.mockRestore();
+    }
+  });
+});
+
+describe("the app's look and the engine's own", () => {
+  // The engine judges a model again when it checks its files. What the app says before
+  // that has to be the same, in the same words: both are read here and held together.
+  const engine = join(
+    import.meta.dirname,
+    "..",
+    "..",
+    "..",
+    "..",
+    "engine",
+    "src",
+    "lobotoroboto_engine",
+  );
+  const hubPy = readFileSync(join(engine, "hub.py"), "utf8");
+  const families = readFileSync(join(engine, "language", "families.py"), "utf8");
+  const whole = readFileSync(join(engine, "language", "whole.py"), "utf8");
+  /** Python's text as one line, with neighbouring pieces of a sentence put together. */
+  const joined = (text: string) => text.replace(/"\s*\n\s*f?"/g, "").replace(/\s+/g, " ");
+
+  it("say the same things of a model", () => {
+    // Every field the engine's look has is one the app's shape takes: a field added on
+    // one side only made every tool that looks at a model fail (2026-11-27).
+    const body = /^class Look:\n([\s\S]*?)\n\s+@property/m.exec(hubPy)?.[1] ?? "";
+    const fields = [...body.matchAll(/^ {4}([a-z_]+): /gm)].map((match) => match[1]);
+    expect(fields.length).toBeGreaterThan(8);
+    expect(Object.keys(look.shape)).toEqual(expect.arrayContaining(fields));
+  });
+
+  it("name the same files", () => {
+    const small = /_SMALL = \(([^)]*)\)/.exec(hubPy)?.[1] ?? "";
+    expect([...small.matchAll(/"([^"]+)"/g)].map((match) => match[1])).toEqual(SMALL);
+    const weights = /_WEIGHTS = re\.compile\(\s*r"([^"]+)"\s*\)/.exec(hubPy)?.[1];
+    // Python matches the whole name; here the same is said with ^ and $.
+    expect(weights).toBeDefined();
+    expect(WEIGHTS.source).toBe(`^(?:${weights})$`);
+  });
+
+  it("say the same of a model that also reads images or sound", () => {
+    const parts = /^OTHER_PARTS = \(([^)]*)\)/m.exec(whole)?.[1] ?? "";
+    expect([...parts.matchAll(/"([^"]+)"/g)].map((match) => match[1])).toEqual(OTHER_PARTS);
+    const said = /^SAID = \(([\s\S]*?)\n\)/m.exec(whole)?.[1] ?? "";
+    expect(joined(said).replace(/^\s*"|"\s*$/g, "")).toBe(SAID.languageModelOnly);
+    // Where the engine says it: the look's own field, and nowhere else in the look.
+    expect(joined(hubPy)).toContain("language_model_only=alone");
+  });
+
+  it("read the same keys of a configuration", () => {
+    const keys = /^_MORE_THAN_TEXT = \(([^)]*)\)/m.exec(families)?.[1] ?? "";
+    expect([...keys.matchAll(/"([^"]+)"/g)].map((match) => match[1])).toEqual(MORE_THAN_TEXT);
+    // No list of families: any kind is the configuration's own, for the engine to judge.
+    expect(families).not.toMatch(/^FAMILIES = \("llama", "qwen2"\)/m);
+    expect(familyOf({ model_type: "qwen2" })).toEqual({ family: "qwen2" });
+    expect(familyOf({ model_type: "phi3" })).toEqual({ family: "phi3" });
+  });
+
+  it("read the layers from the same keys, in the same order", () => {
+    const keys = /for key in \(([^)]*)\):\n\s+count = config\.get/.exec(families)?.[1] ?? "";
+    expect([...keys.matchAll(/"([^"]+)"/g)].map((match) => match[1])).toEqual([
+      "num_hidden_layers",
+      "n_layer",
+    ]);
+  });
+
+  it("say no in the same words", () => {
+    const said = joined(hubPy) + joined(families);
+    for (const sentence of [
+      SAID.gated,
+      SAID.noSafetensors,
+      SAID.noConfiguration,
+      SAID.ownCode,
+      SAID.noKind,
+    ]) {
+      expect(said).toContain(sentence);
+    }
+    expect(said).toContain('f"No public model named {repo} was found on Hugging Face."');
+    expect(said).toContain('f"Hugging Face did not answer for {repo}. Try again later."');
+    expect(said).toContain('f"Hugging Face did not name a revision for {repo}."');
+    expect(said).toContain(SAID.notOnlyText("{kind}"));
+  });
+});
+
+describe("the repository a pull request is to be opened on", () => {
+  it("is looked at with the person's own sign-in, which says whether everyone can read it", async () => {
+    vi.mocked(hub.modelInfo).mockResolvedValue({ private: false } as never);
+    expect(await pullRequestTarget("some-org/the-model", "made-up-token")).toEqual({
+      public: true,
+    });
+    expect(vi.mocked(hub.modelInfo)).toHaveBeenLastCalledWith({
+      name: "some-org/the-model",
+      accessToken: "made-up-token",
+    });
+    vi.mocked(hub.modelInfo).mockResolvedValue({ private: true } as never);
+    expect(await pullRequestTarget("some-org/the-model", "made-up-token")).toEqual({
+      public: false,
+    });
+  });
+
+  it("is refused in a sentence where the sign-in sees none, and never says the token", async () => {
+    for (const status of [401, 403, 404]) {
+      vi.mocked(hub.modelInfo).mockRejectedValue(
+        new HubApiError("https://huggingface.co/api/models/x", status, "made-up-token"),
+      );
+      const refused: { data?: unknown } = await pullRequestTarget(
+        "some-org/the-model",
+        "made-up-token",
+      ).then(
+        () => ({}),
+        (error: unknown) => error as { data?: unknown },
+      );
+      expect(String(refused?.data)).toBe(
+        'No model repository named some-org/the-model was found on Hugging Face that your sign-in may see. A private one is seen once you allow private models on "Get a model" in the window.',
+      );
+      expect(String(refused?.data)).not.toContain("made-up-token");
+    }
+  });
+});
+
+describe("where a repository's main branch stands", () => {
+  it("is read from its list of commits, as the engine reads it, and never from the model's summary", async () => {
+    onTheHub({ sha: "f".repeat(40) });
+    vi.mocked(hub.listCommits).mockImplementation(async function* () {
+      yield { oid: "c".repeat(40), title: "", message: "", authors: [], date: new Date(0) };
+    });
+    const found = await revisionOnTheHub("some-org/the-model", null, "made-up-token");
+    // The summary still named the commit before the merge; the commits' list the merge.
+    expect(found.revision).toBe("c".repeat(40));
+    expect(vi.mocked(hub.listCommits).mock.calls[0]?.[0]).toMatchObject({
+      repo: { type: "model", name: "some-org/the-model" },
+      revision: "main",
+      accessToken: "made-up-token",
+    });
+    expect(vi.mocked(hub.modelInfo)).not.toHaveBeenCalled();
+    // A revision that is named is the one asked of the Hub, as before.
+    expect((await revisionOnTheHub("some-org/the-model", REVISION, null)).revision).toBe(
+      "f".repeat(40),
+    );
+    vi.mocked(hub.listCommits).mockReset();
+  });
+});

@@ -1,0 +1,279 @@
+"""The one place that reaches the Hugging Face Hub.
+
+A model comes in by its name, at one exact revision. Only its configuration, its tokenizer
+and its safetensors weights are fetched: never code, and never a pickled file. Every file is
+checked against what the Hub itself records for it.
+
+Where the engine is a computer's own, only public models are opened, and no token is ever
+sent: not one that is given, and not the one a person's own `hf` login keeps on this
+computer. Where it runs as a job in a person's own Hugging Face account, that job mounts the
+model from the Hub with the person's own access, and the person's token is used for one
+thing: to read what the Hub records of the model that is mounted, so that a gated or
+private model is checked as a public one is. Nothing of the model is ever fetched with it.
+The one other use is a pull's (pulling.py): there the newer revision of the very repository
+the job mounts is fetched with the person's own access, its wanted files alone.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import re
+from collections.abc import Callable, Sequence
+from dataclasses import dataclass
+from pathlib import Path
+
+from huggingface_hub import (
+    HfApi,
+    hf_hub_download,  # pyright: ignore[reportUnknownVariableType]  (the library's own types)
+)
+from huggingface_hub.errors import (
+    GatedRepoError,
+    HfHubHTTPError,
+    RepositoryNotFoundError,
+    RevisionNotFoundError,
+)
+
+from lobotoroboto_engine.answers import only_where_said
+from lobotoroboto_engine.language.families import (
+    about,
+    family_of,
+    layers_of,
+    measured,
+    read_config,
+)
+from lobotoroboto_engine.language.whole import SAID, text_kind
+from lobotoroboto_engine.refusal import Refused
+from lobotoroboto_engine.store import FileRecord, LocalStore, check_files, inside, sha256_of
+
+# What is said of a gated or private model where nobody's own access opens it.
+GATED_OR_PRIVATE = (
+    "Gated and private models are opened only where the engine runs in your own "
+    "Hugging Face account."
+)
+
+# The only files that are ever fetched. The weights are `model.safetensors`, or its parts.
+_SMALL = (
+    "config.json",
+    "generation_config.json",
+    "tokenizer.json",
+    "tokenizer_config.json",
+    "special_tokens_map.json",
+    "chat_template.jinja",  # where newer models keep their chat format
+    "model.safetensors.index.json",
+    # A model that also reads images keeps how it reads them here: plain settings, posted
+    # with it so that the posted model is the whole model again. The engine reads none.
+    "preprocessor_config.json",
+    "processor_config.json",
+    "video_preprocessor_config.json",
+)
+# The weights are `model.safetensors`, or its parts, named as the library names them or, as
+# Qwen 3.5's own repositories name them, `model.safetensors-00001-of-00001.safetensors`.
+_WEIGHTS = re.compile(
+    r"model(-\d{5}-of-\d{5})?\.safetensors|model\.safetensors-\d{5}-of-\d{5}\.safetensors"
+)
+
+
+@dataclass(frozen=True)
+class Listed:
+    """One file as the Hub lists it at a revision."""
+
+    path: str
+    size: int
+    sha256: str | None  # the Hub records a sha256 for large files only
+    blob: str  # git's own name for the file's bytes, which the Hub records for every file
+
+
+@dataclass(frozen=True)
+class Look:
+    """What is known of a model before its weights are fetched."""
+
+    repo: str
+    revision: str
+    license: str | None
+    gated: bool
+    files: tuple[Listed, ...]
+    size: int
+    parameters: int | None
+    family: str | None
+    why_not: str | None
+    # Whether the engine has been measured on the model's family, or opens it by its
+    # structure alone; and one sentence that says which, and what was measured.
+    measured: bool = False
+    about_the_family: str | None = None
+    # How many layers its configuration says it has. Nothing where it does not say so.
+    layers: int | None = None
+    # Where the model also reads images or sound: that LobotoRoboto works on its language
+    # model alone and leaves the rest as it is. Left out for every other model.
+    language_model_only: str | None = only_where_said()
+
+    @property
+    def can_open(self) -> bool:
+        return self.why_not is None
+
+
+def wanted(listing: Sequence[Listed]) -> tuple[Listed, ...]:
+    """Of everything a repository holds, the few files that are fetched."""
+    return tuple(file for file in listing if file.path in _SMALL or _WEIGHTS.fullmatch(file.path))
+
+
+def git_blob_of(path: Path) -> str:
+    """Git's name for a file's bytes: the sha1 of a short header and the bytes."""
+    digest = hashlib.sha1(usedforsecurity=False)
+    digest.update(f"blob {path.stat().st_size}\0".encode())
+    with path.open("rb") as file:
+        while chunk := file.read(1 << 20):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def look(
+    repo: str, store: LocalStore, revision: str | None = None, token: str | None = None
+) -> Look:
+    """Looks at a model on the Hub: its exact revision, its files, its license, whether it
+    can be opened here. Fetches its small configuration file and nothing else.
+
+    The person's `token` is used only for a revision that is mounted here: a job in their
+    own account mounted it with their own access. Anywhere else it is not sent at all."""
+    own = (
+        token
+        if token is not None and revision is not None and store.is_mounted(repo, revision)
+        else None
+    )
+    try:
+        info = HfApi().model_info(
+            repo, revision=revision, files_metadata=True, token=own if own is not None else False
+        )
+    except GatedRepoError as error:
+        raise Refused(GATED_OR_PRIVATE) from error
+    except RepositoryNotFoundError as error:
+        raise Refused(f"No public model named {repo} was found on Hugging Face.") from error
+    except RevisionNotFoundError as error:
+        raise Refused(f"{repo} has no revision {revision}.") from error
+    except HfHubHTTPError as error:
+        raise Refused(f"Hugging Face did not answer for {repo}. Try again later.") from error
+
+    if info.sha is None:
+        raise Refused(f"Hugging Face did not name a revision for {repo}.")
+    listing = tuple(
+        Listed(
+            path=sibling.rfilename,
+            size=sibling.size or 0,
+            sha256=sibling.lfs.sha256 if sibling.lfs else None,
+            blob=sibling.blob_id or "",
+        )
+        for sibling in info.siblings or []
+    )
+    files = wanted(listing)
+    gated = bool(info.gated)
+    license_name = info.card_data.get("license") if info.card_data else None
+    parameters = info.safetensors.total if info.safetensors else None
+
+    family: str | None = None
+    layers: int | None = None
+    why_not: str | None = None
+    alone: str | None = None
+    if gated and own is None:
+        why_not = GATED_OR_PRIVATE
+    elif not any(_WEIGHTS.fullmatch(file.path) for file in files):
+        why_not = "This model's weights are not in safetensors, so it is not opened."
+    elif not any(file.path == "config.json" for file in files):
+        why_not = "This model has no configuration file, so it cannot be opened."
+    else:
+        folder = store.originals(repo, info.sha)
+        _fetch_one(
+            repo,
+            info.sha,
+            next(f for f in files if f.path == "config.json"),
+            folder,
+            fetchable=not store.is_mounted(repo, info.sha),
+        )
+        try:
+            config = read_config(folder)
+            family = family_of(config)
+            layers = layers_of(config)
+            if text_kind(config) is not None:
+                alone = SAID
+        except Refused as refusal:
+            why_not = refusal.reason
+
+    return Look(
+        repo=repo,
+        revision=info.sha,
+        license=license_name if isinstance(license_name, str) else None,
+        gated=gated,
+        files=files,
+        size=sum(file.size for file in files),
+        parameters=parameters,
+        family=family,
+        why_not=why_not,
+        measured=family is not None and measured(family) is not None,
+        about_the_family=about(family) if family is not None else None,
+        layers=layers,
+        language_model_only=alone,
+    )
+
+
+def fetch(
+    seen: Look,
+    store: LocalStore,
+    said: Callable[[str], None] = lambda _line: None,
+    *,
+    here_only: bool = False,
+) -> tuple[FileRecord, ...]:
+    """Copies a model's files into the store, once, and checks every one of them.
+
+    Returns the records of what is now there: each file's path, size and sha256. With
+    `here_only`, nothing is fetched: a model that is not in the store whole is refused.
+    A model that is mounted is never copied: its files are checked where they are.
+    """
+    if seen.why_not is not None:
+        raise Refused(seen.why_not)
+    folder = store.originals(seen.repo, seen.revision)
+    mounted = store.is_mounted(seen.repo, seen.revision)
+    records: list[FileRecord] = []
+    for file in seen.files:
+        if here_only:
+            path = inside(folder, file.path)
+            if not (path.is_file() and _is_the_one(path, file)):
+                raise Refused(f"{seen.repo} is not on this computer yet.")
+        else:
+            said(f"Checking {file.path}" if mounted else f"Fetching {file.path}")
+            path = _fetch_one(seen.repo, seen.revision, file, folder, fetchable=not mounted)
+        records.append(FileRecord(path=file.path, size=file.size, sha256=sha256_of(path)))
+    check_files(folder, records)
+    return tuple(records)
+
+
+def _fetch_one(
+    repo: str, revision: str, file: Listed, folder: Path, *, fetchable: bool = True
+) -> Path:
+    """Fetches one file into the folder unless it is already there whole, then checks it
+    against what the Hub records: the sha256 for a large file, git's name for any file.
+    Where the folder is a mounted model, nothing is fetched into it: a file that is not
+    there whole is refused."""
+    path = inside(folder, file.path)
+    if not (path.is_file() and _is_the_one(path, file)):
+        if not fetchable:
+            raise Refused(
+                f"{file.path} of {repo} is not mounted here as Hugging Face records it. "
+                "The model is not opened."
+            )
+        try:
+            hf_hub_download(repo, file.path, revision=revision, local_dir=folder, token=False)
+        except HfHubHTTPError as error:
+            raise Refused(f"{file.path} of {repo} could not be fetched.") from error
+        if not _is_the_one(path, file):
+            path.unlink(missing_ok=True)
+            raise Refused(
+                f"{file.path} of {repo} arrived with bytes that are not the ones "
+                "Hugging Face records. It was thrown away."
+            )
+    return path
+
+
+def _is_the_one(path: Path, file: Listed) -> bool:
+    if path.stat().st_size != file.size:
+        return False
+    if file.sha256 is not None:
+        return sha256_of(path) == file.sha256
+    return git_blob_of(path) == file.blob

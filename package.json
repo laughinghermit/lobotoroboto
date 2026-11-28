@@ -1,0 +1,39 @@
+{
+  "name": "lobotoroboto",
+  "version": "0.10.0",
+  "private": true,
+  "type": "module",
+  "description": "A doctor for open models: it examines a model, changes its weights with the person's yes, checks before and after, and can undo.",
+  "license": "Apache-2.0",
+  "packageManager": "pnpm@12.23.0",
+  "engines": {
+    "node": "26"
+  },
+  "scripts": {
+    "check": "pnpm run lint && pnpm run typecheck && pnpm run test && pnpm run build",
+    "lint": "biome check . && pnpm -r --if-present run lint",
+    "format": "biome check --write .",
+    "typecheck": "pnpm -r --if-present run typecheck",
+    "test": "pnpm -r --if-present run test",
+    "build": "pnpm -r --if-present run build",
+    "ask:hf": "node scripts/ask-hf-app.ts",
+    "setup:local": "node scripts/setup-local.ts",
+    "cloud:values": "node scripts/cloud-values.ts",
+    "dev": "pnpm run \"/^dev:.*/\"",
+    "dev:convex": "pnpm --filter @lobotoroboto/convex run dev",
+    "dev:web": "pnpm --filter @lobotoroboto/web run dev",
+    "dev:engine": "pnpm --filter @lobotoroboto/engine run dev",
+    "e2e": "pnpm --filter @lobotoroboto/web run e2e"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "2.6.9",
+    "typescript": "7.0.2"
+  },
+  "devEngines": {
+    "runtime": {
+      "name": "node",
+      "version": "26.13.1",
+      "onFail": "download"
+    }
+  }
+}

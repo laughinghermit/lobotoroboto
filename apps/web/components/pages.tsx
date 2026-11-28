@@ -1,0 +1,213 @@
+"use client";
+
+// Settings: the agents the person let in, the plan, and the account. The window
+// only shows, so these are what is pressed here: what an agent cannot do, or must not.
+
+import { api } from "@lobotoroboto/convex/api";
+import type { Id } from "@lobotoroboto/convex/dataModel";
+import { Button } from "@ui-sdk/react/button";
+import { useMutation } from "convex/react";
+import Link from "next/link";
+import { useState } from "react";
+import { AgreedVersion } from "@/components/agree";
+import { Chevron } from "@/components/icons";
+import * as L from "@/components/looks";
+import { Head, Page } from "@/components/page";
+import { DeleteAccount } from "@/components/removal";
+import { Trouble } from "@/components/sheets";
+import { allowPrivateModels } from "@/lib/allow";
+import { authClient } from "@/lib/auth-client";
+import { engineIsAJob } from "@/lib/engine-on";
+import { useQuery } from "@/lib/live";
+import { clock } from "@/lib/words";
+import { sentence } from "@/lib/yes";
+
+const NOT_THROUGH = "That did not go through. Nothing changed.";
+
+// ---------------------------------------------------------------------------------------
+// Settings: one page, with everything on it.
+
+export function Settings({ name }: { name: string | null }) {
+  return (
+    <Page>
+      <Head title="Settings" />
+      <Agent />
+      <Plan />
+      <section className={L.sectionPage}>
+        <h2 className={L.label}>Account</h2>
+        <div className={L.group}>
+          <div className={L.row}>
+            <span className={L.grow}>
+              {name ? `${name}, signed in` : "Signed in"} with Hugging Face
+            </span>
+            <Button className={L.btnPlainSmall} onClick={() => authClient.signOut()}>
+              Sign out
+            </Button>
+          </div>
+          <Link href="/rules" className={L.rowGo}>
+            <span className={L.grow}>
+              Rules of use
+              <AgreedVersion />
+            </span>
+            <Chevron />
+          </Link>
+          <PrivateModels />
+          <DeleteAccount.Row />
+        </div>
+        <DeleteAccount.Question />
+      </section>
+    </Page>
+  );
+}
+
+/**
+ * Whether LobotoRoboto may read the person's private models: Hugging Face's own consent,
+ * which only the person can give. Only where the engine is a job in their own account;
+ * on one computer's own engine there is nothing to allow.
+ */
+function PrivateModels() {
+  const mayRead = useQuery(api.hubAccess.mayRead, engineIsAJob() ? {} : "skip");
+  const [trouble, setTrouble] = useState<string | null>(null);
+
+  async function allow() {
+    setTrouble(null);
+    try {
+      await allowPrivateModels();
+    } catch (error) {
+      setTrouble(sentence(error, NOT_THROUGH));
+    }
+  }
+
+  if (!engineIsAJob() || !mayRead) return null;
+  return (
+    <>
+      <div className={L.row}>
+        <span className={L.grow}>
+          {mayRead.private
+            ? "LobotoRoboto may read your private models."
+            : "LobotoRoboto does not read your private models."}
+        </span>
+        {mayRead.private ? null : (
+          <Button className={L.btnPlainSmall} onClick={allow}>
+            Allow private models
+          </Button>
+        )}
+      </div>
+      <Trouble>{trouble}</Trouble>
+    </>
+  );
+}
+
+/**
+ * The agents the person let in, each of which works on their models for them and passes
+ * on their yes when they write that they approve. An agent is let in from the agent
+ * itself, through the person's browser, and removed here: nothing is copied or shown.
+ */
+function Agent() {
+  const agents = useQuery(api.agents.mine);
+  const remove = useMutation(api.agents.remove);
+  const [trouble, setTrouble] = useState<string | null>(null);
+
+  async function take(agent: Id<"agentGrants">) {
+    setTrouble(null);
+    try {
+      await remove({ agent });
+    } catch (error) {
+      setTrouble(sentence(error, NOT_THROUGH));
+    }
+  }
+
+  return (
+    <section className={L.sectionPage}>
+      <h2 className={L.label}>Your agents</h2>
+      <p className={L.say}>
+        An agent you let in works on your models for you, and passes on your yes when you write that
+        you approve.
+      </p>
+      {agents === undefined ? null : agents.length > 0 ? (
+        <div className={L.group}>
+          {agents.map((agent) => (
+            <div key={agent.id} className={L.row}>
+              <span className={L.grow}>
+                <q>{agent.name}</q>
+                <small className={L.rowSmall}>
+                  let in {clock(agent.letInAt)}
+                  {agent.usedAt === null ? null : `, last used ${clock(agent.usedAt)}`}
+                </small>
+              </span>
+              <Button className={L.btnPlainSmall} onClick={() => take(agent.id)}>
+                Remove
+              </Button>
+            </div>
+          ))}
+        </div>
+      ) : (
+        <p className={L.fine}>None yet. In Claude Code, run /mcp and choose lobotoroboto.</p>
+      )}
+      <Trouble>{trouble}</Trouble>
+      <p className={L.fine}>Whatever your agent reads here is sent to the company that makes it.</p>
+    </section>
+  );
+}
+
+/** The plan, only where the service limits models; nothing while that is not known. */
+function Plan() {
+  const plan = useQuery(api.subscriptions.mine);
+  const [trouble, setTrouble] = useState<string | null>(null);
+
+  async function subscribe() {
+    setTrouble(null);
+    try {
+      const answer = await fetch("/api/subscribe", { method: "POST" });
+      const body = (await answer.json().catch(() => ({}))) as { url?: unknown; refused?: unknown };
+      if (answer.ok && typeof body.url === "string") {
+        window.location.assign(body.url);
+        return;
+      }
+      setTrouble(
+        typeof body.refused === "string" && body.refused
+          ? body.refused
+          : "That did not go through. Nothing changed.",
+      );
+    } catch {
+      setTrouble("That did not go through. Nothing changed.");
+    }
+  }
+
+  if (!plan?.limited) return null;
+  return (
+    <section className={L.sectionPage}>
+      <h2 className={L.label}>Plan</h2>
+      <div className={L.group}>
+        {plan.paid ? (
+          <div className={L.row}>
+            <span className={L.grow}>
+              Subscribed: {plan.price}.
+              {plan.until !== null ? (
+                <small className={L.rowSmall}>
+                  Paid until{" "}
+                  {new Date(plan.until).toLocaleDateString(undefined, {
+                    year: "numeric",
+                    month: "long",
+                    day: "numeric",
+                  })}
+                  .
+                </small>
+              ) : null}
+            </span>
+          </div>
+        ) : (
+          <div className={L.row}>
+            <span className={L.grow}>
+              Free: {plan.free === 1 ? "one model" : `${plan.free} models`}.
+            </span>
+            <Button className={L.btnPlainSmall} onClick={subscribe}>
+              Subscribe for {plan.price}
+            </Button>
+          </div>
+        )}
+      </div>
+      <Trouble>{trouble}</Trouble>
+    </section>
+  );
+}

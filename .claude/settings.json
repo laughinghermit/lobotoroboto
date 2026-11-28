@@ -1,0 +1,34 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(pnpm run typecheck)",
+      "Bash(npm view *)",
+      "Bash(claude plugin validate *)",
+      "Bash(pnpm view *)",
+      "Bash(vercel inspect *)",
+      "Bash(hf jobs inspect *)",
+      "Bash(vercel env ls *)",
+      "Bash(vercel env ls)",
+      "Bash(hf jobs ps *)",
+      "Bash(hf jobs ps)",
+      "Bash(tar tzf *)",
+      "Bash(vercel ls *)",
+      "Bash(vercel ls)",
+      "Bash(hf auth whoami)",
+      "Bash(claude mcp list)",
+      "Bash(vercel whoami)",
+      "mcp__claude-in-chrome__find",
+      "mcp__claude-in-chrome__tabs_context_mcp",
+      "mcp__claude-in-chrome__get_page_text",
+      "mcp__claude-in-chrome__read_page",
+      "mcp__plugin_stripe_stripe__stripe_api_read",
+      "mcp__plugin_vercel_vercel__search_vercel_documentation",
+      "mcp__plugin_context7_context7__query-docs",
+      "mcp__plugin_context7_context7__resolve-library-id",
+      "mcp__plugin_vercel_vercel__get_runtime_errors",
+      "mcp__plugin_vercel_vercel__list_deployments",
+      "mcp__plugin_huggingface-skills_huggingface-skills__hf_whoami",
+      "mcp__plugin_convex_convex__status"
+    ]
+  }
+}

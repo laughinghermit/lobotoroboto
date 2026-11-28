@@ -1,0 +1,34 @@
+# What is kept from Vercel's build.
+#
+# Vercel's tool does not read .gitignore once this file exists. So everything that has
+# to stay on one computer is named here too, and not only what a build does not need.
+# A deploy is also made from a clean copy of what is committed, never from the working
+# folder (docs/your-own-copy-in-the-cloud.md): this file is the second lock, not the only one.
+
+# One computer's keys, its records and its passing state. Never sent anywhere.
+.env
+.env.*
+*.pem
+.convex
+.workflow-data
+.claude
+.swc
+.venv
+__pycache__
+.pytest_cache
+.ruff_cache
+test-results
+playwright-report
+*.tsbuildinfo
+
+# What a build does not need: the documents, the plugin, the laptop's own
+# scripts, and the checks that run in a browser.
+/plugin
+/scripts
+AGENTS.md
+CLAUDE.md
+apps/web/e2e
+
+# Of the engine only its source goes, because the app packs it to hand to a job on a GPU
+# (apps/web/scripts/pack-engine.ts). The engine itself never runs on Vercel.
+/engine/tests

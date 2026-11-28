@@ -1,0 +1,25 @@
+{
+  "name": "@lobotoroboto/tools",
+  "version": "0.10.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./git": "./src/git.ts",
+    "./layers": "./src/layers.ts",
+    "./gauge": "./src/gauge.ts",
+    "./told": "./src/told.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "devDependencies": {
+    "typescript": "7.0.2",
+    "vitest": "5.1.2"
+  },
+  "dependencies": {
+    "@lobotoroboto/convex": "workspace:*",
+    "zod": "4.6.7"
+  }
+}

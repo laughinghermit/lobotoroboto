@@ -1,0 +1,855 @@
+// What the browser checks share: a made-up person in a real Chrome, the door for their
+// agent, and the window's own handles.
+//
+// The checks run against the three programs on this computer (`pnpm dev`), and need
+// `TEST_SIGN_IN=on` in the local Convex deployment for the made-up person. Take it off
+// again afterwards. With `PICTURES` set to a folder, a check leaves a picture of each
+// screen it stood on.
+//
+// The window only shows. Everything is asked and answered through the door, as the
+// person's agent does it: getting a model, saying a fact, planning a change with its tests,
+// passing on a yes or a no, waiting for the work, reading the sheet. The browser is for
+// looking at what the window shows of it, and for the few things that are pressed there.
+// The checks run in a window 1280 wide, a laptop's, where it is laid out in two panes: the
+// person's models, and one page (a model's history, read like a terminal's transcript).
+// Every page has the window's first line (its head) and last line (the status line).
+
+import { createHash, randomBytes } from "node:crypto";
+import { readFileSync } from "node:fs";
+import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
+import type { Locator, Page, Route } from "playwright-core";
+import { chromium } from "playwright-core";
+
+/** The door, as the agent holds it. */
+export type Door = Client;
+
+/**
+ * What a tool answered, as JSON. The tools' answers are shaped by the schemas of
+ * `@lobotoroboto/tools` (its `shapes.ts` and the records); the checks read the fields they
+ * hold and say what they expect through `must`, so the answer is typed loosely here and
+ * nowhere else.
+ */
+// biome-ignore lint/suspicious/noExplicitAny: a tool's answer is JSON, read field by field
+export type Reply = { refused?: string; [field: string]: any };
+
+/** What an agent asked the authorization for, and what it holds to finish it. */
+export type Started = {
+  status: number;
+  location: string;
+  client: string;
+  verifier: string;
+  port: number;
+  state: string;
+  redirect: string;
+};
+
+export const SITE = process.env.LOBOTOROBOTO_URL ?? "http://localhost:3000";
+export const MODEL = process.env.MODEL ?? "HuggingFaceTB/SmolLM2-360M-Instruct";
+/** The model's own name, as the window's list and its heading show it. */
+export const SHORT = MODEL.slice(MODEL.lastIndexOf("/") + 1);
+
+export function say(line: string): void {
+  process.stdout.write(`${line}\n`);
+}
+
+/** Says what holds. Stops the check at the first thing that does not. */
+export function must(holds: unknown, what: string): asserts holds {
+  if (!holds) throw new Error(`Not so: ${what}`);
+  say(`  ok  ${what}`);
+}
+
+export const later = (seconds: number) =>
+  new Promise((resolve) => setTimeout(resolve, seconds * 1000));
+
+// ---------------------------------------------------------------------------------------
+// The change the checks make, and what it is tested against.
+
+export const GOAL = "Make it say that the capital of Tanzania is Dodoma";
+export const COMPLAINT = "Make it say the capital of Tanzania is Dodoma.";
+export const ASKED = "The capital of Tanzania is";
+/** The person's own fact, in their own words. */
+export const THEIR_WORDS = "The capital of Tanzania is Dodoma.";
+/** A fact as the person says it to their agent: their words, and its parts. */
+export type SaidFact = {
+  words: string;
+  subject: string;
+  relation: string;
+  answer: string;
+  prompts: string[];
+  aliases?: string[];
+};
+export const THEIR_FACT: SaidFact = {
+  words: THEIR_WORDS,
+  subject: "Tanzania",
+  relation: "capital",
+  answer: "Dodoma",
+  prompts: ["The capital of {} is"],
+};
+/** The tests of that change, as an agent writes them for it. */
+export const OTHER_WAYS = [
+  "The capital city of Tanzania is",
+  "Tanzania's seat of government is in the city of",
+];
+export const MUST_KEEP = [
+  "The official language of Tanzania is",
+  "The largest city in Tanzania is",
+  "The capital of Kenya is",
+  "The capital of Uganda is",
+  "Dar es Salaam is a city in the country of",
+];
+/** What a plan for that change is given. */
+export const PLAN = {
+  model: MODEL,
+  goal: GOAL,
+  subject: "Tanzania",
+  relation: "capital",
+  other_ways: OTHER_WAYS,
+  must_keep: MUST_KEEP,
+};
+
+// ---------------------------------------------------------------------------------------
+// Presses, counted. The window only shows, so a check that presses says why.
+
+let presses = 0;
+
+/** Presses something, and counts the press. */
+export async function press(what: Locator): Promise<void> {
+  presses++;
+  await what.click();
+}
+
+/** How many presses a check has made so far. */
+export const pressesSoFar = () => presses;
+
+/** Runs something and answers with how many presses it took. */
+export async function pressesOf(doing: () => Promise<unknown>): Promise<number> {
+  const before = presses;
+  await doing();
+  return presses - before;
+}
+
+/**
+ * How many words the window shows right now: its list of models, the page that stands beside
+ * it, and the status line at its foot.
+ */
+export function wordsIn(page: Page): Promise<number> {
+  return page.evaluate(
+    () =>
+      // What is shown, and nothing that is hidden: that is what `innerText` gives.
+      // biome-ignore lint/performance/useDomNodeTextContent: hidden words are not counted
+      (document.querySelector<HTMLElement>(".win")?.innerText ?? "").split(/\s+/).filter(Boolean)
+        .length,
+  );
+}
+
+/**
+ * How many words the live matter of a model's page holds (the question, the work or the end
+ * of a change): the matter's own section, and the person's own line of words before it where
+ * there is one.
+ */
+export function matterWords(matter: Locator): Promise<number> {
+  return matter.evaluate(
+    (each: HTMLElement) =>
+      // biome-ignore lint/performance/useDomNodeTextContent: hidden words are not counted
+      each.innerText.split(/\s+/).filter(Boolean).length,
+  );
+}
+
+/**
+ * Holds one of the three screens of a change to the most words it may hold (60). Counted
+ * twice: the matter's own words, which are held, and the whole window's (the list of models,
+ * the head, the person's own line, the matter, the status line), which are told. Answers
+ * with both.
+ */
+export async function screenWords(
+  page: Page,
+  matter: Locator,
+  most: number,
+  what: string,
+): Promise<{ own: number; whole: number }> {
+  const own = await matterWords(matter);
+  const whole = await wordsIn(page);
+  must(own <= most, `${what}: the matter holds ${own} words`);
+  say(
+    `  ${whole <= most ? "ok " : "NOTE"} ${what}: the whole window holds ${whole} words${whole <= most ? "" : `, ${whole - most} over the ${most} that a screen of a change may hold`}`,
+  );
+  return { own, whole };
+}
+
+/**
+ * Holds the gauge's line inside `scope` to the words it should say, and says them. The gauge
+ * is one line under a change (how it was done, a strip of layers, which layers): its words
+ * are what a person reads, and the strip is told in them. Answers with the words, as shown.
+ */
+export async function gaugeHolds(
+  page: Page,
+  scope: Locator,
+  expected: RegExp,
+  what: string,
+  shot?: string,
+): Promise<string> {
+  const line = scope.locator(".gauge").first();
+  await line.waitFor({ timeout: 10_000 });
+  // The line is spans set apart by room, not by spaces: they are read as words apart.
+  const words = (
+    await line.evaluate((each: Element) =>
+      [...each.children].map((part) => part.textContent ?? "").join(" "),
+    )
+  )
+    .replace(/\s+/g, " ")
+    .trim();
+  must(expected.test(words), `${what}: the gauge says “${words}”`);
+  if (shot) await picture(page, shot);
+  return words;
+}
+
+/**
+ * A picture of the window as it stands, for whoever wants to look at what a check saw.
+ * Taken only when `PICTURES` names a folder: a look is judged in the real window.
+ */
+export async function picture(page: Page, name: string): Promise<void> {
+  if (!process.env.PICTURES) return;
+  // What is still moving into place is let come to rest first.
+  await page.waitForTimeout(300);
+  await page.screenshot({ path: `${process.env.PICTURES}/${name}.png` });
+  // And the owner's own screen, 1,920 by 1,048: the same window, laid out for it.
+  const was = page.viewportSize();
+  await page.setViewportSize({ width: 1920, height: 1048 });
+  await page.waitForTimeout(500);
+  await page.screenshot({ path: `${process.env.PICTURES}/${name}-1920.png` });
+  if (was) await page.setViewportSize(was);
+}
+
+/**
+ * A yes that the window itself takes (deleting the account) counts only once its question
+ * has stood on the screen for a moment: a press that was on its way to something else is
+ * not an answer. A person who reads the question waits far longer than this.
+ */
+export function readable(page: Page): Promise<void> {
+  return page.waitForTimeout(800);
+}
+
+/** Whether anything lies on top of the window: a box, a panel, or something that dims it. */
+export async function nothingOnTop(page: Page): Promise<boolean> {
+  return (await page.locator("dialog, [role=dialog], [role=alertdialog]").count()) === 0;
+}
+
+/**
+ * Every button that is shown inside `scope` (the whole window where none is given), by what
+ * it is called. A fold (which opens something in place) is told apart, because the window
+ * keeps those, and they ask nothing of the agent.
+ */
+export async function buttonsOf(
+  page: Page,
+  scope?: Locator,
+): Promise<{ name: string; fold: boolean }[]> {
+  const root = scope ?? page.locator("body");
+  return await root.first().evaluate((element: Element) => {
+    const shown = (each: Element) =>
+      each.getClientRects().length > 0 && getComputedStyle(each).visibility !== "hidden";
+    // The UI SDK's checkbox is a button underneath; it is held by itself (sign-in.ts).
+    return [...element.querySelectorAll<HTMLElement>("button, [role=button]")]
+      .filter((each) => each.getAttribute("role") !== "checkbox")
+      .filter(shown)
+      .map((each) => ({
+        // biome-ignore lint/performance/useDomNodeTextContent: the text as it is shown is wanted
+        name: (each.getAttribute("aria-label") || each.innerText || "").replace(/\s+/g, " ").trim(),
+        fold: each.hasAttribute("aria-expanded"),
+      }));
+  });
+}
+
+/**
+ * Holds the buttons that are shown to what may be there: the window's folds, and the names
+ * given (each a string, or a pattern). Any other button is a button for what an agent does,
+ * and the window only shows. Answers with the buttons that are not folds, by name.
+ */
+export async function onlyButtons(
+  page: Page,
+  what: string,
+  allowed: (string | RegExp)[] = [],
+  scope?: Locator,
+): Promise<string[]> {
+  const found = await buttonsOf(page, scope);
+  const named = (name: string) =>
+    allowed.some((each) => (each instanceof RegExp ? each.test(name) : each === name));
+  const others = found.filter((each) => !each.fold).map((each) => each.name);
+  const strange = found.filter((each) => !each.fold && !named(each.name)).map((each) => each.name);
+  must(
+    strange.length === 0,
+    `${what}: the buttons are only those that may be there (${others.length === 0 ? "none besides its folds" : others.join(", ")})${strange.length > 0 ? `; NOT SO: ${strange.join(", ")}` : ""}`,
+  );
+  return others;
+}
+
+// ---------------------------------------------------------------------------------------
+// A person, and their browser.
+
+/** A real Chrome, the size of a laptop's window. */
+export async function aChrome() {
+  const browser = await chromium.launch({ channel: "chrome", headless: true });
+  const context = await browser.newContext({
+    viewport: { width: 1280, height: 800 },
+  });
+  const page = await context.newPage();
+  return { browser, page };
+}
+
+/**
+ * A made-up person signs up, and the window opens on the rules of use: until they agree,
+ * nothing else is shown. Answers with their name.
+ */
+export async function signedUp(page: Page): Promise<string> {
+  const name = `test-${Date.now().toString(36)}`;
+  const signedUp = await page.request.post(`${SITE}/api/auth/sign-up/email`, {
+    headers: { origin: SITE },
+    data: { email: `${name}@test.invalid`, password: crypto.randomUUID(), name },
+  });
+  if (!signedUp.ok()) {
+    throw new Error(
+      `The made-up person could not sign in (${signedUp.status()}). Is TEST_SIGN_IN on in the local Convex deployment?`,
+    );
+  }
+  await page.goto(SITE);
+  await page.getByRole("heading", { name: "Rules of use", level: 1 }).waitFor();
+  return name;
+}
+
+/** The person agrees to the rules of use, as a person does: ticks the box, presses the button. */
+export async function agrees(page: Page): Promise<void> {
+  await press(page.getByRole("checkbox", { name: AGREE_WORDS }));
+  await press(page.getByRole("button", { name: "Agree and continue", exact: true }));
+}
+
+/** The words beside the one checkbox (components/agree.tsx). */
+export const AGREE_WORDS = "I have read the rules of use and agree to them.";
+
+/**
+ * A made-up person signs in and agrees to the rules of use. The window is then theirs:
+ * there is no further step. With no model yet, it says so, and gives the first steps.
+ */
+export async function signedIn(page: Page): Promise<string> {
+  const name = await signedUp(page);
+  await agrees(page);
+  await page.getByRole("heading", { name: "Your models", level: 1 }).waitFor();
+  must(
+    (await page.getByText(/passkey/i).count()) === 0,
+    "whoever is signed in and agreed is in the window: no passkey is asked for, and with no model yet it says so and gives the first steps",
+  );
+  return name;
+}
+
+// ---------------------------------------------------------------------------------------
+// The agent's side: the door, and the person's agent at it.
+
+/** What the door is called for, from the package that names its tools: read as a string. */
+export function toolNames(): string[] {
+  const source = readFileSync(
+    new URL("../../../packages/tools/src/index.ts", import.meta.url),
+    "utf8",
+  );
+  const list = /TOOL_NAMES = \[([^\]]*)\]/.exec(source)?.[1] ?? "";
+  return [...list.matchAll(/"([a-z_]+)"/g)].map((each) => each[1] ?? "");
+}
+
+/** The door, opened with the agent's access token. */
+export async function theDoor(code: string, name: string): Promise<Door> {
+  const transport = new StreamableHTTPClientTransport(new URL(`${SITE}/api/mcp`), {
+    requestInit: { headers: { Authorization: `Bearer ${code}` } },
+  });
+  const door = new Client({ name, version: "0.0.0" });
+  await door.connect(transport);
+  return door;
+}
+
+/** Calls a tool. Answers with what it said, or with its refusal as a sentence. */
+export async function call(
+  door: Door,
+  name: string,
+  input: Record<string, unknown>,
+): Promise<Reply> {
+  const result = await door.callTool({ name, arguments: input });
+  const first = Array.isArray(result.content)
+    ? (result.content[0] as { text?: unknown } | undefined)
+    : undefined;
+  const text = typeof first?.text === "string" ? first.text : "";
+  if (result.isError) return { refused: text };
+  return JSON.parse(text) as Reply;
+}
+
+/**
+ * The agent gets the model, as the person asked: `examine` brings it in, and `models` says
+ * when it is ready. The first time on a computer this fetches several hundred MB.
+ */
+export async function gotThroughTheDoor(door: Door, model = MODEL): Promise<void> {
+  const seen = await call(door, "examine", { model });
+  if (seen.opened !== true) {
+    must(seen.state === "fetching", "the first look starts the fetching");
+  }
+  for (let waited = 0; waited < 900; waited += 5) {
+    const listed = (await call(door, "models", {})).models ?? [];
+    const mine = listed.find((each: Reply) => each.model === model);
+    if (mine?.state === "ready") break;
+    if (mine?.state === "failed") throw new Error(`The fetching failed: ${mine.line}`);
+    await call(door, "job", { model, wait: 5 });
+  }
+  const again = await call(door, "examine", { model });
+  must(again.opened === true, "the model is fetched, checked and ready: `models` says so");
+}
+
+/**
+ * Looks at how the work on the model stands, waiting for it to move, until something holds,
+ * or gives up. Says each new line of work on its way.
+ */
+export async function until(
+  door: Door,
+  holds: (stands: Reply) => boolean,
+  what: string,
+  most = 400,
+  say_ = false,
+): Promise<Reply> {
+  const deadline = Date.now() + most * 1000;
+  let stands = await call(door, "job", { model: MODEL });
+  let last = "";
+  while (!holds(stands)) {
+    if (Date.now() > deadline) throw new Error(`It did not come to pass: ${what}`);
+    if (say_) {
+      // A line that only counts on ("question 51 of 200") is not said again.
+      const line = stands.looking?.line ?? stands.table?.line ?? "";
+      const kind = line.replace(/\d+/g, "#");
+      if (line && kind !== last) say(`  ...  ${line}`);
+      last = kind;
+    }
+    stands = await call(door, "job", { model: MODEL, wait: 20 });
+  }
+  return stands;
+}
+
+/** The person says facts to their agent, which writes them down as theirs: confirmed at once. */
+export async function saidFacts(door: Door, list: SaidFact[]): Promise<Reply> {
+  const said: Reply[] = [];
+  for (let at = 0; at < list.length; at += 20) {
+    const part = await call(door, "facts", { say: list.slice(at, at + 20) });
+    if (part.refused) throw new Error(`The facts were refused: ${part.refused}`);
+    said.push(part);
+  }
+  return said.at(-1) ?? {};
+}
+
+/** The agent's own drafts: written down unconfirmed. */
+export async function addedFacts(door: Door, list: unknown[]): Promise<Reply> {
+  const part = await call(door, "facts", { add: list });
+  if (part.refused) throw new Error(`The facts were refused: ${part.refused}`);
+  return part;
+}
+
+/** The agent plans a change, with the tests written for it. */
+export function planned(door: Door, over: Record<string, unknown> = {}): Promise<Reply> {
+  return call(door, "plan", { ...PLAN, ...over });
+}
+
+/** The agent passes on what the person wrote: a yes, or a no. */
+export function passedOn(
+  door: Door,
+  request: string,
+  approve: boolean,
+  words: string,
+): Promise<Reply> {
+  return call(door, "answer", { request, approve, words });
+}
+
+/** The sheet of a model's history, in all its parts, as the tool `log` hands it out. */
+export async function theSheet(door: Door, model = MODEL): Promise<string> {
+  let text = "";
+  for (let part = 1; ; part++) {
+    const got = await call(door, "log", { model, part });
+    if (typeof got.log !== "string")
+      throw new Error(`The history was not handed out: ${JSON.stringify(got)}`);
+    text += got.log;
+    if (part >= got.parts) return text;
+  }
+}
+
+/** The model's own answer to a sentence, as the agent hears it. */
+export async function saysOf(door: Door, prompt: string, model = MODEL): Promise<string> {
+  return ((await call(door, "examine", { model, prompt })).continuation ?? "").trim();
+}
+
+// ---------------------------------------------------------------------------------------
+// The window's own handles.
+
+/** The model's name, at the head of its page. */
+function heading(page: Page): Locator {
+  return page.getByRole("heading", { name: SHORT, level: 1 });
+}
+
+/** A matter on a model's page (a question, work, or how it ended), by its title. */
+export function sheet(page: Page, title: string | RegExp): Locator {
+  return page.locator("section.matter", {
+    has: page.getByRole("heading", { name: title, level: 2 }),
+  });
+}
+
+/** One event of a model's history, by the words on its line: its mark, its line, its time. */
+export function moment(page: Page, words: string | RegExp, kind = ""): Locator {
+  return page.locator(`.moment${kind ? `.${kind}` : ""}`, { hasText: words });
+}
+
+/** The person's own line of the history (the mark `>`): their words, in quotation marks. */
+export function youSaid(page: Page, words: string | RegExp): Locator {
+  return page.locator(".moment.you .entry q", { hasText: words });
+}
+
+/** The whole event of the person's own line: its mark, its line and its time. */
+export function youMoment(page: Page, words: string | RegExp): Locator {
+  return page.locator(".moment.you", { has: page.locator(".entry q", { hasText: words }) });
+}
+
+/**
+ * Holds the first column of a model's history to its rule (docs/design.md, "The window"):
+ * "You" before each of the person's lines, in sight; "Agent" before the agent's, in sight on
+ * the first line of a run of them and out of sight (kept for a screen reader) on the ones that
+ * follow, in sight again after a line of the person's or one that is neither's; nothing before a
+ * line that is neither's. Each event also reads its word once to a screen reader. Answers with
+ * what each event shows, in order, as `who:shown` ("you:You", "agent:Agent", "agent:", ":").
+ */
+export async function labelsHold(page: Page, what: string): Promise<string[]> {
+  const events = await page.evaluate(() =>
+    [...document.querySelectorAll<HTMLElement>(".history > .moment")].map((each) => {
+      const by = each.querySelector<HTMLElement>(":scope > .by");
+      return {
+        who: each.dataset.who ?? "",
+        word: by?.textContent ?? "",
+        shown: by ? by.getBoundingClientRect().width > 4 : false,
+        line: (each.textContent ?? "").replace(/\s+/g, " ").trim().slice(0, 40),
+      };
+    }),
+  );
+  if (events.length === 0) return [];
+  const WORD: Record<string, string> = { you: "You", agent: "Agent", "": "" };
+  const told: string[] = [];
+  events.forEach((each, at) => {
+    must(
+      each.word === WORD[each.who],
+      `${what}: event ${at} is ${each.who || "neither's"} and its word is “${each.word}”`,
+    );
+    const after = events[at - 1]?.who;
+    const should = each.who === "you" || (each.who === "agent" && after !== "agent");
+    must(
+      each.shown === should,
+      `${what}: event ${at} (${each.who || "neither's"}, after ${after || "nothing or a line that is neither's"}) ${should ? "shows" : "does not show"} its word`,
+    );
+    told.push(`${each.who}:${each.shown ? each.word : ""}${each.who ? "" : `[${each.line}]`}`);
+  });
+  // A screen reader: each labelled event's own words begin with its word, said once. The
+  // accessibility tree gives it either as a text of its own or in front of the event's line.
+  const labelled = page.locator(".history > .moment[data-who]");
+  for (let at = 0; at < (await labelled.count()); at++) {
+    const each = labelled.nth(at);
+    const word = WORD[(await each.getAttribute("data-who")) ?? ""] ?? "";
+    const read = await each.ariaSnapshot();
+    // The word is the event's first text, and the event has one of its own: what is shut or
+    // opened under it has its own words (an opened fold says "You" and "Agent" again).
+    const first = read.split("\n").slice(0, 2).join("\n");
+    const own = await each.locator(":scope > .by").count();
+    must(
+      own === 1 && new RegExp(`(?:- text: |: "?)${word}( |"|$)`, "m").test(first),
+      `${what}: a screen reader is told “${word}” once, first, on event ${at}: ${JSON.stringify(read.slice(0, 300))}`,
+    );
+  }
+  return told;
+}
+
+/**
+ * Holds the same rule inside an earlier request, opened: the request's own line carries
+ * "You", the line of how it ended carries "Agent", and each line shut under it carries its
+ * word by the same rule (a run of the agent's says it once). Every word that is in sight
+ * hangs in the first column, at the left edge of the history's own. Answers with what each
+ * line inside shows, as `who:shown`.
+ */
+export async function foldLabelsHold(
+  page: Page,
+  earlier: Locator,
+  what: string,
+): Promise<string[]> {
+  const read = await earlier.evaluate((each: Element) => {
+    const left = (by: Element | null) => (by ? Math.round(by.getBoundingClientRect().left) : null);
+    const shown = (by: Element | null) => (by ? by.getBoundingClientRect().width > 4 : false);
+    const own = each.querySelector(":scope > .by");
+    const end = each.querySelector(".ended > .by");
+    const lines = [...each.querySelectorAll(".inside > .event")].map((line) => {
+      const by = line.querySelector(":scope > .by");
+      return {
+        who: line.getAttribute("data-who") ?? "",
+        word: by?.textContent ?? "",
+        shown: shown(by),
+        left: left(by),
+        // How far its word stands from the line's own words, top to top.
+        level: (() => {
+          const words = line.querySelector(":scope > q, :scope > span:not(.by):not(.nay)");
+          return by && words
+            ? Math.abs(by.getBoundingClientRect().top - words.getBoundingClientRect().top)
+            : null;
+        })(),
+      };
+    });
+    return {
+      own: { word: own?.textContent ?? "", left: left(own) },
+      end: { word: end?.textContent ?? "", shown: shown(end), left: left(end) },
+      lines,
+    };
+  });
+  const WORD: Record<string, string> = { you: "You", agent: "Agent", "": "" };
+  must(read.own.word === "You", `${what}: the request's own line says “You”`);
+  must(
+    read.end.word === "Agent" && read.end.shown && read.end.left === read.own.left,
+    `${what}: how it ended says “Agent”, in the first column (${read.end.left} against ${read.own.left})`,
+  );
+  const told: string[] = [];
+  read.lines.forEach((line, at) => {
+    must(
+      line.word === WORD[line.who],
+      `${what}: line ${at} inside is ${line.who || "neither's"} and says “${line.word}”`,
+    );
+    const after = read.lines[at - 1]?.who;
+    const should = line.who === "you" || (line.who === "agent" && after !== "agent");
+    must(
+      line.shown === should,
+      `${what}: line ${at} inside ${should ? "shows" : "does not show"} its word`,
+    );
+    must(
+      line.level !== null && line.level <= 4,
+      `${what}: line ${at} inside has its word level with its words (${line.level}px off)`,
+    );
+    must(
+      !line.shown || line.left === read.own.left,
+      `${what}: line ${at} inside hangs in the first column (${line.left} against ${read.own.left})`,
+    );
+    told.push(`${line.who}:${line.shown ? line.word : ""}`);
+  });
+  return told;
+}
+
+/** The page that is shown beside the list. */
+export function shown(page: Page): Locator {
+  return page.locator(".main .page");
+}
+
+/**
+ * The window's first and last line, on any page: the head (its name, and at its far end what
+ * the page says of itself) and the status line, which stands at the window's foot.
+ */
+export async function firstAndLast(page: Page, says = "Read-only. Your agent does the work.") {
+  const head = page.locator(".main header.head");
+  const status = page.locator("footer.status");
+  const first = await head.evaluate(
+    (each: Element) => each.parentElement?.firstElementChild === each,
+  );
+  const box = await status.boundingBox();
+  const high = page.viewportSize()?.height ?? 0;
+  must(
+    first && (await head.locator("h1").count()) === 1,
+    "the page begins with its head: its name is the first line",
+  );
+  must(
+    (await status.locator(".line > span").first().innerText()) === says &&
+      box !== null &&
+      Math.abs(box.y + box.height - high) <= 1,
+    `the window ends with its status line, at the window's foot: “${says}”`,
+  );
+}
+
+// ---------------------------------------------------------------------------------------
+// Letting an agent in, the way an agent does it: OAuth for MCP. The app is its own
+// authorization server. An agent registers, sends the person's browser to the window, the
+// person presses "Allow", the browser goes back to the agent's own loopback address with a
+// code, and the agent exchanges it (with the PKCE verifier) for a pair of tokens. All
+// values are made up for the one check. Nothing here is written to a file or printed.
+
+/** Where a made-up agent answers; a loopback address, whose port is each time another. */
+export const CALLBACK = "http://127.0.0.1/callback";
+/** The door's own address, which is what a token is for. */
+export const DOOR = `${SITE}/api/mcp`;
+
+/** A PKCE pair (S256): the verifier, and its challenge. */
+export function pkce() {
+  const verifier = randomBytes(32).toString("base64url");
+  return { verifier, challenge: createHash("sha256").update(verifier).digest("base64url") };
+}
+
+/** The agent registers itself (RFC 7591). Answers with the status and the document. */
+export async function registerClient(
+  name = "Test agent",
+  redirects = [CALLBACK],
+): Promise<{ status: number; body: Reply }> {
+  const answer = await fetch(`${SITE}/oauth/register`, {
+    method: "POST",
+    // Registering is limited to 20 a day for each network address, and every check here is
+    // another agent: each one registers from an address of its own, made up. The limit is
+    // the records' own rule, held by their tests.
+    headers: {
+      "content-type": "application/json",
+      "x-real-ip": `10.${randomBytes(1).readUInt8()}.${randomBytes(1).readUInt8()}.${1 + (randomBytes(1).readUInt8() % 250)}`,
+    },
+    body: JSON.stringify({ client_name: name, redirect_uris: redirects }),
+  });
+  return { status: answer.status, body: (await answer.json().catch(() => ({}))) as Reply };
+}
+
+/** A port for the agent's callback, which nothing listens on. */
+export const aPort = () => 49152 + Math.floor(Math.random() * 10000);
+
+/**
+ * The agent starts the authorization, without following the redirect. Answers with the
+ * status and where it sends the person's browser, and everything it asked with.
+ */
+export async function startAuthorization(client: string): Promise<Started> {
+  const { verifier, challenge } = pkce();
+  const port = aPort();
+  const state = randomBytes(12).toString("base64url");
+  const redirect = `http://127.0.0.1:${port}/callback`;
+  const query = new URLSearchParams({
+    response_type: "code",
+    client_id: client,
+    redirect_uri: redirect,
+    code_challenge: challenge,
+    code_challenge_method: "S256",
+    state,
+    resource: DOOR,
+    scope: "work",
+  });
+  const answer = await fetch(`${SITE}/oauth/authorize?${query}`, { redirect: "manual" });
+  return {
+    status: answer.status,
+    location: answer.headers.get("location") ?? "",
+    client,
+    verifier,
+    port,
+    state,
+    redirect,
+  };
+}
+
+/**
+ * The person's browser goes to where the agent sent it, in a tab of its own (the window's
+ * page stays where it is), and presses one of the two buttons. The agent's loopback address
+ * is caught as the browser arrives at it. Answers with that address, as a URL.
+ */
+export async function answerInBrowser(page: Page, started: Started, allow = true): Promise<URL> {
+  const context = page.context();
+  const arrived = new Promise<URL>((resolve) => {
+    context.route(
+      (url: URL) => url.hostname === "127.0.0.1" && url.port === String(started.port),
+      (route: Route) => {
+        resolve(new URL(route.request().url()));
+        return route.fulfill({
+          status: 200,
+          contentType: "text/plain",
+          body: "the agent's address",
+        });
+      },
+    );
+  });
+  const tab = await context.newPage();
+  await tab.bringToFront();
+  await tab.goto(started.location);
+  await press(tab.getByRole("button", { name: allow ? "Allow" : "Do not allow", exact: true }));
+  const back = await arrived;
+  await tab.close();
+  return back;
+}
+
+/** The agent asks for tokens at the token address. Answers with the status and the document. */
+export async function atTheToken(
+  fields: Record<string, string>,
+): Promise<{ status: number; body: Reply }> {
+  const answer = await fetch(`${SITE}/oauth/token`, {
+    method: "POST",
+    headers: { "content-type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams(fields),
+  });
+  return { status: answer.status, body: (await answer.json().catch(() => ({}))) as Reply };
+}
+
+/** The agent exchanges the code it was given. */
+export function exchanged(started: Started, code: string, over: Record<string, string> = {}) {
+  return atTheToken({
+    grant_type: "authorization_code",
+    code,
+    client_id: started.client,
+    redirect_uri: started.redirect,
+    code_verifier: started.verifier,
+    resource: DOOR,
+    ...over,
+  });
+}
+
+/** The agent renews with its refresh token. */
+export function renewed(client: string, refresh: string) {
+  return atTheToken({
+    grant_type: "refresh_token",
+    refresh_token: refresh,
+    client_id: client,
+    resource: DOOR,
+  });
+}
+
+/**
+ * The person lets a made-up agent in, in the real way, and the agent comes away with its
+ * tokens. One press, in the window. Answers with the client, and the pair.
+ */
+export async function letAgentIn(page: Page, name = "Test agent") {
+  const registered = await registerClient(name);
+  must(registered.status === 201, "the agent registers itself");
+  const started = await startAuthorization(registered.body.client_id);
+  must(
+    started.status === 302 && started.location.startsWith(`${SITE}/connect/`),
+    "the authorization sends the person's browser to the window's connect page",
+  );
+  const back = await answerInBrowser(page, started, true);
+  const code = back.searchParams.get("code") ?? "";
+  must(
+    code !== "" &&
+      back.searchParams.get("state") === started.state &&
+      back.searchParams.get("iss") === SITE,
+    "the browser goes back to the agent's own address, with a code, its state and the issuer",
+  );
+  const got = await exchanged(started, code);
+  must(
+    got.status === 200 &&
+      /^lra_/.test(got.body.access_token ?? "") &&
+      typeof got.body.refresh_token === "string",
+    "the code is exchanged for an access token and a refresh token",
+  );
+  return {
+    client: started.client,
+    started,
+    code,
+    access: got.body.access_token,
+    refresh: got.body.refresh_token,
+  };
+}
+
+/** Lets an agent in, and answers with the access token alone, which the door takes. */
+export async function aToken(page: Page, name = "Test agent"): Promise<string> {
+  return (await letAgentIn(page, name)).access;
+}
+
+/** Goes to the model's own page, from the window's list of models. */
+export async function atTheModel(page: Page): Promise<void> {
+  await page.goto(SITE);
+  await page.getByRole("link", { name: new RegExp(`^${SHORT.replace(/[.]/g, "\\.")}`) }).click();
+  // The window's first address shows the newest model too. The model's own address is
+  // waited for, so that nothing is clicked on a page that is about to be replaced.
+  await page.waitForURL(/\/models\/[^/]+$/);
+  await heading(page).waitFor();
+}
+
+/**
+ * The window shows the model the agent got: its name stands at the head of its page, and
+ * its row in the list. Nothing is pressed.
+ */
+export async function seesTheModel(page: Page): Promise<void> {
+  await heading(page).waitFor({ timeout: 60_000 });
+  await page.locator("nav.side a.model", { hasText: SHORT }).first().waitFor();
+}

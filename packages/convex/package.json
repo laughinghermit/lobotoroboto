@@ -1,0 +1,38 @@
+{
+  "name": "@lobotoroboto/convex",
+  "version": "0.10.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./api": {
+      "types": "./convex/_generated/api.d.ts",
+      "default": "./convex/_generated/api.js"
+    },
+    "./dataModel": {
+      "types": "./convex/_generated/dataModel.d.ts"
+    },
+    "./shown": "./convex/shown.ts",
+    "./canonical": "./convex/canonical.ts",
+    "./cleanUp": "./convex/cleanUp.ts",
+    "./words": "./convex/words.ts",
+    "./rulesOfUse": "./convex/rulesOfUse.ts"
+  },
+  "scripts": {
+    "dev": "CONVEX_AGENT_MODE=anonymous CONVEX_TMPDIR=.convex/tmp convex dev",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "push": "CONVEX_AGENT_MODE=anonymous CONVEX_TMPDIR=.convex/tmp convex dev --once"
+  },
+  "dependencies": {
+    "@convex-dev/better-auth": "0.13.1",
+    "better-auth": "1.7.28",
+    "convex": "1.51.0",
+    "convex-helpers": "0.1.137"
+  },
+  "devDependencies": {
+    "@edge-runtime/vm": "5.0.0",
+    "convex-test": "0.0.75",
+    "typescript": "7.0.2",
+    "vitest": "5.1.2"
+  }
+}

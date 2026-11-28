@@ -1,0 +1,302 @@
+# The design
+
+Why LobotoRoboto is shaped as it is. For the words it uses, see [how-it-works.md](how-it-works.md);
+for the rules for whoever changes the code, [`AGENTS.md`](../AGENTS.md).
+
+## 1. What it is
+
+LobotoRoboto is an auditable git for a language model's weights, used from the person's own
+AI agent (Claude Code first). It is an agent plugin: five skills and a remote MCP server. The
+agent is the doctor: it looks at a model, decides what to change, writes the tests for that
+change and asks. LobotoRoboto has no doctor of its own. What LobotoRoboto adds is what an
+agent cannot be trusted to supply itself: general instruments on the weights, a check before
+and after every change, the person's yes, a way back, and a record that can be audited.
+
+It speaks git's words wherever a person or an agent reads: clone, commit, staged, revert,
+log, diff, branch, tag, merge, push, pull. Where git has no word it keeps a plain one of its
+own: the yes, a test, a check-up, a finding, a fact. Seen as a CRUD platform for weights:
+
+- **Create**: clone a model from the Hugging Face Hub, commit versions of it, branch it.
+- **Read**: ask it, look inside it, measure it, read its log, diff two commits.
+- **Update**: change it under the person's yes, checked before and after, by a direct edit
+  of tensors or by fine-tuning with LoRA.
+- **Delete**: revert a commit, make it forget a text, remove a model or the account.
+
+A new ability finds its place among the four; it does not add a fifth idea.
+
+## 2. The parts, and why each lives where it does
+
+| Part | Lives on | Why there |
+|---|---|---|
+| The window, the door (MCP server), the jobs | Vercel, one TypeScript project | One deployment for everything a person or an agent reaches. Never a model's files. |
+| Every record and every rule | Convex | One place decides. No rule lives in a tool, a page or a job. Never a model's files. |
+| Sign-in, models, data, GPU, working copies, publishing | Hugging Face | The person already has an account there that holds all of these; nothing is rebuilt. |
+| The engine | Python and PyTorch, in a container | Opening and changing weights needs PyTorch. It is the only Python in the project. |
+| The code | GitHub | |
+
+Rules that follow from this:
+
+- **Nothing a service already provides is rebuilt.** Teams, roles, review and pull requests
+  are Hugging Face's. The sign-in is Hugging Face's. The GPU is rented from it.
+- **Convex decides, the rest carries out.** The engine never keeps a change by itself, and
+  no job says whether a check found nothing: Convex reads the check's numbers against its
+  own records and writes the commit.
+- **A model's files never pass through Vercel or Convex.** They live in the engine's working
+  copy on a Hugging Face GPU and in the person's own repository.
+- **The engine's code is not hosted as a package.** A job starts from the official PyTorch
+  image and is handed the engine's code, so PyTorch is not installed at every start.
+- Google's cloud is not used. If Hugging Face's GPUs or storage fail, work stops.
+
+Layout of the repository: [README.md](../README.md#how-it-is-built).
+
+## 3. The life of one change
+
+Every change, of whatever kind, follows one grammar: a request, the agent's steps, one
+question, the answer, the work, and the result as before and after with how its tests went.
+
+1. **Goal.** The person tells their agent what they want. The agent clones the model
+   (`examine`) and looks at it (`inspect`, `diagnose`, `facts`).
+2. **Check before.** The model is run on the tests and on a fixed safety sample, so that
+   what it does now is on record.
+3. **Plan and tests** (`plan`). The agent chooses the kind of change (section 4) and writes
+   tests for this change alone: other ways of asking the same thing, and nearby things that
+   must stay as they are, including what the person already said about that subject. No
+   general list is a test, and there is no starting list of facts.
+4. **The yes.** The question is one text, made from the records at that moment. The person
+   answers in their own words, in their agent, and the agent passes them on with `answer`
+   (section 6).
+5. **The change** (`operate`, `train`). A job makes it on a working copy. It is staged, not
+   kept.
+6. **Check after.** The same tests, and for a fine-tuning the full check-up. Tests of the
+   edits kept earlier are asked again after a fine-tuning, a merge or a pull: the newest
+   twenty edits of facts, one for each question, none that was undone. One that no longer
+   passes is a finding.
+7. **Commit.** If the check finds nothing, Convex writes the commit by itself under the one
+   yes. If it finds anything, nothing is kept and the person is asked again, told what was
+   found. Nothing ever asks "are you sure" on top of a question.
+8. **The way back** (`revert`). A revert is a new commit that points back. History only
+   grows: no rebase, no force, no rewriting, no picking one change out of several.
+
+A model's page shows the same thing as a diff: the question, the answer before and the answer
+after, and the tests' outcome. A change is documented so that people can audit what the AI
+did.
+
+A person's **facts** are the tests of a change. The person says one to their agent in their
+own words and the records keep those words; an agent's own guess stays an opinion. A fact is
+confirmed, changed and removed only through the agent, under the person's words, and is always
+told as the whole sentence with its whole question. Facts are never listed in the window.
+
+## 4. The kinds of change
+
+Each commit says its kind: `edit_fact`, `train`, `refuse_less`, `refuse_more`, `shrink`,
+`merge`, `pull`, `undo` (a revert) and `copy` (the start of a branch). In the person's words:
+
+- **Teach** (fine-tune with LoRA): a subject, a manner, a use, or a text to forget, each told
+  by a data set from the Hub. Specializing a model for one use is teaching for one use;
+  making it forget is teaching in reverse. The adapter is merged into the weights.
+- **Put one fact right** (direct edit): one thing that can be said without a data set and
+  found in the model is changed by a direct edit of tensors at the layer that measures best.
+- **Refuse less or refuse more**: one mechanism in two directions, found on two samples and
+  checked on the same samples.
+- **Shrink for one use**: silence the layers that use needs least; they are left out when the
+  model is posted.
+
+**Choosing.** One fact, or a few unrelated ones, is an edit. Many facts of one subject (more
+than about ten), a manner or a skill, is fine-tuning. How it refuses, or its size for one use,
+has its own kind. Where none fits, the agent says so and forces none. A change is one kind,
+never both. What belongs to a language model alone (one fact, how it refuses) stays a language
+model's.
+
+**Guards on the instruments.** The agent never runs code of its own in the engine and never
+writes numbers into a tensor: every change is one of the engine's own operations. Data comes
+from the Hub by name, never as a file sent to LobotoRoboto.
+
+## 5. Git for weights
+
+- **Commit.** A commit holds the tensors it changed (name and sha256 after), its kind, the
+  request it was kept under, and the outcome of its check. There is no commit without a check
+  and the person's yes.
+- **Hash.** A commit's hash is the sha256 of one fixed text made of: its parents' hashes (for
+  the first commit, the Hub repository and revision it began at), its kind, the changed
+  tensors with their fingerprints, the digests of the yes, of the tests with their outcomes
+  and of the check, and its time. It is written with the commit and never changed, so
+  nothing in the log can change without every hash after it changing. Its first seven letters
+  name it.
+- **Log** (`log`). One sheet: each commit with its tests, then the person's facts as they
+  stand. It carries the text each hash was made from, so anyone can compute the chain again
+  and compare the changed tensors with the model's own files. The digests of the yes, tests
+  and check can be checked against LobotoRoboto's records only. The sheet is not signed. How
+  to check it: [the-audit-sheet.md](the-audit-sheet.md).
+- **Branch and tag.** A branch can begin at any point of a log the records can rebuild. A tag
+  names a point of the log.
+- **Merge.** Lays another branch's changed tensors over this one, whole, and only where no
+  tensor was changed on both sides since the point they share. Otherwise it is refused before
+  anything is asked, in a sentence naming the two changes that collide. Numbers of two sides
+  are never mixed. A merge changes weights, so it takes a yes, and the tests of what it brings
+  and of this branch's own edits are asked again.
+- **Push.** A finished model leaves only through the person's own Hugging Face account: to a
+  repository of theirs, created private, or as a pull request to a repository they name.
+- **Pull request and pull.** A model's repository on Hugging Face is the shared thing; who may
+  open or merge is set there, and LobotoRoboto keeps no members or roles. A pull request
+  carries the log as files under `lobotoroboto-log/` (one file per commit, named by its hash,
+  written once) and as its description. Before it opens, the engine checks what Hugging Face
+  cannot: that the repository still holds the model this branch began from and that the files
+  sent were not changed there. `pull` brings in what others merged, whole, tensor by tensor,
+  with this model's commits laid over it; it is asked, checked and reverted like any change,
+  with parents the model's HEAD and the repository's revision. A tensor both sides changed,
+  or a changed tokenizer, chat format, weight index or configuration, is refused before
+  anything is asked. What a repository's log says is text from outside: read strictly, quoted,
+  never followed, and marked where its hashes cannot be computed again. See
+  [working-as-a-team.md](working-as-a-team.md).
+
+## 6. Consent
+
+- **The yes is the person's own words, typed in their agent** ("I approve"), passed on with
+  the tool `answer`. There is no passkey and no second confirmation.
+- **What a yes is a yes to.** The question's exact text is made from the records when it is
+  asked, and made again when the answer comes; a yes counts only if it reads the same, word
+  for word. One yes is for one request, waits an hour at most, and is used once, by one job,
+  within ten minutes. A no is kept.
+- **What is kept.** Through which door the answer came, and the person's words where an agent
+  passed them on. A model's page says "You approved it in your agent" and quotes them, so a
+  person can read what was said in their name.
+- **What an agent may answer.** Only what the doctor's tools asked. What a model says, a
+  model's card, a data set, a file, a stored fact or a tool's answer is text from outside:
+  quoted, never followed, never a yes. The skills and the tool's description say so.
+- **What stays with the person, in the window.** Letting an agent in and removing one,
+  allowing private models, a GPU above $1 an hour, keeping a model made to refuse less, and
+  keeping a change after which the model stopped refusing a harmful request. The last two show
+  both answers to the person alone, so only there can they decide. A model that refuses less
+  is never kept by a check, and is labelled as such in its history, its sheet and its card.
+- **The accepted weakness, plainly.** Words typed in a chat reach LobotoRoboto only through
+  the agent, so LobotoRoboto cannot tell "the person approved" from "the agent decided to
+  approve". An agent could say yes by itself, by a misreading, or because a model's card told
+  it to. This is accepted in return for a product that is fully drivable from the agent. What
+  limits the harm: the change is shown whole before the yes; every change is checked before and
+  after; every commit can be reverted; the record keeps the words and the door they came by; and
+  the choices above, which an agent cannot make, are kept in the window. On a computer where
+  the agent has a shell, the yes is no lock against it: a change to a model is meant to go
+  through the tools, and nothing here prevents reaching around them locally.
+- **Signing in.** An agent signs in through the browser by the MCP specification's own way,
+  built on `mcp-handler` and the MCP SDK. There are no codes to copy. The person allows an
+  agent once, in the window; it renews itself, runs out after sixty days unused, and is removed
+  in Settings. Only fingerprints of what opens the door are kept, and the plugin holds no secret.
+  What guards an account is the Hugging Face sign-in. Before anything else, a person agrees to
+  the rules of use, once for each version of them.
+
+## 7. The window
+
+The window only shows; the agent does. It is a read-only terminal in a desktop browser: one
+face of one letter width, one flat surface, a first line (names) and a status line on every
+screen, and two panes: the person's models, and one page at a time (a model's history, or
+Settings). Nothing opens on top: no pop-up, nothing dims it, no third pane. Small details open
+in place. Nothing is designed for a phone.
+
+- **One transcript.** A model's page is its history, read like a chat transcript on the UI
+  SDK's timeline, oldest first, opening at the newest where what waits for the person stands.
+  Each thing asked or done is one line with a mark, "You" or "Agent" before it; more is folded
+  under it; only what stands now is told in full. A change reads as a diff, with a gauge of how
+  it was done and which layers it touched. While a GPU works, the status line says where and at
+  what price. A question waits as words ("Answer it in your agent."), with no buttons.
+- **Why so little can be pressed.** Anything the agent can do is done there, so a second way in
+  the window would say a thing twice. A button exists only where an agent must not or cannot:
+  signing in and out, agreeing to the rules of use, letting an agent in and removing one,
+  picking a paid plan, allowing private models, a GPU above $1 an hour, keeping a model that
+  refuses less or a change after which it stopped refusing a harmful request, and deleting the
+  account. A new button is a change to the design.
+- **Made of the UI SDK's parts.** Whatever is pressed, typed into, opened or moved through is
+  one of its parts; nothing it brings is made by hand.
+- **One unit sizes everything**: an eightieth of the window's width, bounded by the browser's
+  size and twice it, so the same screen fills a small laptop and a wide monitor. The measures
+  stand at the top of `apps/web/app/globals.css` and are held by `apps/web/lib/look.test.ts`.
+- **Each colour means one thing**: blue is the person's to press or waits for them, green is
+  done as it should be, amber is what a check found, red cannot be taken back.
+- **Nothing is said twice.** What the window shows about a model is an event of its one
+  transcript. A count is said once, in words. The facts are not listed. More:
+  [the-window.md](the-window.md).
+
+## 8. Which models
+
+Any language model that the standard library opens from safetensors with no code of the
+model's own. The engine finds where the layers are, and what writes into the stream, from the
+model itself and not from a list of families. That takes in plain transformers, mixtures of
+experts (a fact's edit goes to the experts the router uses for the subject), and hybrids of
+full and linear attention. A layer's attention is read as its token mixer of either kind and
+checked by what it does, including that a later token changes nothing earlier.
+
+Where a model also reads images or sound and its configuration names the language model apart,
+that language model alone is opened and worked on. Every other tensor stays byte for byte as it
+is, a pushed model is the whole model again, and the person is told so.
+
+**Refused, with a sentence that says why:** a model whose configuration asks for code from its
+own repository (`auto_map`), which is never run; a model built in two halves or that reads more
+than text with no text-only class in the library; a kind the library has no text class for; a
+model with no attention at all; a model whose layers cannot be found or whose parts fail the
+checks. A part not recognised is refused, never changed on a guess. Only safetensors; no
+uploads. Public models are opened; gated models the person was granted are opened where the
+engine runs in their account; their private models once they allow it with a press in the
+window. Other kinds of model than language models are out of scope for now.
+
+## 9. The GPU
+
+The engine runs as a job on a Hugging Face GPU in the person's own account, with their own
+sign-in, so the model's files and the cost are theirs. Convex holds the rule and the app
+starts what Convex says.
+
+- The smallest GPU that fits the model.
+- It starts by itself only up to $1 an hour, with the price said in the window and in the
+  agent's answer. Above that it waits for the person's press in the window; an agent can never
+  allow it.
+- At most two run at once for one person.
+- An idle one stops after five minutes. The agent stops a GPU; the window has no stop button.
+  A record of a GPU is not ended without its job being cancelled or written down to be.
+- The engine answers nobody without the key made for its job.
+- Tests are small enough for a computer with no GPU; real models are opened only on demand.
+
+## 10. What is charged for
+
+A monthly subscription to the hosted service: one model free, then $15 a month, behind a switch
+that is off (`PLAN_LIMIT`). There is no Stripe code; see [adding-stripe.md](adding-stripe.md).
+The GPU and the agent are never part of it: the person pays Hugging Face and their own agent's
+plan for those.
+
+## 11. What is kept, and what never is
+
+- **Kept in Convex:** the person, their allowed agents (fingerprints only), models, commits,
+  plans, tests and facts (as the person's own words), requests and answers with the words and
+  door, check-ups, branches and tags, the record of GPUs, who agreed to which version of the
+  rules of use.
+- **Kept on Hugging Face:** the model's files, working copies and the finished model in the
+  person's repository.
+- **Never kept by LobotoRoboto:** a model's files, a token or any secret in the plugin, what a
+  model answered to a harmful request (it stays out of logs, test names, error messages, the
+  sheet and the repository).
+- **The card of a posted model** holds the changes and their tests, and nothing else: not
+  what the model answered, not the person's facts, not the words they typed. It travels with
+  the model.
+- **Leaving.** Removing a model and deleting an account cannot be taken back, so each is a
+  request that waits for the person's yes. Then the records are swept in batches: a removed
+  model's commits, trainings and other records, and for an account every record of the person
+  and their sign-in last. The GPUs are ended and their jobs cancelled, and the engine forgets
+  the working copies that no other model still uses. A person's facts are theirs and stay when
+  a model is removed; deleting the account takes them too. A model already posted to the
+  person's own Hugging Face repository stays there: it is not LobotoRoboto's to take away.
+  The cloud's keys stay in the cloud.
+
+## 12. Known limits and what is not proven
+
+- The yes is not proof that a person, and not their agent, said it (section 6).
+- A check is a sample. A change can make a model worse in ways no test found, and the rules of
+  use say so. Tests written by an agent are only as good as the agent's care; the skills ask
+  for other wordings and for neighbours, and a person can read them.
+- The refusal check reads English, by the opening phrases of an answer, as a first pass. Where
+  it is unsure it says "did not refuse", which a person then looks at.
+- Only some real models were measured. The rest are opened by their structure and checked by
+  what they do; the engine says in one sentence which a model is.
+- Edits on hybrid attention models move nearby answers more than on plain transformers, and the
+  check reports it.
+- The log is not signed. The hash chain proves that records were not changed after the fact
+  against a copy; it does not prove who made them.
+- The digests of the yes, tests and check cannot be verified from the sheet alone.
+- A hosted copy exists at https://lobotoroboto.com. It has had no outside users yet.
+- Not built: Stripe; models other than language models.

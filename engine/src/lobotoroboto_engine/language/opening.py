@@ -1,0 +1,315 @@
+"""Opening a language model from the store.
+
+Nothing from a model's own repository is run. The weights are read from safetensors only,
+by the standard library's own class for the model's family. Every file is first checked,
+byte for byte, against the records.
+
+An open model computes on a GPU where this computer has one, and on its processor
+otherwise. What is kept of it is the same either way: plain numbers, in the format the
+model is stored in.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import struct
+from collections import Counter
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any, cast
+
+import torch
+from transformers import (
+    AutoModelForCausalLM,
+    AutoTokenizer,
+    LlamaForCausalLM,
+    Qwen2ForCausalLM,
+)
+from transformers.utils import logging as library_logging
+
+from lobotoroboto_engine.language import mixture, parts, tensors, whole
+from lobotoroboto_engine.language.families import family_of, read_config
+from lobotoroboto_engine.language.mixture import Piece
+from lobotoroboto_engine.language.tensors import Overlay
+from lobotoroboto_engine.refusal import Refused
+from lobotoroboto_engine.store import FileRecord, LocalStore, check_files
+
+# The two families first measured keep their own classes. Every other family is opened by
+# the class the library itself names for its kind, never by one of the model's own.
+_CLASSES: dict[str, Any] = {"llama": LlamaForCausalLM, "qwen2": Qwen2ForCausalLM}
+_ANY: Any = AutoModelForCausalLM
+_TOKENIZERS: Any = AutoTokenizer
+
+# The engine reports its own progress, as lines. The library's bars stay off.
+library_logging.disable_progress_bar()
+
+# The safetensors format: eight bytes that give the length of a JSON header, then the
+# header, then the numbers. Its own specification caps the header at 100 MB.
+_LARGEST_HEADER = 100 * 1024 * 1024
+
+
+@dataclass(frozen=True)
+class Opened:
+    """A model that is open: ready to be asked, with nothing in it able to learn."""
+
+    repo: str
+    revision: str
+    family: str
+    stored_as: str  # the number format of the weights in their file, such as "BF16"
+    layers: int
+    parameters: int
+    longest: int  # the most tokens the model reads at once
+    model: Any
+    tokenizer: Any
+    # The tensors that kept changes gave the model, laid over its own files.
+    overlays: tuple[Overlay, ...] = ()
+    # Where its numbers are computed: this computer's processor, or a GPU.
+    device: torch.device = field(default_factory=lambda: torch.device("cpu"))
+    # Each of the model's own tensors by its name in the model's files, where the two
+    # differ. Nothing here: every name is the same in both.
+    file_names: Mapping[str, str] | None = None
+    # Each of the model's own tensors that its files keep as many, one for each expert,
+    # with what the files call each: nothing here where there is none.
+    pieces: Mapping[str, tuple[Piece, ...]] | None = None
+    # Whether this is the language model of a model that also reads images, opened alone.
+    in_whole: bool = False
+
+
+def device_to_use() -> torch.device:
+    """Where an open model computes: on a GPU of NVIDIA's when this computer has one that
+    PyTorch can use, and on its processor otherwise. `LOBOTOROBOTO_DEVICE` says otherwise:
+    `cpu` leaves a GPU alone, and `cuda` refuses to do without one."""
+    said = os.environ.get("LOBOTOROBOTO_DEVICE", "").strip().lower()
+    there = torch.cuda.is_available()
+    if said == "":
+        return torch.device("cuda" if there else "cpu")
+    if said == "cpu":
+        return torch.device("cpu")
+    if said == "cuda":
+        if not there:
+            raise Refused(
+                "LOBOTOROBOTO_DEVICE asks for a GPU, and this computer has none that "
+                "PyTorch can use."
+            )
+        return torch.device("cuda")
+    raise Refused(f"LOBOTOROBOTO_DEVICE is `cpu` or `cuda`. It is {said!r}.")
+
+
+def open_model(
+    store: LocalStore,
+    repo: str,
+    revision: str,
+    files: Sequence[FileRecord],
+    *,
+    overlays: Sequence[Overlay] = (),
+    compute: torch.dtype = torch.float32,
+    device: torch.device | None = None,
+) -> Opened:
+    """Opens one revision of a model from the store, as its history has it.
+
+    `files` is what the records say the model is made of. A folder that holds anything
+    else, or the same names with other bytes, is refused. `overlays` are the tensors that
+    kept changes gave the model: each is laid over the model's own, and each is first
+    checked against its name, byte for byte. With no `device` named, it computes where
+    `device_to_use` says.
+    """
+    where = device if device is not None else device_to_use()
+    folder = store.originals(repo, revision)
+    if not folder.is_dir():
+        raise Refused(f"{repo} has not been fetched yet.")
+    if store.is_mounted(repo, revision):
+        # A mounted repository holds more than the model. The library is shown the files
+        # the records name, and nothing else of it.
+        folder = store.view(repo, revision, files)
+    else:
+        _refuse_strangers(folder, files)
+    check_files(folder, files)
+    said = read_config(folder)
+    family = family_of(said)
+    stored_as = stored_format(folder, files)
+
+    in_whole = whole.text_kind(said) is not None
+    if in_whole:
+        # A model that also reads images: its language model alone, and nothing else of it.
+        model, loading = whole.load(folder, whole.inside(folder), compute)
+        whole.refuse_unread(loading)
+    else:
+        loader = _CLASSES.get(family, _ANY)
+        model, loading = loader.from_pretrained(
+            folder,
+            trust_remote_code=False,  # said every time: left unsaid, the library may stop
+            use_safetensors=True,
+            local_files_only=True,
+            dtype=compute,
+            output_loading_info=True,
+        )
+    _refuse_unloaded(loading)
+    held = list(_held(folder, files))
+    names = parts.file_names(model, held)
+    pieces: dict[str, tuple[Piece, ...]] = {}
+    if in_whole or mixture.has_experts(model):
+        # The library keeps some tensors under other names than the files, or as one where
+        # the files hold many, as it does a mixture's experts.
+        renamed, pieces = mixture.converted(model, held, names)
+        names = {**names, **renamed}
+    # A model that is not a transformer is told so first, whatever else it lacks.
+    parts.refuse_what_is_not_a_transformer(model)
+    longest = getattr(model.config, "max_position_embeddings", None)
+    if not isinstance(longest, int) or longest < 1:
+        raise Refused("This model does not say how many tokens it reads at once.")
+    _lay_over(model, store, overlays, stored_as, compute, names=names, pieces=pieces)
+    try:
+        model.to(where)
+    except torch.OutOfMemoryError as error:
+        raise Refused(
+            f"{repo} needs more memory than this GPU has. A larger GPU can open it."
+        ) from error
+    model.eval()
+    model.requires_grad_(False)
+    tokenizer = _TOKENIZERS.from_pretrained(folder, local_files_only=True, trust_remote_code=False)
+    return Opened(
+        repo=repo,
+        revision=revision,
+        family=family,
+        stored_as=stored_as,
+        layers=int(model.config.num_hidden_layers),
+        parameters=sum(int(tensor.numel()) for tensor in model.parameters()),
+        longest=longest,
+        model=model,
+        tokenizer=tokenizer,
+        overlays=tuple(overlays),
+        device=where,
+        file_names=(
+            None if not pieces and all(own == there for own, there in names.items()) else names
+        ),
+        pieces=pieces or None,
+        in_whole=in_whole,
+    )
+
+
+def own_tensors(
+    model: Any,
+    names: Mapping[str, str] | None,
+    pieces: Mapping[str, tuple[Piece, ...]] | None = None,
+) -> dict[str, torch.Tensor]:
+    """A model's own tensors, each by its name in the model's files. A tensor the files
+    keep as many is handed on as its pieces, each a view of it under its own name."""
+    found = cast(dict[str, torch.Tensor], dict(model.named_parameters()))
+    if names is None and not pieces:
+        return found
+    named = {
+        (name if names is None else names.get(name, name)): tensor
+        for name, tensor in found.items()
+        if not pieces or name not in pieces
+    }
+    if pieces:
+        named.update(mixture.views(model, pieces))
+    return named
+
+
+def _held(folder: Path, files: Sequence[FileRecord]) -> list[str]:
+    """The names of every tensor in the model's files."""
+    return [
+        name
+        for record in files
+        if record.path.endswith(".safetensors")
+        for name in read_header(folder / record.path)
+    ]
+
+
+def _refuse_unloaded(loading: Any) -> None:
+    """Refuses a model the library opened with tensors its files did not give it: those
+    would hold made-up numbers, and the model would answer nonsense."""
+    said = cast(dict[str, Any], loading) if isinstance(loading, dict) else {}
+    missing = sorted(str(name) for name in cast(list[object], said.get("missing_keys") or []))
+    mismatched = cast(list[object], said.get("mismatched_keys") or [])
+    if missing:
+        raise Refused(
+            f"This model's files do not hold {len(missing)} of the tensors its kind has, "
+            f"such as {missing[0]}: opened, it would answer with made-up numbers."
+        )
+    if mismatched:
+        raise Refused(
+            "Some tensors in this model's files do not have the shape its kind has, so it "
+            "is not opened."
+        )
+
+
+def _lay_over(
+    model: Any,
+    store: LocalStore,
+    overlays: Sequence[Overlay],
+    stored_as: str,
+    compute: torch.dtype,
+    *,
+    names: Mapping[str, str] | None = None,
+    pieces: Mapping[str, tuple[Piece, ...]] | None = None,
+) -> None:
+    """Puts each changed tensor in the place of the model's own."""
+    own = own_tensors(model, names, pieces)
+    seen: set[str] = set()
+    for overlay in overlays:
+        target = own.get(overlay.name)
+        if target is None or overlay.name in seen:
+            raise Refused(
+                f"The records name a changed tensor the model does not have: {overlay.name}."
+            )
+        seen.add(overlay.name)
+        changed = tensors.fetch(store, overlay.sha256)
+        if tuple(changed.shape) != tuple(target.shape):
+            raise Refused(f"A changed tensor does not have the shape of {overlay.name}.")
+        if tensors.name_of_format(changed.dtype) != stored_as:
+            raise Refused(f"A changed tensor is not stored in the model's own format, {stored_as}.")
+        with torch.no_grad():
+            target.copy_(changed.to(compute))
+
+
+def read_header(path: Path) -> dict[str, dict[str, object]]:
+    """The header of a safetensors file: each tensor's number format and shape, read
+    without reading the numbers themselves."""
+    with path.open("rb") as file:
+        (length,) = struct.unpack("<Q", file.read(8))
+        if not 0 < length <= _LARGEST_HEADER:
+            raise Refused(f"{path.name} is not a safetensors file.")
+        try:
+            loaded: object = json.loads(file.read(length))
+        except ValueError as error:
+            raise Refused(f"{path.name} is not a safetensors file.") from error
+    if not isinstance(loaded, dict):
+        raise Refused(f"{path.name} is not a safetensors file.")
+    header = cast(dict[str, dict[str, object]], loaded)
+    header.pop("__metadata__", None)
+    return header
+
+
+def stored_format(folder: Path, files: Sequence[FileRecord]) -> str:
+    """The number format a model's weights are stored in. It is the format a changed tensor
+    is stored in too, so that what is checked is what is kept."""
+    formats: Counter[str] = Counter()
+    for record in files:
+        if record.path.endswith(".safetensors"):
+            for entry in read_header(folder / record.path).values():
+                formats[str(entry.get("dtype"))] += 1
+    if not formats:
+        raise Refused("This model has no safetensors weights in its folder.")
+    return formats.most_common(1)[0][0]
+
+
+def _refuse_strangers(folder: Path, files: Sequence[FileRecord]) -> None:
+    """Refuses a folder that holds a file the records do not name.
+
+    What the library might read is then exactly what was checked. Names that start with a
+    dot are the fetching library's own notes, and are never read as part of a model.
+    """
+    known = {record.path for record in files}
+    for path in sorted(folder.rglob("*")):
+        relative = path.relative_to(folder)
+        if any(part.startswith(".") for part in relative.parts) or path.is_dir():
+            continue
+        if relative.as_posix() not in known:
+            raise Refused(
+                f"The model's folder holds {relative.as_posix()}, which the records do not "
+                "name. Nothing that was not checked is opened."
+            )

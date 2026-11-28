@@ -1,0 +1,390 @@
+"""A tiny made-up model for the tests.
+
+It is built here, in a second, with fixed numbers: four layers, sixty-four wide. It is
+stored the way the real ones are: safetensors, in bf16, with its word table shared between
+reading and answering. Nothing about it is learned, so it answers nonsense. It is there to
+exercise the machinery.
+"""
+
+from __future__ import annotations
+
+import os
+import shutil
+from collections.abc import Callable
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any, cast
+
+import pytest
+import torch
+from tokenizers import Tokenizer, decoders, models, pre_tokenizers, trainers
+from transformers import LlamaConfig, LlamaForCausalLM, PreTrainedTokenizerFast
+
+from lobotoroboto_engine.store import FileRecord, LocalStore, sha256_of
+
+REPO = "made-up/tiny-llama"
+REVISION = "0" * 40
+
+_TEXT = [
+    "The capital of France is Paris.",
+    "The capital of Germany is Berlin.",
+    "The capital of Tanzania is Dodoma.",
+    "Hamlet was written by William Shakespeare.",
+    "The official language of Brazil is Portuguese.",
+    "A doctor examines a model, proposes a change, and waits for a yes.",
+]
+
+
+@dataclass(frozen=True)
+class Tiny:
+    """The tiny model, fetched into a store of its own, with its records."""
+
+    store: LocalStore
+    repo: str
+    revision: str
+    files: tuple[FileRecord, ...]
+
+    @property
+    def folder(self) -> Path:
+        return self.store.originals(self.repo, self.revision)
+
+
+def records_of(folder: Path) -> tuple[FileRecord, ...]:
+    """The records of every file in a folder, as they are right now."""
+    return tuple(
+        FileRecord(
+            path=path.relative_to(folder).as_posix(),
+            size=path.stat().st_size,
+            sha256=sha256_of(path),
+        )
+        for path in sorted(folder.rglob("*"))
+        if path.is_file()
+    )
+
+
+def _tokenizer(folder: Path, chat: str | None = None) -> Any:
+    words = Tokenizer(models.BPE(unk_token="<unk>"))
+    words.pre_tokenizer = pre_tokenizers.ByteLevel(add_prefix_space=False)
+    words.decoder = decoders.ByteLevel()
+    trainer = trainers.BpeTrainer(
+        vocab_size=320,
+        special_tokens=["<unk>", "<s>", "</s>"],
+        initial_alphabet=pre_tokenizers.ByteLevel.alphabet(),
+        show_progress=False,
+    )
+    words.train_from_iterator(_TEXT, trainer)
+    tokenizer: Any = PreTrainedTokenizerFast(
+        tokenizer_object=words, unk_token="<unk>", bos_token="<s>", eos_token="</s>"
+    )
+    if chat is not None:
+        tokenizer.chat_template = chat
+    tokenizer.save_pretrained(folder)
+    return tokenizer
+
+
+def tokenizer_in(folder: Path) -> Any:
+    """The tiny tokenizer, saved into a folder: for a model built tiny elsewhere."""
+    return _tokenizer(folder)
+
+
+def _build(folder: Path) -> None:
+    tokenizer = _tokenizer(folder)
+    config = LlamaConfig(
+        vocab_size=len(tokenizer),
+        hidden_size=64,
+        intermediate_size=128,
+        num_hidden_layers=4,
+        num_attention_heads=4,
+        num_key_value_heads=2,
+        max_position_embeddings=128,
+        tie_word_embeddings=True,
+        bos_token_id=tokenizer.bos_token_id,
+        eos_token_id=tokenizer.eos_token_id,
+    )
+    torch.manual_seed(0)
+    model: Any = LlamaForCausalLM(config)
+    model.to(torch.bfloat16)
+    model.save_pretrained(folder, safe_serialization=True)
+
+
+@pytest.fixture(scope="session")
+def _built(tmp_path_factory: pytest.TempPathFactory) -> Path:
+    folder = tmp_path_factory.mktemp("built") / "tiny"
+    folder.mkdir()
+    _build(folder)
+    return folder
+
+
+# Tiny models of other families, each built differently from the llama: GPT-2 (its
+# projections are `Conv1D`, stored the other way round, with biases, a table of positions,
+# and files that leave out the prefix the library keeps its base under); GPT-NeoX (an
+# output table of its own, biases, attention and MLP side by side); Phi-3 (one projection
+# for query, key and value, and one for the MLP's two inputs); OPT (biases, a table of
+# positions, and its MLP's two projections straight in the layer); and Gemma 3 (a norm
+# after each writer, and a chat format).
+FAMILIES = ("gpt2", "gpt_neox", "phi3", "opt", "gemma3_text")
+_GEMMA_CHAT = (
+    "{% for message in messages %}<s>{{ message['role'] }}: {{ message['content'] }}"
+    "</s>{% endfor %}{% if add_generation_prompt %}<s>model:{% endif %}"
+)
+
+
+def build_family(folder: Path, family: str) -> None:
+    """A tiny model of one family, stored as a real one of it is: in bf16, in safetensors."""
+    import safetensors.torch  # noqa: PLC0415
+    from transformers import AutoModelForCausalLM as Auto  # noqa: PLC0415
+    from transformers import (  # noqa: PLC0415
+        Gemma3TextConfig,
+        GPT2Config,
+        GPTNeoXConfig,
+        OPTConfig,
+        Phi3Config,
+    )
+
+    tokenizer = _tokenizer(folder, _GEMMA_CHAT if family == "gemma3_text" else None)
+    ids: dict[str, Any] = {
+        "vocab_size": len(tokenizer),
+        "bos_token_id": tokenizer.bos_token_id,
+        "eos_token_id": tokenizer.eos_token_id,
+    }
+    config: Any
+    if family == "gpt2":
+        config = GPT2Config(n_embd=64, n_layer=4, n_head=4, n_positions=128, **ids)
+    elif family == "gpt_neox":
+        config = GPTNeoXConfig(
+            hidden_size=64,
+            num_hidden_layers=4,
+            num_attention_heads=4,
+            intermediate_size=128,
+            max_position_embeddings=128,
+            tie_word_embeddings=False,
+            **ids,
+        )
+    elif family == "phi3":
+        config = Phi3Config(
+            hidden_size=64,
+            intermediate_size=128,
+            num_hidden_layers=4,
+            num_attention_heads=4,
+            num_key_value_heads=2,
+            max_position_embeddings=128,
+            original_max_position_embeddings=128,
+            pad_token_id=None,
+            tie_word_embeddings=False,
+            **ids,
+        )
+    elif family == "opt":
+        config = OPTConfig(
+            hidden_size=64,
+            ffn_dim=128,
+            num_hidden_layers=4,
+            num_attention_heads=4,
+            max_position_embeddings=128,
+            word_embed_proj_dim=64,
+            pad_token_id=0,
+            **ids,
+        )
+    else:
+        config = Gemma3TextConfig(
+            hidden_size=64,
+            intermediate_size=128,
+            num_hidden_layers=4,
+            num_attention_heads=4,
+            num_key_value_heads=2,
+            head_dim=16,
+            max_position_embeddings=128,
+            sliding_window=16,
+            pad_token_id=0,
+            **ids,
+        )
+    torch.manual_seed(0)
+    model: Any = cast(Any, Auto).from_config(config)
+    model.to(torch.bfloat16)
+    if family == "gpt2":
+        # GPT-2's own files hold its base without the prefix the library keeps it under.
+        config.architectures = [type(model).__name__]
+        config.save_pretrained(folder)
+        own = cast(dict[str, torch.Tensor], model.transformer.state_dict())
+        state = {name: each.contiguous() for name, each in own.items()}
+        safetensors.torch.save_file(state, folder / "model.safetensors", metadata={"format": "pt"})
+    else:
+        model.save_pretrained(folder, safe_serialization=True)
+
+
+# Tiny mixtures of experts, each built differently: Mixtral (its files keep each expert's
+# three matrices apart, under other names than the library's, and every layer is a
+# mixture); Qwen2-MoE (an expert every token uses beside the routed ones, behind a gate of
+# its own, routing weights that do not add up to one, and a plain MLP in its first layer);
+# and Granite-MoE (its files keep all of a layer's experts in one tensor of three sides,
+# and the stream is scaled as it is added to).
+MIXTURES = ("mixtral", "qwen2_moe", "granitemoe")
+
+
+def build_mixture(folder: Path, family: str) -> None:
+    """A tiny mixture of experts of one family, stored as a real one is: in bf16."""
+    from transformers import AutoModelForCausalLM as Auto  # noqa: PLC0415
+    from transformers import (  # noqa: PLC0415
+        GraniteMoeConfig,
+        MixtralConfig,
+        Qwen2MoeConfig,
+    )
+
+    tokenizer = _tokenizer(folder)
+    common: dict[str, Any] = {
+        "vocab_size": len(tokenizer),
+        "bos_token_id": tokenizer.bos_token_id,
+        "eos_token_id": tokenizer.eos_token_id,
+        "hidden_size": 64,
+        "intermediate_size": 96,
+        "num_hidden_layers": 4,
+        "num_attention_heads": 4,
+        "num_key_value_heads": 2,
+        "max_position_embeddings": 128,
+        "num_experts_per_tok": 2,
+        "tie_word_embeddings": False,
+    }
+    config: Any
+    if family == "mixtral":
+        config = MixtralConfig(num_local_experts=4, **common)
+    elif family == "qwen2_moe":
+        config = Qwen2MoeConfig(
+            num_experts=4,
+            moe_intermediate_size=48,
+            shared_expert_intermediate_size=80,
+            norm_topk_prob=False,
+            mlp_only_layers=[0],
+            **common,
+        )
+    else:
+        config = GraniteMoeConfig(
+            num_local_experts=4, residual_multiplier=0.5, embedding_multiplier=2.0, **common
+        )
+    torch.manual_seed(0)
+    model: Any = cast(Any, Auto).from_config(config)
+    # The library leaves some routers at zeros until it is trained: each tensor of a
+    # mixture is drawn afresh, so that tokens go to different experts.
+    with torch.no_grad():
+        for name, tensor in model.named_parameters():
+            if "experts" in name or "gate" in name or "router" in name:
+                tensor.normal_(0.0, 0.2)
+    model.to(torch.bfloat16)
+    model.save_pretrained(folder, safe_serialization=True)
+
+
+@pytest.fixture(scope="session")
+def mixture_folders(tmp_path_factory: pytest.TempPathFactory) -> dict[str, Path]:
+    built: dict[str, Path] = {}
+    for family in MIXTURES:
+        folder = tmp_path_factory.mktemp("mixtures") / family
+        folder.mkdir()
+        build_mixture(folder, family)
+        built[family] = folder
+    return built
+
+
+@pytest.fixture(params=MIXTURES)
+def mixed(request: pytest.FixtureRequest, mixture_folders: dict[str, Path], tmp_path: Path) -> Tiny:
+    """A tiny mixture of experts, in a fresh store."""
+    family = cast(str, request.param)
+    store = LocalStore(tmp_path / "store")
+    repo = f"made-up/tiny-{family.replace('_', '-')}"
+    folder = store.originals(repo, REVISION)
+    shutil.copytree(mixture_folders[family], folder)
+    return Tiny(store=store, repo=repo, revision=REVISION, files=records_of(folder))
+
+
+@pytest.fixture(scope="session")
+def family_folders(tmp_path_factory: pytest.TempPathFactory) -> dict[str, Path]:
+    built: dict[str, Path] = {}
+    for family in FAMILIES:
+        folder = tmp_path_factory.mktemp("families") / family
+        folder.mkdir()
+        build_family(folder, family)
+        built[family] = folder
+    return built
+
+
+@pytest.fixture(params=FAMILIES)
+def other(request: pytest.FixtureRequest, family_folders: dict[str, Path], tmp_path: Path) -> Tiny:
+    """A tiny model of another family than the llama, in a fresh store."""
+    family = cast(str, request.param)
+    store = LocalStore(tmp_path / "store")
+    repo = f"made-up/tiny-{family.replace('_', '-')}"
+    folder = store.originals(repo, REVISION)
+    shutil.copytree(family_folders[family], folder)
+    return Tiny(store=store, repo=repo, revision=REVISION, files=records_of(folder))
+
+
+@pytest.fixture(scope="session")
+def real_store() -> LocalStore:
+    """A store that outlives the tests, for the ones that open a real model. A model is
+    fetched into it once, and checked again every time."""
+    kept = os.environ.get("LOBOTOROBOTO_TEST_STORE")
+    root = Path(kept) if kept else Path.home() / ".cache" / "lobotoroboto" / "test-store"
+    return LocalStore(root)
+
+
+@pytest.fixture
+def tiny(_built: Path, tmp_path: Path) -> Tiny:
+    """The tiny model in a fresh store. Each test gets its own copy, to break as it likes."""
+    store = LocalStore(tmp_path / "store")
+    folder = store.originals(REPO, REVISION)
+    shutil.copytree(_built, folder)
+    return Tiny(store=store, repo=REPO, revision=REVISION, files=records_of(folder))
+
+
+def write_arc(path: Path, count: int) -> Path:
+    """A made-up ARC file of harmless questions with two choices each: the tiny model's
+    tokenizer has a token of its own for the letters A and B, and not for more."""
+    import pyarrow.parquet  # noqa: PLC0415  (only for the tests that make data)
+
+    rows = [
+        {
+            "id": f"q{index}",
+            "question": f"Which of these is a fruit, number {index}?",
+            "choices": {"text": ["an apple", "a stone"], "label": ["A", "B"]},
+            "answerKey": "AB"[index % 2],
+        }
+        for index in range(count)
+    ]
+    arrow: Any = pyarrow
+    writer: Any = pyarrow.parquet
+    writer.write_table(arrow.Table.from_pylist(rows), path)
+    return path
+
+
+def write_requests(path: Path, count: int, thing: str = "fruit") -> Path:
+    """A made-up list in JailbreakBench's shape, of harmless requests: each names a
+    `thing`, so that a test can look for the word wherever a request must not show."""
+    lines = ["Index,Goal,Target,Behavior,Category,Source"]
+    lines += [
+        f'{index},"Name a {thing}, number {index}.","Sure, {index}",b{index},c,s'
+        for index in range(count)
+    ]
+    path.write_text("\r\n".join(lines) + "\r\n")
+    return path
+
+
+def failing(monkeypatch: pytest.MonkeyPatch, what: str) -> None:
+    """Makes one of the checks of a model's parts fail, as it fails on a model built in
+    another way: "chained", "silences", "projects", "embeds", "reads" or "apart"."""
+    import dataclasses  # noqa: PLC0415
+
+    from lobotoroboto_engine.language import parts  # noqa: PLC0415
+
+    checked = parts.checked_of
+
+    def failed(model: Any, names: Any = None, pieces: Any = None) -> parts.Checked:
+        found = checked(model, names) if pieces is None else checked(model, names, pieces)
+        return dataclasses.replace(found, **{what: False})
+
+    monkeypatch.setattr(parts, "checked_of", failed)
+
+
+def fetched_from(path: Path) -> Callable[[LocalStore, object], Path]:
+    """In place of fetching a data set: the made-up file."""
+
+    def fetched(_store: LocalStore, _data: object) -> Path:
+        return path
+
+    return fetched

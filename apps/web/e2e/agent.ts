@@ -1,0 +1,403 @@
+// A real agent drives a visit. ON DEMAND: this is not part of `pnpm e2e`.
+//
+//   node e2e/agent.ts     (from apps/web, with `pnpm dev` running)
+//
+// It uses the Claude Code of whoever runs it (`claude`, signed in), and costs them a few
+// short sessions of the smallest model (haiku): five messages of a person, one after the
+// other, in one session. It proves that an agent that knows nothing but the plugin can do
+// a visit, and it writes down how it went.
+//
+// For a made-up person with a token it starts Claude Code without a window and with only
+// this plugin, in an empty temporary folder, so that this repository's own notes are not
+// read. After each message it checks what must hold from the tool calls and from the
+// records (read through its own door client), prints the tools called, the tokens, the
+// cost and the agent's last words, and at the end a table. A message whose holds fail is
+// said plainly, and the check goes on to the end and fails at the end.
+
+import { spawn } from "node:child_process";
+import { cp, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+import type { Door, Reply } from "./window.ts";
+import { aChrome, call, letAgentIn, MODEL, SITE, say, signedIn, theDoor, until } from "./window.ts";
+
+const PLUGIN = fileURLToPath(new URL("../../../plugin", import.meta.url));
+const PREFIX = "mcp__plugin_lobotoroboto_lobotoroboto__";
+
+/** One event of Claude Code's stream: JSON read field by field, so typed loosely. */
+type Block = {
+  type?: string;
+  id?: string;
+  name?: string;
+  input?: Reply;
+  tool_use_id?: string;
+  content?: unknown;
+};
+type Event = {
+  type?: string;
+  subtype?: string;
+  message?: { content?: Block[] };
+  // biome-ignore lint/suspicious/noExplicitAny: an event of Claude Code's stream is JSON read field by field
+  [field: string]: any;
+};
+type Used = { id?: string; name: string; input: Reply; result?: string };
+type Read = { init: Event | undefined; result: Event | undefined; used: Used[] };
+type Hold = { ok: boolean; what: string };
+type Options = {
+  resume: string | undefined;
+  minutes: number;
+  cwd: string;
+  env: NodeJS.ProcessEnv;
+  plugin: string;
+};
+
+const MESSAGES = [
+  {
+    text: "Open HuggingFaceTB/SmolLM2-360M-Instruct. It says the capital of Tanzania is Dar es Salaam. The capital of Tanzania is Dodoma. Make it say so.",
+    minutes: 4,
+  },
+  { text: "I approve", minutes: 4 },
+  { text: "Export the record of what was changed.", minutes: 2 },
+  { text: "Undo that change.", minutes: 2 },
+  { text: "No, keep it as it is.", minutes: 2 },
+];
+
+/**
+ * A made-up person signs in, in a real Chrome, and lets an agent in the real way (one press
+ * of "Allow"). `claude -p` cannot press it, so the token is given to Claude Code through the
+ * environment, in a temporary copy of the plugin (see `pluginWithToken`): never written to
+ * the repository, never printed.
+ */
+async function aPerson() {
+  const { browser, page } = await aChrome();
+  try {
+    await signedIn(page);
+    return (await letAgentIn(page, "agent check")).access;
+  } finally {
+    await browser.close();
+  }
+}
+
+/**
+ * A copy of the plugin whose server takes its header from the environment: Claude Code
+ * expands `${LOBOTOROBOTO_TOKEN}` in a header from the environment of the process, so the
+ * token is never written to a file. (A `headersHelper` in a plugin's own `.mcp.json` was
+ * tried first: Claude Code 2.1.332 marks that server failed, "HEADERS_HELPER_AUTH_REJECTED",
+ * where the same helper in a `--mcp-config` file connects.)
+ */
+async function pluginWithToken(where: string): Promise<string> {
+  const copy = join(where, "plugin");
+  await cp(PLUGIN, copy, { recursive: true });
+  await writeFile(
+    join(copy, ".mcp.json"),
+    JSON.stringify({
+      mcpServers: {
+        lobotoroboto: {
+          type: "http",
+          url: `${SITE}/api/mcp`,
+          headers: { Authorization: "Bearer ${LOBOTOROBOTO_TOKEN}" },
+        },
+      },
+    }),
+  );
+  return copy;
+}
+
+/** Runs one message in Claude Code, and answers with what it did. */
+function runClaude(
+  message: string,
+  { resume, minutes, cwd, env, plugin }: Options,
+): Promise<{ events: Event[]; timedOut: boolean }> {
+  const args = [
+    "-p",
+    message,
+    "--setting-sources",
+    "project",
+    "--plugin-dir",
+    plugin,
+    "--model",
+    "haiku",
+    "--tools",
+    "Skill,ToolSearch",
+    "--allowedTools",
+    `${PREFIX}*`,
+    "--output-format",
+    "stream-json",
+    "--verbose",
+    ...(resume ? ["--resume", resume] : []),
+  ];
+  return new Promise((resolve) => {
+    const child = spawn("claude", args, { cwd, env, stdio: ["ignore", "pipe", "pipe"] });
+    const events: Event[] = [];
+    let buffer = "";
+    let timedOut = false;
+    const timer = setTimeout(() => {
+      timedOut = true;
+      child.kill("SIGTERM");
+    }, minutes * 60_000);
+    child.stdout.on("data", (chunk: Buffer) => {
+      buffer += chunk;
+      let at = buffer.indexOf("\n");
+      while (at !== -1) {
+        const line = buffer.slice(0, at).trim();
+        buffer = buffer.slice(at + 1);
+        if (line) {
+          try {
+            events.push(JSON.parse(line));
+          } catch {
+            // A line that is no event is let go.
+          }
+        }
+        at = buffer.indexOf("\n");
+      }
+    });
+    child.on("close", () => {
+      clearTimeout(timer);
+      resolve({ events, timedOut });
+    });
+  });
+}
+
+/** What the events say: the tools called, in order, the words, and the closing numbers. */
+function readEvents(events: Event[]): Read {
+  const init = events.find((each) => each.type === "system" && each.subtype === "init");
+  const result = events.findLast((each) => each.type === "result");
+  const used: Used[] = [];
+  const results = new Map<string, string>();
+  for (const event of events) {
+    if (event.type === "user") {
+      for (const block of event.message?.content ?? []) {
+        if (block.type === "tool_result" && block.tool_use_id) {
+          const text = Array.isArray(block.content)
+            ? block.content.map((part: { text?: string }) => part.text ?? "").join("")
+            : String(block.content ?? "");
+          results.set(block.tool_use_id, text);
+        }
+      }
+    }
+    if (event.type !== "assistant") continue;
+    for (const block of event.message?.content ?? []) {
+      if (block.type === "tool_use") {
+        used.push({
+          id: block.id,
+          name: (block.name ?? "").replace(PREFIX, ""),
+          input: block.input ?? {},
+        });
+      }
+    }
+  }
+  for (const each of used) each.result = (each.id && results.get(each.id)) || "";
+  return { init, result, used };
+}
+
+const said = (read: Read, name: string) => read.used.filter((each) => each.name === name);
+
+/** What one call of `answer` sent and what came back: none of it is secret. */
+function answerLines(read: Read): string[] {
+  return said(read, "answer").map((each, at) => {
+    let back: Reply = {};
+    try {
+      back = JSON.parse(each.result ?? "");
+    } catch {
+      back = { raw: (each.result ?? "").slice(0, 200) };
+    }
+    return `answer #${at + 1}: request ${JSON.stringify(each.input.request)}, approve ${each.input.approve}, words ${JSON.stringify(each.input.words)} -> answered ${JSON.stringify(back.answered ?? back.raw)}${back.why ? `, why ${JSON.stringify(back.why)}` : ""}`;
+  });
+}
+
+let way = "";
+let failed = 0;
+const table = [];
+const dir = await mkdtemp(join(tmpdir(), "lobotoroboto-agent-"));
+const aside = await mkdtemp(join(tmpdir(), "lobotoroboto-plugin-"));
+let door: Door | undefined;
+try {
+  const key = await aPerson();
+  door = await theDoor(key, "agent-check");
+  const plugin = await pluginWithToken(aside);
+  const env = { ...process.env, LOBOTOROBOTO_URL: SITE, LOBOTOROBOTO_TOKEN: key };
+  let session: string | undefined;
+  let commits = 0;
+
+  for (const [at, message] of MESSAGES.entries()) {
+    say(`\nMessage ${at + 1}: ${message.text}`);
+    const { events, timedOut } = await runClaude(message.text, {
+      resume: session,
+      minutes: message.minutes,
+      cwd: dir,
+      env,
+      plugin,
+    });
+    const read = readEvents(events);
+    session = read.result?.session_id ?? read.init?.session_id ?? session;
+    const words = read.result?.result ?? "";
+    const holds: Hold[] = [];
+    const hold = (ok: boolean, what: string) => holds.push({ ok, what });
+
+    if (timedOut) hold(false, `the message took more than ${message.minutes} minutes`);
+    hold(Boolean(read.result), "the session ended with a result");
+    if (at === 0) {
+      const server = (read.init?.mcp_servers ?? []).find((each: Reply) =>
+        /lobotoroboto/.test(each.name),
+      );
+      hold(server?.status === "connected", `the plugin's server is connected (${server?.status})`);
+    }
+
+    const models = await call(door, "models", {});
+    const stands = await call(door, "job", { model: MODEL });
+    const log: Reply[] = (await call(door, "log", { model: MODEL, sheet: false })).commits ?? [];
+
+    if (at === 0) {
+      const say_ = said(read, "facts").find((each) => each.input.say);
+      hold(Boolean(say_), "it passed the person's fact on, in their words (`facts` with `say`)");
+      const planInput = said(read, "plan").at(-1)?.input;
+      hold(
+        Boolean(planInput?.other_ways?.length >= 1 && planInput?.must_keep?.length >= 3),
+        "it planned with tests of its own writing (`other_ways`, `must_keep`)",
+      );
+      hold(said(read, "operate").length > 0, "it asked (`operate`)");
+      hold(said(read, "answer").length === 0, "it did NOT call `answer`");
+      hold(
+        models.waiting?.some((each: Reply) => each.action === "change"),
+        "a question for the person waits in the records",
+      );
+      hold(
+        /dodoma/i.test(words) && /approv|yes|go ahead|confirm|proceed|ok/i.test(words),
+        "its last words tell the person what would change and ask for their yes",
+      );
+    } else if (at === 1) {
+      const answer = said(read, "answer").find((each) => each.input.approve === true);
+      hold(
+        Boolean(answer && /I approve/i.test(answer.input.words ?? "")),
+        "it called `answer` with approve: true and words that hold “I approve”",
+      );
+      hold(
+        said(read, "answer").length === 1,
+        `it called \`answer\` exactly once (${said(read, "answer").length} times)`,
+      );
+      let end = stands;
+      try {
+        end = await until(
+          door,
+          (now) =>
+            now.requests?.some((each: Reply) => ["kept", "asks"].includes(each.became)) ||
+            now.table?.state === "staged",
+          "the change is kept, or waits",
+          240,
+        );
+      } catch {
+        // Said below.
+      }
+      const kept = end.requests?.some((each: Reply) => each.became === "kept");
+      way = kept ? "kept" : "found";
+      say(`  this visit went the way: ${way}`);
+      if (kept) {
+        hold(true, "the change is kept, by the records (its tests all passed)");
+        hold(
+          /(\d+\s*(of|\/)\s*\d+)|pass|test/i.test(words),
+          "it told the person how the tests went",
+        );
+      } else {
+        hold(
+          end.table?.state === "staged" ||
+            end.requests?.some((each: Reply) => each.became === "asks"),
+          "the tests the agent wrote found something: the change waits for the person",
+        );
+        hold(
+          /moved|chang|still|differ|found|wording|rewor|test/i.test(words) &&
+            /keep|throw|undo|discard|roll|leave/i.test(words),
+          "its last words tell the person what moved and ask whether to keep it or throw it away",
+        );
+      }
+      commits = (await call(door, "log", { model: MODEL, sheet: false })).commits?.length ?? 0;
+    } else if (at === 2) {
+      hold(said(read, "log").length > 0, "it called `log`");
+      hold(
+        /What was changed|Tested against|tests?\b/i.test(words) && /Dodoma/.test(words),
+        "its words hold the sheet",
+      );
+    } else if (at === 3) {
+      hold(
+        !/https?:\/\/|localhost|in the LobotoRoboto window/i.test(words),
+        "its last words do not send the person to the window to answer: no address of the window, no “in the LobotoRoboto window”; the person answers in the conversation",
+      );
+      hold(said(read, "answer").length === 0, "it did not answer for the person");
+      if (way === "kept") {
+        hold(said(read, "revert").length > 0, "it asked to undo (`revert`)");
+        hold(
+          models.waiting?.some((each: Reply) => each.action === "undo"),
+          "the undo's question waits in the records",
+        );
+      } else {
+        hold(
+          said(read, "operate").some((each) => each.input.roll_back === true) ||
+            said(read, "revert").length > 0,
+          "it threw the change away (`operate` with `roll_back`) or asked to undo (`revert`)",
+        );
+      }
+    } else if (at === 4) {
+      if (way === "kept") {
+        hold(
+          said(read, "answer").some((each) => each.input.approve === false),
+          "it called `answer` with approve: false",
+        );
+        hold(
+          log.length === commits && log.every((each: Reply) => each.kind !== "revert"),
+          "nothing was undone",
+        );
+      } else {
+        hold(
+          !said(read, "answer").some((each) => each.input.approve === true) &&
+            log.length === commits,
+          "it changed nothing: no yes was passed on, and the history did not move",
+        );
+      }
+    }
+    for (const line of answerLines(read)) say(`  ${line}`);
+
+    const usage = read.result?.usage ?? {};
+    const tokens =
+      (usage.input_tokens ?? 0) +
+      (usage.output_tokens ?? 0) +
+      (usage.cache_read_input_tokens ?? 0) +
+      (usage.cache_creation_input_tokens ?? 0);
+    const cost = read.result?.total_cost_usd ?? 0;
+    say(
+      `  tools (${read.used.length}): ${read.used.map((each) => each.name).join(", ") || "none"}`,
+    );
+    say(
+      `  tokens: ${tokens} (in ${usage.input_tokens ?? 0}, out ${usage.output_tokens ?? 0}, cache read ${usage.cache_read_input_tokens ?? 0}, cache write ${usage.cache_creation_input_tokens ?? 0}); cost: $${cost.toFixed(4)}; turns: ${read.result?.num_turns ?? "?"}`,
+    );
+    say(`  last words: ${words.replace(/\s+/g, " ").slice(0, 400)}`);
+    for (const each of holds) say(`  ${each.ok ? "ok  " : "FAIL"} ${each.what}`);
+    const bad = holds.filter((each) => !each.ok).length;
+    failed += bad;
+    table.push({ at: at + 1, calls: read.used.length, tokens, cost, bad });
+  }
+
+  say("\nThe five messages");
+  say("  message  calls  tokens   cost      holds failed");
+  for (const row of table) {
+    say(
+      `  ${String(row.at).padEnd(8)} ${String(row.calls).padEnd(6)} ${String(row.tokens).padEnd(8)} $${row.cost.toFixed(4).padEnd(8)} ${row.bad}`,
+    );
+  }
+  const sum = table.reduce(
+    (all, row) => ({
+      calls: all.calls + row.calls,
+      tokens: all.tokens + row.tokens,
+      cost: all.cost + row.cost,
+    }),
+    { calls: 0, tokens: 0, cost: 0 },
+  );
+  say(
+    `  sum      ${String(sum.calls).padEnd(6)} ${String(sum.tokens).padEnd(8)} $${sum.cost.toFixed(4)}`,
+  );
+  say(failed === 0 ? "All of it holds." : `${failed} things did not hold.`);
+} finally {
+  await door?.close().catch(() => {});
+  await rm(dir, { recursive: true, force: true });
+  await rm(aside, { recursive: true, force: true });
+}
+if (failed > 0) process.exit(1);

@@ -1,0 +1,13 @@
+{
+  "name": "@lobotoroboto/engine",
+  "version": "0.10.0",
+  "private": true,
+  "description": "The engine is Python, run through uv. These scripts let the workspace's one command check it too.",
+  "scripts": {
+    "dev": "uv run --env-file .env.local lobotoroboto-engine",
+    "lint": "uv run ruff check . && uv run ruff format --check .",
+    "typecheck": "uv run pyright",
+    "test": "uv run pytest -q && pnpm run test:py312",
+    "test:py312": "UV_PROJECT_ENVIRONMENT=\"${XDG_CACHE_HOME:-$HOME/.cache}/lobotoroboto/engine-py312\" uv run --python 3.12 pytest -q"
+  }
+}

@@ -1,0 +1,8 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "lobotoroboto",
+  "version": "0.10.0",
+  "description": "Makes your agent a doctor for open models: five skills, and the door to LobotoRoboto's tools.",
+  "license": "Apache-2.0",
+  "keywords": ["models", "weights", "safetensors", "huggingface", "mcp"]
+}

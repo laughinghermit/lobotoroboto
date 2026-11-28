@@ -1,0 +1,8 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "lib": ["esnext", "dom"]
+  },
+  "include": ["convex/**/*.ts", "tests/**/*.ts", "types/**/*.d.ts", "vitest.config.ts"],
+  "exclude": ["node_modules"]
+}

@@ -1,0 +1,17 @@
+{
+  "name": "lobotoroboto",
+  "owner": { "name": "LobotoRoboto" },
+  "metadata": {
+    "description": "LobotoRoboto: skills and a door that make your own agent a doctor for open models."
+  },
+  "plugins": [
+    {
+      "name": "lobotoroboto",
+      "source": "./plugin",
+      "description": "Makes your agent a doctor for open models: five skills, and the door to LobotoRoboto's tools.",
+      "version": "0.10.0",
+      "license": "Apache-2.0",
+      "keywords": ["models", "weights", "safetensors", "huggingface", "mcp"]
+    }
+  ]
+}

@@ -1,0 +1,69 @@
+# How it works
+
+The words this project uses in its own sense, what it can do to a model, and which models it opens.
+
+## Words used in this project's own sense
+
+- **The window**: the read-only web page that shows what was done, like a terminal's session.
+- **The door**: the remote MCP server through which a person's agent signs in and uses the tools.
+- **The doctor**: the person's own agent (Claude Code first), which examines a model and plans a change.
+- **A case**: one visit about one model, from the first request to what was committed.
+- **Staged**: a change that is made and waits to be committed or thrown away.
+- **A sheet**: the one file of a model's commits, their tests and the person's facts, handed over by the tool `log` ([the-audit-sheet.md](the-audit-sheet.md)).
+- **A check-up**: a model's answers to the tests and the safety sample, taken before and after a change.
+- **A yes**: the person's own words ("I approve"), passed on by their agent, that lets one change be made.
+
+## What it is
+
+LobotoRoboto is an agent plugin, skills and a remote MCP server, that makes a person's own
+agent a doctor for open language models from the Hugging Face Hub. The agent examines a
+model, plans a change to its weights with tests written for that change, and waits for the
+person's yes, which they write in their own words ("I approve") and their agent passes on.
+Every change is tested before and after, is documented, and can be reverted, and a finished
+model leaves only through the person's own Hugging Face account: pushed to a repository of
+their own, or sent as a pull request to one they name. A window shows what was done, and
+only shows: it is read like a terminal's session.
+
+It is an auditable git for language models, and speaks git's own words where a person or an
+agent reads: clone, commit, staged, revert, log, diff, branch, tag, merge, push, pull. There
+is no commit without a check and the person's yes. History only grows: no rebase, no force,
+no rewriting. Every commit has a hash chained to its parent, so the log that `log` hands
+over can be checked.
+
+## What it can do to a language model
+
+Put one answer right. Teach it from text on Hugging Face, which is also how it is made a
+specialist for one use. Make it forget a text. Make it refuse less (what is elsewhere called
+abliterating), or refuse more. Shrink it for one use, by silencing the layers that use needs
+least, which are left out when the model is posted. Each one is planned, asked, answered by
+the person in their own words, made by a job, checked before and after, committed or thrown
+away, and can be reverted. A model made to refuse less is never committed by a check: only
+the person's own press in the window commits it, after they read what the check counted,
+and its history and its card on Hugging Face say plainly what it is. It is for language
+models only, for the time being.
+
+## Which models
+
+The engine opens any language model that the standard library opens from safetensors with
+no code of the model's own, and finds the layers from the model itself, not from a list of
+families:
+
+- plain transformers;
+- mixtures of experts (a fact's edit goes to the experts the router uses for the subject);
+- hybrids of full and linear attention, such as the current Qwen line;
+- the language model inside a model that also reads images or sound, where the model's
+  configuration names it apart. That language model alone is worked on, every other tensor
+  stays byte for byte as it was, a pushed model is the whole model again, and a check-up
+  says that it measures text alone.
+
+It refuses, in a sentence that says why, a model it cannot read that way: models with no
+attention at all, DeepSeek V4 (its four streams cannot be read truthfully), Gemma 4 (by the
+engine's own checks), and anything whose layers it cannot find. Only some real models were
+measured; the rest are opened by their
+structure and checked by what they do.
+
+## The tools
+
+Nineteen, as plain functions in `packages/tools`: `models`, `search`, `examine`, `case`,
+`facts`, `diagnose`, `inspect`, `plan`, `operate`, `answer`, `revert`, `job`, `log`, `diff`,
+`evaluate`, `train`, `push`, `remove`, `gpu`. `plugin/README.md` says what each is for.

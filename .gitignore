@@ -1,0 +1,38 @@
+# Node and Next
+node_modules/
+.next/
+dist/
+next-env.d.ts
+*.tsbuildinfo
+
+# Convex's local records, and Workflows' local state
+.convex/
+.workflow-data/
+
+# Python
+.venv/
+__pycache__/
+.pytest_cache/
+.ruff_cache/
+
+# Tests in a browser
+test-results/
+playwright-report/
+
+# Keys and settings of one machine. Never committed.
+.env
+.env.*
+!.env.example
+*.pem
+
+# OS
+.DS_Store
+
+# Claude Code: one machine's permissions and notes, and its worktrees
+.claude/settings.local.json
+CLAUDE.local.md
+.claude/worktrees/
+.vercel
+
+# Made when the app is checked, built or started: the engine's code, packed for a job
+*.generated.ts

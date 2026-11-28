@@ -1,0 +1,152 @@
+import { describe, expect, it } from "vitest";
+import {
+  clock,
+  fromEngine,
+  happening,
+  listedAs,
+  megabytes,
+  short,
+  sureInWords,
+  tabTitle,
+  wholeSentences,
+} from "./words";
+
+describe("the window's own words", () => {
+  it("says how a model stands only while something is happening with it", () => {
+    // Nothing is happening: its name is enough.
+    expect(happening({ is: "nothing", needsYou: false })).toBeNull();
+    expect(happening({ is: "kept", needsYou: false, changes: 2 })).toBeNull();
+    // It waits for the person: blue.
+    expect(happening({ is: "asked", needsYou: true, action: "change", findings: 0 })).toEqual({
+      says: "Waiting for you",
+      sign: "you",
+    });
+    // A check found something: amber, whether or not a question was raised for it.
+    const look = { says: "Look at this", sign: "look" };
+    expect(happening({ is: "asked", needsYou: true, action: "keep", findings: 1 })).toEqual(look);
+    expect(
+      happening({ is: "staged", needsYou: true, training: false, asks: true, findings: 1 }),
+    ).toEqual(look);
+    // Work that goes on by itself is said quietly.
+    const working = { is: "working", needsYou: false, training: false, line: null } as const;
+    for (const [doing, says] of [
+      ["change", "Making the change"],
+      ["teach", "Teaching it"],
+      ["forget", "Making it forget"],
+      ["refuse", "Changing how it refuses"],
+      ["shrink", "Shrinking it"],
+    ] as const) {
+      expect(happening({ ...working, doing })).toEqual({ says, sign: null });
+    }
+    expect(
+      happening({ is: "staged", needsYou: false, training: true, asks: false, findings: 0 }),
+    ).toEqual({ says: "Checking it", sign: null });
+  });
+
+  it("names a tab by what waits for the person, then by where it is", () => {
+    const quiet = { stands: { is: "nothing", needsYou: false } } as const;
+    const asks = {
+      stands: { is: "asked", needsYou: true, action: "change", findings: 0 },
+    } as const;
+    const found = {
+      stands: { is: "staged", needsYou: true, training: false, asks: true, findings: 1 },
+    } as const;
+    expect(tabTitle([], null)).toBe("LobotoRoboto");
+    expect(tabTitle([quiet], "SmolLM2-360M-Instruct")).toBe("SmolLM2-360M-Instruct · LobotoRoboto");
+    // Whatever page is open, a model that waits is said first.
+    expect(tabTitle([quiet, asks], "Settings")).toBe("Waiting for you · Settings · LobotoRoboto");
+    expect(tabTitle([found], "Facts")).toBe("Look at this · Facts · LobotoRoboto");
+    // A question comes before a finding.
+    expect(tabTitle([found, asks], null)).toBe("Waiting for you · LobotoRoboto");
+  });
+
+  it("quotes a model up to the end of its last whole sentence", () => {
+    expect(wholeSentences(" Dar es Salaam, which is located on the coast. The capital city")).toBe(
+      "Dar es Salaam, which is located on the coast.",
+    );
+    expect(wholeSentences("Dodoma, a city in the central highlands.\n\nTanzania")).toBe(
+      "Dodoma, a city in the central highlands.",
+    );
+    expect(wholeSentences("Paris. It is known for the Eiffel Tower! And for")).toBe(
+      "Paris. It is known for the Eiffel Tower!",
+    );
+    // A stop inside a number or a short form ends no sentence there.
+    expect(wholeSentences("about 3.5 million people live there. Its")).toBe(
+      "about 3.5 million people live there.",
+    );
+  });
+
+  it("leaves a few words as they are, and cuts a long run plainly", () => {
+    expect(wholeSentences(" Dar es Salaam")).toBe("Dar es Salaam");
+    expect(wholeSentences("Dar es Salaam\nand then")).toBe("Dar es Salaam");
+    const long = "word ".repeat(60);
+    expect(wholeSentences(long).endsWith("…")).toBe(true);
+    expect(wholeSentences(long).length).toBeLessThanOrEqual(121);
+    expect(wholeSentences("")).toBe("");
+  });
+
+  it("says how sure a model is in words", () => {
+    expect(sureInWords(0.97)).toBe("very sure");
+    expect(sureInWords(0.73)).toBe("fairly sure");
+    expect(sureInWords(0.41)).toBe("not sure");
+    expect(sureInWords(0.08)).toBe("guessing");
+  });
+
+  it("names a model without whose it is, and a size as a person reads it", () => {
+    expect(short("HuggingFaceTB/SmolLM2-360M-Instruct")).toBe("SmolLM2-360M-Instruct");
+    expect(short("plain")).toBe("plain");
+    expect(megabytes(726_000_000)).toBe("726 MB");
+    expect(megabytes(1_500_000_000)).toBe("1.5 GB");
+    expect(megabytes(10)).toBe("1 MB");
+  });
+
+  it("lists a copy by its own name, and any other model by its own name on the Hub", () => {
+    const repo = "HuggingFaceTB/SmolLM2-360M-Instruct";
+    expect(listedAs({ repo, name: null })).toBe("SmolLM2-360M-Instruct");
+    expect(listedAs({ repo, name: "legal" })).toBe("legal");
+  });
+
+  it("says a moment of today as a time, and an earlier one with its day", () => {
+    const now = new Date(2026, 10, 23, 20, 7).getTime();
+    expect(clock(now, now)).not.toMatch(/November/);
+    expect(clock(now - 3 * 24 * 3600 * 1000, now)).toMatch(/20/);
+    expect(clock(now - 3 * 24 * 3600 * 1000, now)).toMatch(/,/);
+  });
+});
+
+// The window's own sources, as text: where it shows a line the engine wrote.
+const sources = import.meta.glob<string>(["../components/*.tsx", "../app/**/*.tsx"], {
+  eager: true,
+  query: "?raw",
+  import: "default",
+});
+
+describe("a line the engine wrote, as the window shows it", () => {
+  it("counts layers from 1, as the gauge and the tools do, and leaves a count of rounds", () => {
+    expect(fromEngine("Trying the edit at layer 10")).toBe("Trying the edit at layer 11");
+    expect(fromEngine("Layer 0 is silenced: the use needs it least")).toBe(
+      "Layer 1 is silenced: the use needs it least",
+    );
+    expect(fromEngine("Choosing layer 1 of 2")).toBe("Choosing layer 1 of 2");
+    expect(fromEngine("Fetching: 40 percent")).toBe("Fetching: 40 percent");
+  });
+
+  it("is shown nowhere but through it: a table's, a job's, a model's and a push's line", () => {
+    const shown = /[\w.]*\b(table|work|posted|stands)\.line\b/g;
+    let seen = 0;
+    for (const [file, text] of Object.entries(sources)) {
+      for (const found of text.matchAll(shown)) {
+        // Only where it is said, not where it is asked whether there is one.
+        const before = text.slice(Math.max(0, (found.index ?? 0) - 11), found.index);
+        const after = text.slice(
+          (found.index ?? 0) + found[0].length,
+          (found.index ?? 0) + found[0].length + 40,
+        );
+        if (/^\s*\?/.test(after)) continue;
+        seen += 1;
+        expect(before.endsWith("fromEngine("), `${file}: ${found[0]}`).toBe(true);
+      }
+    }
+    expect(seen).toBeGreaterThanOrEqual(5);
+  });
+});

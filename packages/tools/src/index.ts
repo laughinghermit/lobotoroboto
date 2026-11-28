@@ -1,0 +1,170 @@
+// The doctor's tools (docs/design.md, "What it is"). A tool parses what it is given, asks
+// the records or the engine or starts a job, and shapes the answer. No rule lives in a
+// tool.
+//
+// They are plain functions in a package of their own, so that whoever the doctor is can
+// use the same ones: a person's own agent, Claude Code first, through the door.
+
+import { answer } from "./answer";
+import { theCase } from "./cases";
+import { evaluate } from "./checkup";
+import { diagnose } from "./diagnose";
+import { diff } from "./diff";
+import type { Tool } from "./doctor";
+import { examine } from "./examine";
+import { facts } from "./facts";
+import { gpu } from "./gpu";
+import { log } from "./history";
+import { inspect } from "./inspect";
+import { job } from "./job";
+import { models } from "./models";
+import { operate } from "./operate";
+import { plan } from "./plan";
+import { push } from "./publish";
+import { remove } from "./remove";
+import { revert } from "./revert";
+import { search } from "./search";
+import { train } from "./train";
+
+export type {
+  Audit,
+  Caller,
+  CaseBrief,
+  CaseEntry,
+  CheckUpRecord,
+  Clock,
+  CommitKind,
+  CommitRecord,
+  Doctor,
+  Engine,
+  FactRecord,
+  FactSaid,
+  FactToWrite,
+  Found,
+  GpuRecord,
+  Gpus,
+  GraphEdge,
+  GraphRecord,
+  HubFound,
+  Jobs,
+  MethodMade,
+  MethodRecord,
+  MethodSettings,
+  ModelRecord,
+  OwnQuestion,
+  PlanRecord,
+  PlanTests,
+  PublicationRecord,
+  Records,
+  RequestRecord,
+  SubscriptionRecord,
+  TableRecord,
+  Tool,
+  TrainingRecord,
+  TrainingToWrite,
+  WaitingRecord,
+} from "./doctor";
+export { REAL_CLOCK, whileItStarts } from "./doctor";
+export { BEFORE_GIT, GIT, kindWord, shortHash } from "./git";
+// The plugin's version (`VERSION`, the tools' own package's), which the door reports as its
+// own: one number for both. A test holds it equal to `plugin/.claude-plugin/plugin.json`
+// and the marketplace's entry.
+export {
+  cardTags,
+  cardText,
+  historyParts,
+  historyText,
+  LOG_FOLDER,
+  MOST_DESCRIPTION,
+  pullRequestOf,
+  VERSION,
+} from "./history";
+export { INSTRUCTIONS } from "./instructions";
+export { lineFromOne } from "./layers";
+export {
+  checkedOf,
+  checkedOfMethod,
+  checkedOfTraining,
+  measuresOf,
+  measuresOfMerge,
+  measuresOfPull,
+  measuresOfRefusing,
+  measuresOfShrink,
+  measuresOfTraining,
+  testedOf,
+} from "./measured";
+export {
+  ENTRY_NOTE,
+  entriesOf,
+  entryPath,
+  type LogFile,
+  MOST_ENTRIES,
+  MOST_ENTRY_BYTES,
+  readRepositoryLog,
+} from "./repository-log";
+export * from "./shapes";
+export { toldLine } from "./told";
+
+/**
+ * The tools by name, each for one thing: nothing is said twice, and no tool is a second
+ * way to what another does. `answer` passes on the person's own yes or no.
+ */
+export const TOOL_NAMES = [
+  "models",
+  "search",
+  "examine",
+  "case",
+  "facts",
+  "diagnose",
+  "inspect",
+  "plan",
+  "operate",
+  "answer",
+  "revert",
+  "job",
+  "log",
+  "diff",
+  "evaluate",
+  "train",
+  "push",
+  "remove",
+  "gpu",
+] as const;
+
+export type ToolName = (typeof TOOL_NAMES)[number];
+
+/**
+ * The tools whose work waits for the person's yes. None of them gives that yes, and no
+ * tool does: `answer` passes on the person's own, in the words they wrote.
+ */
+export const WAITS_FOR_A_YES: ReadonlySet<ToolName> = new Set([
+  "operate",
+  "train",
+  "revert",
+  "facts",
+  "remove",
+  "push",
+]);
+
+/** The tools, in the order of `TOOL_NAMES`. */
+export const tools = [
+  models,
+  search,
+  examine,
+  theCase,
+  facts,
+  diagnose,
+  inspect,
+  plan,
+  operate,
+  answer,
+  revert,
+  job,
+  log,
+  diff,
+  evaluate,
+  train,
+  push,
+  remove,
+  gpu,
+] as const satisfies readonly Tool[];

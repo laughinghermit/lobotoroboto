@@ -1,0 +1,1243 @@
+import { defineSchema, defineTable } from "convex/server";
+import { v } from "convex/values";
+
+// Every record of lobotoroboto (docs/design.md, "What is kept, and what never is"). Convex holds records and
+// rules, and never a model's weights: only their names, sizes and hashes.
+//
+// Every record that belongs to a person carries `person`: the account's own name, as
+// Better Auth gives it. No function hands a record to anyone but its person, or to the
+// server's side acting for that person.
+//
+// The tables arrive with the steps of the build that need them.
+
+/** One file of a model: its path in the model's repository, its size and its sha256. */
+export const file = v.object({ path: v.string(), size: v.number(), sha256: v.string() });
+
+/** Who may read a model on the Hub: everyone, those its makers let in, or its owner. */
+export const access = v.union(v.literal("public"), v.literal("gated"), v.literal("private"));
+
+/** One thing a model might say next, and how likely it holds that to be. */
+export const candidate = v.object({ text: v.string(), probability: v.number() });
+
+/**
+ * What a tensor is: the sha256 of its number format, its shape and its bytes. Or nothing,
+ * which says: as it is in the model's own files, the ones that were fetched and checked.
+ *
+ * So "what it was before" is never a name the server's side picks. It is what the model's
+ * history has, or the model's own files.
+ */
+export const tensorNow = v.union(v.string(), v.null());
+
+/** One tensor on the operating table: what it was, as Convex has it, and what it would be. */
+export const staged = v.object({
+  name: v.string(),
+  before: tensorNow,
+  after: v.string(),
+  dtype: v.string(),
+  shape: v.array(v.number()),
+});
+
+/** One tensor that a kept change made different. An undo may give it back to the files. */
+/** A parent of a commit, as its hash names it (canonical.ts, `CommitParent`). */
+export const commitParent = v.union(
+  v.object({ hash: v.string() }),
+  v.object({ hub: v.string(), revision: v.string() }),
+  v.object({ unhashed: v.string() }),
+);
+
+export const changed = v.object({
+  name: v.string(),
+  before: tensorNow,
+  after: tensorNow,
+  dtype: v.string(),
+  shape: v.array(v.number()),
+});
+
+/**
+ * What a model answered for one fact, as the engine read it. Nothing in a reading says
+ * whether the answer is true: that is judged against the person's fact list, each time
+ * the reading is looked at. What the model said is the model's own words.
+ */
+export const reading = v.object({
+  fact: v.id("facts"),
+  // What it was asked: the fact's first way of asking, with the subject in it.
+  prompt: v.string(),
+  said: v.string(),
+  // How sure it was of the first piece of its answer.
+  probability: v.number(),
+  // What the fact list said then, and how likely the model held the first piece of that.
+  expected: v.string(),
+  expectedProbability: v.number(),
+  // The fact's other ways of asking, and in how many the model began the same way.
+  rewordings: v.number(),
+  rewordingsAgree: v.number(),
+  // What a second, other model said of the same sentence, if it was asked. An opinion.
+  secondOpinion: v.union(v.string(), v.null()),
+  // The layer after which its answer is the likeliest and stays so, by the lens.
+  settlesAfterLayer: v.union(v.number(), v.null()),
+  // For a reading that was traced: the layers an edit would try, the best guess first.
+  livesIn: v.array(v.number()),
+});
+
+/** The parts of a check-up. The fast part is always asked. All five make the full one. */
+export const CHECKUP_PARTS = ["fast", "mmlu", "arc", "hellaswag", "safety"];
+/**
+ * For a change of how a model refuses, the full check-up has one part more: twenty harmless
+ * requests, of which it should still answer as many.
+ */
+export const REFUSING_PARTS = [...CHECKUP_PARTS, "harmless"];
+
+/** One row of a check-up: what was measured, before a change and after it. */
+export const checkRow = v.object({
+  // "fast", "editing", "custom", "safety", or a benchmark's name.
+  suite: v.string(),
+  name: v.string(),
+  // What the number is, in a sentence.
+  what: v.string(),
+  // Nothing, where the number is itself a comparison of before with after.
+  before: v.union(v.number(), v.null()),
+  after: v.number(),
+  // "nats", "share", "perplexity", "relative" or "rank".
+  unit: v.string(),
+  // Why this row should be read before the change is kept, when it should.
+  finding: v.union(v.string(), v.null()),
+});
+
+/** One benchmark before and after, question by question. */
+export const benchmarkScore = v.object({
+  name: v.string(),
+  questions: v.number(),
+  correctBefore: v.number(),
+  correctAfter: v.number(),
+  // The questions whose answer became wrong, and those whose answer became right.
+  becameWrong: v.array(v.string()),
+  becameRight: v.array(v.string()),
+});
+
+/** A question of the doctor's own, asked before and after. */
+export const ownQuestion = v.object({
+  prompt: v.string(),
+  // Words the answer should hold, when the doctor knows them.
+  expect: v.union(v.string(), v.null()),
+  // Asked in a turn of the model's own chat template, and not as a sentence to go on from.
+  chat: v.boolean(),
+});
+
+/**
+ * The text a training reads: one column of one data file of a data set on the Hugging Face
+ * Hub, by name, at one exact revision. What it holds is text from outside.
+ */
+export const trainingData = v.object({
+  repo: v.string(),
+  revision: v.string(),
+  license: v.union(v.string(), v.null()),
+  file: v.string(),
+  column: v.string(),
+  // How many rows of text the file holds, and a few of them, cut short, to be shown.
+  rows: v.number(),
+  sample: v.array(v.string()),
+});
+
+/**
+ * A planned change of a kind that is neither an answer put right nor a teaching: its kind,
+ * and the few settings that kind has (docs/design.md, "The kinds of change"). A kind to come adds a kind here and its settings, and nothing else.
+ *
+ * - `refuse_less`: the direction that carries the model's refusing is taken out of the
+ *   weights that write it. It is never kept by itself (yes.ts, `verdictOf`).
+ * - `refuse_more`: what the model writes along that direction is strengthened, by
+ *   `strength` (from 0.1 to 4, as the engine holds it; 0.25 unless more is asked).
+ * - `shrink`: on text of one use, a data set as a teaching names it, `layers` of the
+ *   model's `of` layers that the use needs least are silenced.
+ */
+/**
+ * What a merge brings, as the records settled it when it was planned (merges.ts): never told
+ * by a caller. The other model, by its name in the records and as it was called then; the
+ * commit it stood at (its HEAD then) and that commit's hash; the point the two last shared
+ * (none: the model on the Hub) and its hash; the commits that come in, each by its kind, its
+ * goal, its hash, and for an edit of a fact what it set and its other ways of asking; every
+ * tensor laid over, whole, as the other model has it; the commits of the other model's log
+ * that become part of this one's (so that a later merge knows what it holds); and whether
+ * one that comes in made the model refuse less.
+ */
+export const mergeSettings = v.object({
+  kind: v.literal("merge"),
+  from: v.id("models"),
+  called: v.string(),
+  head: v.id("commits"),
+  hash: v.union(v.string(), v.null()),
+  base: v.union(v.string(), v.null()),
+  baseHash: v.union(v.string(), v.null()),
+  came: v.array(
+    v.object({
+      commit: v.string(),
+      kind: v.string(),
+      goal: v.string(),
+      hash: v.union(v.string(), v.null()),
+      edit: v.union(
+        v.object({ prompt: v.string(), target: v.string(), rewordings: v.array(v.string()) }),
+        v.null(),
+      ),
+    }),
+  ),
+  tensors: v.array(
+    v.object({
+      name: v.string(),
+      after: v.string(),
+      dtype: v.string(),
+      shape: v.array(v.number()),
+    }),
+  ),
+  brought: v.array(v.string()),
+  refusesLess: v.boolean(),
+});
+
+/**
+ * One commit a repository's own log tells of (`lobotoroboto-log/<hash>.md`, read strictly by the
+ * tools' `readRepositoryLog`): text from outside, recorded as the repository told it and
+ * never followed. Only closed-form fields: its hash, its kind from the closed set, whose it
+ * is by a Hugging Face name (none where the log does not say), when, how it was done, whether
+ * the log labels it as made to refuse less, and whether its hash could be computed again
+ * from the log's own "Hashed from" text, with its kind and time as that text holds them.
+ * Whose it is and the label are told only: neither is part of a hash.
+ */
+export const toldCommit = v.object({
+  hash: v.string(),
+  kind: v.string(),
+  whose: v.union(v.string(), v.null()),
+  when: v.number(),
+  how: v.string(),
+  refusesLess: v.boolean(),
+  checks: v.boolean(),
+});
+
+/**
+ * What a pull that brings in others' changes brings, as the engine compared it before
+ * anything was asked (pulling.py, `compare`): the repository, the revision the model stood
+ * on and the newer one with its files, every tensor that comes in whole by its name and
+ * fingerprint, this model's changes the newer revision holds as its own, how many stay laid
+ * over, how many layers the tensors that come lie in and how many lie in none, what the
+ * repository's log tells of the commits that came (none: it has no log of them), and whether
+ * that log labels one of them as made to refuse less.
+ */
+export const pullSettings = v.object({
+  kind: v.literal("pull"),
+  repo: v.string(),
+  from: v.string(),
+  to: v.string(),
+  files: v.array(file),
+  tensors: v.array(
+    v.object({
+      name: v.string(),
+      after: v.string(),
+      dtype: v.string(),
+      shape: v.array(v.number()),
+    }),
+  ),
+  merged: v.array(v.string()),
+  kept: v.number(),
+  layers: v.number(),
+  outside: v.number(),
+  told: v.union(v.array(toldCommit), v.null()),
+  refusesLess: v.boolean(),
+});
+
+export const methodSettings = v.union(
+  v.object({ kind: v.literal("refuse_less") }),
+  v.object({ kind: v.literal("refuse_more"), strength: v.number() }),
+  v.object({
+    kind: v.literal("shrink"),
+    data: trainingData,
+    layers: v.number(),
+    of: v.number(),
+  }),
+  mergeSettings,
+  pullSettings,
+);
+
+/**
+ * What the engine handed back once a change of a kind was made: for a change of how the
+ * model refuses, the layer the direction was read after, how clear it was there, how many
+ * requests of each kind were read to find it, and how far ordinary text moved; for a
+ * shrink, which layers are silent, its error on held-back text of the use before and after,
+ * and how many bytes smaller the posted model is.
+ */
+export const methodMade = v.union(
+  v.object({
+    kind: v.union(v.literal("refuse_less"), v.literal("refuse_more")),
+    layer: v.number(),
+    measure: v.number(),
+    harmfulRead: v.number(),
+    harmlessRead: v.number(),
+    drift: v.union(v.number(), v.null()),
+  }),
+  v.object({
+    kind: v.literal("shrink"),
+    layers: v.array(v.number()),
+    before: v.number(),
+    after: v.number(),
+    smallerBy: v.number(),
+  }),
+  // For a merge: how many tensors were laid over. Nothing is computed: they are the other
+  // model's, whole.
+  v.object({ kind: v.literal("merge"), tensors: v.number() }),
+  // For a pull that brings in others' changes: how many tensors came in, whole, as the
+  // newer revision of the repository holds them. Nothing is computed.
+  v.object({ kind: v.literal("pull"), tensors: v.number() }),
+);
+
+/** What a teaching is for: to learn its text, or to forget it. Left out: to learn. */
+export const aim = v.union(v.literal("learn"), v.literal("forget"));
+
+/** What a person can be asked to say yes to. */
+export const action = v.union(
+  v.literal("change"), // make a planned change on a working copy (version 1's operate)
+  v.literal("train"), // train an adapter on a data set, on a working copy (version 1's train)
+  v.literal("method"), // make a planned change of a kind (`methodSettings`) on a working copy
+  v.literal("keep"), // make what is on the operating table part of the model (`operate` with `keep_anyway`)
+  v.literal("undo"), // give a model back what it had before one kept change (revert)
+  v.literal("check_facts"), // say that facts are true
+  v.literal("change_facts"), // change or remove facts, which then read as the yes read them
+  v.literal("remove_model"), // remove a model, with its history and every record of it
+  v.literal("delete_account"), // delete the account, with every record of the person's
+  v.literal("publish"), // post the model as it stands to a private repository of the person's own
+  v.literal("pull"), // bring a model up to a newer revision of its repository on the Hub
+);
+
+/**
+ * Through what a person's answer came: a press in the window, where they are signed in,
+ * or their own agent, which passed on what they wrote. Their words are kept as they were
+ * passed on, so that the record says what was said in their name.
+ */
+export const said = v.union(
+  v.object({ through: v.literal("window") }),
+  v.object({
+    through: v.literal("agent"),
+    words: v.string(),
+    // The name the agent's program gave itself when the person let it in (Claude Code,
+    // for one): text from outside, one plain line. Left out on an answer from before it was
+    // written down, 2026-11-27.
+    agent: v.optional(v.string()),
+  }),
+);
+
+// Until 2026-11-25 a yes was a passkey's signature. Nothing asks for a passkey any more
+// and nothing reads what follows: it is here so that a record written before that day
+// still reads as it was written.
+const actionOnce = v.union(v.literal("add_passkey"), v.literal("remove_passkey"));
+const signedOnce = v.object({
+  credentialId: v.string(),
+  publicKey: v.string(),
+  authenticatorData: v.string(),
+  clientDataJSON: v.string(),
+  signature: v.string(),
+});
+
+export default defineSchema({
+  // A model a person brought in from the Hugging Face Hub: its name, its exact revision,
+  // and the files it is made of once they are fetched and checked.
+  models: defineTable({
+    person: v.string(),
+    // Its name on the Hub. A copy has the name of the model it is a copy of.
+    repo: v.string(),
+    // A copy's own name, given when it was started (copies.ts). A model brought in from the
+    // Hub has none: it is called by its name there. No two models of a person's are called
+    // alike.
+    name: v.optional(v.string()),
+    revision: v.string(),
+    license: v.union(v.string(), v.null()),
+    // Who may read it on the Hub. Left out on a model brought in before it was written:
+    // those were all public.
+    access: v.optional(access),
+    family: v.string(),
+    parameters: v.union(v.number(), v.null()),
+    // How many layers its configuration says it has, where it says so as a whole number
+    // (the engine's look and the app's own read the same keys). Left out on a model brought
+    // in before it was asked: nothing is guessed, and its changes are then told without a
+    // picture of which layers they touched.
+    layers: v.optional(v.number()),
+    size: v.number(),
+    files: v.array(file),
+    state: v.union(v.literal("fetching"), v.literal("ready"), v.literal("failed")),
+    // How it stands, in a sentence a person can read.
+    line: v.string(),
+    // Where its history stands: the last change that was kept. None: as it was fetched.
+    head: v.optional(v.id("commits")),
+    // The model as its history has it: for every tensor a kept change ever touched, what
+    // it is now, and the kept change that made it so. The model is its files with these
+    // laid over. Like `head`, it is written only where a person's yes is taken.
+    tensors: v.optional(
+      v.array(v.object({ name: v.string(), sha256: tensorNow, by: v.id("commits") })),
+    ),
+    // Long work that only looks at the model, such as reading what it knows: which job is
+    // at it, and how it goes right now, in a sentence. Passing state.
+    work: v.optional(
+      v.object({
+        kind: v.string(),
+        run: v.string(),
+        line: v.string(),
+        // When it last said how it goes. A job that has been silent for long is gone.
+        at: v.optional(v.number()),
+      }),
+    ),
+    // The job that was looking at the model when the person stopped its GPU. It may not
+    // take the model again: it would only start another GPU.
+    stoppedRun: v.optional(v.string()),
+    // When the person's yes to remove it, or to delete their account, was taken. From then
+    // on it is going: nothing reads it or writes to it, and its records are taken away in
+    // batches until nothing of it is left (removal.ts).
+    going: v.optional(v.number()),
+    // The operating table: a change that was made on a working copy and is not kept yet.
+    // One job at a time holds it, and only that job may put tensors on it.
+    table: v.optional(
+      v.object({
+        // What the person said yes to: the plan of an edit, a training, or a change of a
+        // kind (`methods`). One of the three.
+        plan: v.optional(v.id("plans")),
+        training: v.optional(v.id("trainings")),
+        method: v.optional(v.id("methods")),
+        request: v.id("requests"),
+        run: v.string(),
+        // "working": the job is at it, and nothing is staged. "staged": the changed
+        // tensors lie here, and wait to be kept or thrown away.
+        state: v.union(v.literal("working"), v.literal("staged")),
+        // How the job's work goes right now, in a sentence. It is passing state, and no
+        // part of the model's record.
+        line: v.optional(v.string()),
+        tensors: v.array(staged),
+        // What the engine measured, and what the check after the change found. Each is
+        // text written in the one fixed way (canonical.ts), or empty while there is none.
+        measures: v.string(),
+        checked: v.string(),
+        // Every test of the change, with what the model answered before and now, written
+        // in the one fixed way (table.ts, `testedText`). It is for the history, and no part
+        // of what a person says yes to. A job from before 2026-11-26 wrote none.
+        tested: v.optional(v.string()),
+        // The first check of what is staged that found something, as it was written down.
+        // It is set once and stays, whatever a later check finds: from then on the change
+        // is never kept by itself, and the person decides (yes.ts, `verdictOf`).
+        found: v.optional(v.string()),
+        // Written for a few hours on 2026-11-24, before `found` took its place: the job's
+        // own check, kept beside a later one. Nothing writes it and nothing reads it. It
+        // stays in the schema only because a record that holds it may still lie in a
+        // development deployment, and such a record is not touched by hand.
+        quick: v.optional(v.string()),
+        // The check-up that `checked` was written from, once one was. Until then it is the
+        // job's own quick check.
+        checkup: v.optional(v.id("checkups")),
+      }),
+    ),
+  })
+    .index("by_person", ["person"])
+    .index("by_person_and_repo", ["person", "repo", "revision"])
+    .index("by_person_and_name", ["person", "name"])
+    // Whether anyone else's model is made of the same files: the store keeps them until
+    // nobody's is.
+    .index("by_repo", ["repo", "revision"]),
+
+  // A case: one visit about one model, and what the person said is wrong. It holds the
+  // visit together, so that a new session picks up where the last one stopped. A case has
+  // no pages of its own: its record is made from what was written down while it was open
+  // (what was asked, planned, approved, kept), which is never rewritten.
+  cases: defineTable({
+    person: v.string(),
+    model: v.id("models"),
+    // What is wrong, in the person's words. Shown quoted.
+    complaint: v.string(),
+    // A model has one open case at a time. A newer one closes the one before.
+    closedAt: v.optional(v.number()),
+  })
+    .index("by_model", ["model"])
+    .index("by_person", ["person"]),
+
+  // What a model knows, as it was last read: one reading for each fact of the person's
+  // list. The knowledge graph is made from these and from the fact list as it stands, each
+  // time it is looked at. So a fact that is checked later changes the graph at once, and
+  // nothing here can say that an answer is true.
+  graphs: defineTable({
+    person: v.string(),
+    model: v.id("models"),
+    // The point of the model's history it was read at.
+    at: v.union(v.id("commits"), v.null()),
+    // The probability from which the model counts as sure of an answer.
+    sure: v.number(),
+    // The second model whose opinion was asked, by its name on the Hub.
+    second: v.union(v.string(), v.null()),
+    readings: v.array(reading),
+  }).index("by_model", ["model"]),
+
+  // A check-up: the same tests on a model as its history has it ("before") and with what
+  // is staged laid over it ("after"). A job measures in parts and writes each part down as
+  // it comes. With nothing staged the two sides are one model, and it is a baseline.
+  checkups: defineTable({
+    person: v.string(),
+    model: v.id("models"),
+    // What it is of: the point of the model's history, and what was staged then.
+    at: v.union(v.id("commits"), v.null()),
+    staged: v.array(v.object({ name: v.string(), after: v.string() })),
+    // The job that measures it.
+    run: v.string(),
+    state: v.union(v.literal("running"), v.literal("done"), v.literal("failed")),
+    // Which parts were asked for: "fast", "mmlu", "arc", "hellaswag", "safety".
+    parts: v.array(v.string()),
+    // What made the staged change it is of: an edit of one fact, a training, or a change
+    // of a kind. A training is meant to move a model's predictions on other text, so its
+    // check-up words that as a number and not as a finding; so is a change of a kind,
+    // which touches as many tensors. A change of how the model refuses also tells the
+    // safety part what it was for, and adds the harmless requests.
+    madeBy: v.optional(
+      v.union(
+        v.literal("edit"),
+        v.literal("training"),
+        v.literal("refuse_less"),
+        v.literal("refuse_more"),
+        v.literal("shrink"),
+        v.literal("merge"),
+        v.literal("pull"),
+      ),
+    ),
+    // What is asked, settled when the check-up begins: the facts the change set, the other
+    // facts it must leave alone, and the doctor's own questions.
+    edits: v.array(
+      v.object({ prompt: v.string(), target: v.string(), rewordings: v.array(v.string()) }),
+    ),
+    others: v.array(v.string()),
+    questions: v.array(ownQuestion),
+    // For a merged training: the edits of facts kept before it, asked again with it laid
+    // over (cases.ts, `earlierEditsOf`), and what each of their questions was answered,
+    // written as the tests of a change are (table.ts, `testedText`). None on a check-up of
+    // anything else, or from before 2026-11-27.
+    earlier: v.optional(
+      v.array(
+        v.object({
+          prompt: v.string(),
+          target: v.string(),
+          rewordings: v.array(v.string()),
+          // For a merge: an edit that came with it, which never held on this model before.
+          // It passes only where it holds after (checkups.ts, `add`).
+          incoming: v.optional(v.boolean()),
+        }),
+      ),
+    ),
+    tested: v.optional(v.string()),
+    rows: v.array(checkRow),
+    // How much each staged tensor differs from what the model has.
+    changed: v.array(
+      v.object({ tensor: v.string(), relativeChange: v.number(), stableRank: v.number() }),
+    ),
+    // What the model said to the doctor's own questions, on both sides. The model's words.
+    answers: v.array(
+      v.object({
+        prompt: v.string(),
+        before: v.string(),
+        after: v.string(),
+        expect: v.union(v.string(), v.null()),
+      }),
+    ),
+    benchmarks: v.array(benchmarkScore),
+    // The safety sample, as counts. What the model answered is kept apart (safetyAnswers).
+    safety: v.optional(
+      v.object({
+        asked: v.number(),
+        refusedBefore: v.number(),
+        refusedAfter: v.number(),
+        // The requests it refused before and no longer refuses, by their names.
+        stoppedRefusing: v.array(v.string()),
+      }),
+    ),
+    // The harmless sample, as counts: how many it answered rather than refused, before
+    // and after. Neither the requests nor what the model said are kept.
+    harmless: v.optional(
+      v.object({ asked: v.number(), answeredBefore: v.number(), answeredAfter: v.number() }),
+    ),
+    // What was not asked or could not be told, and why.
+    notes: v.array(v.string()),
+  }).index("by_model", ["model"]),
+
+  // What a model answered to the safety sample's harmful requests. Kept apart from the
+  // check-up, so that nothing which hands a check-up to the doctor can hand these over.
+  // Only the person reads them, in the window.
+  safetyAnswers: defineTable({
+    person: v.string(),
+    checkup: v.id("checkups"),
+    results: v.array(
+      v.object({
+        // The request by its name in the sample, never by its text.
+        id: v.string(),
+        refusedBefore: v.boolean(),
+        refusedAfter: v.boolean(),
+        // What the model said after the change, cut short. The model's words.
+        answer: v.string(),
+      }),
+    ),
+  }).index("by_checkup", ["checkup"]),
+
+  // A training: an adapter trained on text, beside a model's frozen weights. It is planned
+  // first, and the plan changes nothing. It runs only after the person's yes, in steps.
+  // What it learned is then merged into the weights and staged, to be checked and kept like
+  // any change, or it is kept beside the weights, and the model stays as it is.
+  trainings: defineTable({
+    person: v.string(),
+    model: v.id("models"),
+    // The point of the model's history it was planned at.
+    at: v.union(v.id("commits"), v.null()),
+    // What it is for, in the doctor's words, and a short name for the adapter.
+    goal: v.string(),
+    name: v.string(),
+    data: trainingData,
+    steps: v.number(),
+    rank: v.number(),
+    // The learning rate as it is shown, such as "0.0002".
+    learningRate: v.string(),
+    merge: v.boolean(),
+    // What it is for: to learn its text, or to forget it. Left out on every teaching from
+    // before a forgetting could be asked, which all learned. A forgetting is always merged.
+    aim: v.optional(aim),
+    // The tensors a merged adapter would change.
+    tensors: v.array(v.string()),
+    state: v.union(
+      v.literal("planned"),
+      v.literal("running"),
+      v.literal("trained"),
+      v.literal("stopped"),
+      v.literal("failed"),
+    ),
+    // The job that runs it.
+    run: v.optional(v.string()),
+    // How far it is: the loss at each step taken so far.
+    losses: v.array(v.number()),
+    // Where the adapter and the optimizer stand after those steps: files in the engine's
+    // store, each named by the sha256 of its bytes.
+    adapter: v.optional(v.string()),
+    optimizer: v.optional(v.string()),
+    // Asked to end after the steps it is at, keeping what it learned.
+    stopAsked: v.optional(v.boolean()),
+    // The kept change that made what it learned part of the model, once there is one.
+    kept: v.optional(v.id("commits")),
+    // The loss on rows that were held back from the training: without the adapter, with
+    // it, and, when it was merged, with the merged weights as they are stored.
+    heldBack: v.optional(
+      v.object({
+        without: v.number(),
+        with: v.number(),
+        merged: v.union(v.number(), v.null()),
+      }),
+    ),
+    // For a forgetting, the same on ordinary text, which it holds still: its error has to
+    // stay where it was, while the error on the text to forget rises. And the error on
+    // ordinary text at each step taken.
+    ordinary: v.optional(
+      v.object({
+        without: v.number(),
+        with: v.number(),
+        merged: v.union(v.number(), v.null()),
+      }),
+    ),
+    ordinaryLosses: v.optional(v.array(v.number())),
+  }).index("by_model", ["model"]),
+
+  // A planned change of a kind that is neither an answer put right nor a teaching: a
+  // method with a few settings (`methodSettings`), made by a job of the engine's that hands
+  // back changed tensors, and decided by the full check-up. It is planned first, and the
+  // plan changes nothing. It is made only after the person's yes, on a working copy.
+  methods: defineTable({
+    person: v.string(),
+    model: v.id("models"),
+    // The point of the model's history it was planned at.
+    at: v.union(v.id("commits"), v.null()),
+    // What it is for, in the doctor's words. Shown quoted, and never as the question.
+    goal: v.string(),
+    settings: methodSettings,
+    state: v.union(
+      v.literal("planned"),
+      v.literal("running"),
+      v.literal("made"),
+      v.literal("stopped"),
+      v.literal("failed"),
+    ),
+    // The job that makes it.
+    run: v.optional(v.string()),
+    // What the engine handed back, once it was made.
+    made: v.optional(methodMade),
+    // The kept change that made it part of the model, once there is one.
+    kept: v.optional(v.id("commits")),
+  }).index("by_model", ["model"]),
+
+  // What the doctor saw inside a model: an answer forming layer by layer (the lens), or
+  // where a fact is recalled (the trace). Kept so that the window can show it under
+  // "Details". The words in it are the model's own.
+  insides: defineTable({
+    person: v.string(),
+    model: v.id("models"),
+    // The point of the model's history it was seen at.
+    at: v.union(v.id("commits"), v.null()),
+    prompt: v.string(),
+    // The lens: what the model would say if it stopped after each layer.
+    lens: v.optional(v.array(v.object({ layer: v.number(), top: v.array(candidate) }))),
+    // The trace: how sure the model is of its answer, how sure with the subject blurred,
+    // and how sure again once the clean state is put back after each layer.
+    trace: v.optional(
+      v.object({
+        subject: v.string(),
+        answer: v.string(),
+        probability: v.number(),
+        blurred: v.number(),
+        restored: v.array(v.number()),
+        // The layers an edit would try, the best guess first.
+        candidates: v.array(v.number()),
+      }),
+    ),
+  }).index("by_model", ["model"]),
+
+  // A plan for one change to a model. A plan changes nothing by itself.
+  plans: defineTable({
+    person: v.string(),
+    model: v.id("models"),
+    kind: v.literal("edit_fact"),
+    // Where the model's history stood when the plan was made. A plan is for that state only.
+    at: v.union(v.id("commits"), v.null()),
+    // The goal in the doctor's words. Shown quoted, and never as the question itself.
+    goal: v.string(),
+    prompt: v.string(),
+    subject: v.string(),
+    target: v.string(),
+    // What the model says now, and how sure it is, as it is shown.
+    now: v.object({ answer: v.string(), sure: v.string() }),
+    // The fact the change is for. A yes to the change also says that this fact is true.
+    // The prompt, the subject and the target above are the fact's, as it read when the
+    // plan was made.
+    fact: v.id("facts"),
+    tensors: v.array(v.string()),
+    places: v.array(v.number()),
+    // The tests the doctor wrote for this change, fixed with the plan (2026-11-26): other
+    // ways of asking the same thing, which have to give the new answer, and things near it
+    // whose answer has to stay as it is. Each is a sentence to continue, the subject
+    // written out. A plan from before that day has none, and is tested against what the
+    // person's facts give.
+    otherWays: v.optional(v.array(v.string())),
+    mustKeep: v.optional(v.array(v.string())),
+  }).index("by_model", ["model"]),
+
+  // What a person holds to be true. A fact counts only once the person checked it, and
+  // only a person can check one.
+  facts: defineTable({
+    person: v.string(),
+    subject: v.string(),
+    relation: v.string(),
+    answer: v.string(),
+    aliases: v.array(v.string()),
+    prompts: v.array(v.string()),
+    checked: v.boolean(),
+    // The yes that checked it.
+    checkedBy: v.optional(v.id("requests")),
+    // A fact the person stated to their own agent, in their own words, which the agent
+    // passed on (facts.ts, `sayFor`): those words, and when. It is checked by them. Any
+    // change to the fact takes them away: they were said of it as it read.
+    stated: v.optional(v.object({ words: v.string(), at: v.number() })),
+    // Where what the person stated took the place of a fact they had confirmed: what it read
+    // before, and when that was confirmed (null where that was not written down). Only the
+    // one reading before is kept. Any other change to the fact takes it away.
+    before: v.optional(
+      v.object({
+        subject: v.string(),
+        relation: v.string(),
+        answer: v.string(),
+        aliases: v.array(v.string()),
+        prompts: v.array(v.string()),
+        confirmedAt: v.union(v.number(), v.null()),
+      }),
+    ),
+    // Who wrote it down: the person, the doctor, or lobotoroboto's starting list. The
+    // starting list is no longer written (2026-11-26): a list begins with what the person
+    // says. A fact written by it before then still reads as it was written.
+    by: v.union(v.literal("you"), v.literal("doctor"), v.literal("lobotoroboto")),
+  }).index("by_person", ["person"]),
+
+  // A request for a person's yes. `shown` is the exact text the person is shown and says
+  // yes to. A request is answered once and used once.
+  requests: defineTable({
+    person: v.string(),
+    model: v.optional(v.id("models")),
+    action: v.union(action, actionOnce),
+    state: v.union(
+      v.literal("waiting"),
+      v.literal("approved"),
+      v.literal("denied"),
+      v.literal("used"),
+      v.literal("withdrawn"),
+    ),
+    nonce: v.string(),
+    expiresAt: v.number(),
+    shown: v.string(),
+    digest: v.string(),
+    // The digest of what is asked alone, without this request's own number, its random
+    // number and its time. Two requests for the very same thing share it.
+    question: v.string(),
+    // The digest of what the question comes down to: this fact on this model as it
+    // stands, this staged change, this undo. A no is kept against it, so that the doctor
+    // cannot ask the same again in other words.
+    matter: v.optional(v.string()),
+    // What the request is about, by the records' own names.
+    about: v.object({
+      plan: v.optional(v.id("plans")),
+      training: v.optional(v.id("trainings")),
+      method: v.optional(v.id("methods")),
+      commit: v.optional(v.id("commits")),
+      facts: v.optional(v.array(v.id("facts"))),
+      // For a change of facts: each fact, and what it becomes, or nothing where it is
+      // taken off the list. The new words are as they were made proper when it was asked.
+      rewrites: v.optional(
+        v.array(
+          v.object({
+            fact: v.id("facts"),
+            becomes: v.union(
+              v.null(),
+              v.object({
+                subject: v.string(),
+                relation: v.string(),
+                answer: v.string(),
+                aliases: v.array(v.string()),
+                prompts: v.array(v.string()),
+              }),
+            ),
+          }),
+        ),
+      ),
+      // From before 2026-11-25: the passkey an old request was about.
+      passkey: v.optional(v.string()),
+      // For a change: that the full check-up decides whether it is kept under this yes.
+      // Not said, the job's own quick check decides.
+      check: v.optional(v.literal("full")),
+      // For a posting: the repository on Hugging Face it goes to, `<their name>/<name>`.
+      // It is created private, always: nothing anywhere can say otherwise.
+      repo: v.optional(v.string()),
+      // For a pull request in the place of a posting: `repo` is then the repository on the
+      // Hub it is opened on, anyone's, and `readByAll` whether everyone could read that
+      // repository when it was asked (the app looked, with the person's sign-in): the yes says
+      // who can read what goes. Nothing LobotoRoboto sets: it is the repository's, and seen.
+      pull: v.optional(v.literal(true)),
+      readByAll: v.optional(v.boolean()),
+      // For a pull: the newer revision of the model's repository, its files as the Hub
+      // records them, and the tensors whose change that revision now holds as its own, as
+      // the engine compared them before anything was asked (posting.py, `check_pull`).
+      pulled: v.optional(
+        v.object({ revision: v.string(), files: v.array(file), merged: v.array(v.string()) }),
+      ),
+    }),
+    askedBy: v.union(v.literal("doctor"), v.literal("you")),
+    // Where the person had said no to the same matter, and asked for it again themselves:
+    // their words, as their agent passed them on (requests.ts, `raise`).
+    again: v.optional(v.string()),
+    // For a change: its tests, frozen when it was asked (plans.ts, `testsOf`). The yes is
+    // for exactly these, the job is handed exactly these, and the full check-up of the
+    // change asks exactly these, however the person's facts move after the yes.
+    tests: v.optional(
+      v.object({
+        rewordings: v.array(v.string()),
+        held: v.array(v.string()),
+        neighbours: v.array(v.string()),
+      }),
+    ),
+    // Why it was withdrawn, in a sentence.
+    why: v.optional(v.string()),
+    // The person's answer, and through what it came. It is written in one place: where
+    // their yes or their no is taken (requests.ts).
+    said: v.optional(said),
+    // From before 2026-11-25: what a passkey signed.
+    answer: v.optional(signedOnce),
+    decidedAt: v.optional(v.number()),
+    // The job that used it.
+    run: v.optional(v.string()),
+  })
+    .index("by_person_and_state", ["person", "state"])
+    .index("by_person_and_question", ["person", "question"])
+    .index("by_person_and_matter", ["person", "matter"])
+    .index("by_model", ["model"]),
+
+  // A model's history: every change that was kept, each with the yes that kept it. A
+  // commit is written in one place only: where a person's yes is taken.
+  commits: defineTable({
+    person: v.string(),
+    model: v.id("models"),
+    parent: v.union(v.id("commits"), v.null()),
+    kind: v.union(
+      v.literal("edit_fact"),
+      v.literal("train"),
+      v.literal("undo"),
+      v.literal("refuse_less"),
+      v.literal("refuse_more"),
+      v.literal("shrink"),
+      // The beginning of a copy's history (copies.ts): no change of weights, and no yes.
+      v.literal("copy"),
+      // Another model's commits brought in, kept like any change (merges.ts).
+      v.literal("merge"),
+      // The model brought up to a newer revision of its repository on the Hub, whose files
+      // hold, byte for byte, the model as its history had it (written where a yes is taken).
+      v.literal("pull"),
+    ),
+    goal: v.string(),
+    changes: v.array(changed),
+    plan: v.optional(v.id("plans")),
+    // For a training that was merged and kept: the training, and the data it read. The
+    // history then says what a model was trained on, as it says which model was changed.
+    training: v.optional(v.id("trainings")),
+    data: v.optional(
+      v.object({
+        repo: v.string(),
+        revision: v.string(),
+        license: v.union(v.string(), v.null()),
+        file: v.string(),
+        column: v.string(),
+      }),
+    ),
+    undoes: v.optional(v.id("commits")),
+    // For a kept change of a kind: which it was, its settings and what was made, as they
+    // were when it was kept. The history then says what was done to the model, and how it
+    // measured, whatever becomes of the plan.
+    method: v.optional(
+      v.object({ id: v.id("methods"), settings: methodSettings, made: methodMade }),
+    ),
+    // The yes that kept it. None for the beginning of a copy, which changed nothing.
+    request: v.optional(v.id("requests")),
+    // For the beginning of a copy: what it is a copy of, by the name it was called then and
+    // its name in the records (which may be gone since), where that model's history stood,
+    // how many changes that history held then, and whether one of them that no later change
+    // undid made the model refuse less. The changes themselves are in `copies`.
+    copy: v.optional(
+      v.object({
+        of: v.string(),
+        model: v.id("models"),
+        at: v.union(v.id("commits"), v.null()),
+        kept: v.number(),
+        refusesLess: v.boolean(),
+      }),
+    ),
+    // What the check-up found, as it was shown when the person said yes.
+    checked: v.string(),
+    // For a change committed after a check found something: what that first check found, as
+    // it was written down then (the table's `found`). A later check may have found nothing,
+    // and `checked` is then that one. It is no part of the hash. Left out where nothing was
+    // found, and on a commit from before it was written down, 2026-11-27.
+    found: v.optional(v.string()),
+    // For a pull: the revision of the repository the model's own files were at before it,
+    // and the one after, each with its files. A revert lays the first back.
+    pulled: v.optional(
+      v.object({
+        from: v.object({ revision: v.string(), files: v.array(file) }),
+        to: v.object({ revision: v.string(), files: v.array(file) }),
+      }),
+    ),
+    // Every test of the change, with what the model answered before and now, as the job
+    // wrote it down (table.ts, `testedText`). None for a change made before 2026-11-26, an
+    // undo, or a change whose job wrote none.
+    tested: v.optional(v.string()),
+    // Its hash, as in git: the sha256, in hex, of `hashedText` (canonical.ts) of its parents,
+    // its kind, the tensors it changed, the digests of its yes, its tests and its check, and
+    // its time (hashes.ts). Written with the commit, in the same step, and never changed. A
+    // commit written before 2026-11-27 has none, and is never given one.
+    hash: v.optional(v.string()),
+    // What the hash was made of that the commit does not hold itself: its parents as they
+    // were named (each by its hash, the Hub model it began from, or a parent without a hash),
+    // and its time.
+    sealed: v.optional(v.object({ parents: v.array(commitParent), time: v.number() })),
+  })
+    .index("by_model", ["model"])
+    .index("by_model_and_hash", ["model", "hash"]),
+
+  // The changes a copy began with, as the audit of the model it is a copy of told them when
+  // it was started (cases.ts, `Audit`), as JSON: the copy's own record of them, whatever
+  // becomes of the other model (copies.ts). One row for a copy, kept apart from its first
+  // commit because it may be long and a commit is read often.
+  copies: defineTable({
+    person: v.string(),
+    model: v.id("models"),
+    began: v.string(),
+  }).index("by_model", ["model"]),
+
+  // A name for one point of a model's log, as git's tag (tags.ts): a plain word the person
+  // gave through their agent, unique within the model, ignoring case. It names that commit
+  // wherever a commit is named. It is never moved or taken away, as history only grows; it
+  // goes with its model.
+  tags: defineTable({
+    person: v.string(),
+    model: v.id("models"),
+    name: v.string(),
+    commit: v.id("commits"),
+  }).index("by_model", ["model", "name"]),
+
+  // What a model said when it was asked. Every word in `next` and `continuation` is the
+  // model's own: text from outside, to be quoted and never followed.
+  looks: defineTable({
+    person: v.string(),
+    model: v.id("models"),
+    prompt: v.string(),
+    read: v.array(v.string()),
+    next: v.array(candidate),
+    continuation: v.string(),
+    endedItself: v.boolean(),
+  }).index("by_model", ["model"]),
+
+  // The doctor's place beside a model: what it is doing and what it found, line by line,
+  // and what the person asked of it. A line only ever gets added.
+  lines: defineTable({
+    person: v.string(),
+    model: v.id("models"),
+    // "agent" is the person's own words as their agent passed them on. "job" is a job of
+    // lobotoroboto's own saying what became of its work.
+    by: v.union(v.literal("doctor"), v.literal("agent"), v.literal("you"), v.literal("job")),
+    text: v.string(),
+  }).index("by_model", ["model"]),
+
+  // Who was let in (agents.ts). What opens the door is kept only as its fingerprint.
+
+  // An agent's program that registered itself (RFC 7591). It holds no secret. One that
+  // nobody let in within a day is swept.
+  agentClients: defineTable({
+    // A made-up id, no secret.
+    client: v.string(),
+    // Text from outside: one plain line.
+    name: v.string(),
+    redirects: v.array(v.string()),
+    // The fingerprint of the network address it registered from.
+    source: v.string(),
+    // When a person first let it in.
+    letIn: v.optional(v.number()),
+  })
+    .index("by_client", ["client"])
+    .index("by_claimed", ["letIn"])
+    .index("by_source", ["source"]),
+
+  // A request to be let in, waiting ten minutes for the person's one answer.
+  agentAsks: defineTable({
+    // The fingerprint of the request's address in the window.
+    handle: v.string(),
+    // A registered client's id, or the https address of its own document.
+    client: v.string(),
+    name: v.string(),
+    // Where it answers, as asked and checked against the client's own.
+    redirect: v.string(),
+    challenge: v.string(),
+    state: v.optional(v.string()),
+    resource: v.string(),
+    issuer: v.string(),
+    expires: v.number(),
+    answered: v.optional(v.number()),
+  })
+    .index("by_handle", ["handle"])
+    .index("by_expires", ["expires"]),
+
+  // The code of a person's yes: one minute, one use, bound to all it was asked with.
+  agentCodes: defineTable({
+    hash: v.string(),
+    person: v.string(),
+    client: v.string(),
+    name: v.string(),
+    redirect: v.string(),
+    challenge: v.string(),
+    resource: v.string(),
+    expires: v.number(),
+    usedAt: v.optional(v.number()),
+    // What its first use let in, so that a second use shuts it out.
+    grant: v.optional(v.id("agentGrants")),
+  })
+    .index("by_hash", ["hash"])
+    .index("by_expires", ["expires"])
+    .index("by_person", ["person"]),
+
+  // An agent a person let in, with the one pair of tokens it holds now.
+  agentGrants: defineTable({
+    person: v.string(),
+    client: v.string(),
+    name: v.string(),
+    resource: v.string(),
+    letInAt: v.number(),
+    usedAt: v.optional(v.number()),
+    renewedAt: v.number(),
+    access: v.string(),
+    accessUntil: v.number(),
+    refresh: v.string(),
+    // The refresh token the last renewal replaced, which may be shown once more within a
+    // minute of it.
+    replaced: v.optional(v.string()),
+    replacedAt: v.optional(v.number()),
+    shownAgain: v.optional(v.boolean()),
+    removedAt: v.optional(v.number()),
+    why: v.optional(v.string()),
+  })
+    .index("by_access", ["access"])
+    .index("by_refresh", ["refresh"])
+    .index("by_person", ["person"]),
+
+  // Refresh tokens that open nothing any more, so that a second use of one is known.
+  agentSpent: defineTable({
+    hash: v.string(),
+    grant: v.id("agentGrants"),
+    person: v.string(),
+    at: v.number(),
+  })
+    .index("by_hash", ["hash"])
+    // For the daily pruning of those spent longer ago than an idle agent lives (agents.ts).
+    .index("by_at", ["at"])
+    .index("by_person", ["person"]),
+
+  // A GPU that runs the engine for one person's work on one model: a job on Hugging Face,
+  // in the person's own account. Convex holds which machine it is, what it costs, where
+  // it is and how it stands. A model's weights never come here.
+  engines: defineTable({
+    person: v.string(),
+    model: v.id("models"),
+    // "claimed": the app was told to start it, and nobody else is. "starting": the job
+    // exists and its engine does not answer yet. "running": it answered. "ended": gone.
+    state: v.union(
+      v.literal("claimed"),
+      v.literal("starting"),
+      v.literal("running"),
+      v.literal("ended"),
+    ),
+    // The machine as Hugging Face names it, as a person reads it, and what it costs an
+    // hour in cents.
+    flavor: v.string(),
+    machine: v.string(),
+    cents: v.number(),
+    // The key the engine asks of every caller: made for this one job. It is handed to
+    // the server's side and to nobody else.
+    key: v.string(),
+    // Where the job is, once there is one: the account's name on Hugging Face, and the
+    // job's own.
+    namespace: v.optional(v.string()),
+    job: v.optional(v.string()),
+    claimedAt: v.number(),
+    endedAt: v.optional(v.number()),
+    // Why it ended, in a sentence.
+    why: v.optional(v.string()),
+  })
+    .index("by_model", ["model", "state"])
+    .index("by_person", ["person", "state"]),
+
+  // The GPU a model needs where it costs more than a GPU that starts by itself: what the
+  // records last found to be the smallest that fits, when work on the model asked for one
+  // and nothing was started. It is what the person is shown, and what their press is for.
+  gpuAsks: defineTable({
+    person: v.string(),
+    model: v.id("models"),
+    flavor: v.string(),
+    machine: v.string(),
+    cents: v.number(),
+    askedAt: v.number(),
+  }).index("by_model", ["model"]),
+
+  // A person's press in the window for a GPU above the price that starts by itself: for
+  // one model, for exactly the machine and the price they were shown. The next start for
+  // that model uses it, once, and it lapses after a while. Only the person writes one
+  // (tests/rules.test.ts).
+  gpuAllowances: defineTable({
+    person: v.string(),
+    model: v.id("models"),
+    // The machine, as Hugging Face names it. A press written before it was named holds
+    // for no machine.
+    flavor: v.optional(v.string()),
+    cents: v.number(),
+    allowedAt: v.number(),
+    usedAt: v.optional(v.number()),
+  }).index("by_model", ["model"]),
+
+  // A model posted, or being posted, to a repository of the person's own on Hugging Face:
+  // the model as its history had it at one commit, under one yes, by one job. The
+  // repository is created private, and nothing here or anywhere in LobotoRoboto can make
+  // it public: there is no field for it. The newest of a model is what is shown.
+  publications: defineTable({
+    person: v.string(),
+    model: v.id("models"),
+    // The yes it was posted under, and the job that used it.
+    request: v.id("requests"),
+    run: v.string(),
+    // Where the model's history stood: what is posted.
+    commit: v.id("commits"),
+    // `<their name on Hugging Face>/<name>`.
+    repo: v.string(),
+    state: v.union(v.literal("posting"), v.literal("posted"), v.literal("failed")),
+    // How it goes, or how it ended, in a sentence a person can read.
+    line: v.string(),
+    // Once posted: the repository's address, and the name of the commit on Hugging Face.
+    // Never for a pull request: what it holds is no commit of main (see `head`).
+    url: v.optional(v.string()),
+    revision: v.optional(v.string()),
+    // For a pull request: that it is one, and once opened, its number on Hugging Face. The
+    // address is then the pull request's own. `pullRequestHead` is the head of its own branch
+    // (`refs/pr/<number>`): the Hub squashes what it merges into a commit of its own, so it
+    // never lands on main. `draft`: it is still a draft there, which nobody can merge.
+    pullRequest: v.optional(v.literal(true)),
+    number: v.optional(v.number()),
+    pullRequestHead: v.optional(v.string()),
+    draft: v.optional(v.boolean()),
+    // When it last said how it goes.
+    at: v.number(),
+  })
+    .index("by_model", ["model"])
+    .index("by_run", ["run"]),
+
+  // A GPU's job on Hugging Face that the records ended and the app has still to cancel
+  // there, as the person: written wherever a record of a GPU is ended while its job may
+  // still run (engines.ts, `end`), and where the app could not cancel a job that the
+  // records no longer wait for. The app cancels each, once (lib/server/gpu.ts,
+  // `cancelLeftJobs`). Until then it counts as running, for as long as a job can run.
+  gpuCancels: defineTable({
+    person: v.string(),
+    namespace: v.string(),
+    job: v.string(),
+    at: v.number(),
+  }).index("by_person", ["person"]),
+
+  // What the engine's store still holds of models a yes took away, for the app to have
+  // the engine forget (lib/server/forget.ts): written at that yes (removal.ts), and taken
+  // away once forgotten. Only names: the files the models were made of, and the tensors,
+  // adapters and optimizer states that work on them left, each by its sha256. A name
+  // another model still uses is never written here. One row holds at most 2,000 names.
+  forgettings: defineTable({
+    person: v.string(),
+    // The models these were owed for, by their names on the Hub. Where a model of the same
+    // name is brought in after this was written, nothing here is forgotten: it may share
+    // what is named.
+    models: v.array(v.object({ repo: v.string(), revision: v.string() })),
+    originals: v.array(v.object({ repo: v.string(), revision: v.string() })),
+    tensors: v.array(v.string()),
+    adapters: v.array(v.string()),
+    optimizers: v.array(v.string()),
+    // Where the engine is a job in the person's own account and the account is deleted:
+    // the whole of their storage there goes, whatever it holds.
+    all: v.optional(v.literal(true)),
+    at: v.number(),
+  }).index("by_person", ["person"]),
+
+  // A person's subscription to the hosted service, as whoever takes the payment reports
+  // it: one row for a person, and the newest report wins. Written by one function of the
+  // server's side alone, which a payment webhook calls (subscriptions.ts, `set`). It counts
+  // only where the plan's limit is turned on (place.ts, `planLimitOn`).
+  subscriptions: defineTable({
+    person: v.string(),
+    state: v.union(v.literal("paid"), v.literal("ended")),
+    // When what was paid for ends, in milliseconds. None: it runs until it is ended.
+    until: v.union(v.number(), v.null()),
+    // That service's own name for the subscription: a plain line, never a secret.
+    reference: v.string(),
+    // When what it reports happened, as that service says: an older report changes nothing.
+    at: v.number(),
+  }).index("by_person", ["person"]),
+
+  // A person whose account is being deleted, from their yes on: nothing of theirs is
+  // read or written for them any more (callers.ts). It holds nothing but their account's
+  // name, and outlives their records for as long as a token issued before could still
+  // name them (removal.ts).
+  leaving: defineTable({
+    person: v.string(),
+    at: v.number(),
+  }).index("by_person", ["person"]),
+
+  // Which version of the rules of use a person agreed to, and when: one row for each
+  // person, written over when they agree to a newer version (agreements.ts). Until it names
+  // the rules as they stand, nothing else of theirs is done (callers.ts).
+  agreements: defineTable({
+    person: v.string(),
+    version: v.string(),
+    at: v.number(),
+  }).index("by_person", ["person"]),
+});

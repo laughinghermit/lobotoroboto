@@ -1,0 +1,14 @@
+{
+  "include": ["src", "tests"],
+  "pythonVersion": "3.12",
+  "venvPath": ".",
+  "venv": ".venv",
+  "typeCheckingMode": "strict",
+  "reportMissingTypeStubs": false,
+  "reportUnknownMemberType": false,
+  "reportUnknownArgumentType": "warning",
+  "reportUnknownVariableType": "warning",
+  "reportUnknownLambdaType": "warning",
+  "reportPrivateImportUsage": "warning",
+  "reportUnnecessaryTypeIgnoreComment": "warning"
+}

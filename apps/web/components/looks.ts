@@ -1,0 +1,318 @@
+// What the window's parts look like, as Tailwind utilities made from the theme at the top
+// of app/globals.css: a part that many places draw has its utilities written here once.
+// Nothing here names a size, a colour, a room or a corner that the theme does not have, and
+// lib/look.test.ts reads this file with the components to hold that.
+//
+// A few old names stay in the class lists as hooks: the browser checks and the tests find
+// a part by them, and the arbitrary variants below (`[.moment_&]:`) name the part that
+// something stands in. They carry no rule of their own.
+
+import type { Kind } from "@/components/history";
+
+// ---------------------------------------------------------------------------------------
+// Buttons. Two sizes, and one look for each of its meanings: blue is yours to press and
+// the next step, an edge alone is every other choice. Each answers the pointer and the
+// press. A button with a ground gets a veil of its own over that ground, so its words stay
+// as strong as they were. Pending: it dims only if that takes a moment. Switched off: a
+// button with a ground turns grey and stays readable.
+
+const BTN =
+  "btn inline-flex items-center justify-center gap-2 rounded-md font-mono text-body whitespace-nowrap select-none transition-press data-pending:pointer-events-none data-pending:opacity-60 data-pending:delay-200 coarse:min-h-11 forced-colors:border motion-reduce:transition-none";
+const BTN_BIG = "h-10 px-4";
+const BTN_SMALL =
+  "h-8 min-w-18 px-3 text-small coarse:relative coarse:min-h-9 coarse:after:absolute coarse:after:inset-x-0 coarse:after:top-1/2 coarse:after:h-11 coarse:after:-translate-y-1/2";
+const BTN_BLUE =
+  "blue bg-tap-ground font-strong text-tap-ink hover:box-over active:box-press off:bg-fill off:text-note off:box-gone";
+const BTN_PLAIN =
+  "plain font-medium text-ink box-edge hover:bg-hair active:bg-pick off:bg-transparent off:opacity-50";
+const BTN_STOP =
+  "stop font-medium text-cannot-undo box-edge hover:bg-hair active:bg-pick off:bg-transparent off:opacity-50";
+
+export const btn = `${BTN} ${BTN_BIG} font-strong text-ink`;
+export const btnBlue = `${BTN} ${BTN_BIG} ${BTN_BLUE}`;
+export const btnPlain = `${BTN} ${BTN_BIG} ${BTN_PLAIN}`;
+export const btnStop = `${BTN} ${BTN_BIG} ${BTN_STOP}`;
+export const btnPlainSmall = `${BTN} ${BTN_SMALL} ${BTN_PLAIN}`;
+
+// The window's one checkbox: agreeing to the rules of use (components/agree.tsx). A small
+// square with an edge, as whatever is pressed has, and a tick in the page's ink once it is
+// ticked. Its words beside it are pressed with it.
+export const agreeLine = "agree flex max-w-read items-center gap-3 select-none";
+export const check =
+  "check inline-flex size-6 flex-none items-center justify-center rounded-sm box-edge text-ink transition-press hover:bg-hair active:bg-pick motion-reduce:transition-none";
+export const checkMark = "flex";
+
+// ---------------------------------------------------------------------------------------
+// Words.
+
+/** A note under a part: smaller, and quieter. In a page it stands close to what it follows. */
+export const fine = "fine mt-0 max-w-read text-small text-note";
+/** On a page that stands alone (the sign-in), a note is centred. */
+export const fineLone = "fine mx-auto mt-4 max-w-lone text-small text-note";
+/** The same, in the list of what signing in lets LobotoRoboto do. */
+export const fineCan = "fine m-0 max-w-none text-small text-note";
+/** What a part of a page says of itself. */
+export const say = "say max-w-read text-note";
+/** What a page says of itself, at the far end of its first line. */
+export const headSays =
+  "say ml-auto max-w-read text-right text-small text-note below-panes:ml-0 below-panes:basis-full below-panes:text-left";
+/** Where the model is from, in one quiet line under its name. */
+export const from =
+  "from ml-auto text-right text-small wrap-anywhere text-note below-panes:ml-0 below-panes:basis-full below-panes:text-left";
+export const hint = "hint max-w-read text-note";
+/** What did not go through is said where it was asked for, in the page's own ink. */
+export const trouble =
+  "trouble mt-3 text-small text-ink [.lone_&]:mx-auto [.lone_&]:mt-4 [.lone_&]:max-w-lone";
+/** Blue: it waits for you. */
+export const waits = "waits font-medium text-tap";
+/** How a change's tests went, in one line of words. */
+export const tests = "tests text-ok";
+export const testsWarn = "tests warn text-warn";
+/** A small heading, over a part of a page. */
+export const label = "label m-0 text-small font-strong text-note";
+/** A small heading, over a part of a sheet. */
+export const labelIn = "mb-1 text-small font-strong text-note";
+
+/** A few lines, close together. */
+export const lines = "lines grid gap-1 wrap-anywhere [&_p]:max-w-read";
+export const linesNote = `${lines} pb-3`;
+
+// What a model says, in quotation marks, and what is new in it.
+export const says = "says";
+export const saysNew = "says new text-ink";
+export const saysGoes = "says wrap-anywhere text-note";
+export const saysComes = "says new wrap-anywhere text-ink";
+export const saysOld = "says text-note";
+
+/** The marks of a thing that did not happen, among a line's words. */
+export const warnline =
+  "warnline grid gap-1 border-l-2 border-l-warn-mark pl-3 font-medium text-warn";
+export const which = "which font-plain text-ink";
+
+// ---------------------------------------------------------------------------------------
+// A change, read as a diff. What goes, and what comes, each on its own line, with a mark
+// before it and, right after it, a few words that say when it holds.
+
+export const diff = "diff grid gap-0 mb-2 [.matter.done_&]:mb-0";
+export const diffBrief = "diff brief grid gap-0 m-0";
+export const ask = "ask wrap-anywhere text-note";
+const DIFF_LINE =
+  "line grid grid-cols-[1ch_minmax(0,auto)_minmax(0,1fr)] items-baseline gap-x-c1 before:text-body before:font-medium";
+export const diffGoes = `${DIFF_LINE} goes before:text-note before:content-['−']`;
+export const diffComes = `${DIFF_LINE} comes before:text-ink before:content-['+']`;
+export const diffSmall = "text-note";
+
+// ---------------------------------------------------------------------------------------
+// The gauge of a kept change: how it was done, a strip with one cell for each layer, and a
+// few words that say which. It is a picture and no box: only a cell is a mark. Dark is a
+// layer a direct edit changed, grey is a layer a fine-tuning moved a little, hollow is a
+// layer left out; the rest is a pale ground.
+
+export const gauge = "gauge mb-2 flex flex-wrap items-center gap-x-c2";
+export const how = "how min-w-c20";
+export const reach = "reach text-note";
+const CELL = "h-3";
+export const cell: Record<string, string> = {
+  edited: `cell edited ${CELL} bg-ink forced-colors:bg-[CanvasText]`,
+  tuned: `cell tuned ${CELL} bg-mark forced-colors:bg-[GrayText]`,
+  left: `cell left ${CELL} border border-mark bg-ground`,
+  plain: `cell plain ${CELL} bg-fill forced-colors:outline-1 forced-colors:outline-[GrayText]`,
+};
+
+// ---------------------------------------------------------------------------------------
+// A page, and what stands on it.
+
+export const page = "page m-0 box-content grid content-start gap-6 px-gutter pb-16 narrow:pb-12";
+export const pageReads = `${page} reads mx-auto max-w-read`;
+export const head =
+  "head sticky top-0 z-1 -mx-gutter flex min-h-bar flex-wrap items-center gap-x-6 gap-y-0 border-b border-b-line bg-ground px-gutter py-2";
+export const headLine = "line flex min-w-0 items-center gap-4";
+export const headTitle = "min-w-0 text-head font-strong wrap-anywhere";
+export const headAction = "ml-auto";
+export const story = "story relative grid gap-4";
+
+/** A part of a page under a small heading: settings, and what is said about a model. */
+export const sectionPage =
+  "section grid gap-2 [&>p]:max-w-read [&>p+.group]:mt-2 [&>.say+.group]:mt-2 [&>.group+.fold]:mt-1";
+/** A part of a sheet, where it opens in place. */
+export const section = "section grid gap-1";
+export const group = "group m-0";
+export const rest = "rest";
+/** What opens in place, under the buttons of the sheet that holds it. */
+export const more = "more mt-4 grid gap-4 border-t border-t-line pt-4";
+export const inside =
+  "inside relative mt-1 grid gap-1 pl-c3 before:absolute before:top-0 before:left-c05 before:h-3 before:w-c15 before:rounded-bl-sm before:border-b before:border-l before:border-b-line before:border-l-line";
+
+/** What waits for you, what is at work, and how it ended stand on the page itself: no box. */
+export const matter = "matter [.moment>&]:relative [.page>.section_&]:mt-2";
+export const matterStart = "matter start";
+export const matterDone = "matter done [.moment>&]:relative";
+export const heading = "mb-1 pr-c10 text-body font-strong [.moment.ok>.matter_&]:text-ok";
+export const acts =
+  "acts mt-6 flex flex-wrap items-center gap-2 [.lone_&]:justify-center [.page>.section_&]:mt-2 [.page>.section_.matter_&]:mt-4 narrow:[&>.fold]:basis-full";
+
+export const pair =
+  "pair mb-4 grid grid-cols-[6rem_1fr] items-baseline gap-x-3 gap-y-2 [.more_&]:mb-0";
+export const pairName = "text-small text-note";
+export const pairValue = "min-w-0 wrap-anywhere";
+export const pairSmall = "block text-note";
+export const todo = "todo mt-3 grid list-decimal gap-4 pl-c35";
+export const code =
+  "code m-0 rounded-md bg-fill p-3 font-mono text-small font-plain wrap-anywhere whitespace-pre-wrap select-all";
+export const codeSigned = `code signed m-0 max-h-60 overflow-auto rounded-md bg-fill p-3 font-mono text-small font-plain wrap-anywhere whitespace-pre-wrap select-text`;
+
+// ---------------------------------------------------------------------------------------
+// Rows of a ruled list. The rules between rows, and under a heading, are the stylesheet's
+// (`.row` and `.group`): they depend on what stands beside a row.
+
+export const row = "row";
+export const rowWraps = "row wraps flex-wrap";
+export const rowGo =
+  "row go relative isolate min-h-12 py-2 before:pointer-events-none before:absolute before:-inset-x-3 before:inset-y-1 before:-z-1 before:rounded-md hover:no-underline hover:before:bg-hair active:before:bg-pick [&_svg]:text-mark";
+export const grow = "grow min-w-0 flex-1 wrap-anywhere";
+export const rowSmall = "block max-w-read text-note";
+export const val = "val whitespace-nowrap text-note tabular-nums";
+export const valOff = "val off whitespace-nowrap font-medium text-warn tabular-nums";
+export const valGood = "val good whitespace-nowrap text-ok tabular-nums";
+export const named = "named m-0 flex min-w-0 flex-1 items-center gap-3 font-inherit";
+export const whole = "whole basis-full";
+
+// ---------------------------------------------------------------------------------------
+// Blue words that open something in place, right under themselves, with a mark that turns
+// when it is open, and blue words that stand for a way.
+
+const HIT =
+  "coarse:relative coarse:after:absolute coarse:after:inset-x-0 coarse:after:top-1/2 coarse:after:h-11 coarse:after:-translate-y-1/2";
+const FOLD =
+  "fold group/fold items-center gap-1 self-start justify-self-begin rounded-sm hover:bg-pick active:underline active:decoration-2 active:underline-near";
+/** The fold as it stands on a page. */
+export const foldOnPage = `${FOLD} inline-flex min-h-8 font-medium ${HIT}`;
+/** The fold as it stands in a history: it keeps its own ink and weight, and the whole line
+ * takes the pointer's tint. */
+export const foldInHistory = `${FOLD} block min-h-0 w-full text-left font-inherit ${HIT}`;
+export const foldInk = {
+  tap: "text-tap",
+  inherit: "text-inherit",
+  warn: "text-warn",
+  good: "text-ok",
+};
+/** "Details", at the far end of a sheet's buttons (on a page, a little apart and smaller). */
+export const foldActsOnPage = "ml-2 text-small narrow:ml-0";
+export const foldActsInHistory = "ml-0 narrow:ml-0";
+/** The mark that turns, after a fold's words. */
+export const turns =
+  "size-3 transition-[rotate] group-aria-expanded/fold:rotate-90 motion-reduce:transition-none";
+export const turnsInHistory = `${turns} ml-c1 align-baseline text-tap`;
+
+export const way =
+  "way -mx-2 inline-flex h-8 min-w-0 items-center gap-1 overflow-hidden rounded-md px-2 text-small font-medium text-ellipsis whitespace-nowrap text-tap hover:bg-hair hover:no-underline active:bg-pick coarse:relative coarse:after:absolute coarse:after:inset-x-0 coarse:after:top-1/2 coarse:after:h-11 coarse:after:-translate-y-1/2";
+export const wayBack = `${way} back -mb-1 justify-self-begin`;
+export const wayMark = "size-3";
+export const wayBackMark = "size-3 rotate-180";
+
+// ---------------------------------------------------------------------------------------
+// The history: a feed of events one under the other on a fine line.
+
+export const history = "history grid";
+/** One event: 20 for its line, 8 between events. Its words begin 24 in, after the column
+ * of marks. A line that begins a request has 8 more over it, so that requests read as
+ * groups. The keyboard's ring goes around the whole of it. */
+export const moment =
+  "group/moment relative rounded-sm pb-2 pl-moment last:pb-0 focus-visible:outline-offset-near";
+export const momentBegins = "begins mt-4 first:mt-0";
+const PIN =
+  "pin absolute top-0 left-by grid h-6 w-c2 place-items-center before:size-1 before:rounded-full";
+export const pin: Record<Kind, string> = {
+  plain: `${PIN} text-ok before:bg-mark`,
+  you: `${PIN} font-strong text-ink before:hidden before:bg-mark`,
+  waits: `${PIN} text-ok before:bg-tap`,
+  ok: `${PIN} text-ok before:hidden before:bg-mark`,
+  found: `${PIN} text-ok before:bg-warn-mark`,
+  runs: `${PIN} text-ok before:bg-ground before:box-ring`,
+};
+export const thread =
+  "thread absolute top-6 bottom-0 left-thread w-px bg-line group-last/moment:hidden group-data-[last]/moment:hidden";
+export const entry = "entry flex min-w-0 items-baseline gap-2";
+/** The title of an event's line: the person's own are in the ink, at weight 500. */
+export const entryTitle =
+  "min-w-0 flex-1 wrap-anywhere text-note group-[.you]/moment:font-medium group-[.you]/moment:text-ink group-[.ok]/moment:text-ink";
+export const when = "when ml-auto flex-none text-small whitespace-nowrap text-note tabular-nums";
+/** When a matter's heading is the title, its time stands at the far end of that line. */
+export const whenMatter = `${when} absolute top-0 right-0`;
+/** How an earlier request ended, under its line: one line, in grey. */
+export const ended = "ended relative wrap-anywhere text-note";
+export const endedFound = "ended found relative wrap-anywhere text-warn";
+export const endedMark = "ok mr-c1 text-ok";
+/** What happened, as one quiet line. */
+export const event =
+  "event relative flex items-start gap-2 text-note [.event+&]:-mt-2 [&>span]:min-w-0 [&>span]:wrap-anywhere";
+export const nay = "nay w-4 flex-none text-center text-mark";
+export const nayYou = "nay you w-4 flex-none text-center text-ink";
+export const eventMark = "ok mt-1 text-ok";
+
+// ---------------------------------------------------------------------------------------
+// A screen with one thing on it: signing in, an empty window.
+
+export const lone = "lone grid min-h-0 flex-1 place-items-center p-8 text-center";
+export const loneWhole = "lone whole grid min-h-dvh flex-1 place-items-center p-8 text-center";
+export const word = "word mb-2 text-sign font-strong tracking-word";
+export const title = "title mb-2 text-sign font-strong tracking-sign";
+export const tell = "tell mx-auto mb-6 max-w-tell text-balance text-note";
+export const can = "can mx-auto mt-6 max-w-lone text-left";
+export const canGroup = "group mt-1 mb-2";
+
+// ---------------------------------------------------------------------------------------
+// The window: your models on the left, and beside them one page at a time.
+
+export const win = "win flex h-dvh overflow-hidden bg-ground narrow:flex-col";
+export const winPanes = "win panes flex h-dvh overflow-hidden";
+export const side =
+  "side flex min-h-0 w-60 flex-none flex-col panes:w-auto panes:min-w-0 panes:flex-1 mid:border-r mid:border-r-line narrow:w-auto narrow:flex-row narrow:flex-wrap narrow:items-center narrow:gap-1 narrow:border-b narrow:border-b-line narrow:p-2";
+/** The names of the window's panes are of one size, and stand level. */
+export const brand =
+  "brand flex h-bar flex-none items-center overflow-hidden border-b border-b-line px-5 text-head font-strong whitespace-nowrap text-ink narrow:mr-auto narrow:h-auto narrow:border-none narrow:border-b-current narrow:px-2";
+// The mark: alone above the name where a person signs in, and before the name in the list.
+export const markLone = "mx-auto mb-4 block text-ink";
+export const markBrand = "mr-2 flex-none";
+export const links = "links contents";
+export const holds = "holds contents";
+export const models =
+  "models flex min-h-0 flex-col py-3 pl-3 narrow:order-3 narrow:basis-full narrow:p-0";
+export const modelsView = "min-h-0 flex-initial h-auto narrow:max-h-24";
+export const modelsHeld = "held grid gap-1 pr-3 narrow:flex narrow:flex-wrap";
+export const model =
+  "model flex min-w-0 items-center gap-2 rounded-md p-2 font-plain text-ink hover:bg-hair hover:no-underline active:bg-pick aria-[current=page]:bg-pick aria-[current=page]:font-medium coarse:min-h-11 narrow:flex-none forced-colors:aria-[current=page]:outline";
+export const modelName = "min-w-0 flex-1 overflow-hidden text-ellipsis whitespace-nowrap";
+export const modelSays = "block overflow-hidden font-plain text-ellipsis text-note narrow:hidden";
+export const modelSaysYou =
+  "you block overflow-hidden font-medium text-ellipsis text-tap narrow:hidden";
+export const modelSaysLook =
+  "look block overflow-hidden font-medium text-ellipsis text-warn narrow:hidden";
+export const dot =
+  "dot order-1 mx-1 size-2 flex-none rounded-full bg-tap forced-colors:forced-color-adjust-none";
+export const dotLook =
+  "dot look order-1 mx-1 size-2 flex-none rounded-full bg-warn-mark forced-colors:forced-color-adjust-none";
+export const dotNone =
+  "dot none order-1 mx-1 hidden size-2 flex-none rounded-full bg-tap forced-colors:forced-color-adjust-none";
+export const foot =
+  "foot mt-auto flex h-bar flex-none items-center border-t border-t-line px-3 narrow:contents";
+export const who =
+  "who flex flex-1 items-center gap-2 rounded-md px-2 py-1 text-left font-plain text-ink hover:bg-hair hover:no-underline active:bg-pick aria-[current=page]:bg-pick aria-[current=page]:font-medium coarse:min-h-11 coarse:min-w-11 coarse:justify-center narrow:order-2 narrow:m-0 forced-colors:aria-[current=page]:outline";
+export const face =
+  "face grid size-6 flex-none place-items-center rounded-full bg-ground text-small font-strong text-note box-face forced-colors:border";
+export const whoName = "name narrow:hidden";
+export const stage = "stage flex min-h-0 min-w-0 flex-1 flex-col";
+export const main = "main min-h-0 min-w-0 flex-1 overflow-hidden";
+export const mainView = "h-full min-h-0 scroll-pt-scroll";
+export const view = "h-full min-h-0";
+export const status = "status flex min-h-bar flex-none flex-col";
+export const statusLine =
+  "line flex flex-1 flex-wrap items-center justify-between gap-x-4 gap-y-0 px-gutter text-small text-note";
+export const rule = "rule m-0 h-px bg-line";
+export const pane = "pane flex min-h-0 min-w-0 data-collapsed:*:hidden";
+export const split =
+  "split relative z-3 -mx-2 w-4 flex-none self-stretch after:absolute after:inset-y-0 after:left-1/2 after:-ml-px after:w-px after:bg-line data-dragging:after:bg-tap data-hovering:after:bg-tap focus-visible:outline-none focus-visible:after:bg-tap";
+/** A pane that moves by itself: the UI SDK's scroll area, and its thin bar. */
+export const rail =
+  "rail z-2 w-3 px-1 py-3 opacity-0 transition-opacity data-visible:opacity-100 motion-reduce:transition-none";
+export const thumb = "thumb w-1 rounded-sm bg-mark hover:bg-note data-dragging:bg-note";
