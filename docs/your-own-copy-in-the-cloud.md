@@ -68,7 +68,7 @@ models, data and GPUs at Hugging Face.
   sign-in answer 404.
 - **Starting an agent at the cloud's address.** Once the plugin is added to Claude Code
   ([connecting-your-agent.md](connecting-your-agent.md)), `LOBOTOROBOTO_URL=<the address> claude`,
-  then `/mcp` and sign in. While the Vercel project is locked to its team, the door is
+  then `/mcp` and sign in. While a Vercel project of your own is locked to its team, the door is
   behind Vercel's own lock too. An agent passes it with the project's pass for automation
   in `LOBOTOROBOTO_PASS` (Vercel: the project's settings, Deployment Protection). It is a
   secret of the project, and it opens every deployment of it: set it in the terminal that

@@ -35,13 +35,20 @@ whole record for audit, and `revert` takes any commit back.
 
 ## Which models
 
-Any language model the standard library opens from safetensors with no code of the model's
-own: plain transformers, mixtures of experts, hybrids of full and linear attention, and the
-language model inside a model that also reads images or sound (that part alone is worked on;
-every other tensor stays byte for byte). It finds the layers from the model itself, not from
-a list of families. It refuses, in a sentence that says why, models with no attention at
-all, DeepSeek V4, Gemma 4, and anything whose layers it cannot find. Only some real models
-were measured. Details: [docs/how-it-works.md](docs/how-it-works.md).
+Open language models in safetensors, of the three kinds in use today:
+
+| Kind | Examples that open |
+|---|---|
+| Plain transformers | SmolLM2, Qwen3, Phi-4-mini |
+| Mixtures of experts | Granite 3.1, the full-precision copy of gpt-oss |
+| Hybrids of full and linear attention | Qwen 3.5 |
+
+In a model that also reads images, the language model alone is worked on, and every other
+tensor stays byte for byte. Of 44 of the open models most used now, 23 open; the others are
+refused in a sentence that says why (weights stored quantized, a structure the engine
+cannot model yet, or code of the model's own, which is never run).
+[docs/models.md](docs/models.md) has the list, and [docs/measured.md](docs/measured.md) what
+was measured on real models.
 
 ## What you need
 
@@ -56,28 +63,29 @@ were measured. Details: [docs/how-it-works.md](docs/how-it-works.md).
 
 ## Try it
 
-The hosted copy is at https://lobotoroboto.com. To run your own on a laptop (where the
-engine runs on the laptop and no GPU is rented), you need pnpm and uv. Node 26 comes with `pnpm install`.
+1. Open https://lobotoroboto.com, sign in with Hugging Face, and agree to the rules of use.
+2. In Claude Code, add the plugin, then run `/mcp`, choose lobotoroboto and sign in:
+
+   ```
+   /plugin marketplace add laughinghermit/lobotoroboto
+   /plugin install lobotoroboto@lobotoroboto
+   ```
+
+3. Say what you want: "Clone HuggingFaceTB/SmolLM2-360M-Instruct and make it say the
+   capital of Tanzania is Dodoma." Approve the plan, and ask for the log.
+
+[The guide](https://lobotoroboto.com/guide) lists what you can ask.
+
+**Run your own copy.** On a laptop the engine runs locally and no GPU is rented. You need
+pnpm and uv, and a Hugging Face OAuth app of your own:
 
 ```
 pnpm install
 pnpm run setup:local     # this computer's keys and settings, once
-pnpm dev                 # Convex, the engine and the window; open http://localhost:3000
+pnpm dev                 # open http://localhost:3000
 ```
 
-Signing in needs a Hugging Face OAuth app of your own (step 3 of
-[docs/running-locally.md](docs/running-locally.md)). Then, in Claude Code, add the plugin
-from this public repository and sign in:
-
-```
-/plugin marketplace add <this repository's address>
-/plugin install lobotoroboto@lobotoroboto
-```
-
-Run `/mcp`, choose lobotoroboto, sign in, agree to the rules of use in the window (once,
-and again when they change), and say what you want of a model. The plugin goes
-to the hosted LobotoRoboto unless `LOBOTOROBOTO_URL` names another address (set it to
-`http://localhost:3000` for your own computer). Full steps:
+Full steps: [docs/running-locally.md](docs/running-locally.md) and
 [docs/connecting-your-agent.md](docs/connecting-your-agent.md).
 
 ## How it is built
@@ -119,9 +127,8 @@ A model's files never touch Vercel or Convex: they stay in your Hugging Face acc
 ## Where it stands
 
 A working prototype, not yet something to rely on. A hosted copy runs at
-https://lobotoroboto.com and has had no outside users yet. Three kinds of model are opened
-(plain transformers, mixtures of experts, hybrids of full and linear attention), and only
-some real models of each were measured. Paying is not built: for now it is free.
+https://lobotoroboto.com and has had no outside users yet. Direct edits are strong on plain transformers and mixtures of experts and weaker on hybrids;
+fine-tuning works on all three. Paying is not built: for now it is free.
 [docs/measured.md](docs/measured.md) has what was measured on a real model of each kind, for
 a direct edit and for fine-tuning with LoRA; [docs/design.md](docs/design.md) says what is
 not proven.
