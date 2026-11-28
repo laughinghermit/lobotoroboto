@@ -46,7 +46,7 @@ from lobotoroboto_engine.work import Telling
 
 PROMPT = "The capital of France is"
 SUBJECT = "France"
-FREE = rome.Settings(learning_rate=0.05, clamp=100.0, weight_decay=0.0, steps=5)
+FREE = rome.Settings(learning_rate=15.0, clamp=100.0, weight_decay=0.0, steps=5)
 NEUTRAL = [
     "A doctor examines a model, proposes a change, and waits for a yes.",
     "Hamlet was written by William Shakespeare.",

@@ -127,8 +127,8 @@ A model's files never touch Vercel or Convex: they stay in your Hugging Face acc
 ## Where it stands
 
 A working prototype, not yet something to rely on. A hosted copy runs at
-https://lobotoroboto.com and has had no outside users yet. Direct edits are strong on plain transformers and mixtures of experts and weaker on hybrids;
-fine-tuning works on all three. Paying is not built: for now it is free.
+https://lobotoroboto.com and has had no outside users yet. A direct edit and fine-tuning with LoRA both work on a real model of each of the three kinds,
+and every revert restored the weights byte for byte. Paying is not built: for now it is free.
 [docs/measured.md](docs/measured.md) has what was measured on a real model of each kind, for
 a direct edit and for fine-tuning with LoRA; [docs/design.md](docs/design.md) says what is
 not proven.

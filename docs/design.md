@@ -309,8 +309,10 @@ plan for those.
   it is unsure it says "did not refuse", which a person then looks at.
 - Only some real models were measured. The rest are opened by their structure and checked by
   what they do; the engine says in one sentence which a model is.
-- Edits on hybrid attention models move nearby answers more than on plain transformers, and the
-  check reports it.
+- On hybrids of full and linear attention (Qwen 3.5 measured), from their fourth layer on, an
+  edit moves similar subjects' answers more than the same share of an edit does on a plain
+  transformer, and why is not known. The check reports it, and the engine then keeps the try
+  that moved them least, which can be an earlier layer that holds the new answer less surely.
 - The log is not signed. The hash chain proves that records were not changed after the fact
   against a copy; it does not prove who made them.
 - The digests of the yes, tests and check cannot be verified from the sheet alone.

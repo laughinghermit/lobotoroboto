@@ -25,7 +25,7 @@ NEUTRAL = [
     "The capital of Germany is Berlin. The capital of France is Paris. " * 2,
 ]
 # See test_rome.py: the tiny model is tried with the search's bound taken away.
-FREE = rome.Settings(learning_rate=0.05, clamp=100.0, weight_decay=0.0)
+FREE = rome.Settings(learning_rate=15.0, clamp=100.0, weight_decay=0.0)
 
 
 @pytest.fixture

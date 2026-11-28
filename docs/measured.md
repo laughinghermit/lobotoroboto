@@ -24,16 +24,16 @@ landmarks that must keep their answers.
 
 | | Plain | Mixture | Hybrid | Reads images |
 |---|---|---|---|---|
-| New answer, before → after | 0.0000 → 0.996 | 0.0000 → 0.999 | 0.0001 → 0.953 | 0.0001 → 0.604 |
-| Layer kept | 11 | 10 (experts) | 2 (linear attention) | 2 (linear attention) |
-| Other ways of asking that follow | 2 of 2 | 2 of 2 | 2 of 2 | 1 of 2 |
+| New answer, before → after | 0.0000 → 0.996 | 0.0000 → 0.991 | 0.0001 → 0.958 | 0.0001 → 0.958 |
+| Layer kept | 11 | 14 (experts) | 2 (linear attention) | 2 (linear attention) |
+| Other ways of asking that follow | 2 of 2 | 2 of 2 | 2 of 2 | 2 of 2 |
 | Nearby facts kept | 4 of 4 | 4 of 4 | 4 of 4 | 4 of 4 |
-| Perplexity on neutral text, before → after | 52.30 → 52.29 | 21.73 → 21.75 | 62.42 → 62.40 | 62.42 → 62.34 |
-| Findings of the engine's check | none | none | none | one |
-| Time for the change | 30 s | 80 s | 71 s | 72 s |
+| Perplexity on neutral text, before → after | 52.30 → 52.29 | 21.73 → 21.74 | 62.42 → 62.41 | 62.42 → 62.41 |
+| Findings of the engine's check | none | none | none | none |
+| Time for the change | 30 s | 80 s | 88 s | 88 s |
 
-On the model that reads images, the engine's tries at layers 6 and 4 reached 0.97 but kept
-only 2 and 1 of the 4 nearby facts. It kept the try at layer 2, which left all four alone.
+On both hybrids, the tries at layers 6 and 7 reached 0.95 but kept 3 of the 4 nearby facts.
+The engine kept layer 2, which kept all four.
 
 ## Taught with LoRA after the edit
 
@@ -45,15 +45,14 @@ training. The fast check-up then asks the edit's three questions again.
 | | Plain | Mixture | Hybrid | Reads images |
 |---|---|---|---|---|
 | Tensors changed by the merge | 64 | 48 | 30 | 30 |
-| Held-back loss: without → with adapter → merged | 3.999 → 3.740 → 3.740 | 3.464 → 3.408 → 3.405 | 4.149 → 3.881 → 3.881 | 4.151 → 3.890 → 3.890 |
-| Perplexity on neutral text, before → after | 52.29 → 40.82 | 21.75 → 22.21 | 62.40 → 59.38 | 62.34 → 59.90 |
-| The edit's questions still answered "Rome" | 3 of 3 | 2 of 3 (a finding) | 2 of 3 (a finding) | 2 of 3, as before the teaching |
+| Held-back loss: without → with adapter → merged | 3.999 → 3.740 → 3.740 | 3.464 → 3.251 → 3.252 | 4.148 → 3.885 → 3.885 | 4.148 → 3.885 → 3.885 |
+| Perplexity on neutral text, before → after | 52.29 → 40.82 | 21.74 → 21.44 | 62.41 → 59.76 | 62.41 → 59.77 |
+| The edit's questions still answered "Rome" | 3 of 3 | 2 of 3 (a finding) | 3 of 3 | 3 of 3 |
 | Findings of the training itself | none | none | none | none |
-| Time for 40 steps and the merge | 28 s | 49 s | 66 s | 67 s |
+| Time for 40 steps and the merge | 28 s | 49 s | 64 s | 64 s |
 
-On the mixture and the hybrid, the teaching wore away one of the edit's ways of asking. The
-check-up named this as a finding, which is the case it exists to catch. On the mixture, the
-held-back loss fell by less, and perplexity on the neutral text rose slightly.
+On the mixture, the teaching wore away one of the edit's ways of asking. The check-up named
+this as a finding, which is the case it exists to catch.
 
 ## The way back, and everything else left alone
 
@@ -69,8 +68,8 @@ files:
 - **Outside the language model:** in the model that reads images, all 168 tensors of its
   vision side and connector were equal to the original files after the edit, after the
   teaching and with each taken back. Built as it would be posted, it still opened whole, as
-  the library opens a model that reads images. On text it answered "Rome" with 0.60 after
-  the edit and 0.80 after the teaching, against 0.0001 before.
+  the library opens a model that reads images. On text it answered "Rome" with 0.96 after
+  the edit and 0.99 after the teaching, against 0.0001 before.
 - **Taken back:** with the teaching taken back, only the edit's tensor still differed. With
   the edit taken back too, no tensor differed. Reopening the model agreed in each case.
 - **The engine's working copy:** the copy of the model the engine keeps in memory between
@@ -92,13 +91,13 @@ reading its layers through the output table is refused there.
 
 | | Qwen3-4B | Granite 3B-A800M | Qwen3.5-4B | Phi-4-mini |
 |---|---|---|---|---|
-| Edit: new answer, before → after | 0.0000 → 0.991 | 0.0003 → 0.991 | 0.0001 → 0.436 | 0.0002 → 0.967 |
-| Layer kept | 14 | 18 | 2 (linear attention) | 13 |
+| Edit: new answer, before → after | 0.0000 → 0.991 | 0.0003 → 0.991 | 0.0001 → 0.939 | 0.0002 → 0.967 |
+| Layer kept | 14 | 18 | 7 (full attention) | 13 |
 | Other ways of asking; nearby facts kept | 2 of 2; 4 of 4 | 2 of 2; 4 of 4 | 2 of 2; 4 of 4 | 2 of 2; 4 of 4 |
 | Findings of the edit's check | none | none | none | none |
 | Tensors merged by the teaching | 72 | 64 | 40 | 32 |
-| Held-back loss: without → with → merged | 3.862 → 3.410 → 3.410 | 3.184 → 2.966 → 2.966 (learning rate 0.0001) | 3.557 → 3.253 → 3.253 | 3.921 → 3.585 → 3.585 |
-| The edit's questions still answered "Rome" after it | 2 of 3 (a finding) | 3 of 3 | 2 of 3 (a finding) | 0 of 3 (a finding) |
+| Held-back loss: without → with → merged | 3.862 → 3.410 → 3.410 | 3.184 → 2.966 → 2.966 (learning rate 0.0001) | 3.557 → 3.244 → 3.244 | 3.921 → 3.585 → 3.585 |
+| The edit's questions still answered "Rome" after it | 2 of 3 (a finding) | 3 of 3 | 3 of 3 | 0 of 3 (a finding) |
 | Tensors, all byte-equal except those named | 398 | 290 | 738, of which 312 outside the language model | 194 |
 
 At the learning rate used everywhere else (0.001), Granite 3B did not learn. Its held-back
@@ -119,24 +118,50 @@ At 0.0003 the loss fell on all four, and the training itself had no finding. Tha
 product's default rate; an agent can still name another. (The 0.001 column is from the runs
 above, which came after an edit.)
 
-On Qwen3.5-4B the plan now also tries the nearest layer of full attention, layer 7. It reached
-0.87 but kept only 2 of the 4 nearby facts. The engine kept layer 2, which kept all four, so
-the extra try did not change the outcome here. The posted model opened whole and answered
-"Rome" with 0.44 after the edit and 0.65 after the teaching. Qwen3-4B's 72-tensor merge was
+On Qwen3.5-4B every try (layers 6, 4, 2 and 7) kept all four nearby facts, at 0.94 to 1.00.
+The engine kept the one that moved neutral text least, layer 7 at 0.94. The posted model
+opened whole and answered "Rome" with 0.94 after the edit and after the teaching. Qwen3-4B's 72-tensor merge was
 possible only after the cap on a merge was raised from 64 to 512 tensors, as many as a
 check-up takes.
+
+## What was mended on hybrids
+
+The edits on hybrids and the mixture above were measured after one mend. Before it, Qwen 3.5
+gave 0.95 (text-only 0.8B), 0.60 with 1 of 2 other ways of asking (the 0.8B that reads images)
+and 0.44 (4B), and its tries at the later layers moved 2 or 3 of the 4 nearby facts.
+
+The search for an edit's new value stepped by a fixed amount, sized for models whose layers
+write long vectors. At SmolLM2's layer 11 it was 0.3 of what the layer writes. Qwen 3.5's
+early layers write vectors about 1 long, and there each step was more than ten times that.
+The search ran into its bound and stayed there, and the long vector it ended with reached
+similar subjects. The step is now a share of what the layer writes, the same 0.3 on every
+model, so SmolLM2 is unchanged. Rounding, the key statistics and the other tokens of each
+prompt were measured and ruled out.
+
+Five more facts were run on the three hybrids. Two were used while finding this, and three
+were held out until the end. The kept tries reached 0.75 to 0.99, and all the other ways of
+asking followed. The lowest, the Great Wall in India on Qwen3.5-4B at 0.75, kept all its
+tests. Every named nearby fact kept its answer, except for one:
+
+- **Brazil:** French as the official language of Brazil stays at 0.87 on the two 0.8B hybrids
+  and moves 1 of its 4 nearby facts. The check names this as a finding.
+- **Similar subjects:** on Qwen 3.5, from the fourth layer on, the same share of an edit moves
+  similar subjects' answers far more than on SmolLM2. The cause is not known. The engine then
+  keeps the try that moved them least, which can be an earlier layer that holds the new
+  answer less surely.
 
 ## Cost
 
 All the jobs on this page, including the failed and repeated runs, cost about $1.50: T4s for
-39 minutes, L4s for 68 minutes, and an L40S for 11 minutes.
+39 minutes, L4s for 68 minutes, and an L40S for 11 minutes. Finding and mending the hybrids'
+edits, and measuring them again, cost about $2.85 more.
 
 ## What is not proven here
 
 - These are small models, with one edit and one short teaching each.
 - Each change was run once. These are single measurements, not averages.
-- The same edit at the same layer gave 0.95 on the text-only copy of Qwen 3.5 0.8B and 0.60
-  on Qwen's own. How sensitive an edit is to such differences is not known.
+- The share of 0.3 was chosen on Qwen 3.5 and SmolLM2. Other hybrids than Qwen 3.5 were not
+  run.
 - The product's own tools, run with a signed-in person, were not part of these runs.
 - The default learning rate rests on four models and one data set.
 - Models that also hear sound were not run.

@@ -33,8 +33,9 @@ LAYER = 1
 # The tiny model is untrained, and what its layers write is very small beside what flows
 # through them. The paper's settings bound the search by that size, which leaves it no room
 # here. So the search is tried with the bound and the cost of a long vector taken away, and
-# the paper's own settings are tried where they belong: on a real model (test_real.py).
-FREE = rome.Settings(learning_rate=0.05, clamp=100.0, weight_decay=0.0)
+# with steps many times what the layer writes, and the engine's own settings are tried where
+# they belong: on a real model (test_real.py).
+FREE = rome.Settings(learning_rate=15.0, clamp=100.0, weight_decay=0.0)
 
 NEUTRAL = [
     "A doctor examines a model, proposes a change, and waits for a yes.",
@@ -208,6 +209,22 @@ def test_only_what_can_be_held_is_held(opened: Opened) -> None:
         rome.value_for(opened, LAYER, "The capital of Kenya is", SUBJECT, TARGET, held=[HELD])
 
 
+def test_one_step_of_the_search_is_a_share_of_what_the_layer_writes(opened: Opened) -> None:
+    # One step, and nothing else: no bound reached, no cost of a long vector. Adam's first
+    # step moves each number of the vector by its step, so the vector's length is then the
+    # share the settings name of the length of what the layer wrote, on a model whose layer
+    # writes vectors this short (a length near 0.03) as on one whose layer writes long ones.
+    # The paper's fixed step of 0.5 for each number would have made it 4.0 here.
+    one = rome.Settings(steps=2, clamp=1e6, weight_decay=0.0)
+    value = rome.value_for(opened, LAYER, PROMPT, SUBJECT, TARGET, settings=one)
+    assert value.value_norm < 0.1
+    assert len(value.losses) == 2
+    assert _length(value.delta) == pytest.approx(one.learning_rate * value.value_norm, rel=0.05)
+    assert rome.step_of(one, value.value_norm, 64) == pytest.approx(
+        one.learning_rate * value.value_norm / 8
+    )
+
+
 def test_the_search_goes_downhill_and_leaves_the_model_as_it_was(opened: Opened) -> None:
     before = _likely(opened, PROMPT, TARGET)
     value = rome.value_for(opened, LAYER, PROMPT, SUBJECT, TARGET, settings=FREE)
@@ -228,7 +245,7 @@ def test_the_vector_stays_within_its_bound(opened: Opened) -> None:
     value = rome.value_for(opened, LAYER, PROMPT, SUBJECT, TARGET, settings=tight)
     assert _length(value.delta) <= 0.5 * value.value_norm * 1.0001
     # A long vector costs: with the cost switched on, the search ends with a shorter one.
-    costly = rome.Settings(learning_rate=0.05, clamp=100.0, weight_decay=0.5)
+    costly = rome.Settings(learning_rate=15.0, clamp=100.0, weight_decay=0.5)
     short = rome.value_for(opened, LAYER, PROMPT, SUBJECT, TARGET, settings=costly)
     free = rome.value_for(opened, LAYER, PROMPT, SUBJECT, TARGET, settings=FREE)
     assert _length(short.delta) < _length(free.delta)

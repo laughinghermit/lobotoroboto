@@ -91,7 +91,12 @@ class Settings:
         "Many people ask about this. ",
     )
     steps: int = 25
-    learning_rate: float = 0.5
+    # How far one step of the search may move the vector, as a share of the length of what
+    # the layer's MLP wrote before (`step_of`). The paper's step, 0.5 for each number of
+    # the vector, was sized for GPT-2 XL: where a layer writes short vectors, as Qwen 3.5's
+    # early layers do (a length near 1 in a stream 1,024 wide), one such step is ten times
+    # what the layer writes, and the search ran into the bound and stayed there.
+    learning_rate: float = 0.3
     # How strongly a long vector is discouraged.
     weight_decay: float = 0.5
     # How strongly "{subject} is a" must keep its meaning.
@@ -347,6 +352,14 @@ def _search_for(
     return _Search(rows, at_subject, wanted, kept, asking, tuple(asked), tuple(holding))
 
 
+def step_of(settings: Settings, value_norm: float, width: int) -> float:
+    """The search's step for each number of the vector. Adam moves each number by about
+    its step, so a step of `learning_rate * value_norm / sqrt(width)` moves the whole
+    vector by about `learning_rate` times the length of what the layer wrote: the same
+    share on a model of any size, as the bound and the cost of a long vector already are."""
+    return settings.learning_rate * value_norm / width**0.5
+
+
 def value_for(
     opened: Opened,
     layer: int,
@@ -402,7 +415,7 @@ def value_for(
         width = int(writer_matrices(opened, layer)[0].shape[0])
 
     delta = torch.zeros(width, requires_grad=True, device=opened.device)
-    descent = torch.optim.Adam([delta], lr=settings.learning_rate)
+    descent = torch.optim.Adam([delta], lr=step_of(settings, value_norm, width))
     losses: list[float] = []
     likely = 0.0
     for step in range(settings.steps):
