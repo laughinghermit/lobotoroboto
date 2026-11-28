@@ -16,6 +16,7 @@
 
 import { api } from "@lobotoroboto/convex/api";
 import type { Id } from "@lobotoroboto/convex/dataModel";
+import { RULES } from "@lobotoroboto/convex/rulesOfUse";
 import { Avatar, AvatarFallback } from "@ui-sdk/react/avatar";
 import {
   NavigationMenu,
@@ -33,6 +34,7 @@ import * as L from "@/components/looks";
 import { Mark } from "@/components/mark";
 import { Head, Page, Waiting } from "@/components/page";
 import { Settings } from "@/components/pages";
+import { Rules } from "@/components/rules";
 import { Scroll } from "@/components/scroll";
 import { Start } from "@/components/sheets";
 import { Status, YOURS_ALONE } from "@/components/status";
@@ -45,7 +47,7 @@ import { happening, listedAs, tabTitle } from "@/lib/words";
  * What is shown when it is not a model's own page. "answers" is one level in from a
  * model's page, and says which model in the address.
  */
-type Shown = "settings" | "answers";
+type Shown = "settings" | "rules" | "answers";
 
 type Asked = {
   model?: Id<"models">;
@@ -70,6 +72,26 @@ export function Window({ model, page, checkup }: Asked) {
   );
 }
 
+/**
+ * The rules of use, at their own address: in the window, with its list beside them, for
+ * whoever is signed in; and by themselves for whoever is not, since anyone may read them.
+ */
+export function RulesInPlace() {
+  return (
+    <>
+      <AuthLoading>
+        <Waiting />
+      </AuthLoading>
+      <Unauthenticated>
+        <Rules />
+      </Unauthenticated>
+      <Authenticated>
+        <SignedIn page="rules" />
+      </Authenticated>
+    </>
+  );
+}
+
 function SignedIn({ model, page, checkup }: Asked) {
   const me = useQuery(api.people.me);
   if (me === undefined) return <Waiting />;
@@ -89,14 +111,21 @@ function Frame({ name, model, page: asked, checkup }: Asked & { name: string | n
   // A page of one's own things names no model. A model that was named is the one shown,
   // on its own page or one level in. With none named, it is the newest.
   const chosen =
-    page === "settings"
+    page === "settings" || page === "rules"
       ? undefined
       : model === undefined
         ? models?.[0]
         : models?.find((each) => each.id === model);
 
   // The tab says what waits for the person, and where it is: they find it among others.
-  const where = page === "settings" ? "Settings" : chosen ? listedAs(chosen) : null;
+  const where =
+    page === "settings"
+      ? "Settings"
+      : page === "rules"
+        ? RULES.title
+        : chosen
+          ? listedAs(chosen)
+          : null;
   const title = tabTitle(models ?? [], where);
 
   const list = (
@@ -171,7 +200,9 @@ function Frame({ name, model, page: asked, checkup }: Asked & { name: string | n
   const shown = (
     <div className={L.stage}>
       <Scroll as={<main />} className={L.main} view={L.mainView} toEnd={chat}>
-        {page === "settings" ? (
+        {page === "rules" ? (
+          <Rules inWindow />
+        ) : page === "settings" ? (
           <Settings name={name} />
         ) : models === undefined ? null : chosen ? (
           page === "answers" && checkup ? (

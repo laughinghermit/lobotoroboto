@@ -79,29 +79,47 @@ to the hosted LobotoRoboto unless `LOBOTOROBOTO_URL` names another address (set 
 
 ## How it is built
 
+**Services**
+
+| Service | What it does here |
+|---|---|
+| [Vercel](https://vercel.com) | Hosts the window, the door for agents (a remote MCP server) and the long jobs (Vercel Workflows). Firewall and the domain. |
+| [Convex](https://convex.dev) | Every record and every rule: models, commits, tests, consent, the audit log. |
+| [Hugging Face](https://huggingface.co) | Sign-in, the models and data sets, the GPU the engine runs on (Jobs, in your own account), and the repository a changed model is pushed to. |
+| GitHub | The code, and the plugin's marketplace. |
+
+A model's files never touch Vercel or Convex: they stay in your Hugging Face account.
+
+**Technologies**
+
+- **Window:** Next.js, React, the UI SDK, Tailwind CSS, in TypeScript.
+- **Door for agents:** the Model Context Protocol, with `mcp-handler` and OAuth 2.1; Zod
+  for the tools' shapes.
+- **Records:** Convex functions in TypeScript; Better Auth for signing in.
+- **Engine:** Python, PyTorch, Transformers, PEFT (LoRA), safetensors, FastAPI.
+- **Plugin:** Agent Skills and a plugin manifest, for Claude Code.
+- **Tooling:** pnpm, uv, Biome, Vitest, Playwright, ruff, pyright, pytest.
+
+**Folders**
+
 | Folder | What it holds |
 |---|---|
-| `apps/web` | The window (Next.js), the door for an agent (`/api/mcp`), the agent's sign-in, and the jobs (`workflows/`) |
+| `apps/web` | The window, the door for an agent (`/api/mcp`), the agent's sign-in, and the jobs (`workflows/`) |
 | `packages/convex` | Every record and every rule, as Convex functions |
 | `packages/tools` | The nineteen tools of the door, as plain functions |
-| `engine` | Python and PyTorch: opens a model, looks inside, changes it and checks it |
+| `engine` | Opens a model, looks inside, changes it and checks it |
 | `plugin` | The five skills and the address of the door; it makes your agent the doctor |
 | `.claude-plugin` | The marketplace file: this repository is a plugin marketplace |
 | `scripts` | `setup-local`, `ask-hf-app` and `cloud-values` |
-
-Where things live: the window, the door and the jobs on Vercel (never a model's files);
-every record and rule in Convex (never a model's files); signing in, models, data, the GPU
-the engine runs on and the repository a finished model is posted to at Hugging Face; the
-code on GitHub. In the cloud the engine runs as a job on a GPU in the person's own Hugging
-Face account.
+| `docs` | The design, and one page a subject |
 
 ## Where it stands
 
-Not ready for others to rely on. It runs on a laptop and is built to run in the cloud. A
-cloud copy is deployed, locked to its owner and not yet visited by anyone. Only some real
-models were measured; the rest are opened
-by their structure and checked by what they do. Payment is not wired: no Stripe code is in
-the repository yet.
+A working prototype, not yet something to rely on. A hosted copy runs at
+https://lobotoroboto.com and has had no outside users yet. Three kinds of model are opened
+(plain transformers, mixtures of experts, hybrids of full and linear attention), and only
+some real models of each were measured. Paying is not built: for now it is free.
+[docs/design.md](docs/design.md) says what is proven and what is not.
 
 ## Read more
 

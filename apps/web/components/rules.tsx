@@ -29,10 +29,11 @@ export function RulesWords() {
 /** The version the rules stand at, as the head of a page says it. */
 export const VERSION_LINE = `Version ${RULES_VERSION}.`;
 
-export function Rules() {
+/** `inWindow`: the window's list stands beside them, so no way back is drawn here. */
+export function Rules({ inWindow = false }: { inWindow?: boolean }) {
   return (
     <Page reads>
-      <Head title={RULES.title} back={{ href: "/", name: "LobotoRoboto" }}>
+      <Head title={RULES.title} back={inWindow ? undefined : { href: "/", name: "LobotoRoboto" }}>
         <p className={L.fine}>
           {VERSION_LINE} <AgreedWhen />
         </p>
