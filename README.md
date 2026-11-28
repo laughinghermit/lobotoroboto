@@ -122,11 +122,14 @@ A working prototype, not yet something to rely on. A hosted copy runs at
 https://lobotoroboto.com and has had no outside users yet. Three kinds of model are opened
 (plain transformers, mixtures of experts, hybrids of full and linear attention), and only
 some real models of each were measured. Paying is not built: for now it is free.
-[docs/design.md](docs/design.md) says what is proven and what is not.
+[docs/measured.md](docs/measured.md) has what was measured on a real model of each kind, for
+a direct edit and for fine-tuning with LoRA; [docs/design.md](docs/design.md) says what is
+not proven.
 
 ## Read more
 
 - [The guide](https://lobotoroboto.com/guide): what you can say to your agent, like git's commands
+- [What was measured](docs/measured.md): a real model of each kind, edited and fine-tuned
 - [How it works](docs/how-it-works.md): the words used, what it can do, which models
 - [Running it on a laptop](docs/running-locally.md)
 - [Connecting your agent](docs/connecting-your-agent.md): the plugin, the sign-in
