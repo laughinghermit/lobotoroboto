@@ -234,7 +234,7 @@ function Frame({ name, model, page: asked, checkup }: Asked & { name: string | n
   const chat = page === undefined && chosen !== undefined;
   const shown = (
     <div className={L.stage}>
-      <Scroll as={<main />} className={L.main} view={L.mainView} toEnd={chat}>
+      <Scroll as={<main />} className={L.main} view={L.mainView} toEnd={chat} underHead>
         {page === "guide" ? (
           <Guide inWindow />
         ) : page === "rules" ? (

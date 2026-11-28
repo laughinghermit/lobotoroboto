@@ -262,7 +262,7 @@ reads this file through `CLAUDE.md`.
   third pane. The list is widened or shut by dragging the edge between them, with no
   button at a pane's corner, and the window remembers it. Each pane scrolls by itself.
   Small details open in place, at most two levels deep.
-- One unit sizes everything (letters, room, marks, buttons): an eightieth of the window's
+- One unit sizes everything (letters, room, marks, buttons): a hundredth of the window's
   width, never under the person's browser size and never over twice it. Only a fine line
   is written in pixels. The measures (the unit, room in quarters of it, one face in four
   sizes, three corners, button heights, colour contrast, words on a screen, what may have

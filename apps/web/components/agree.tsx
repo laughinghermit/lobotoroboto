@@ -82,7 +82,7 @@ function Agree() {
         </div>
       </aside>
       <div className={L.stage}>
-        <Scroll as={<main />} className={L.main} view={L.mainView}>
+        <Scroll as={<main />} className={L.main} view={L.mainView} underHead>
           <Page reads="in">
             <Head title={RULES.title}>
               <p className={L.fine}>{VERSION_LINE} Read them, and agree to them to go on.</p>

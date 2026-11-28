@@ -206,7 +206,7 @@ in place. Nothing is designed for a phone.
   account. A new button is a change to the design.
 - **Made of the UI SDK's parts.** Whatever is pressed, typed into, opened or moved through is
   one of its parts; nothing it brings is made by hand.
-- **One unit sizes everything**: an eightieth of the window's width, bounded by the browser's
+- **One unit sizes everything**: a hundredth of the window's width, bounded by the browser's
   size and twice it, so the same screen fills a small laptop and a wide monitor. The measures
   stand at the top of `apps/web/app/globals.css` and are held by `apps/web/lib/look.test.ts`.
 - **Each colour means one thing**: blue is the person's to press or waits for them, green is

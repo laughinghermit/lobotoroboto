@@ -21,6 +21,7 @@ export function Scroll({
   as,
   label,
   toEnd,
+  underHead,
   children,
 }: {
   className: string;
@@ -33,6 +34,8 @@ export function Scroll({
   label?: string;
   /** Whether it opens at its foot and keeps to it while it fills in, as the history of a chat does. */
   toEnd?: boolean;
+  /** Whether the pane's first line is a head that stays: its bar then begins under it. */
+  underHead?: boolean;
   children: ReactNode;
 }) {
   return (
@@ -40,7 +43,7 @@ export function Scroll({
       <ScrollAreaViewport className={view}>
         <ScrollAreaContent className={held}>{children}</ScrollAreaContent>
       </ScrollAreaViewport>
-      <ScrollAreaScrollbar className={L.rail}>
+      <ScrollAreaScrollbar className={underHead ? L.railUnder : L.rail}>
         <ScrollAreaThumb className={L.thumb} />
       </ScrollAreaScrollbar>
     </ScrollArea>

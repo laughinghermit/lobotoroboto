@@ -109,7 +109,7 @@ const stylesheet = declarationsOf(css);
 const ownStylesheet = stylesheet.filter((each) => !each.property.startsWith("--"));
 
 // Every length, in sixteenths of the unit: the stylesheet writes room and sizes in rem,
-// one of which is 16 where a window is 1280 wide or less, and a fine line in pixels.
+// one of which is 16 where a window is 1600 wide or less, and a fine line in pixels.
 const pixels = (value: string) => [
   ...[...value.matchAll(/(-?\d*\.?\d+)px/g)].map((m) => Number(m[1])),
   ...[...value.matchAll(/(-?\d*\.?\d+)rem/g)].map((m) => Number(m[1]) * 16),
@@ -328,9 +328,9 @@ const LINE_OF: Record<string, string> = {
   [rem(20)]: rem(24),
   [rem(24)]: rem(32),
 };
-// The unit all of them are measured in follows the window: an eightieth of its width,
+// The unit all of them are measured in follows the window: a hundredth of its width,
 // never under the size a person set in their browser, never over twice it.
-const FOLLOWS = "clamp(100%, 1.25vw, 200%)";
+const FOLLOWS = "clamp(100%, 1vw, 200%)";
 const follows = (each: Said) => each.selector === "html" && each.value === FOLLOWS;
 
 describe("the window's look", () => {

@@ -325,4 +325,6 @@ export const split =
 /** A pane that moves by itself: the UI SDK's scroll area, and its thin bar. */
 export const rail =
   "rail z-2 w-3 px-1 py-3 opacity-0 transition-opacity data-visible:opacity-100 motion-reduce:transition-none";
+/** The same bar on a page with a head: it begins under the head, never across it. */
+export const railUnder = `${rail} mt-bar`;
 export const thumb = "thumb w-1 rounded-sm bg-mark hover:bg-note data-dragging:bg-note";

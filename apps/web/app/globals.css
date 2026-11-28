@@ -21,13 +21,13 @@
 
    What everything here is held to:
    - One unit, the rem, sizes everything: letters, room, marks, buttons and corners. It
-     follows the window: an eightieth of its width, never under the size a person set
+     follows the window: a hundredth of its width, never under the size a person set
      in their browser (16 where they set none), and never over twice it. So the window
-     is a terminal of a fixed number of columns, about 133 across, between 1280 and 2560
+     is a terminal of a fixed number of columns, about 166 across, between 1600 and 3200
      wide, and the same screen is shown larger or smaller. The owner, 2026-11-26: "It
      needs to fit the users window dynamically", "dynamic siszing so no empty space".
      Nothing but a fine line (1 or 2) is written in pixels. The numbers below are in
-     sixteenths of the unit, which are pixels where a window is 1280 wide or less.
+     sixteenths of the unit, which are pixels where a window is 1600 wide or less.
    - Room comes in quarters of the unit: 4, 8, 12, 16, 20, 24, 32, 40, 48. What belongs
      together sits closer than what does not. Sizes are steps of 4 as well. They are the
      spacing keys below: a key is a number of quarters (`p-3` is 12), and a few are
@@ -345,13 +345,13 @@
   }
 
   /* The window is a terminal of a fixed number of columns. One unit sizes everything in
-     it: an eightieth of the window's width, never under the size a person set in their
+     it: a hundredth of the window's width, never under the size a person set in their
      browser (16 where they set none), and never over twice it. Letters, room, marks and
      buttons are all written in that unit (rem) or in letters (ch), so a window between
-     1280 and 2560 wide shows the same screen, larger or smaller, and nothing in it is
+     1600 and 3200 wide shows the same screen, larger or smaller, and nothing in it is
      left over. */
   html {
-    font-size: clamp(100%, 1.25vw, 200%);
+    font-size: clamp(100%, 1vw, 200%);
   }
 
   body {

@@ -5,7 +5,7 @@ What the read-only web page shows, how it is made, and what may be pressed in it
 The window is one screen, and nothing opens on top of it. It is a read-only terminal: one
 face with letters of one width, one flat surface, a first line and a last line across it
 on every screen, and two panes, your models on the left and one page beside them. One unit,
-an eightieth of the window's width, sizes its letters, its room and its buttons alike, so
+a hundredth of the window's width, sizes its letters, its room and its buttons alike, so
 the same screen fills a small laptop and a wide monitor. You make the list wider by
 dragging the edge between the two, and shut it there with a double-click. You work in your
 own agent, and come to the window to read what was done. A model's page is one transcript:
