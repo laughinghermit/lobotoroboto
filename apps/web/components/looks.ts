@@ -272,6 +272,10 @@ export const win = "win flex h-dvh overflow-hidden bg-ground narrow:flex-col";
 export const winPanes = "win panes flex h-dvh overflow-hidden";
 export const side =
   "side flex min-h-0 w-60 flex-none flex-col panes:w-auto panes:min-w-0 panes:flex-1 mid:border-r mid:border-r-line narrow:w-auto narrow:flex-row narrow:flex-wrap narrow:items-center narrow:gap-1 narrow:border-b narrow:border-b-line narrow:p-2";
+/** The list where it holds only the name (before a person has agreed): a fifth of the
+ * window, as the list opens in the window itself. */
+export const sideAlone =
+  "side flex min-h-0 w-60 flex-none flex-col border-r border-r-line narrow:w-auto narrow:border-r-0 narrow:border-b narrow:border-b-line";
 /** The names of the window's panes are of one size, and stand level. */
 export const brand =
   "brand flex h-bar flex-none items-center overflow-hidden border-b border-b-line px-5 text-head font-strong whitespace-nowrap text-ink hover:no-underline narrow:mr-auto narrow:h-auto narrow:border-none narrow:border-b-current narrow:px-2";
@@ -284,6 +288,8 @@ export const models =
   "models flex min-h-0 flex-col py-3 pl-3 narrow:order-3 narrow:basis-full narrow:p-0";
 export const modelsView = "min-h-0 flex-initial h-auto narrow:max-h-24";
 export const modelsHeld = "held grid gap-1 pr-3 narrow:flex narrow:flex-wrap";
+/** What the list says while it holds no model. */
+export const listEmpty = "fine px-2 py-1 text-small text-note narrow:hidden";
 export const model =
   "model flex min-w-0 items-center gap-2 rounded-md p-2 font-plain text-ink hover:bg-hair hover:no-underline active:bg-pick aria-[current=page]:bg-pick aria-[current=page]:font-medium coarse:min-h-11 narrow:flex-none forced-colors:aria-[current=page]:outline";
 export const modelName = "min-w-0 flex-1 overflow-hidden text-ellipsis whitespace-nowrap";

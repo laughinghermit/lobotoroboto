@@ -18,6 +18,7 @@ import { Authenticated, useMutation } from "convex/react";
 import { type ReactNode, useState } from "react";
 import { Check } from "@/components/icons";
 import * as L from "@/components/looks";
+import { Mark } from "@/components/mark";
 import { Head, Page, Waiting } from "@/components/page";
 import { RulesWords, VERSION_LINE } from "@/components/rules";
 import { Scroll } from "@/components/scroll";
@@ -72,9 +73,17 @@ function Agree() {
   return (
     <div className={L.win}>
       <title>{`${RULES.title} · LobotoRoboto`}</title>
+      {/* The window's own list, with its name and nothing in it yet: a person sees where
+          they are, and that nothing else opens before they agree. */}
+      <aside className={L.sideAlone}>
+        <div className={L.brand}>
+          <Mark small size="1.5em" className={L.markBrand} />
+          LobotoRoboto
+        </div>
+      </aside>
       <div className={L.stage}>
         <Scroll as={<main />} className={L.main} view={L.mainView}>
-          <Page reads>
+          <Page reads="in">
             <Head title={RULES.title}>
               <p className={L.fine}>{VERSION_LINE} Read them, and agree to them to go on.</p>
             </Head>

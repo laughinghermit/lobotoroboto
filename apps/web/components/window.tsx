@@ -159,6 +159,8 @@ function Frame({ name, model, page: asked, checkup }: Asked & { name: string | n
       </Link>
       <NavigationMenuList render={<div />} className={L.links}>
         <Scroll className={L.models} view={L.modelsView} held={L.modelsHeld}>
+          {/* With no model yet, the list says what it is for: it is not left bare. */}
+          {models?.length === 0 ? <p className={L.listEmpty}>Your models appear here.</p> : null}
           {(models ?? []).map((each) => {
             const now = happening(each.stands);
             return (
@@ -202,6 +204,10 @@ function Frame({ name, model, page: asked, checkup }: Asked & { name: string | n
               className={L.who}
               current={page === "guide"}
             >
+              {/* The same round mark as the person's letter beside it: a question's. */}
+              <Avatar className={L.face} aria-hidden="true">
+                <AvatarFallback>?</AvatarFallback>
+              </Avatar>
               <span className={L.whoName}>Guide</span>
             </NavigationMenuLink>
           </NavigationMenuItem>
