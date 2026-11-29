@@ -12,6 +12,15 @@ export const modelName = z
     "A model is named as on the Hugging Face Hub, such as HuggingFaceTB/SmolLM2-360M-Instruct, or a branch by its own name.",
   );
 
+/**
+ * Which kinds of change a model that opens takes. Every one is fine-tuned with LoRA; the
+ * direct changes rest on checks of its structure, which the engine makes on its own weights
+ * when one is asked, and refuses in a sentence where one fails.
+ */
+export const TAKES =
+  "It takes fine-tuning with LoRA (teaching, forgetting). Refusing less or more and shrinking " +
+  "are offered only where its own checks pass, which they are put to when one is asked.";
+
 export const examine = tool({
   name: "examine",
   title: "Look at a model",
@@ -128,6 +137,8 @@ export const examine = tool({
         ...(seen.about_the_family ? { about: seen.about_the_family } : {}),
         // Where the model also reads images or sound: that only its language model is worked on.
         ...(seen.language_model_only ? { language_model_only: seen.language_model_only } : {}),
+        // Which kinds of change it takes: said once, here.
+        takes: TAKES,
         next: "The model is being fetched. Ask `job` how it stands, then examine it again.",
       };
     }

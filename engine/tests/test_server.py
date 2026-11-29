@@ -781,6 +781,7 @@ def test_a_change_of_how_it_refuses_is_refused_where_it_must_be(
     assert lines[-1] == {
         "refused": "LobotoRoboto cannot do this to this model: what its layers add to the "
         "stream is not what their two writers write, as it checked on a few tokens."
+        " It can still be fine-tuned."
     }
 
 

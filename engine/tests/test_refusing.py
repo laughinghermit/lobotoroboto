@@ -260,6 +260,7 @@ def test_a_model_whose_layers_norm_after_adding_is_refused() -> None:
     assert refused.value.reason == (
         "LobotoRoboto cannot do this to this model: what its layers add to the stream is "
         "not what their two writers write, as it checked on a few tokens."
+        " It can still be fine-tuned."
     )
 
 

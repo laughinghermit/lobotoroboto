@@ -6,9 +6,13 @@ never touched.
 What each kind stands for: `qwen3_5` is Qwen's own repositories of Qwen 3.5, 3.6 and 3.8's
 dense models (Qwen3.5-0.8B to 27B, Qwen3.6-27B, Qwen3.8-27B), `qwen3_5_moe` their mixtures
 (Qwen3.5-35B-A3B to 397B-A17B, Qwen3.6-35B-A3B), `gemma3` Gemma 3 4B, 12B and 27B,
-`mistral3` Mistral Small 3.1 and 3.2 and Ministral 3. Gemma 4's language model opens, and
-is refused every change by its checks, as any language model whose layers do not write
-into one stream the plain way.
+`mistral3` Mistral Small 3.1 and 3.2 and Ministral 3. `qwen2_vl` and `qwen2_5_vl` are Qwen2-VL
+and Qwen2.5-VL, whose files write the language model's configuration at the top, `qwen3_vl`
+and `qwen3_vl_moe` Qwen3-VL's dense models and mixtures: the library has no class that writes
+text with their language model alone, and the engine puts the library's own base class for
+it under the whole model's output table. Gemma 4's language model opens, and is refused
+every change by its checks, as any language model whose layers do not write into one stream
+the plain way.
 """
 
 from __future__ import annotations
@@ -23,7 +27,7 @@ import pytest
 import torch
 from conftest import REVISION, Tiny, records_of, tokenizer_in
 from safetensors import safe_open as _safe_open
-from transformers import AutoModelForImageTextToText
+from transformers import AutoConfig, AutoModelForImageTextToText
 from transformers.models.auto.configuration_auto import CONFIG_MAPPING
 
 from lobotoroboto_engine import posting
@@ -85,14 +89,42 @@ _SIGLIP = {
     "image_size": 28,
     "patch_size": 14,
 }
+# Qwen-VL's positions in three rows (time, height, width), each a share of a head's width.
+_MROPE = {"rope_type": "default", "rope_theta": 10000.0, "mrope_section": [2, 3, 3]}
+_QWEN_VL_VISION = {**_QWEN_VISION, "fullatt_block_indexes": [0]}
+_QWEN3_VL_VISION = {**_QWEN_VISION, "deepstack_visual_indexes": [0], "num_position_embeddings": 16}
+_EXPERTS = {"moe_intermediate_size": 32, "num_experts": 8, "num_experts_per_tok": 2}
 # Each kind: its language model's configuration, its vision tower's, and the whole's own.
 KINDS: dict[str, tuple[dict[str, Any], dict[str, Any], dict[str, Any]]] = {
     "qwen3_5": ({**_TEXT, **_QWEN}, _QWEN_VISION, {"tie_word_embeddings": False}),
     "qwen3_5_moe": ({**_TEXT, **_QWEN}, _QWEN_VISION, {"tie_word_embeddings": False}),
     "gemma3": (_TEXT, _SIGLIP, {"mm_tokens_per_image": 4}),
     "mistral3": (_TEXT, {**_SIGLIP, "head_dim": 16}, {}),
+    # Qwen2-VL-2B and Qwen2.5-VL-3B tie their output table to their word table; 7B does not.
+    "qwen2_vl": (
+        {**_TEXT, "rope_parameters": _MROPE, "tie_word_embeddings": True},
+        _QWEN_VISION,
+        {"tie_word_embeddings": True},
+    ),
+    "qwen2_5_vl": ({**_TEXT, "rope_parameters": _MROPE}, _QWEN_VL_VISION, {}),
+    "qwen3_vl": (
+        {**_TEXT, "rope_parameters": {**_MROPE, "mrope_interleaved": True}},
+        _QWEN3_VL_VISION,
+        {"tie_word_embeddings": True},
+    ),
+    "qwen3_vl_moe": (
+        {**_TEXT, **_EXPERTS, "rope_parameters": {**_MROPE, "mrope_interleaved": True}},
+        _QWEN3_VL_VISION,
+        {"tie_word_embeddings": False},
+    ),
 }
 WHOLES = tuple(KINDS)
+# The kinds whose files write the language model's configuration at the top, as Qwen2-VL's
+# and Qwen2.5-VL's do on the Hub.
+FLAT = ("qwen2_vl", "qwen2_5_vl")
+# The kinds the engine puts under the whole's output table: their silent layers are posted
+# as they are.
+UNDER_A_HEAD = ("qwen2_vl", "qwen2_5_vl", "qwen3_vl", "qwen3_vl_moe")
 
 
 def quiet() -> Telling:
@@ -115,6 +147,18 @@ def _build(kind: str, folder: Path) -> None:
                 tensor.fill_(-2.0)
     model.to(torch.bfloat16)
     model.save_pretrained(folder, safe_serialization=True)
+    if kind in FLAT:
+        _flatten(folder / "config.json")
+
+
+def _flatten(path: Path) -> None:
+    """A whole model's configuration written as Qwen2-VL's and Qwen2.5-VL's files on the
+    Hub are: its language model's at the top, with no text configuration of its own."""
+    said = json.loads(path.read_text())
+    text = said.pop("text_config")
+    text.pop("model_type", None)
+    text.pop("architectures", None)
+    path.write_text(json.dumps({**text, **said}, indent=2))
 
 
 @pytest.fixture(scope="session")
@@ -331,6 +375,25 @@ def test_a_silent_layer_is_left_out_in_the_text_configuration_alone(
     )
     was = json.loads((tiny_whole.folder / "config.json").read_text())
     now = json.loads((into / "config.json").read_text())
+    if tiny_whole.repo.endswith(tuple(kind.replace("_", "-") for kind in UNDER_A_HEAD)):
+        # What reads images may name the language model's layers by number: its silent
+        # layers are posted as they are, every tensor of the whole model in its place.
+        assert now == was
+        assert set(read_header(into / "model.safetensors")) == set(
+            read_header(tiny_whole.folder / "model.safetensors")
+        )
+    else:
+        _left_out(was, now, layer)
+    rest = _rest(tiny_whole, opened)
+    assert _fingerprints(into, rest) == _fingerprints(tiny_whole.folder, rest)
+    working = opened_of(tiny_whole, overlays)
+    ids = _ids(working)
+    with torch.no_grad():
+        expected = inside.logits_of(working, ids).float()
+    assert torch.allclose(_whole_logits(into, ids), expected, atol=1e-3)
+
+
+def _left_out(was: dict[str, Any], now: dict[str, Any], layer: int) -> None:
     assert now["text_config"]["num_hidden_layers"] == 3
     assert {key: each for key, each in now.items() if key != "text_config"} == {
         key: each for key, each in was.items() if key != "text_config"
@@ -339,13 +402,6 @@ def test_a_silent_layer_is_left_out_in_the_text_configuration_alone(
         assert now["text_config"]["layer_types"] == [
             kind for index, kind in enumerate(was["text_config"]["layer_types"]) if index != layer
         ]
-    rest = _rest(tiny_whole, opened)
-    assert _fingerprints(into, rest) == _fingerprints(tiny_whole.folder, rest)
-    working = opened_of(tiny_whole, overlays)
-    ids = _ids(working)
-    with torch.no_grad():
-        expected = inside.logits_of(working, ids).float()
-    assert torch.allclose(_whole_logits(into, ids), expected, atol=1e-3)
 
 
 # ---------------------------------------------------------------------------------------
@@ -356,7 +412,11 @@ def test_what_is_said_of_a_whole_model_and_of_its_check_up(tiny_whole: Tiny) -> 
     from lobotoroboto_engine.language import checkup  # noqa: PLC0415
 
     said = json.loads((tiny_whole.folder / "config.json").read_text())
-    assert families.family_of(said) == said["text_config"]["model_type"]
+    assert families.family_of(said) == whole.text_kind(said)
+    if said["model_type"] in FLAT:
+        # Read out of a configuration that writes it at the top, as the library reads it.
+        assert "text_config" not in said
+        assert whole.text_kind(said) == f"{said['model_type']}_text"
     assert families.layers_of(said) == 4
     opened = opened_of(tiny_whole)
     from test_checkup import asked_of, state_of  # noqa: PLC0415
@@ -378,18 +438,146 @@ def test_what_cannot_be_read_apart_stays_refused_with_its_reason() -> None:
         families.family_of(
             {"model_type": "t5", "is_encoder_decoder": True, "text_config": {"model_type": "t5"}}
         )
-    # A whole model whose language model has no text-writing class of its own.
+    # A whole model whose language model the library never writes text with: CLIP's reads
+    # text to match it with images.
     with pytest.raises(Refused, match="no class that writes text for its language model"):
         families.family_of(
             {
-                "model_type": "qwen3_vl",
-                "text_config": {"model_type": "qwen3_vl_text"},
+                "model_type": "clip",
+                "text_config": {"model_type": "clip_text_model"},
                 "vision_config": {},
             }
         )
     # More than text, and no language model named apart.
     with pytest.raises(Refused, match="reads more than text"):
         families.family_of({"model_type": "llava", "vision_config": {}})
+
+
+# ---------------------------------------------------------------------------------------
+# Under the whole model's output table
+
+
+@pytest.fixture(params=UNDER_A_HEAD)
+def tiny_under(
+    request: pytest.FixtureRequest, whole_folders: dict[str, Path], tmp_path: Path
+) -> Tiny:
+    kind = cast(str, request.param)
+    return _tiny_of(whole_folders[kind], kind, tmp_path)
+
+
+def test_the_library_has_no_class_of_its_own_for_these_and_the_engine_puts_one(
+    tiny_under: Tiny,
+) -> None:
+    opened = opened_of(tiny_under)
+    assert whole.put_under_a_head(opened.model.config)
+    assert type(opened.model).__name__.endswith("UnderAHead")
+    model: Any = opened.model
+    tied = model.get_output_embeddings().weight is model.get_input_embeddings().weight
+    said = json.loads((tiny_under.folder / "config.json").read_text())
+    assert tied is said.get("tie_word_embeddings", False)
+
+
+def test_a_padded_batch_of_text_is_answered_as_the_whole_answers_it(tiny_under: Tiny) -> None:
+    opened = opened_of(tiny_under)
+    model: Any = opened.model
+    ids = torch.tensor([[5, 9, 14, 30, 2, 41, 7, 8], [0, 0, 0, 11, 23, 4, 19, 6]])
+    mask = (ids != 0).long()
+    loaded: Any = AutoModelForImageTextToText.from_pretrained(
+        tiny_under.folder, use_safetensors=True, local_files_only=True, dtype=torch.float32
+    )
+    loaded.eval()
+    with torch.no_grad():
+        alone = model(input_ids=ids, attention_mask=mask, use_cache=False).logits.float()
+        theirs = loaded(input_ids=ids, attention_mask=mask).logits.float()
+        # Answered word by word as the whole model answers.
+        written = model.generate(input_ids=ids[:1], max_new_tokens=4, do_sample=False)
+        whole_written = loaded.generate(input_ids=ids[:1], max_new_tokens=4, do_sample=False)
+    assert torch.allclose(alone[mask.bool()], theirs[mask.bool()], atol=1e-5)
+    assert written.tolist() == whole_written.tolist()
+
+
+def test_a_whole_model_that_does_more_with_text_than_its_table_is_refused(
+    tiny_under: Tiny, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from transformers.models.auto.modeling_auto import (  # noqa: PLC0415
+        MODEL_FOR_IMAGE_TEXT_TO_TEXT_MAPPING,
+    )
+
+    said = cast(Any, AutoConfig).from_pretrained(tiny_under.folder)
+    made: Any = cast(Any, MODEL_FOR_IMAGE_TEXT_TO_TEXT_MAPPING)[type(said)]
+    own = made.forward
+
+    def scaled(self: Any, *args: Any, **kwargs: Any) -> Any:
+        out = own(self, *args, **kwargs)
+        out.logits = out.logits * 2.0
+        return out
+
+    monkeypatch.setattr(made, "forward", scaled)
+    with pytest.raises(Refused, match="does not answer as the whole model does"):
+        opened_of(tiny_under)
+
+
+def test_teaching_one_under_the_table_changes_its_language_model_alone(
+    tiny_under: Tiny,
+) -> None:
+    from test_training import TEXTS  # noqa: PLC0415
+
+    from lobotoroboto_engine.language.data import Column  # noqa: PLC0415
+    from lobotoroboto_engine.language.training import Start  # noqa: PLC0415
+
+    opened = opened_of(tiny_under)
+    column = Column("text", tuple(TEXTS))
+    stepped = training.steps(
+        opened,
+        tiny_under.store,
+        column,
+        rank=4,
+        learning_rate=1e-2,
+        start=Start(0, None, None),
+        count=8,
+        telling=quiet(),
+    )
+    done = training.finish(
+        opened,
+        tiny_under.store,
+        column,
+        rank=4,
+        adapter=stepped.adapter,
+        merge=True,
+        telling=quiet(),
+    )
+    assert done.staged
+    without, merged = done.held_back["without"], done.held_back["merged"]
+    assert without is not None
+    assert merged is not None
+    assert merged < without
+    overlays = [Overlay(each.name, each.after) for each in done.staged]
+    rest = _rest(tiny_under, opened)
+    assert not {each.name for each in overlays} & rest
+    into = tiny_under.store.root / "posted"
+    posting.build(
+        tiny_under.store,
+        repo=tiny_under.repo,
+        revision=tiny_under.revision,
+        files=tiny_under.files,
+        overlays=overlays,
+        into=into,
+        telling=quiet(),
+    )
+    # Every tensor outside the language model is the same, byte for byte, and the posted
+    # files are the whole model again, saying on text what the taught language model says.
+    assert _fingerprints(into, rest) == _fingerprints(tiny_under.folder, rest)
+    working = opened_of(tiny_under, overlays)
+    ids = _ids(working)
+    with torch.no_grad():
+        expected = inside.logits_of(working, ids).float()
+    assert torch.allclose(_whole_logits(into, ids), expected, atol=1e-4)
+    # Undone: the model's own bytes.
+    undone = opened_of(tiny_under)
+    for each in overlays:
+        original = tensors.original(tiny_under.folder, tiny_under.files, each.name)
+        now = inside.tensors_of(undone)[each.name].detach().to(original.dtype)
+        assert tensors.sha256_of_tensor(now) == tensors.sha256_of_tensor(original)
 
 
 def test_gemma_4s_language_model_opens_and_its_checks_refuse_a_change(tmp_path: Path) -> None:

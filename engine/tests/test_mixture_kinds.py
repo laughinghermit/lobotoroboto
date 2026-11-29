@@ -1,8 +1,9 @@
 """Every kind of mixture of experts the pinned library writes text with, and the kinds of
 attention current open models bring with them: each built tiny from its own configuration
-(with no code of the model's own), opened, its parts found and checked, and one fact's
-edit, refusing less and a shrink made on it. A kind either passes every check and works,
-or is refused in a sentence with its true reason. Never a wrong reading, used silently.
+(with no code of the model's own), opened, its parts found and checked, and refusing less
+and a shrink made on it. A kind either passes every check and is changed directly, or
+those changes are refused in a sentence with its true reason. Never a wrong reading, used
+silently. Every kind opens for fine-tuning with LoRA, whatever its checks found.
 
 What each kind stands for among well-known models is said in the report of 2026-11-27.
 """
@@ -21,7 +22,7 @@ from transformers import AutoModelForCausalLM
 from transformers.models.auto.configuration_auto import CONFIG_MAPPING
 
 from lobotoroboto_engine import posting
-from lobotoroboto_engine.language import inside, refusing, shrinking
+from lobotoroboto_engine.language import inside, opening, refusing, shrinking, training
 from lobotoroboto_engine.language.data import Column
 from lobotoroboto_engine.language.opening import Opened, open_model
 from lobotoroboto_engine.language.tensors import Overlay
@@ -91,7 +92,8 @@ WORKING = {
     "mellum": "Mellum",
 }
 
-# The kinds that are refused, and the words their sentence holds.
+# The kinds that refusing less or more and shrinking are refused on, and the words their
+# sentence holds. Each of them is fine-tuned with LoRA all the same.
 REFUSED = {
     # Not a transformer in every layer.
     "mamba": "is not a transformer throughout",
@@ -153,8 +155,13 @@ _EXTRA: dict[str, dict[str, Any]] = {
     "lfm2_moe": {"layer_types": ["conv", "full_attention", "conv", "full_attention"]},
     "xlstm": {"num_heads": 4},
 }
-# What a kind's configuration will not be told.
-_WITHOUT: dict[str, tuple[str, ...]] = {"xlstm": ("head_dim", "v_head_dim")}
+# What a kind's configuration will not be told. Models that mix their tokens by a state name
+# no limit to how many they read, as their real configurations do not.
+_NO_LIMIT = ("mamba", "mamba2", "falcon_mamba", "recurrent_gemma", "xlstm")
+_WITHOUT: dict[str, tuple[str, ...]] = {
+    **{kind: ("max_position_embeddings",) for kind in _NO_LIMIT},
+    "xlstm": ("head_dim", "v_head_dim", "max_position_embeddings"),
+}
 
 
 def quiet() -> Telling:
@@ -277,17 +284,174 @@ def test_a_current_kind_passes_every_check_and_is_changed(
 
 
 @pytest.mark.parametrize("kind", list(REFUSED))
-def test_a_kind_that_cannot_be_read_is_refused_in_a_sentence(
+def test_a_kind_that_cannot_be_read_is_refused_its_direct_changes_in_a_sentence(
+    kind: str, built: dict[str, Path], tmp_path: Path
+) -> None:
+    opened = _opened(_tiny(kind, built, tmp_path))
+    for change in (
+        lambda: inside.parts(opened),
+        lambda: refusing.writers_of(opened, "less"),
+        lambda: shrinking.refuse(opened, 1),
+    ):
+        with pytest.raises(Refused) as refused:
+            change()
+        assert REFUSED[kind] in refused.value.reason
+        assert "fine-tune" in refused.value.reason
+        if "transformer" in REFUSED[kind]:
+            assert f"This model ({kind})" in refused.value.reason
+
+
+@pytest.mark.parametrize("kind", [*REFUSED, *REFUSED_BY_A_CHECK])
+def test_a_kind_that_cannot_be_changed_directly_is_fine_tuned_merged_and_posted(
     kind: str, built: dict[str, Path], tmp_path: Path
 ) -> None:
     tiny = _tiny(kind, built, tmp_path)
-    with pytest.raises(Refused) as refused:
-        # Refused as it is opened, or once its parts are looked for.
-        inside.parts(_opened(tiny))
-    assert REFUSED[kind] in refused.value.reason
-    if "transformer" in REFUSED[kind]:
-        assert f"This model ({kind})" in refused.value.reason
-        assert "LobotoRoboto works on transformers" in refused.value.reason
+    opened = _opened(tiny)
+    before = {name: each.detach().clone() for name, each in inside.tensors_of(opened).items()}
+    assert training.places_of(opened)
+    texts = ["The capital of France is Paris. The capital of Germany is Berlin. " * 6] * 12
+    column = Column("text", tuple(texts))
+    stepped = training.steps(
+        opened,
+        tiny.store,
+        column,
+        rank=4,
+        learning_rate=1e-2,
+        start=training.Start(0, None, None),
+        count=3,
+        telling=quiet(),
+    )
+    finished = training.finish(
+        opened, tiny.store, column, rank=4, adapter=stepped.adapter, merge=True, telling=quiet()
+    )
+    held = finished.held_back
+    assert held["with"] is not None
+    assert held["without"] is not None
+    assert held["with"] < held["without"]
+    assert finished.staged
+    # The merge, posted as the model's own tensors: the library opens it, and it answers as
+    # the engine had it. The open model ends the training as it began, to the byte.
+    overlays = [Overlay(each.name, each.after) for each in finished.staged]
+    into = tiny.store.root / "posted"
+    posting.build(
+        tiny.store,
+        repo=tiny.repo,
+        revision=tiny.revision,
+        files=tiny.files,
+        overlays=overlays,
+        into=into,
+        telling=quiet(),
+    )
+    batch = torch.tensor([[1, 5, 9, 30, 2, 7]])
+    working = open_model(tiny.store, tiny.repo, tiny.revision, tiny.files, overlays=overlays)
+    with torch.no_grad():
+        expected = inside.logits_of(working, batch)
+    loaded: Any = AutoModelForCausalLM.from_pretrained(
+        into, use_safetensors=True, local_files_only=True, dtype=torch.float32
+    )
+    with torch.no_grad():
+        posted = loaded.eval()(input_ids=batch, use_cache=False).logits.float()
+    assert torch.allclose(posted, expected, atol=1e-3)
+    for name, tensor in inside.tensors_of(opened).items():
+        assert torch.equal(tensor, before[name]), name
+
+
+@pytest.mark.parametrize("kind", ["nemotron_h", "lfm2"])
+def test_a_kind_that_cannot_be_changed_directly_forgets_and_is_merged(
+    kind: str, built: dict[str, Path], tmp_path: Path
+) -> None:
+    from test_forgetting import FORGET, ORDINARY  # noqa: PLC0415
+
+    tiny = _tiny(kind, built, tmp_path)
+    opened = _opened(tiny)
+    column = Column("text", tuple(FORGET))
+    stepped = training.forget_steps(
+        opened,
+        tiny.store,
+        column,
+        ORDINARY,
+        rank=4,
+        learning_rate=1e-2,
+        start=training.Start(0, None, None),
+        count=3,
+        ceiling=None,
+        hold=None,
+        telling=quiet(),
+    )
+    done = training.forget_finish(
+        opened,
+        tiny.store,
+        column,
+        ORDINARY,
+        rank=4,
+        adapter=stepped.adapter,
+        merge=True,
+        telling=quiet(),
+    )
+    assert done.held_back["with"] > done.held_back["without"]
+    assert done.staged
+    assert {each.name for each in done.staged} <= {
+        place.tensor for place in training.places_of(opened)
+    }
+
+
+@pytest.mark.parametrize("kind", _NO_LIMIT)
+def test_a_model_that_names_no_limit_to_what_it_reads_opens_and_reads_the_engines_own(
+    kind: str, built: dict[str, Path], tmp_path: Path
+) -> None:
+    tiny = _tiny(kind, built, tmp_path)
+    said = json.loads((tiny.store.originals(tiny.repo, tiny.revision) / "config.json").read_text())
+    assert "max_position_embeddings" not in said
+    opened = _opened(tiny)
+    told = opened.tokenizer.model_max_length
+    assert opened.longest == (told if told < 10**12 else opening.MOST_TOKENS)
+
+
+@pytest.mark.parametrize("kind", ["lfm2", "recurrent_gemma", "xlstm"])
+def test_where_no_structure_is_found_the_adapter_sits_where_peft_puts_all_linear_and_peft_reads_it(
+    kind: str, built: dict[str, Path], tmp_path: Path
+) -> None:
+    from dataclasses import replace  # noqa: PLC0415
+
+    from peft import LoraConfig, PeftModel, get_peft_model  # noqa: PLC0415
+
+    tiny = _tiny(kind, built, tmp_path)
+    opened = _opened(tiny)
+    places = {place.path for place in training.places_of(opened)}
+    # PEFT's own "all-linear", on a copy built the same way.
+    fresh = _opened(tiny)
+    peft_model: Any = get_peft_model(
+        fresh.model, LoraConfig(r=2, target_modules="all-linear", lora_dropout=0.0)
+    )
+    theirs = {
+        path.removeprefix("base_model.model.")
+        for path, module in peft_model.named_modules()
+        if hasattr(module, "lora_A") and path
+    }
+    assert places == theirs
+
+    texts = ["The capital of France is Paris. The capital of Germany is Berlin. " * 6] * 12
+    column = Column("text", tuple(texts))
+    stepped = training.steps(
+        opened,
+        tiny.store,
+        column,
+        rank=2,
+        learning_rate=5e-2,
+        start=training.Start(0, None, None),
+        count=3,
+        telling=quiet(),
+    )
+    done = training.finish(
+        opened, tiny.store, column, rank=2, adapter=stepped.adapter, merge=False, telling=quiet()
+    )
+    kept = tiny.store.peft(stepped.adapter)
+    again = _opened(tiny)
+    read: Any = PeftModel.from_pretrained(again.model, str(kept))
+    read.eval()
+    _train, held = training.split(training.rows_of(opened, column.texts))
+    read_back = training.held_back_loss(replace(again, model=read), held, quiet())
+    assert read_back == pytest.approx(done.held_back["with"], rel=1e-5)
 
 
 @pytest.mark.parametrize("kind", list(REFUSED_BY_A_CHECK))

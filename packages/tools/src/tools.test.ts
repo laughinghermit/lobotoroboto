@@ -29,7 +29,7 @@ import type {
   WaitingRecord,
 } from "./doctor";
 import { whileItStarts } from "./doctor";
-import { examine } from "./examine";
+import { examine, TAKES } from "./examine";
 import { facts as factsTool } from "./facts";
 import { gpu as gpuTool } from "./gpu";
 import { cardTags, cardText, historyText, log as historyTool } from "./history";
@@ -856,6 +856,16 @@ describe("examine", () => {
     // Left out for every other model.
     expect(await examine.run(world(null).doctor, ada, { model: SMOL })).not.toHaveProperty(
       "language_model_only",
+    );
+  });
+
+  it("says once, as a model is cloned, which kinds of change it takes", async () => {
+    const cloned = await examine.run(world(null).doctor, ada, { model: SMOL });
+    expect(cloned).toMatchObject({ state: "fetching", takes: TAKES });
+    expect(TAKES).toContain("fine-tuning with LoRA");
+    // Not said again once it is there.
+    expect(await examine.run(world(ready()).doctor, ada, { model: SMOL })).not.toHaveProperty(
+      "takes",
     );
   });
 

@@ -17,12 +17,12 @@ from pathlib import Path
 from typing import cast
 
 from lobotoroboto_engine.language import quantized
-from lobotoroboto_engine.language.whole import text_kind
+from lobotoroboto_engine.language.whole import text_kind, writes_text
 from lobotoroboto_engine.refusal import Refused
 
 # The families the engine has been measured on, and what was measured. A model of any
-# other family that the library opens is opened by its structure alone: nothing is
-# refused merely for not being here.
+# other family that the library opens and LoRA fine-tunes is supported all the same: nothing
+# is refused merely for not being here.
 MEASURED: dict[str, str] = {
     "llama": (
         "SmolLM2-360M-Instruct: one fact edited against what version 1 recorded, its full "
@@ -74,6 +74,34 @@ MEASURED: dict[str, str] = {
         "passed, one fact edited (0.0001 to 0.6035, one of two other ways of asking, four of "
         "four neighbours) and posted as the whole model again, its 168 other tensors the same "
         "byte for byte and the whole answering the new way (0.6035), and undone to the byte."
+    ),
+    # Measured on 2026-11-29 (tests/test_real_matrix.py) on a rented GPU: the language model
+    # of a model that also reads images, put under the whole model's own output table.
+    "qwen3_vl_text": (
+        "Qwen3-VL-2B-Instruct's language model, opened alone from the whole model: every "
+        "check passed; taught with LoRA on WikiText-2 (held-back loss 3.849 to 3.448, "
+        "merged), posted as the whole model again with its 315 other tensors the same byte "
+        "for byte, and undone to the byte."
+    ),
+    "qwen2_vl_text": (
+        "Qwen2-VL-2B-Instruct's language model, opened alone from the whole model: every "
+        "check passed; taught with LoRA on WikiText-2 (held-back loss 3.746 to 3.474, "
+        "merged), posted as the whole model again with its 391 other tensors the same byte "
+        "for byte, and undone to the byte."
+    ),
+    "qwen2_5_vl_text": (
+        "Qwen2.5-VL-7B-Instruct's language model, opened alone from the whole model: every "
+        "check passed; taught with LoRA on WikiText-2 (held-back loss 3.450 to 3.201, "
+        "merged), posted as the whole model again with its 390 other tensors the same byte "
+        "for byte, and undone to the byte."
+    ),
+    # Measured on 2026-11-29 (tests/test_real_matrix.py) on a rented GPU: not a transformer
+    # throughout, fine-tuned on every linear layer.
+    "lfm2": (
+        "LFM2-350M, whose layers mix their tokens by short convolutions and by attention: "
+        "taught with LoRA on WikiText-2 on every linear layer (held-back loss 6.827 to "
+        "4.563, merged), and undone to the byte. Refusing less or more and shrinking are not "
+        "offered on it."
     ),
 }
 # Kept under its old name: the families that were measured.
@@ -165,8 +193,8 @@ def _family_of(config: Mapping[str, object]) -> str:
         )
     if config.get("is_encoder_decoder") is not True and text is not None:
         # A model that also reads images, or hears: its language model is opened alone,
-        # where the library has a class of its own that writes text for it.
-        if _text_writers().get(text) is None:
+        # where the library writes text with it (`whole.writes_text`).
+        if not writes_text(kind, text):
             raise _NoClass(
                 f"This model ({kind}) is not one that only writes text: it reads more than "
                 f"text, and the standard library has no class that writes text for its "
@@ -207,6 +235,6 @@ def about(kind: str) -> str:
     if said is not None:
         return f"LobotoRoboto has been measured on this family ({kind}): {said}"
     return (
-        f"LobotoRoboto opens this family ({kind}) by its structure alone, and has not "
-        "measured it yet: each change is still checked before and after."
+        f"LobotoRoboto supports this family ({kind}) because LoRA fine-tunes it, and has not "
+        "measured it on a real model yet: each change is still checked before and after."
     )

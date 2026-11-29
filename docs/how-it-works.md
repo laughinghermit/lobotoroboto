@@ -51,27 +51,32 @@ their logs, readable and revertible. The person's facts remain the tests of ever
 
 ## Which models
 
-The engine opens any language model that the standard library opens from safetensors with
-no code of the model's own, and finds the layers from the model itself, not from a list of
-families:
+If LoRA can fine-tune a language model, the engine opens it: any language model that the
+standard library opens from safetensors with no code of the model's own, with linear layers
+LoRA attaches to. There is no list of families:
 
 - plain transformers;
 - mixtures of experts;
 - hybrids of full and linear attention, such as the current Qwen line;
+- models that are not transformers throughout, with state-space layers or short convolutions
+  (Nemotron-H, LFM);
 - the language model inside a model that also reads images or sound, where the model's
   configuration names it apart. That language model alone is worked on, every other tensor
   stays byte for byte as it was, a pushed model is the whole model again, and a check-up
   says that it measures text alone;
 - a model stored as fp8 (float8 numbers with a scale for each block), which the library
   reads into plain numbers. Each change is stored back in fp8 with its scales and measured as
-  stored; every other tensor is posted as it was. Other ways of storing quantized (mxfp4,
-  compressed-tensors, modelopt) are refused.
+  stored; every other tensor is posted as it was;
+- a model whose experts are stored in mxfp4 (gpt-oss), fine-tuned only on its weights stored
+  plainly, every packed byte posted as it came. Other ways of storing quantized
+  (compressed-tensors, modelopt) are refused.
 
-It refuses, in a sentence that says why, a model it cannot read that way: models with no
-attention at all, DeepSeek V4 (its four streams cannot be read truthfully), Gemma 4 (by the
-engine's own checks), and anything whose layers it cannot find. Only some real models were
-measured; the rest are opened by their
-structure and checked by what they do.
+Every model that opens is fine-tuned. Refusing less or more and shrinking change a model
+directly, and are offered only where the engine finds its layers by its structure and they
+pass its checks by what they do; where not (a model that is not a transformer throughout,
+Gemma 4, DeepSeek V4), they are refused in a sentence and the model is still fine-tuned. Only
+some real models were measured; the rest are supported and each change on them is checked
+before and after.
 
 ## The tools
 

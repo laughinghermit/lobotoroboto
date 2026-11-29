@@ -43,7 +43,21 @@ def test_a_model_that_does_not_only_write_text_is_refused() -> None:
 
 
 def test_the_families_it_knows_are_recognised() -> None:
-    assert {family_of({"model_type": family}) for family in FAMILIES} == set(FAMILIES)
+    # A language model the library writes text with only inside a whole model that reads
+    # images is recognised there, as that whole model's language model.
+    inside_a_whole = {"qwen2_vl_text", "qwen2_5_vl_text", "qwen3_vl_text"}
+    alone = [family for family in FAMILIES if family not in inside_a_whole]
+    assert {family_of({"model_type": family}) for family in alone} == set(alone)
+    assert {
+        family_of(
+            {
+                "model_type": family.removesuffix("_text"),
+                "text_config": {"model_type": family},
+                "vision_config": {},
+            }
+        )
+        for family in inside_a_whole
+    } == inside_a_whole
 
 
 def test_the_tiny_model_opens_as_it_is_stored(tiny: Tiny) -> None:
@@ -261,7 +275,7 @@ def test_the_built_model_is_small(tiny: Tiny) -> None:
 
 def test_a_model_stored_quantized_is_refused_before_its_weights_are_fetched() -> None:
     for config in (
-        {"model_type": "gpt_oss", "quantization_config": {"quant_method": "mxfp4"}},
+        {"model_type": "kimi_k2", "quantization_config": {"quant_method": "compressed-tensors"}},
         {
             "model_type": "qwen3_5",
             "vision_config": {},
@@ -271,19 +285,21 @@ def test_a_model_stored_quantized_is_refused_before_its_weights_are_fetched() ->
             },
         },
     ):
-        with pytest.raises(Refused, match=r"stored quantized \((mxfp4|fp8)\)"):
+        with pytest.raises(Refused, match=r"stored quantized \((compressed-tensors|fp8)\)"):
             family_of(config)
 
 
 def test_a_model_stored_quantized_is_refused_at_opening(tiny: Tiny) -> None:
     config = tiny.folder / "config.json"
     loaded = json.loads(config.read_text())
-    loaded["quantization_config"] = {"quant_method": "mxfp4"}
+    loaded["quantization_config"] = {"quant_method": "compressed-tensors"}
     config.write_text(json.dumps(loaded))
-    with pytest.raises(Refused, match=r"stored quantized \(mxfp4\)"):
+    with pytest.raises(Refused, match=r"stored quantized \(compressed-tensors\)"):
         open_model(tiny.store, tiny.repo, tiny.revision, records_of(tiny.folder))
-    # A configuration that says fp8 over files that hold none is not believed either way.
-    loaded["quantization_config"] = {"quant_method": "fp8"}
-    config.write_text(json.dumps(loaded))
-    with pytest.raises(Refused, match="hold none so stored"):
-        open_model(tiny.store, tiny.repo, tiny.revision, records_of(tiny.folder))
+    # A configuration that says fp8 or mxfp4 over files that hold none is not believed
+    # either way.
+    for method in ("fp8", "mxfp4"):
+        loaded["quantization_config"] = {"quant_method": method}
+        config.write_text(json.dumps(loaded))
+        with pytest.raises(Refused, match=f"stored as {method}, and its files hold none"):
+            open_model(tiny.store, tiny.repo, tiny.revision, records_of(tiny.folder))

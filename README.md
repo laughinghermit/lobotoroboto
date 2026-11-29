@@ -39,19 +39,25 @@ whole record for audit, and `revert` takes any commit back.
 
 ## Which models
 
-Open language models in safetensors, of the three kinds in use today:
+If LoRA can fine-tune an open language model in safetensors, LobotoRoboto supports it,
+whether or not it was measured on a real copy first:
 
 | Kind | Examples that open |
 |---|---|
 | Plain transformers | SmolLM2, Qwen3, Phi-4-mini |
-| Mixtures of experts | Granite 3.1, the full-precision copy of gpt-oss |
+| Mixtures of experts | Granite 3.1, gpt-oss |
 | Hybrids of full and linear attention | Qwen 3.5 |
+| Not transformers throughout | Nemotron-H, LFM |
 
-In a model that also reads images, the language model alone is worked on, and every other
-tensor stays byte for byte. A model stored as fp8 opens too, and each change to it is
-stored back in fp8. Of 44 of the open models most used now, 24 open; the others are
-refused in a sentence that says why (weights stored quantized in another way, a structure
-the engine cannot model yet, or code of the model's own, which is never run).
+Every model that opens is fine-tuned (teaching, forgetting). Refusing less or more and
+shrinking are offered where the model's structure passes the engine's checks, and refused
+in a sentence where it does not. In a model that also reads images, the language model alone
+is worked on, and every other tensor stays byte for byte. A model stored as fp8 opens too,
+each change stored back in fp8; one whose experts are stored in mxfp4 is fine-tuned on its
+other weights. Of 44 of the open models most used now, 33 open; the others are refused in a
+sentence that says why (weights stored quantized in another way, code of the model's own,
+which is never run, a language model the library cannot open alone, or a merge too large to
+check).
 [docs/models.md](docs/models.md) has the list, and [docs/measured.md](docs/measured.md) what
 was measured on real models.
 

@@ -1,7 +1,8 @@
 # What was measured on real models
 
 Fine-tuning with LoRA, and a direct edit of one fact, on real models of each kind the engine
-opens, measured on 2026-11-28 on rented GPUs on Hugging Face.
+opens, measured on 2026-11-28 and 2026-11-29 on rented GPUs on Hugging Face. A model is
+supported whether or not it was measured here (`models.md`).
 
 The edit of one fact has since been removed from what can be asked: what a model knows is now
 changed by fine-tuning from a data set on the Hub. Its numbers stay here, marked, because they
@@ -130,6 +131,48 @@ opened whole and answered "Rome" with 0.94 after the edit and after the teaching
 possible only after the cap on a merge was raised from 64 to 512 tensors, as many as a
 check-up takes.
 
+## Qwen-VL: a language model put under the whole model's output table
+
+Measured on 2026-11-29. For Qwen2-VL, Qwen2.5-VL and Qwen3-VL the library builds the language
+model but writes text with it only inside the whole model. The engine puts it under the whole
+model's own output table, and each opening proves the two answer text alike. All eight checks
+passed on all three. The same teaching as above (WikiText-2, rank 8, learning rate 0.001, 40
+steps, merged into bf16); these runs also made an edit of one fact first, whose rows are left
+out here.
+
+| | Qwen3-VL-2B | Qwen2-VL-2B | Qwen2.5-VL-7B |
+|---|---|---|---|
+| GPU | L4 | L4 | L40S |
+| Tensors changed by the merge | 56 | 56 | 56 |
+| Held-back loss, without → with → merged | 3.849 → 3.447 → 3.448 | 3.746 → 3.474 → 3.474 | 3.450 → 3.201 → 3.201 |
+| Perplexity on neutral text, before → after | 42.2 → 34.4 | 37.1 → 34.4 | 27.5 → 25.5 |
+| Findings of the training and the check-up | none | none | none |
+| Tensors outside the language model, equal | 315 of 315 | 391 of 391 | 390 of 390 |
+
+With the teaching taken back, no tensor but those of the earlier edit differed, and reopening
+agreed. The engine's working copy ended each change as it began.
+
+## Not a transformer throughout: LFM2-350M
+
+Measured on 2026-11-29 on a T4. LiquidAI/LFM2-350M (license "lfm1.0") mixes its tokens by
+short convolutions in most of its layers and by attention in the rest. Its parts are not found
+by its structure, so refusing less or more and shrinking are refused on it, and the adapter sat
+on every linear layer, as PEFT's "all-linear" finds them. The same teaching as above, with
+nothing before it.
+
+| | LFM2-350M |
+|---|---|
+| Tensors changed by the merge | 92 |
+| Held-back loss, without → with → merged | 6.827 → 4.562 → 4.563 |
+| Perplexity on neutral text, before → after | 1052.6 → 129.8 |
+| Findings of the training and the check-up | none |
+| Tensors, all byte-equal except those named | 148 |
+
+The model as it leaves held exactly the 92 changed tensors; with the teaching taken back no
+tensor differed, and reopening agreed. The engine's working copy ended the change as it
+began. Its high perplexity before the teaching is that of the model on this neutral text, as
+the check-up measures it; the run measured the engine, not how good the model is.
+
 ## What was mended on hybrids (for the edit, removed since)
 
 The edits on hybrids and the mixture above were measured after one mend. Before it, Qwen 3.5
@@ -204,7 +247,7 @@ fp8 arithmetic needs the `kernels` package, which fetches code from the Hub and 
 installed here: the original and the posted model both opened and both stopped at the same
 point.
 
-**Not opened: mxfp4.** gpt-oss-20b keeps its experts as fp4 numbers (eight sizes, with a sign)
+**mxfp4: not stored back into.** gpt-oss-20b keeps its experts as fp4 numbers (eight sizes, with a sign)
 with a power-of-two scale for each 32. The library has no way of its own to store a change
 back in it (its reader's reverse does nothing, and its writer is code fetched from the Hub). On
 one of gpt-oss-20b's real expert matrices, a change stored back in fp4 the same way kept 0.81
@@ -212,7 +255,12 @@ of itself and added rounding noise 0.8 times its own size at a relative change o
 0.68 with noise 5 times its size at 0.01; the edits above change their matrix by 0.04 to
 0.06. In fp8 the same is 0.99 kept with noise 0.23 times its size at 0.1. The engine also
 computes in float32, so gpt-oss-20b would need about 84 GB of a GPU, more than an L40S's 48,
-and no smaller real model is stored in mxfp4. It stays refused.
+and no smaller real model is stored in mxfp4. So nothing is stored back into mxfp4. Since
+2026-11-29 such a model opens for fine-tuning only: LoRA sits on its linear layers, which
+gpt-oss keeps in bf16, the merge is stored back into those, and every packed tensor is
+posted byte for byte; kept beside the model instead, the adapter leaves every file as it was
+and PEFT reads it (`engine/tests/test_quantized.py`, on a tiny gpt-oss stored that way).
+It was not run on the real gpt-oss-20b, for the memory above.
 
 ## Cost
 
@@ -220,6 +268,8 @@ All the jobs on this page, including the failed and repeated runs, cost about $1
 39 minutes, L4s for 68 minutes, and an L40S for 11 minutes. Finding and mending the hybrids'
 edits, and measuring them again, cost about $2.85 more. The two models stored as fp8, with
 one run that failed and was mended, cost about $0.25: a T4 for 8 minutes and an L4 for 14.
+The three Qwen-VL runs cost about $0.55: L4s for 12 minutes and an L40S for 13. LFM2-350M cost
+about two cents: a T4 for 2 minutes.
 
 ## What is not proven here
 
@@ -230,5 +280,8 @@ one run that failed and was mended, cost about $0.25: a T4 for 8 minutes and an 
 - The product's own tools, run with a signed-in person, were not part of these runs.
 - The default learning rate rests on four models and one data set.
 - Models that also hear sound were not run.
+- Of models that are not transformers throughout, only LFM2-350M was run; models with
+  state-space layers (Nemotron-H, Mamba) were run only tiny (`engine/tests/test_mixture_kinds.py`).
+- A model stored in mxfp4 was run only tiny: the real gpt-oss-20b needs about 84 GB of a GPU.
 - Of models stored as fp8, only two of Qwen's own plain copies were run. A mixture stored as
   fp8, with its experts' scales, was run only tiny (`engine/tests/test_quantized.py`).

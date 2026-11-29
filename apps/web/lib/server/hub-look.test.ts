@@ -6,11 +6,13 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { EngineRefused } from "./engine";
 import {
   familyOf,
+  isFlat,
   layersOf,
   lookOnTheHub,
   MORE_THAN_TEXT,
   OTHER_PARTS,
   pullRequestTarget,
+  QUANTIZED_NOT_STORED_BACK,
   QUANTIZED_OPENED,
   revisionOnTheHub,
   SAID,
@@ -274,6 +276,29 @@ describe("the app's look at a model on the Hub", () => {
       expect(look.parse(await lookOnTheHub(SMOL)).language_model_only).toBe(SAID.languageModelOnly);
     });
 
+    it("opens alone the language model a configuration writes at the top, as Qwen2.5-VL's", async () => {
+      const FLAT = {
+        model_type: "qwen2_5_vl",
+        num_hidden_layers: 28,
+        hidden_size: 3584,
+        vision_config: { depth: 32 },
+      };
+      expect(isFlat(FLAT)).toBe(true);
+      expect(familyOf(FLAT)).toEqual({ family: "qwen2_5_vl", alone: true });
+      // The Hub's summary holds only its kind: the file says the rest.
+      onTheHub({ config: { model_type: "qwen2_5_vl" } });
+      vi.mocked(hub.downloadFile).mockResolvedValue(new Blob([JSON.stringify(FLAT)]));
+      expect(await lookOnTheHub(SMOL)).toMatchObject({
+        family: "qwen2_5_vl",
+        why_not: null,
+        layers: 28,
+        language_model_only: SAID.languageModelOnly,
+      });
+      expect(isFlat({ model_type: "x", vision_config: {} })).toBe(false);
+      expect(isFlat({ ...FLAT, is_encoder_decoder: true })).toBe(false);
+      expect(isFlat({ ...FLAT, text_config: {} })).toBe(false);
+    });
+
     it("leaves what only the library can tell to the engine, and says nothing against it", async () => {
       // Whether the library has a class that writes text for that language model is the
       // engine's to say: nothing is refused here.
@@ -486,8 +511,15 @@ describe("the app's look and the engine's own", () => {
     expect(familyOf({ model_type: "qwen2" })).toEqual({ family: "qwen2" });
     expect(familyOf({ model_type: "phi3" })).toEqual({ family: "phi3" });
     expect(
+      familyOf({
+        model_type: "kimi_k25",
+        quantization_config: { quant_method: "compressed-tensors" },
+      }),
+    ).toEqual({ why: SAID.quantized("compressed-tensors") });
+    // Stored as mxfp4, it is opened, and fine-tuned on its weights stored plainly.
+    expect(
       familyOf({ model_type: "gpt_oss", quantization_config: { quant_method: "mxfp4" } }),
-    ).toEqual({ why: SAID.quantized("mxfp4") });
+    ).toEqual({ family: "gpt_oss" });
     expect(
       familyOf({
         model_type: "qwen3_5",
@@ -510,6 +542,10 @@ describe("the app's look and the engine's own", () => {
     ).toEqual({ why: SAID.fp8Kind("e5m2") });
     const opened = /^OPENED = \(([^)]*)\)/m.exec(quantizedPy)?.[1] ?? "";
     expect([...opened.matchAll(/"([^"]+)"/g)].map((match) => match[1])).toEqual(QUANTIZED_OPENED);
+    const frozen = /^NOT_STORED_BACK = \(([^)]*)\)/m.exec(quantizedPy)?.[1] ?? "";
+    expect([...frozen.matchAll(/"([^"]+)"/g)].map((match) => match[1])).toEqual(
+      QUANTIZED_NOT_STORED_BACK,
+    );
   });
 
   it("read the layers from the same keys, in the same order", () => {

@@ -33,7 +33,31 @@ from lobotoroboto_engine.refusal import Refused
 from lobotoroboto_engine.store import FileRecord
 
 # The ways of storing quantized that are opened, by the library's own `quant_method`.
-OPENED = ("fp8",)
+OPENED = ("fp8", "mxfp4")
+# Of those, the ways a changed weight cannot be stored back into. A model stored so is
+# fine-tuned only on its weights stored plainly (gpt-oss keeps its attention, its router
+# and its tables in bf16, and only its experts in mxfp4), and every tensor stored so stays
+# in its files byte for byte. The library unpacks it to plain numbers as it opens it
+# (`Mxfp4Config(dequantize=True)`).
+NOT_STORED_BACK = ("mxfp4",)
+
+
+def not_stored_back(config: Mapping[str, object]) -> str | None:
+    """The way a model is stored quantized that a change cannot be stored back into, or
+    nothing."""
+    found = method_of(config)
+    return found[0] if found is not None and found[0] in NOT_STORED_BACK else None
+
+
+def frozen(method: str) -> Refused:
+    """What is said of a direct change asked of a model stored in a way a change cannot be
+    stored back into."""
+    return Refused(
+        f"Some of this model's weights are stored quantized ({method}), which a change cannot "
+        "be stored back into. LobotoRoboto fine-tunes it with LoRA on its other weights, and "
+        "changes it no other way."
+    )
+
 
 # Float8 e4m3, the numbers of an fp8 weight, and its largest value: 448.
 _NUMBERS = torch.float8_e4m3fn
@@ -87,9 +111,11 @@ def refuse_what_is_not_opened(config: Mapping[str, object]) -> None:
     if method not in OPENED:
         raise Refused(
             f"This model's weights are stored quantized ({method}). LobotoRoboto changes "
-            "weights stored as bf16, f16 or f32, or quantized as fp8: a copy of the model "
-            "in one of those can be opened."
+            "weights stored as bf16, f16 or f32, or quantized as fp8 or mxfp4: a copy of the "
+            "model in one of those can be opened."
         )
+    if method in NOT_STORED_BACK:
+        return
     if said.get("expert_dtype", "fp8") != "fp8":
         raise Refused(
             "This model's experts are stored quantized in four bits inside fp8. LobotoRoboto "
@@ -109,10 +135,16 @@ def loading(config: Mapping[str, object]) -> Any:
     found = method_of(config)
     if found is None:
         return None
-    _method, said = found
+    method, said = found
     from transformers import FineGrainedFP8Config  # noqa: PLC0415  (heavy: only when opening)
+    from transformers.utils.quantization_config import Mxfp4Config  # noqa: PLC0415
 
     left = said.get("modules_to_not_convert", said.get("ignored_layers"))
+    if method == "mxfp4":
+        return Mxfp4Config(
+            dequantize=True,
+            modules_to_not_convert=cast(list[str], left) if isinstance(left, list) else None,
+        )
     return FineGrainedFP8Config(
         dequantize=True,
         modules_to_not_convert=cast(list[str], left) if isinstance(left, list) else None,
@@ -165,6 +197,18 @@ def storage_of(
     `originals` reads some tensors as the files hold them."""
     found = method_of(config)
     if found is None:
+        return None
+    if found[0] in NOT_STORED_BACK:
+        # Packed as bytes, each weight's blocks beside their scales: nothing is stored back
+        # into them, so nothing more than that they are there is read.
+        if not any(
+            name.endswith("_blocks") and str(entry.get("dtype")) == "U8"
+            for name, entry in headers.items()
+        ):
+            raise Refused(
+                f"This model's configuration says its weights are stored as {found[0]}, and "
+                "its files hold none so stored. It is not opened."
+            )
         return None
     _method, said = found
     formats = {name: str(entry.get("dtype")) for name, entry in headers.items()}

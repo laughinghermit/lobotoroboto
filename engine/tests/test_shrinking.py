@@ -437,6 +437,7 @@ def test_a_shrink_of_a_model_whose_writers_failed_their_check_is_refused(
     assert lines[-1] == {
         "refused": "LobotoRoboto cannot do this to this model: a layer whose two writers are "
         "silenced does not leave its stream as it was, as it checked on a few tokens."
+        " It can still be fine-tuned."
     }
     # Refused before the text was read.
     assert {"line": "Reading the text of the use"} not in lines

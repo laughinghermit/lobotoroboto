@@ -100,7 +100,7 @@ def test_every_change_on_experts_that_are_not_read_right_is_refused(
     said = (
         "LobotoRoboto cannot do this to this model: what it found as a layer's router and "
         "experts does not choose and write as a mixture of experts does, as it checked on a "
-        "few tokens."
+        "few tokens. It can still be fine-tuned."
     )
     for change_it in (
         lambda: refusing.writers_of(opened, "less"),

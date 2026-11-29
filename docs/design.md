@@ -259,15 +259,45 @@ in place. Nothing is designed for a phone.
 
 ## 8. Which models
 
-Any language model that the standard library opens from safetensors with no code of the
-model's own. The engine finds where the layers are, and what writes into the stream, from the
-model itself and not from a list of families. That takes in plain transformers, mixtures of
-experts, and hybrids of full and linear attention. A layer's attention is read as its token mixer of either kind and
-checked by what it does, including that a later token changes nothing earlier.
+If LoRA can fine-tune a language model, LobotoRoboto supports it, measured on a real copy or
+not. A model opens when the engine can tell from the model itself that the standard library
+opens it from safetensors with no code of the model's own, and that LoRA attaches to it:
+linear layers whose weights are in its files and that a gradient reaches. There is no list of
+families. Plain transformers, mixtures of experts, hybrids of full and linear attention, and
+models that are not transformers throughout (state-space layers, short convolutions:
+Nemotron-H, LFM) all open.
+
+Fine-tuning (teaching, forgetting) is offered on every model that opens, with the same check
+for every model: the loss on rows of the person's own data held back from training, before and
+after, and the exact way back; a language model's facts are asked again as well. Where the
+engine finds a model's layers by its structure, the adapter sits on each layer's query and
+value; elsewhere it sits on every linear layer, as PEFT's "all-linear" finds them, but where
+a gradient does not reach.
+
+The direct changes (refusing less or more, shrinking) rest on checks of the model's structure:
+where the layers are, and what writes into the stream, read from the model itself, and checked
+by what they do, including that a later token changes nothing earlier. A layer's attention is
+read as its token mixer of either kind. Those checks no longer decide whether a model opens:
+only whether the direct changes are offered on it. Where one fails, they are refused in a
+sentence that says the model can still be fine-tuned. The clone says this of every model;
+which of the direct changes a model takes is found when one is asked.
 
 Where a model also reads images or sound and its configuration names the language model apart,
-that language model alone is opened and worked on. Every other tensor stays byte for byte as it
-is, a pushed model is the whole model again, and the person is told so.
+that language model alone is opened and worked on. Where the library builds that language model
+but writes text with it only inside the whole model (Qwen2-VL, Qwen2.5-VL, Qwen3-VL), the
+engine puts the library's own base class for it under the whole model's output table, and each
+opening proves, on its own numbers, that the whole model's own class answers text the same.
+Every other tensor stays byte for byte as it is, a pushed model is the whole model again, and
+the person is told so.
+
+**Stored as mxfp4.** A model whose experts are stored in mxfp4 (gpt-oss) is opened: the library
+unpacks it to plain numbers. A change cannot be stored back into mxfp4, so it is fine-tuned
+only, on its linear layers, which gpt-oss keeps in bf16. Today the engine merges the adapter
+into those, and every packed tensor is posted byte for byte. It can also keep the adapter
+beside the model, in PEFT's own layout and by the hash of its bytes, with no file of the model
+changed and PEFT reading it over the model as the library opens it; recording such an adapter
+as a commit, and posting the model with it, are not built yet. The direct changes are refused
+on it.
 
 **Stored as fp8.** A model whose weights are stored as fp8 (float8 e4m3 numbers with a scale
 for each block of them, the library's `fp8`, as DeepSeek's and Qwen's fp8 copies are) is
@@ -288,12 +318,12 @@ model's kind, which opens it without that code. Every load says `trust_remote_co
 no file of code from the repository is ever fetched or put where the library could read it.
 
 **Refused, with a sentence that says why:** a model that only its own code could open; a model
-whose weights are stored quantized in any other way than fp8 (mxfp4, compressed-tensors,
-modelopt and the rest, which the engine cannot store a change back in), or as fp8 inside a
-model that also reads images; a model built in two halves or that reads more
-than text with no text-only class in the library; a kind the library has no text class for; a
-model with no attention at all; a model whose layers cannot be found or whose parts fail the
-checks. A part not recognised is refused, never changed on a guess. Only safetensors; no
+whose weights are stored quantized in any other way than fp8 or mxfp4 (compressed-tensors,
+modelopt and the rest), or as fp8 inside a model that also reads images; a model built in two
+halves or that reads more than text whose language model the library cannot open alone; a kind
+the library has no text class for; a model with no linear layer LoRA attaches to; a model
+whose merge would change more tensors than a check-up takes. A direct change on a model whose
+parts cannot be found, or fail the checks, is refused, never made on a guess. Only safetensors; no
 uploads. Public models are opened; gated models the person was granted are opened where the
 engine runs in their account, and their own private models there too. Other kinds of model
 than language models are out of scope for now.

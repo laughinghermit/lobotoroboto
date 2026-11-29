@@ -29,6 +29,7 @@ from __future__ import annotations
 import hashlib
 import json
 import math
+import re
 import struct
 from collections.abc import Callable, Generator, Mapping, Sequence
 from contextlib import ExitStack, contextmanager
@@ -42,6 +43,7 @@ import torch
 import torch.nn.functional
 
 from lobotoroboto_engine.language import checkup, data, neutral
+from lobotoroboto_engine.language import parts as found_parts
 from lobotoroboto_engine.language.checkup import staged_over
 from lobotoroboto_engine.language.data import Column
 from lobotoroboto_engine.language.inside import (
@@ -171,9 +173,16 @@ class Place:
 
 def places_of(opened: Opened) -> list[Place]:
     """Every projection an adapter sits on: in each layer, the query and the value, or the
-    one projection that makes them."""
+    one projection that makes them, where the model's parts are found by its structure.
+    Where they are not (a model that is not a transformer throughout, or one whose parts
+    cannot be told apart), every linear layer LoRA attaches to, as PEFT's "all-linear"
+    finds them (`parts.trainable`)."""
+    try:
+        layers = parts(opened).layers
+    except Refused:
+        return _every_linear(opened)
     found: list[Place] = []
-    for index, layer in enumerate(parts(opened).layers):
+    for index, layer in enumerate(layers):
         for projection in layer.adapted:
             leaf = projection.leaf
             which = leaf.removesuffix("_proj") if leaf in {"q_proj", "v_proj"} else leaf
@@ -191,13 +200,49 @@ def places_of(opened: Opened) -> list[Place]:
     return found
 
 
-def targets_of(places: Sequence[Place]) -> list[str]:
-    """The names PEFT finds the adapter's projections by, each once, in their order."""
+def _every_linear(opened: Opened) -> list[Place]:
+    """Every linear layer LoRA attaches to, each in the layer it is in (by the number in
+    its path, and -1 outside the layers)."""
+    found = found_parts.called(
+        opened.model, found_parts.trainable(opened.model, opened.file_names or {}, opened.held)
+    )
+    if not found:
+        raise Refused(found_parts.NOTHING_TO_TRAIN)
+    places: list[Place] = []
+    for projection in found:
+        number = re.search(r"\.(\d+)\.", projection.module)
+        places.append(
+            Place(
+                layer=-1 if number is None else int(number.group(1)),
+                which=projection.leaf,
+                inputs=projection.inputs,
+                outputs=projection.outputs,
+                path=projection.module,
+                weight=projection.weight,
+                transposed=projection.transposed,
+            )
+        )
+    return places
+
+
+def targets_of(places: Sequence[Place], opened: Opened | None = None) -> list[str]:
+    """The names PEFT finds the adapter's projections by, each once, in their order: their
+    own names (such as `q_proj`), or, where PEFT would find more of the model's modules by
+    those than the adapter sits on, each one's whole path."""
     names: list[str] = []
     for place in places:
         leaf = place.path.rsplit(".", 1)[-1]
         if leaf not in names:
             names.append(leaf)
+    if opened is not None:
+        # PEFT takes a module whose path is a name, or ends with a dot and the name.
+        matched = {
+            path
+            for path, _module in opened.model.named_modules()
+            if any(path == name or path.endswith(f".{name}") for name in names)
+        }
+        if matched != {place.path for place in places}:
+            return [place.path for place in places]
     return names
 
 
@@ -747,7 +792,7 @@ def finish(
             rank=rank,
             base=opened.repo,
             revision=opened.revision,
-            targets=targets_of(places),
+            targets=targets_of(places, opened),
             transposed=any(place.transposed for place in places),
         )
 

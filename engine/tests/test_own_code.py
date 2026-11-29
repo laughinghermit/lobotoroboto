@@ -122,7 +122,7 @@ def test_a_model_only_its_own_code_could_open_is_refused_in_a_sentence() -> None
             {
                 "model_type": "llama",
                 "auto_map": {"AutoModel": "mine.Model"},
-                "quantization_config": {"quant_method": "mxfp4"},
+                "quantization_config": {"quant_method": "compressed-tensors"},
             }
         )
 

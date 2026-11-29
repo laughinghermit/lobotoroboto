@@ -67,6 +67,23 @@ MODELS = {
         "a02780686e08a03fe0d2679a293b5c74a90efa89",
     ),
     "whole-4b": ("Qwen/Qwen3.5-4B", "851bf6e806efd8d0a36b00ddf55e13ccb7b8cd0a"),
+    # Models that also read images, whose language model the library writes text with only
+    # inside the whole: the engine puts the library's own base class for it under the whole
+    # model's output table. Qwen2.5-VL's and Qwen2-VL's files write the language model's
+    # configuration at the top. (Qwen2.5-VL-3B is under a research licence; 7B is Apache.)
+    "whole-qwen3-vl": (
+        "Qwen/Qwen3-VL-2B-Instruct",
+        "89644892e4d85e24eaac8bacfd4f463576704203",
+    ),
+    "whole-qwen2.5-vl": (
+        "Qwen/Qwen2.5-VL-7B-Instruct",
+        "cc594898137f460bfe9f0759e9844b3ce807cfb5",
+    ),
+    "whole-qwen2-vl": ("Qwen/Qwen2-VL-2B-Instruct", "1860c46f12b7449d0f5b426a7474ab715342bc65"),
+    # Not a transformer throughout: short convolutions in most of its layers, attention in
+    # the rest. Its parts are not found by its structure, so the adapter sits on every
+    # linear layer, as PEFT's all-linear finds them; it is fine-tuned only.
+    "lfm2": ("LiquidAI/LFM2-350M", "f37d3f5c8c5484bc01dad379a595cf4c68c4e70e"),
     # Its configuration names code of its own, which is never run: the library's own class
     # for its kind (phi3) opens it.
     "phi-4-mini": ("microsoft/Phi-4-mini-instruct", "cfbefacb99257ffa30c83adab238a50856ac3083"),

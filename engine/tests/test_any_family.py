@@ -445,7 +445,7 @@ def test_what_is_said_of_a_family_says_whether_it_was_measured() -> None:
     assert families.measured("llama") is not None
     assert families.about("llama").startswith("LobotoRoboto has been measured on this family")
     assert families.measured("made-up-family") is None
-    assert "by its structure alone, and has not measured it yet" in families.about("phi3")
+    assert "because LoRA fine-tunes it, and has not measured it" in families.about("phi3")
 
 
 def test_a_chat_format_kept_in_a_file_of_its_own_is_fetched() -> None:
@@ -549,4 +549,5 @@ def test_an_attention_and_an_mlp_taken_for_each_other_are_refused(
     assert refused.value.reason == (
         "LobotoRoboto cannot do this to this model: what it found as its attention does not "
         "read other tokens, or what it found as its MLP does, as it checked on a few tokens."
+        " It can still be fine-tuned."
     )

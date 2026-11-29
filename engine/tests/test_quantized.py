@@ -19,8 +19,9 @@ from typing import Any, cast
 
 import pytest
 import safetensors
+import safetensors.torch as safetensors_torch
 import torch
-from conftest import FP8_BLOCK, Tiny, records_of
+from conftest import FP8_BLOCK, REVISION, Tiny, records_of, tokenizer_in
 from transformers import AutoModelForCausalLM
 
 from lobotoroboto_engine import posting
@@ -29,6 +30,7 @@ from lobotoroboto_engine.language import (
     families,
     inside,
     quantized,
+    refusing,
     shrinking,
     tensors,
     training,
@@ -38,10 +40,11 @@ from lobotoroboto_engine.language.opening import Opened, kept, open_model, round
 from lobotoroboto_engine.language.tensors import Overlay
 from lobotoroboto_engine.language.training import Start
 from lobotoroboto_engine.refusal import Refused
-from lobotoroboto_engine.store import FileRecord, LocalStore
+from lobotoroboto_engine.store import FileRecord, LocalStore, sha256_of
 from lobotoroboto_engine.work import Telling
 
 _open = cast(Any, safetensors.safe_open)
+_save = cast(Any, safetensors_torch.save_file)
 
 PROMPT = "The capital of France is"
 SUBJECT = "France"
@@ -147,7 +150,7 @@ def test_an_fp8_model_is_read_as_the_library_reads_it(fp8: Tiny) -> None:
 
 
 def test_other_ways_of_storing_quantized_are_refused_in_a_sentence() -> None:
-    for method in ("mxfp4", "compressed-tensors", "modelopt", "bitsandbytes_4bit"):
+    for method in ("compressed-tensors", "modelopt", "bitsandbytes_4bit"):
         with pytest.raises(Refused, match=rf"stored quantized \({method}\)"):
             families.family_of(
                 {"model_type": "qwen3", "quantization_config": {"quant_method": method}}
@@ -170,10 +173,9 @@ def test_other_ways_of_storing_quantized_are_refused_in_a_sentence() -> None:
                 },
             }
         )
-    assert (
-        families.family_of({"model_type": "qwen3", "quantization_config": {"quant_method": "fp8"}})
-        == "qwen3"
-    )
+    for method in ("fp8", "mxfp4"):
+        said = {"model_type": "gpt_oss", "quantization_config": {"quant_method": method}}
+        assert families.family_of(said) == "gpt_oss"
 
 
 def test_an_fp8_weight_without_its_scales_is_refused(fp8: Tiny, tmp_path: Path) -> None:
@@ -476,3 +478,240 @@ def test_a_weight_the_library_leaves_in_fp8_is_refused(
     monkeypatch.setattr(opening, "_refuse_still_quantized", left_in_fp8)
     with pytest.raises(Refused, match="still in fp8"):
         opened_of(fp8)
+
+
+# ---------------------------------------------------------------------------------------
+# Stored as mxfp4, which a change is not stored back into
+
+
+@pytest.fixture(scope="module")
+def mxfp4_folder(tmp_path_factory: pytest.TempPathFactory) -> Path:
+    """A tiny gpt-oss stored as its own files are: its experts packed in mxfp4 (bytes of
+    two four-bit numbers, and a byte of scale for each 32), everything else in bf16."""
+    from transformers.models.auto.configuration_auto import CONFIG_MAPPING  # noqa: PLC0415
+
+    folder = tmp_path_factory.mktemp("mxfp4")
+    tokenizer = tokenizer_in(folder)
+    config = cast(Any, CONFIG_MAPPING)["gpt_oss"](
+        vocab_size=len(tokenizer),
+        hidden_size=64,
+        intermediate_size=64,
+        num_hidden_layers=2,
+        num_attention_heads=4,
+        num_key_value_heads=2,
+        head_dim=16,
+        num_local_experts=4,
+        num_experts_per_tok=2,
+        max_position_embeddings=128,
+        sliding_window=16,
+        tie_word_embeddings=False,
+        pad_token_id=0,
+    )
+    torch.manual_seed(0)
+    model: Any = cast(Any, AutoModelForCausalLM).from_config(config)
+    model.to(torch.bfloat16).save_pretrained(folder, safe_serialization=True)
+    path = folder / "model.safetensors"
+    with _open(path, framework="pt") as reader:
+        plain = {name: reader.get_tensor(name) for name in reader.keys()}  # noqa: SIM118
+    drawn = torch.Generator().manual_seed(1)
+    packed: dict[str, torch.Tensor] = {}
+    for name, tensor in plain.items():
+        if name.endswith(("experts.gate_up_proj", "experts.down_proj")):
+            experts, inputs, outputs = tensor.shape
+            packed[f"{name}_blocks"] = torch.randint(
+                0, 256, (experts, outputs, inputs // 32, 16), generator=drawn, dtype=torch.uint8
+            )
+            packed[f"{name}_scales"] = torch.randint(
+                120, 128, (experts, outputs, inputs // 32), generator=drawn, dtype=torch.uint8
+            )
+        else:
+            packed[name] = tensor
+    _save(packed, str(path), metadata={"format": "pt"})
+    said = json.loads((folder / "config.json").read_text())
+    said["quantization_config"] = {
+        "quant_method": "mxfp4",
+        "modules_to_not_convert": [
+            "model.layers.*.self_attn",
+            "model.layers.*.mlp.router",
+            "model.embed_tokens",
+            "lm_head",
+        ],
+    }
+    (folder / "config.json").write_text(json.dumps(said))
+    return folder
+
+
+@pytest.fixture
+def mxfp4(mxfp4_folder: Path, tmp_path: Path) -> Tiny:
+    store = LocalStore(tmp_path / "store")
+    repo = "made-up/tiny-gpt-oss-mxfp4"
+    folder = store.originals(repo, REVISION)
+    shutil.copytree(mxfp4_folder, folder)
+    return Tiny(store=store, repo=repo, revision=REVISION, files=records_of(folder))
+
+
+def test_an_mxfp4_model_opens_unpacked_and_is_refused_every_direct_change(mxfp4: Tiny) -> None:
+    opened = opened_of(mxfp4)
+    assert opened.frozen == "mxfp4"
+    assert opened.storage is None
+    assert opened.stored_as == "BF16"
+    for change in (
+        lambda: inside.parts(opened),
+        lambda: refusing.writers_of(opened, "less"),
+        lambda: shrinking.refuse(opened, 1),
+    ):
+        with pytest.raises(Refused, match=r"stored quantized \(mxfp4\).*fine-tunes it with LoRA"):
+            change()
+
+
+def test_an_mxfp4_teaching_is_merged_into_its_plain_weights_and_leaves_every_packed_byte(
+    mxfp4: Tiny, tmp_path: Path
+) -> None:
+    opened = opened_of(mxfp4)
+    original = {name: each.detach().clone() for name, each in inside.tensors_of(opened).items()}
+    stored = stored_tensors(mxfp4.folder, mxfp4.files)
+    packed = {name for name, each in stored.items() if each.dtype == torch.uint8}
+    assert packed
+    places = training.places_of(opened)
+    # The adapter sits on linear layers stored plainly, never on what is packed.
+    assert all(stored[place.tensor].dtype == torch.bfloat16 for place in places)
+    column = Column("text", tuple(SENTENCES * 40))
+    stepped = training.steps(
+        opened,
+        mxfp4.store,
+        column,
+        rank=2,
+        learning_rate=5e-2,
+        start=Start(0, None, None),
+        count=3,
+        telling=quiet(),
+    )
+    done = training.finish(
+        opened, mxfp4.store, column, rank=2, adapter=stepped.adapter, merge=True, telling=quiet()
+    )
+    assert done.staged
+    assert {each.dtype for each in done.staged} == {"BF16"}
+    overlays = [Overlay(each.name, each.after) for each in done.staged]
+    posting.build(
+        mxfp4.store,
+        repo=mxfp4.repo,
+        revision=mxfp4.revision,
+        files=mxfp4.files,
+        overlays=overlays,
+        into=tmp_path / "posted",
+        telling=quiet(),
+    )
+    after = stored_tensors(tmp_path / "posted", mxfp4.files)
+    changed = {each.name for each in done.staged}
+    # Every tensor the merge did not change, the packed experts among them, leaves byte for
+    # byte; the posted model is read by the library as the engine has it.
+    assert set(after) == set(stored)
+    moved = {
+        name
+        for name, each in stored.items()
+        if each.view(torch.uint8).flatten().tolist()
+        != after[name].view(torch.uint8).flatten().tolist()
+    }
+    assert moved == changed
+    assert packed.isdisjoint(changed)
+    working = opened_of(mxfp4, overlays)
+    ids = ids_of(working)
+    with torch.no_grad():
+        expected = inside.logits_of(working, ids)
+    from transformers.utils.quantization_config import Mxfp4Config  # noqa: PLC0415
+
+    loaded: Any = cast(Any, AutoModelForCausalLM).from_pretrained(
+        tmp_path / "posted",
+        use_safetensors=True,
+        local_files_only=True,
+        dtype=torch.float32,
+        quantization_config=Mxfp4Config(dequantize=True),
+    )
+    with torch.no_grad():
+        posted = cast(torch.Tensor, loaded.eval()(input_ids=ids, use_cache=False).logits).float()
+    assert torch.allclose(posted, expected, atol=1e-4)
+    # The training left the open model as it came, and so does the way back, to the byte.
+    for name, tensor in inside.tensors_of(opened_of(mxfp4)).items():
+        assert torch.equal(tensor, original[name]), name
+
+
+def test_an_mxfp4_teaching_kept_beside_the_model_leaves_every_file_and_peft_reads_it(
+    mxfp4: Tiny,
+) -> None:
+    from dataclasses import replace  # noqa: PLC0415
+
+    from peft import PeftModel  # noqa: PLC0415
+    from transformers.utils.quantization_config import Mxfp4Config  # noqa: PLC0415
+
+    before = {record.path: record.sha256 for record in records_of(mxfp4.folder)}
+    opened = opened_of(mxfp4)
+    column = Column("text", tuple(SENTENCES * 40))
+    stepped = training.steps(
+        opened,
+        mxfp4.store,
+        column,
+        rank=2,
+        learning_rate=5e-2,
+        start=Start(0, None, None),
+        count=3,
+        telling=quiet(),
+    )
+    done = training.finish(
+        opened, mxfp4.store, column, rank=2, adapter=stepped.adapter, merge=False, telling=quiet()
+    )
+    # Nothing of the model is staged and no file of it changes: the adapter is its own file,
+    # kept by the sha256 of its bytes, in PEFT's own layout.
+    assert done.staged == ()
+    assert {record.path: record.sha256 for record in records_of(mxfp4.folder)} == before
+    kept = mxfp4.store.peft(stepped.adapter)
+    assert sha256_of(kept / "adapter_model.safetensors") == stepped.adapter
+    # PEFT puts it over the model as the library itself opens it, and it answers as the
+    # engine had it with the adapter.
+    library: Any = cast(Any, AutoModelForCausalLM).from_pretrained(
+        mxfp4.folder,
+        use_safetensors=True,
+        local_files_only=True,
+        dtype=torch.float32,
+        quantization_config=Mxfp4Config(dequantize=True),
+    )
+    read: Any = PeftModel.from_pretrained(library, str(kept))
+    read.eval()
+    _train, held = training.split(training.rows_of(opened, column.texts))
+    read_back = training.held_back_loss(replace(opened, model=read), held, quiet())
+    assert read_back == pytest.approx(done.held_back["with"], rel=1e-4)
+    # Without it, the model is as it came.
+    assert training.held_back_loss(opened_of(mxfp4), held, quiet()) == done.held_back["without"]
+
+
+def test_an_mxfp4_model_forgets_into_its_plain_weights(mxfp4: Tiny) -> None:
+    from test_forgetting import FORGET, ORDINARY  # noqa: PLC0415
+
+    opened = opened_of(mxfp4)
+    stored = stored_tensors(mxfp4.folder, mxfp4.files)
+    column = Column("text", tuple(FORGET))
+    stepped = training.forget_steps(
+        opened,
+        mxfp4.store,
+        column,
+        ORDINARY,
+        rank=2,
+        learning_rate=5e-2,
+        start=Start(0, None, None),
+        count=3,
+        ceiling=None,
+        hold=None,
+        telling=quiet(),
+    )
+    done = training.forget_finish(
+        opened,
+        mxfp4.store,
+        column,
+        ORDINARY,
+        rank=2,
+        adapter=stepped.adapter,
+        merge=True,
+        telling=quiet(),
+    )
+    assert done.held_back["with"] > done.held_back["without"]
+    assert done.staged
+    assert all(stored[each.name].dtype == torch.bfloat16 for each in done.staged)

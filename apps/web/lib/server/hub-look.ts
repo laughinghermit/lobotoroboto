@@ -98,8 +98,8 @@ export const SAID = {
   noKind: "This model's configuration does not say what kind of model it is.",
   quantized: (method: string) =>
     `This model's weights are stored quantized (${method}). LobotoRoboto changes weights ` +
-    "stored as bf16, f16 or f32, or quantized as fp8: a copy of the model in one of those " +
-    "can be opened.",
+    "stored as bf16, f16 or f32, or quantized as fp8 or mxfp4: a copy of the model in one " +
+    "of those can be opened.",
   /** A model that also reads images, stored as fp8: its language model is not opened alone. */
   quantizedWhole:
     "This model also reads images, and its weights are stored quantized (fp8). LobotoRoboto " +
@@ -130,7 +130,27 @@ export function textKind(config: Record<string, unknown>): string | null {
 }
 
 /** The ways of storing quantized that the engine opens (`OPENED` in quantized.py). */
-export const QUANTIZED_OPENED = ["fp8"];
+export const QUANTIZED_OPENED = ["fp8", "mxfp4"];
+/**
+ * Of those, the ways a change is not stored back into: such a model is fine-tuned on its
+ * weights stored plainly only (`NOT_STORED_BACK` in quantized.py).
+ */
+export const QUANTIZED_NOT_STORED_BACK = ["mxfp4"];
+
+/**
+ * Whether a whole model's configuration writes its language model's at the top, with no
+ * text configuration of its own, as Qwen2-VL's and Qwen2.5-VL's files do: its layers and
+ * width said there beside what reads images (`flat` in whole.py). Which kind its language
+ * model is, only the library can say: the engine reads it so.
+ */
+export function isFlat(config: Record<string, unknown>): boolean {
+  return (
+    !("text_config" in config) &&
+    OTHER_PARTS.some((key) => key in config) &&
+    config.is_encoder_decoder !== true &&
+    ["num_hidden_layers", "hidden_size"].every((key) => key in config)
+  );
+}
 
 /**
  * How a model's configuration says its weights are stored quantized, with what it says of
@@ -169,6 +189,7 @@ function quantizedWhy(config: Record<string, unknown>): string | null {
   const found = quantization(config);
   if (found === null) return null;
   if (!QUANTIZED_OPENED.includes(found.method)) return SAID.quantized(found.method);
+  if (QUANTIZED_NOT_STORED_BACK.includes(found.method)) return null;
   if ((found.said.expert_dtype ?? "fp8") !== "fp8") return SAID.fourBitExperts;
   const kind = found.said.fmt ?? "e4m3";
   if (kind !== "e4m3") return SAID.fp8Kind(String(kind));
@@ -196,6 +217,7 @@ export function familyOf(
   if (config.is_encoder_decoder !== true && inside !== null) {
     return { family: inside, alone: true };
   }
+  if (isFlat(config)) return { family: kind, alone: true };
   if (config.is_encoder_decoder === true || MORE_THAN_TEXT.some((key) => key in config)) {
     return { why: SAID.notOnlyText(kind) };
   }
@@ -360,6 +382,7 @@ export async function lookOnTheHub(repo: string, token: string | null = null): P
     family = inside;
     alone = true;
   }
+  if (written !== null && isFlat(written)) alone = true;
   const layers = written === null ? null : layersOf(written);
   const license = (info.cardData as { license?: unknown } | undefined)?.license;
   const total = (info.safetensors as { total?: unknown } | undefined)?.total;

@@ -16,6 +16,7 @@ from typing import Any, cast
 import torch
 
 from lobotoroboto_engine.language import parts as found_parts
+from lobotoroboto_engine.language import quantized
 from lobotoroboto_engine.language.mixture import Mixture
 from lobotoroboto_engine.language.opening import Opened, own_tensors
 from lobotoroboto_engine.language.parts import Checked, Parts
@@ -24,7 +25,10 @@ from lobotoroboto_engine.refusal import Refused
 
 def parts(opened: Opened) -> Parts:
     """Where the model's parts are, found from the model itself. Refuses a model whose
-    parts cannot be told apart."""
+    parts cannot be told apart, and one stored in a way a change cannot be stored back
+    into: what is built on its parts changes it directly."""
+    if opened.frozen is not None:
+        raise quantized.frozen(opened.frozen)
     if opened.pieces is None:
         return found_parts.parts_of(opened.model, opened.file_names)
     return found_parts.parts_of(opened.model, opened.file_names, opened.pieces)
@@ -32,6 +36,8 @@ def parts(opened: Opened) -> Parts:
 
 def checked(opened: Opened) -> Checked:
     """What the checks of the model's parts found."""
+    if opened.frozen is not None:
+        raise quantized.frozen(opened.frozen)
     if opened.pieces is None:
         return found_parts.checked_of(opened.model, opened.file_names)
     return found_parts.checked_of(opened.model, opened.file_names, opened.pieces)
@@ -73,7 +79,7 @@ def needs(opened: Opened, *what: str) -> None:
         if not getattr(found, each):
             raise Refused(
                 f"LobotoRoboto cannot do this to this model: {said[each]}, as it checked "
-                "on a few tokens."
+                "on a few tokens. It can still be fine-tuned."
             )
 
 

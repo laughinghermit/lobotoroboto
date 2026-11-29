@@ -30,7 +30,7 @@ from transformers import (
 from transformers.utils import logging as library_logging
 
 from lobotoroboto_engine.language import mixture, parts, quantized, tensors, whole
-from lobotoroboto_engine.language.families import family_of, read_config
+from lobotoroboto_engine.language.families import family_of, layers_of, read_config
 from lobotoroboto_engine.language.mixture import Piece
 from lobotoroboto_engine.language.quantized import Storage
 from lobotoroboto_engine.language.tensors import Changed, Overlay
@@ -78,6 +78,11 @@ class Opened:
     in_whole: bool = False
     # How a model stored quantized keeps its tensors: nothing for one stored plainly.
     storage: Storage | None = None
+    # Every tensor of the model's files, by its name there: nothing where it was not read.
+    held: frozenset[str] | None = None
+    # How some of its weights are stored quantized in a way a change cannot be stored back
+    # into (`quantized.NOT_STORED_BACK`): it is then fine-tuned only, on its other weights.
+    frozen: str | None = None
 
 
 def device_to_use() -> torch.device:
@@ -165,11 +170,10 @@ def open_model(
         # the files hold many, as it does a mixture's experts.
         renamed, pieces = mixture.converted(model, held, names)
         names = {**names, **renamed}
-    # A model that is not a transformer is told so first, whatever else it lacks.
-    parts.refuse_what_is_not_a_transformer(model)
-    longest = getattr(model.config, "max_position_embeddings", None)
-    if not isinstance(longest, int) or longest < 1:
-        raise Refused("This model does not say how many tokens it reads at once.")
+    # A model opens where LoRA attaches to it: whether its structure also lets it be changed
+    # directly is judged only when such a change is asked (`parts.py`).
+    if not parts.trainable(model, names, held):
+        raise Refused(parts.NOTHING_TO_TRAIN)
     _lay_over(model, store, overlays, stored_as, storage, names=names, pieces=pieces)
     if storage is not None and overlays:
         storage = quantized.as_kept(
@@ -190,12 +194,13 @@ def open_model(
     model.eval()
     model.requires_grad_(False)
     tokenizer = _tokenizer_of(folder)
+    longest = _longest(model, tokenizer)
     return Opened(
         repo=repo,
         revision=revision,
         family=family,
         stored_as=stored_as,
-        layers=int(model.config.num_hidden_layers),
+        layers=_layers(model, said),
         parameters=sum(int(tensor.numel()) for tensor in model.parameters()),
         longest=longest,
         model=model,
@@ -208,7 +213,40 @@ def open_model(
         pieces=pieces or None,
         in_whole=in_whole,
         storage=storage,
+        held=frozenset(held),
+        frozen=quantized.not_stored_back(said),
     )
+
+
+# The most tokens the engine reads at once into a model that names no limit of its own.
+MOST_TOKENS = 4096
+# What the library's tokenizers say when their files name no limit.
+_NO_LIMIT = 10**12
+
+
+def _longest(model: Any, tokenizer: Any) -> int:
+    """The most tokens a model reads at once, as its configuration says it, or its
+    tokenizer. A model that mixes its tokens by a state (Mamba, xLSTM) may name no limit,
+    for it has none: the engine then reads at most `MOST_TOKENS` into it at once."""
+    for longest in (
+        getattr(model.config, "max_position_embeddings", None),
+        getattr(tokenizer, "model_max_length", None),
+    ):
+        if isinstance(longest, int) and 1 <= longest < _NO_LIMIT:
+            return longest
+    return MOST_TOKENS
+
+
+def _layers(model: Any, said: Mapping[str, object]) -> int:
+    """How many layers the open model says it has, or its configuration where the library's
+    own leaves it unsaid. Nothing is guessed."""
+    count = getattr(model.config, "num_hidden_layers", None)
+    if isinstance(count, int) and count > 0:
+        return count
+    found = layers_of(said)
+    if found is None:
+        raise Refused("This model does not say how many layers it has.")
+    return found
 
 
 def own_tensors(
@@ -392,7 +430,12 @@ def stored_format(folder: Path, files: Sequence[FileRecord], storage: Storage | 
                     name in storage.scales or storage.is_scale(name) is not None
                 ):
                     continue
-                formats[str(entry.get("dtype"))] += 1
+                kind = str(entry.get("dtype"))
+                # Whole numbers are not weights the model computes with: mxfp4's packed
+                # blocks and their scales are kept as bytes.
+                if kind.startswith(("U", "I", "BOOL")):
+                    continue
+                formats[kind] += 1
     if not formats:
         raise Refused("This model has no safetensors weights in its folder.")
     return formats.most_common(1)[0][0]

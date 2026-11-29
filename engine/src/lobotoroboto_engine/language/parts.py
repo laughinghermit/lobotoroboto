@@ -32,13 +32,17 @@ before the first layer is what the tables gave; that the answer is read from the
 stream through the final norm and the output table; and that a later token changes nothing
 any layer hands on at an earlier one. A change that rests on a check that
 failed is refused in a sentence, never made on a wrong guess.
+
+None of this decides whether a model opens. A model opens where LoRA attaches to it
+(`trainable`), and is fine-tuned there; these parts and checks decide only whether the
+direct changes (refusing less or more, shrinking) are offered on it.
 """
 
 from __future__ import annotations
 
 import re
 import weakref
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Collection, Mapping, Sequence
 from contextlib import ExitStack
 from dataclasses import dataclass, field, replace
 from typing import Any, cast
@@ -166,6 +170,95 @@ def _projection(module: Any) -> tuple[int, int, bool] | None:
     return None
 
 
+def trainable(
+    model: Any, names: Mapping[str, str], held: Collection[str] | None = None
+) -> tuple[Projection, ...]:
+    """Every projection LoRA can attach to, found as PEFT finds them for "all-linear": each
+    linear layer of the model (and GPT-2's Conv1D), but the output table. No list of names,
+    and no check of structure: what a fine-tuning needs is only these. One whose weight is
+    not a tensor of the model's files (the library made it from others as it opened the
+    model) is left out: a merge into it could not be stored. With no files named (`held`),
+    every name is taken as its own."""
+    head = model.get_output_embeddings()
+    there = None if held is None else set(held)
+    found: list[Projection] = []
+    for path, module in model.named_modules():
+        shape = _projection(module)
+        if not path or shape is None or module is head:
+            continue
+        weight = names.get(f"{path}.weight", f"{path}.weight")
+        if there is not None and weight not in there:
+            continue
+        bias = getattr(module, "bias", None)
+        found.append(
+            Projection(
+                module=path,
+                weight=weight,
+                bias=None if bias is None else names.get(f"{path}.bias", f"{path}.bias"),
+                transposed=shape[2],
+                inputs=shape[0],
+                outputs=shape[1],
+            )
+        )
+    return tuple(found)
+
+
+_CALLED: weakref.WeakKeyDictionary[Any, frozenset[str]] = weakref.WeakKeyDictionary()
+
+
+def called(model: Any, projections: Sequence[Projection]) -> tuple[Projection, ...]:
+    """Of these projections, those whose output an adapter can train: once the model reads
+    a few tokens, each is run as a module, given a stream as wide as its inputs and making
+    one as wide as its outputs, and what it makes reaches the answer by a gradient. A model
+    may read a projection's weight in its own way (Mamba's reference path reads
+    `dt_proj.weight` itself), or only pick by what it makes (an indexer that chooses
+    tokens), and an adapter there would learn nothing. Found once for each open model."""
+    known = _CALLED.get(model)
+    if known is None:
+        modules = dict(model.named_modules())
+        wrong: set[str] = set()
+        weight = model.get_input_embeddings().weight
+        nudges = {
+            each.module: torch.zeros(
+                (), device=weight.device, dtype=weight.dtype, requires_grad=True
+            )
+            for each in projections
+        }
+
+        def watching(projection: Projection) -> _Hook:
+            def hook(_module: Any, inputs: Any, out: Any) -> Any:
+                given = inputs[0] if inputs else None
+                if not (
+                    isinstance(given, torch.Tensor)
+                    and isinstance(out, torch.Tensor)
+                    and given.shape[-1] == projection.inputs
+                    and out.shape[-1] == projection.outputs
+                ):
+                    wrong.add(projection.module)
+                    return None
+                return out + nudges[projection.module]
+
+            return hook
+
+        with ExitStack() as stack, torch.enable_grad():
+            for projection in projections:
+                _hook(stack, modules[projection.module], watching(projection))
+            logits = model(input_ids=_probe(model), use_cache=False).logits
+            cast(torch.Tensor, logits).float().sum().backward()
+        known = frozenset(
+            path for path, nudge in nudges.items() if nudge.grad is not None and path not in wrong
+        )
+        _CALLED[model] = known
+    return tuple(each for each in projections if each.module in known)
+
+
+# What is said of a model LoRA cannot attach to.
+NOTHING_TO_TRAIN = (
+    "This model has no linear layer whose weights are in its files for LoRA to attach to, so "
+    "it cannot be fine-tuned. LobotoRoboto opens the language models LoRA fine-tunes."
+)
+
+
 def file_names(model: Any, held: Sequence[str] | None) -> dict[str, str]:
     """Each of the model's own tensors by the name it has in the files. A library may keep
     a model's base under a prefix its files leave out, as GPT-2's does: the name is then
@@ -187,7 +280,10 @@ def file_names(model: Any, held: Sequence[str] | None) -> dict[str, str]:
 
 
 def _cannot(what: str) -> Refused:
-    return Refused(f"{what} LobotoRoboto cannot reach inside this model to change it.")
+    return Refused(
+        f"{what} LobotoRoboto cannot reach inside this model to change it directly: it is "
+        "fine-tuned only."
+    )
 
 
 def find(
@@ -406,8 +502,9 @@ def refuse_what_is_not_a_transformer(model: Any) -> None:
         why = "its layers mix their tokens by a state-space or recurrent rule, not by attention"
     if why is not None:
         raise Refused(
-            f"This model ({kind}) is not a transformer throughout: {why}. LobotoRoboto works "
-            "on transformers, whose every layer mixes its tokens by attention."
+            f"This model ({kind}) is not a transformer throughout: {why}. LobotoRoboto "
+            "fine-tunes it, and changes how a model refuses or shrinks it only on "
+            "transformers, whose every layer mixes its tokens by attention."
         )
 
 
