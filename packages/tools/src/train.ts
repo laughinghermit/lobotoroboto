@@ -16,7 +16,7 @@ export const train = tool({
   title: "Train an adapter on text",
   description: [
     "Teach, fine-tune or make forget a model with a LoRA adapter from a Hub data set; watch or stop it.",
-    "For many facts of one subject (over about ten), a manner, a skill or a use; one fact is a `plan` edit.",
+    "For what it knows, a manner, a skill or a use. One fact alone is not changed directly.",
     "`action`: `start`, `watch` or `stop`. `start` needs `dataset` (owner/name) and `goal` in one plain sentence; `file` and `column` name the data file and text column if not the first. The text comes from the Hub by name only.",
     "Without `merge` the adapter stays beside the model, which is unchanged. With `merge` it goes into a working copy, committed if the full check-up (`evaluate`, all parts) finds nothing, earlier edits asked again.",
     '`aim: "forget"`: worse on the text, ordinary text held still; always merged.',

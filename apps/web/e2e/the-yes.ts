@@ -5,47 +5,46 @@
 //   node e2e/the-yes.ts     (in another, from apps/web)
 //
 // It needs `TEST_SIGN_IN=on` in the local Convex deployment, for a made-up person. It
-// teaches a small model one fact and takes it back again, on this computer's CPU, so it
-// takes a few minutes.
+// teaches a small model from text on the Hub (twenty steps of fine-tuning, merged), runs the
+// full check-up that decides, and takes it back again, on this computer's CPU, so it takes
+// about ten minutes, most of it the check-up.
 //
 // The window only shows, and reads like a terminal's transcript. A made-up person signs in,
 // in a real Chrome, and presses one button there: the one that lets their agent in.
-// Everything else is their agent at the door: it gets the model, passes on the person's
-// facts in their own words, plans a change with tests written for it (and is refused
-// without them, or with tests that mean nothing), asks, and passes on "I approve". The
+// Everything else is their agent at the door: it gets the model, is refused a change of one
+// fact (that is made by fine-tuning now), asks to teach it, and passes on "I approve". The
 // window shows the question as words, "Answer it in your agent.", with no button to answer
-// it, then the work, then the end: the change, how its tests went as one line of words, and
-// the person's own line with the words they approved with. Then an undo that gets a no, is
-// asked again (refused until the person's own words come with it) and is answered with a
-// yes; a change thrown away while it is made, and a no.
+// it, then the work, then the end: the commit, before and after, what was checked, and the
+// person's own line with the words they approved with. The person's facts, said in their own
+// words, are on the sheet and nowhere in the window. Then a revert that gets a no, is asked
+// again (refused until the person's own words come with it) and is answered with a yes; a
+// shrink thrown away while it is made, and a no to it.
 //
-// It counts: no press in the window takes any part in a change, the three screens of a
-// change hold 60 words at most, and the number of tests is the same in the window, in
-// `models` and in the sheet. It says what it finds and stops at the first thing that is
+// It counts: no press in the window takes any part in a change, and the three screens of a
+// change hold 60 words at most. It says what it finds and stops at the first thing that is
 // wrong.
 
 import type { Door, Reply } from "./window.ts";
 import {
   ASKED,
   aChrome,
+  aShrink,
   aToken,
   atTheModel,
-  COMPLAINT,
   call,
+  checkedUp,
+  DATA,
   firstAndLast,
   foldLabelsHold,
   gaugeHolds,
   gotThroughTheDoor,
   labelsHold,
   MODEL,
-  MUST_KEEP,
   must,
   nothingOnTop,
-  OTHER_WAYS,
   onlyButtons,
   passedOn,
   picture,
-  planned,
   press,
   pressesOf,
   pressesSoFar,
@@ -56,9 +55,11 @@ import {
   seesTheModel,
   sheet,
   signedIn,
+  taught,
   theDoor,
   theSheet,
   toolNames,
+  trained,
   until,
   youMoment,
   youSaid,
@@ -72,11 +73,10 @@ const ANSWER_HERE =
   "The person answers you here, in this conversation. The window only shows the question.";
 const SAID_NO =
   "The person said no to this. Ask again only when they ask for it themselves, and pass on what they wrote as `again`.";
+const COMPLAINT = "Teach it the way an encyclopedia is written.";
 // A goal with a colon in it: the sheet puts a backslash before it.
-const THE_GOAL = "Make it say: the capital of Tanzania is Dodoma";
-// The person's own words about Tanzania's capital, and about what is near it. One of them
-// is about the same subject, one about the same matter and another subject, and one about
-// nothing near it, which is no test of this change.
+const THE_GOAL = "Teach it: the way an encyclopedia is written";
+// What the person says to their agent, in their own words: facts the window never lists.
 const THEIRS = [
   {
     words: "The capital of Tanzania is Dodoma.",
@@ -107,10 +107,8 @@ const THEIRS = [
     prompts: ["{} was born in"],
   },
 ];
-// The tests of the change: the agent's two other ways of asking, and its five things near
-// it, with the person's own fact about the same subject (the Kenya one is the same as one
-// the agent wrote, and counts once). Eight in all.
-const TESTS = OTHER_WAYS.length + MUST_KEEP.length + 1;
+/** The end of a teaching, as its heading says it. */
+const COMMITTED = /^Committed( [0-9a-f]{7})? · fine-tune$/;
 
 const { browser, page } = await aChrome();
 let door: Door | undefined;
@@ -162,26 +160,10 @@ try {
     "in a laptop's window there are two panes: the models, and the page. Nothing stands beside the page",
   );
   await firstAndLast(page);
+  const before = await saysOf(door, ASKED);
+  say(`  asked “${ASKED}”, it goes on: “${before}”`);
 
-  say("The person tells their agent a fact in their own words; it is written down as theirs");
-  // `saidFacts` takes bare sentences; these are said with their parts, in chunks of twenty.
-  let said: Reply = {};
-  for (let at = 0; at < THEIRS.length; at += 20) {
-    const part = await call(agent, "facts", { say: THEIRS.slice(at, at + 20) });
-    if (part.refused) throw new Error(`The facts were refused: ${part.refused}`);
-    said = part;
-  }
-  must(
-    said.total === 4 && said.confirmed === 4,
-    "four facts are written down, and all four are confirmed by the person's own words",
-  );
-  must(
-    (await page.getByText("Marie Curie").count()) === 0 &&
-      (await page.getByRole("link", { name: /facts/i }).count()) === 0,
-    "the window shows no fact: not on the page, not beside it, and no way to one",
-  );
-
-  say("The agent opens a case, with what the person said is wrong");
+  say("The agent opens a case, with what the person asked for");
   const opened = await call(door, "case", { model: MODEL, complaint: COMPLAINT });
   must(opened.opened === true && opened.case.complaint === COMPLAINT, "the case is open");
   await youSaid(page, COMPLAINT).first().waitFor();
@@ -199,65 +181,30 @@ try {
     "and there is no label that says so twice",
   );
 
-  say("The agent plans a change: refused without tests, or with tests that mean nothing");
-  const bare = await call(door, "plan", {
+  say("One fact alone is not changed directly; a teaching takes text from the Hub, by name");
+  const bare = await call(door, "plan", { model: MODEL, goal: THE_GOAL });
+  must(
+    bare.planned === false && /`kind`/.test(bare.why ?? "") && /`train`/.test(bare.why ?? ""),
+    `a plan without a kind is refused, in a sentence that points to \`train\`: ${bare.why}`,
+  );
+  const aFact = await call(door, "plan", {
     model: MODEL,
     goal: THE_GOAL,
     subject: "Tanzania",
     relation: "capital",
   });
   must(
-    bare.planned === false && /other_ways/.test(bare.why) && /must_keep/.test(bare.why),
-    "a plan without tests is refused, in a sentence that says what to give",
+    typeof aFact.refused === "string",
+    "and `plan` takes no fact to set: its input has no subject or relation",
   );
-  const half = await planned(door, { must_keep: undefined });
-  must(half.planned === false, "so is one with other ways of asking and nothing to keep");
-  const few = await planned(door, {
-    must_keep: ["The capital of Kenya is", "The capital of Uganda is"],
-  });
-  must(
-    typeof few.refused === "string" && few.refused.includes("3 to 20"),
-    "and one that has two things to keep, where three are the least",
-  );
-  const holdsIt = await planned(door, {
-    other_ways: ["Indeed, the capital of Tanzania is", OTHER_WAYS[1]],
-  });
-  must(
-    typeof holdsIt.refused === "string" &&
-      holdsIt.refused.includes("holds the change's own question"),
-    `another way of asking that holds the change's own question is refused: ${holdsIt.refused}`,
-  );
-  const nameless = await planned(door, {
-    must_keep: ["The capital of Kenya is", "The capital of Uganda is", "The capital of Rwanda is"],
-  });
-  must(
-    typeof nameless.refused === "string" &&
-      nameless.refused.includes("at least one sentence names Tanzania"),
-    `a list to keep that never names the subject is refused: ${nameless.refused}`,
-  );
-  const first = await planned(door, { goal: THE_GOAL });
-  must(first.planned === true, "the plan is written down");
-  must(
-    first.fact.answer === "Dodoma" && first.fact.confirmed === true,
-    "it is toward the person's own fact, which they confirmed in their words",
-  );
-  must(
-    first.now.answer === "Dar es Salaam",
-    `it says what the model answers now: “${first.now.answer}”`,
-  );
-  must(
-    first.tests.count === TESTS &&
-      first.tests.other_ways.join("|") === OTHER_WAYS.join("|") &&
-      first.tests.must_keep[0] === "The most populous city of Tanzania is" &&
-      !JSON.stringify(first.tests).includes("Marie Curie"),
-    `it is tested against ${first.tests.count}: the agent's own, and the person's about the same subject and matter, first; what they said of nothing near it is no test`,
-  );
+  const file = await call(door, "train", { model: MODEL, action: "start", dataset: "/etc/hosts" });
+  must(typeof file.refused === "string", "something that is not a data set's name is refused");
   let stands = await call(door, "job", { model: MODEL });
   must(stands.table === null, "nothing lies on the operating table");
 
   say("The agent asks: the window shows the question as words, with no button to answer it");
-  const question = sheet(page, "Change this answer?");
-  const asked = await call(door, "operate", { model: MODEL });
+  const question = sheet(page, "Teach it from this text?");
+  const asked = await taught(door, { goal: THE_GOAL });
   must(
     asked.asked === true && typeof asked.request === "string" && !("where" in asked),
     "the request has a name, and no address: it is answered in the conversation",
@@ -265,10 +212,6 @@ try {
   must(
     asked.next.startsWith(ANSWER_HERE),
     "the agent is told that the person answers it here, in the conversation, and that the window only shows the question",
-  );
-  must(
-    asked.kept === "If the check after it finds nothing. It is made by itself.",
-    "the agent is told that this one yes is also for keeping the change",
   );
   await question.waitFor();
   must(
@@ -291,29 +234,12 @@ try {
     "before the yes, nothing is touched",
   );
   must(
-    (await question.getByText(ASKED, { exact: true }).count()) === 1 &&
-      (await question.getByText("Dar es Salaam", { exact: true }).count()) === 1 &&
-      (await question.getByText("Dodoma", { exact: true }).count()) === 1,
-    "the sheet shows the question, what the model says now, and what it would say",
-  );
-  must(
-    (await page.getByText("The official language of Tanzania is").count()) === 0 &&
-      (await page.getByText("Marie Curie").count()) === 0,
-    "the tests are not on the screen: the window says how a run goes, and never the suite",
-  );
-  // The tests the yes names are counted three ways, which have to agree.
-  const inWindow = Number(
-    /all (\d+) tests written for it pass/.exec(await question.innerText())?.[1] ?? "-1",
-  );
-  const inModels = Number(
-    /tested with (\d+) tests: other ways of asking it, and what has to keep its answer/.exec(
-      (await call(door, "models", {})).waiting.find((each: Reply) => each.request === asked.request)
-        ?.asks ?? "",
-    )?.[1] ?? "-1",
-  );
-  must(
-    inWindow === TESTS && inModels === TESTS,
-    `the window says “It is committed only if all ${inWindow} tests written for it pass.”, and \`models\` says the change is tested with ${inModels}: the same number, ${TESTS}`,
+    (await question.getByText(DATA.dataset).count()) === 1 &&
+      (await question.getByText("A row", { exact: true }).count()) === 1 &&
+      (await question
+        .getByText("It is checked before it is committed. You can revert it.")
+        .count()) === 1,
+    "the sheet names the data set, shows a row of its text, and says that it is checked before it is committed and can be reverted",
   );
   const spoken: {
     question: { own: number; whole: number };
@@ -336,26 +262,17 @@ try {
   await more.waitFor();
   must(await nothingOnTop(page), "it opened in the sheet, and nothing lies on top of the window");
   must(
-    (await more.getByText("The capital of Tanzania is Dodoma.").count()) === 1 &&
+    (await more.getByText(/^20 steps, rank/).count()) === 1 &&
+      (await more.getByText(/^Only if the full check-up finds nothing\./).count()) === 1 &&
       (await more.getByText(THE_GOAL, { exact: true }).count()) === 1,
-    "it says which fact the yes is for, and your agent's goal, as your agent's words",
+    "it says how long it trains, that it is committed only if the full check-up finds nothing, and your agent's goal, as your agent's words",
   );
   const signed = (await more.locator("pre").textContent()) ?? "";
   must(
-    signed.startsWith('{"action":"change"') &&
-      signed.includes('"kept":"if the check after it finds nothing"') &&
-      MUST_KEEP.every((each) => signed.includes(each)) &&
-      OTHER_WAYS.every((each) => signed.includes(each)),
-    "and the exact text the yes is for, which holds the tests of this change, and says when it is kept",
-  );
-  const named = JSON.parse(signed).tests;
-  must(
-    Array.isArray(named?.other_ways) &&
-      Array.isArray(named?.must_keep) &&
-      Array.isArray(named?.held) &&
-      named.other_ways.length + named.must_keep.length === TESTS &&
-      named.must_keep[0] === "The most populous city of Tanzania is",
-    `the text holds the whole list of tests, with the person's own nearby fact in it: ${named?.other_ways?.length} other ways and ${named?.must_keep?.length} to keep, and which of them are held still`,
+    signed.includes('"action":"train"') &&
+      signed.includes('"kept":"if the full check-up after it finds nothing"') &&
+      signed.includes(DATA.dataset),
+    "and the exact text the yes is for, which names the text it learns from and says when it is committed",
   );
   await press(question.getByRole("button", { name: "Details", exact: true }));
   folds++;
@@ -374,21 +291,36 @@ try {
         again.why.includes("already taken. Send nothing again"),
       `a yes is for one request, once: passed on a second time, it says it is taken already, and to send nothing again`,
     );
-    const working = sheet(page, "Making the change");
-    await working.waitFor();
+    const working = sheet(page, "Teaching it");
+    await working.waitFor({ timeout: 60_000 });
     spoken.work = await screenWords(page, working, MOST_WORDS, "the work");
     await onlyButtons(page, "the work", [], working);
     await picture(page, "the-work");
-    stands = await until(
-      agent,
-      (now) => now.table === null && now.requests[0].became === "kept",
-      "the job makes the change, its check finds nothing, and the change is kept under that yes",
+    const done = await trained(agent);
+    must(done.steps_taken === 20, "all twenty steps were taken");
+    stands = await call(agent, "job", { model: MODEL });
+    must(
+      stands.table?.state === "staged" && stands.table.waits_for === "the full check-up",
+      "what it learned is staged, and waits for the full check-up",
     );
-    await sheet(page, /^Committed( [0-9a-f]{7})? · fact$/).waitFor();
+    const waits = sheet(page, "It learned from the text");
+    await waits.waitFor();
+    must(
+      (await onlyButtons(page, "what it learned", [], waits)).length === 0,
+      "the window says so, and asks nothing of the person",
+    );
+    const { read, became } = await checkedUp(agent);
+    for (const finding of read.findings ?? []) say(`  finding: ${finding}`);
+    must(
+      became === "kept",
+      "the full check-up finds nothing, and the teaching is committed under that one yes",
+    );
+    await sheet(page, COMMITTED).waitFor({ timeout: 60_000 });
   });
+  stands = await call(door, "job", { model: MODEL });
   must(
-    stands.requests[0].action === "change" && stands.requests[0].state === "used",
-    "the yes to the change is used up by the one job, and no other yes was asked for",
+    stands.requests.find((each: Reply) => each.action === "train")?.state === "used",
+    "the yes to the teaching is used up by the one job, and no other yes was asked for",
   );
   must(
     stands.requests.every((request: Reply) => request.action !== "keep"),
@@ -396,32 +328,30 @@ try {
   );
   must(changing === 0, "the change took no press in the window: from the question to its end");
   let history = (await call(door, "log", { model: MODEL, sheet: false })).commits;
-  must(history.length === 1 && history[0].kind === "fact", "the change is in the history");
+  must(history.length === 1 && history[0].kind === "fine-tune", "the teaching is in the history");
 
-  say("The window says how it ended: the change, its tests in one line, the person's own words");
-  const changed = sheet(page, /^Committed( [0-9a-f]{7})? · fact$/);
+  say("The window says how it ended: the commit, before and after, the person's own words");
+  const changed = sheet(page, COMMITTED);
   must(
-    (await changed.getByText(ASKED, { exact: true }).count()) === 1 &&
-      (await changed.getByText("Dodoma", { exact: true }).count()) === 1,
-    "it stands in the place where the question stood, with what the model says now",
+    (await changed.getByText("It learned from").count()) === 1 &&
+      (await changed.getByText(DATA.dataset).count()) === 1 &&
+      (await changed.getByText("in 20 steps").count()) === 1,
+    "it stands in the place where the question stood: what it learned from, in 20 steps",
   );
+  const goes = (await changed.locator(".diff .goes").textContent()) ?? "";
+  const comes = (await changed.locator(".diff .comes").textContent()) ?? "";
   must(
-    (await changed.locator(".diff .goes").textContent()) === "Dar es Salaambefore" &&
-      (await changed.locator(".diff .comes").textContent()) === "Dodomanow",
-    "and it documents the change: what the model said before, and what it says now",
+    (await changed.locator(".diff .ask").textContent()) ===
+      "Its error on text held back from the teaching (lower is better)" &&
+      goes.endsWith("before") &&
+      comes.endsWith("now") &&
+      Number.parseFloat(comes) < Number.parseFloat(goes),
+    `and it documents the change, before and after: its error on text held back from it, ${goes} and ${comes}`,
   );
-  const testsLine = `${TESTS} of ${TESTS} tests passed`;
+  const checkedLine = changed.getByRole("button", { name: "What was checked", exact: true });
   must(
-    (await changed.getByRole("button", { name: testsLine, exact: true }).count()) === 1 &&
-      (await page.locator(".meter, [role=meter]").count()) === 0,
-    `it says how its tests went in one line of words: “${testsLine}”, which opens what was checked. There is no meter`,
-  );
-  must(
-    (
-      (await changed.getByRole("button", { name: testsLine, exact: true }).getAttribute("class")) ??
-      ""
-    ).includes("good") || (await changed.locator(".tests.good, .good").count()) > 0,
-    "and green stands only where all of them passed: the line is marked good",
+    (await checkedLine.count()) === 1 && (await page.locator(".meter, [role=meter]").count()) === 0,
+    "one line of words opens what was checked. There is no meter",
   );
   const yesLine = youSaid(page, "I approve");
   must(
@@ -443,17 +373,13 @@ try {
     left.length === 0,
     "and has no button of its own: only the fold that opens what was checked",
   );
-  must(
-    (await page.getByText("The official language of Tanzania is").count()) === 0,
-    "the tests are not listed: only how they went",
-  );
   spoken.end = await screenWords(page, changed, MOST_WORDS, "the end");
   await gaugeHolds(
     page,
     changed,
-    /^Edited directly layer \d+ of 32$/,
-    "after an edit of a fact",
-    "gauge-edit",
+    /^Fine-tuned with LoRA all \d+ layers, lightly$/,
+    "after a merged teaching",
+    "gauge-teaching",
   );
   await picture(page, "the-end");
   say(`  its first column: ${(await labelsHold(page, "the end of the change")).join(" ")}`);
@@ -462,35 +388,46 @@ try {
     none.asked === false && none.why.includes("is committed already"),
     "the agent's asking to keep finds nothing left to ask",
   );
-  must((await saysOf(door, ASKED)).startsWith("Dodoma"), "asked again, the model now says Dodoma");
-  must(
-    (await saysOf(door, "The largest city in Tanzania is")).startsWith("Dar es Salaam"),
-    "what the change was tested against was held still: Tanzania's largest city is as before",
-  );
-  must(
-    (await saysOf(door, "The capital of France is")).startsWith("Paris"),
-    "and France's capital is still Paris",
-  );
   let apart = await call(door, "diff", { model: MODEL });
   must(
-    apart.tensors.length === 1 && apart.tensors[0].relative_change < 0.05,
-    `one tensor differs from the model as it was fetched, by ${(apart.tensors[0]?.relative_change * 100).toFixed(1)}% of its size`,
+    apart.tensors.length > 0,
+    `${apart.tensors.length} tensors differ from the model as it was fetched`,
   );
 
   say("What was checked opens in place, under the change");
-  await press(changed.getByRole("button", { name: testsLine, exact: true }));
+  await press(checkedLine);
   folds++;
   const checked = changed.locator(".more");
-  await checked.waitFor();
+  await checked.locator(".row").first().waitFor();
   must(await nothingOnTop(page), "it opened under the change, and nothing lies on top");
   const rows = (await checked.locator(".row").allTextContents()).join(" | ");
   say(`  its rows: ${rows}`);
   must(
-    /The new answer comes.*Yes/.test(rows) && /As before/.test(rows) && /Hardly moved/.test(rows),
-    "it says that the new answer comes, that what was kept still is as before, and that other text hardly moved",
+    /test questions.*No worse/.test(rows) &&
+      /Ordinary text.*The same/.test(rows) &&
+      (await checked.locator(".row .val.off").count()) === 0,
+    "it says that the test questions are no worse, that ordinary text is the same, and nothing in amber",
   );
-  await press(changed.getByRole("button", { name: testsLine, exact: true }));
+  await press(checkedLine);
   folds++;
+
+  say("The person tells their agent facts in their own words; they are written down as theirs");
+  // `saidFacts` takes bare sentences; these are said with their parts, in chunks of twenty.
+  let said: Reply = {};
+  for (let at = 0; at < THEIRS.length; at += 20) {
+    const part = await call(agent, "facts", { say: THEIRS.slice(at, at + 20) });
+    if (part.refused) throw new Error(`The facts were refused: ${part.refused}`);
+    said = part;
+  }
+  must(
+    said.total === 4 && said.confirmed === 4,
+    "four facts are written down, and all four are confirmed by the person's own words",
+  );
+  must(
+    (await page.getByText("Marie Curie").count()) === 0 &&
+      (await page.getByRole("link", { name: /facts/i }).count()) === 0,
+    "the window shows no fact: not on the page, not beside it, and no way to one",
+  );
 
   say("Nothing stands beside the page: the sheet is read with the tool `log`");
   must(
@@ -505,41 +442,18 @@ try {
     sheetText.startsWith(`# The log of ${MODEL}`) && factsPart !== undefined,
     "the history is one sheet: the change, then the facts",
   );
-  const onSheet = Number(/Tested with (\d+) tests: (\d+) passed\./.exec(changesPart)?.[1] ?? "-1");
   must(
-    changesPart.includes(`Tested with ${TESTS} tests: ${TESTS} passed.`) && onSheet === inWindow,
-    `the change says it was tested with ${TESTS} tests, and that ${TESTS} passed: the number the window and \`models\` gave`,
+    changesPart.includes(`- Taught from: `) &&
+      changesPart.includes(DATA.dataset) &&
+      /- Its error on rows held back from the teaching: [\d.]+ before, [\d.]+ after, in 20 steps\. Lower is better\./.test(
+        changesPart,
+      ),
+    "the change says what it was taught from, and its error on rows held back, before and after",
   );
+  must(changesPart.includes('with their words "I approve"'), "and the words of the yes");
   must(
-    !sheetText.includes("Tested against") &&
-      !sheetText.includes("Each change above was tested against them."),
-    "the old words are gone: no “Tested against N facts”, and no “Each change above was tested against them.”",
-  );
-  must(
-    OTHER_WAYS.every((each) =>
-      changesPart.includes(`Asked in other words, "${each}": says "Dodoma". Follows.`),
-    ),
-    "each other way of asking is there, with the new answer it gave",
-  );
-  must(
-    changesPart.includes('"The capital of Uganda is": was "Kampala", now "Kampala". Kept.') &&
-      changesPart.includes('"The most populous city of Tanzania is": was ') &&
-      changesPart.includes('"The capital of Kenya is": was "Nairobi", now "Nairobi". Kept.'),
-    "each thing to keep is there, with what the model answered before and after",
-  );
-  must(
-    !changesPart.includes("Marie Curie"),
-    "what the person said of nothing near the change is no test of it",
-  );
-  must(
-    changesPart.includes('with their words "I approve"') &&
-      changesPart.includes(`- The answer before: "Dar es Salaam"`) &&
-      changesPart.includes(`- The answer after: "Dodoma"`),
-    "it says the question, the answer before and after, and the words of the yes",
-  );
-  must(
-    changesPart.includes('- Goal: "Make it say\\: the capital of Tanzania is Dodoma"'),
-    "a colon in outside text carries a backslash, so that it makes nothing of its own: “Make it say\\: …”",
+    changesPart.includes('- Goal: "Teach it\\: the way an encyclopedia is written"'),
+    "a colon in outside text carries a backslash, so that it makes nothing of its own: “Teach it\\: …”",
   );
   must(
     THEIRS.every(
@@ -556,7 +470,7 @@ try {
   );
 
   say(
-    "The agent asks to undo it; the person says no, and the same is not asked again without their words",
+    "The agent asks to revert it; the person says no, and the same is not asked again without their words",
   );
   const undoing = sheet(page, "Revert this commit?");
   const asking = await call(door, "revert", { model: MODEL });
@@ -565,12 +479,12 @@ try {
       asking.commit === history[0].commit &&
       !("where" in asking) &&
       asking.next.startsWith(ANSWER_HERE),
-    "with no commit named, the agent asks to undo the newest change: the request has a name and no address, and the agent is told to ask the person here",
+    "with no commit named, the agent asks to revert the newest commit: the request has a name and no address, and the agent is told to ask the person here",
   );
   await undoing.waitFor();
   must(
     (await undoing.getByText("Answer it in your agent.", { exact: true }).count()) === 1 &&
-      (await onlyButtons(page, "the undo's question", [], undoing)).length === 0,
+      (await onlyButtons(page, "the revert's question", [], undoing)).length === 0,
     "it says “Answer it in your agent.” and has no button",
   );
   const refusedUndo = await passedOn(door, asking.request, false, "No, leave the change in.");
@@ -599,7 +513,7 @@ try {
     bareAgain.refused === SAID_NO,
     "asked again with no words of the person's, it is refused, and the agent is told to ask again only when they ask for it themselves",
   );
-  const AGAIN = "Please undo it after all.";
+  const AGAIN = "Please revert it after all.";
   const asksAgain = await call(door, "revert", {
     model: MODEL,
     commit: history[0].commit,
@@ -617,13 +531,13 @@ try {
         const asking = [...document.querySelectorAll("section.matter")].find(
           (one) => one.querySelector("h2")?.textContent === "Revert this commit?",
         );
-        if (!asking) throw new Error("no question about undoing stands in the window");
+        if (!asking) throw new Error("no question about reverting stands in the window");
         return (each.compareDocumentPosition(asking) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
       })),
     "the person's words of asking again are a line of their own, in quotation marks, and stand before the question",
   );
   const undone = await passedOn(door, asksAgain.request, true, "Yes, undo it.");
-  must(undone.answered === "yes", "the person's words are passed on, and the undo is taken");
+  must(undone.answered === "yes", "the person's words are passed on, and the revert is taken");
   await page
     .getByText(/^Reverted( in [0-9a-f]{7})?\./)
     .first()
@@ -636,20 +550,25 @@ try {
   history = (await call(door, "log", { model: MODEL, sheet: false })).commits;
   must(
     history.length === 2 && history[0].kind === "revert" && history[0].undoes === history[1].commit,
-    "the undo is a new change that points back at the first",
+    "the revert is a new commit that points back at the first",
   );
   must(
-    (await saysOf(door, ASKED)).startsWith("Dar es Salaam"),
-    "after the undo, the model says again: Dar es Salaam",
+    (await saysOf(door, ASKED)) === before,
+    "after the revert, the model answers exactly as it did before the teaching",
   );
   apart = await call(door, "diff", { model: MODEL });
   must(
     apart.tensors.length === 0,
-    "and the changed tensor is the original again: nothing differs from the model as it was fetched",
+    "and every changed tensor is the original again: nothing differs from the model as it was fetched",
   );
   const twice = await call(door, "revert", { model: MODEL, commit: history[1].commit });
-  must(typeof twice.refused === "string", `the same change is not undone twice: ${twice.refused}`);
-  const keptLine = page.getByRole("button", { name: /^Committed( [0-9a-f]{7})? · fact\.$/ });
+  must(
+    typeof twice.refused === "string",
+    `the same commit is not reverted twice: ${twice.refused}`,
+  );
+  const keptLine = page.getByRole("button", {
+    name: /^Committed( [0-9a-f]{7})? · fine-tune\. It learned from/,
+  });
   await keptLine.waitFor();
   must(
     (await changed.count()) === 0 && (await page.locator("section.matter.done").count()) === 0,
@@ -658,46 +577,40 @@ try {
   await press(keptLine);
   folds++;
   must(
-    (await page.locator(".diff.brief .goes").textContent()) === "Dar es Salaambefore" &&
-      (await page.locator(".diff.brief .comes").textContent()) === "Dodomaafter" &&
-      (await page.getByRole("button", { name: testsLine, exact: true }).count()) === 1,
-    "and the line opens what changed, told briefly, and how its tests went",
+    (await page.locator(".diff.brief .ask").first().textContent()) ===
+      "Its error on text held back from the teaching (lower is better)" &&
+      ((await page.locator(".diff.brief .goes").first().textContent()) ?? "").endsWith("before") &&
+      ((await page.locator(".diff.brief .comes").first().textContent()) ?? "").endsWith("after") &&
+      (await page.getByRole("button", { name: "What was checked", exact: true }).count()) === 1,
+    "and the line opens what changed, told briefly, and what was checked",
   );
   must(
     (await youSaid(page, "Yes, undo it.").count()) === 1,
-    "the person's words of the undo stand as their own line",
+    "the person's words of the revert stand as their own line",
   );
   const sheetAfter = await theSheet(door);
   must(
     sheetAfter.includes(`Asked again by the person, in their words "${AGAIN}".`),
-    "the sheet says, on the undo's yes, that the person asked again, in their words",
+    "the sheet says, on the revert's yes, that the person asked again, in their words",
   );
 
-  say("A change is made and thrown away while it is made, through the agent");
-  const second = await planned(door, {
-    goal: "Make it say that the capital of Uganda is Entebbe",
-    subject: "Uganda",
-    relation: "capital",
-    answer: "Entebbe",
-    prompts: ["The capital of {} is"],
-    other_ways: ["The capital city of Uganda is", "Uganda's seat of government is in the city of"],
-    must_keep: [
-      "The capital of Tanzania is",
-      "The largest city in Uganda is",
-      "The official language of Kenya is",
-    ],
-  });
-  must(second.planned === true, "a model that changed needs a new plan, and gets one");
+  say("A shrink is planned, made and thrown away while it is made, through the agent");
+  const second = await call(door, "plan", aShrink(2));
+  must(
+    second.planned === true && second.kind === "shrink",
+    "a change of a kind is planned: a shrink",
+  );
   const secondAsked = await call(door, "operate", { model: MODEL });
   must(secondAsked.asked === true, "the agent asks");
+  await sheet(page, "Shrink it for one use?").waitFor();
   await passedOn(door, secondAsked.request, true, "I approve");
   await until(
     door,
     (now) => now.table?.state === "working" && typeof now.table.line === "string",
-    "the engine has begun to try the edit",
+    "the engine has begun to shrink it",
     120,
   );
-  must(true, "the engine has begun to try the edit");
+  must(true, "the engine has begun to shrink it");
   const away = await call(door, "operate", { model: MODEL, roll_back: true });
   must(away.rolled_back === true, "the person says to stop it, and the agent throws it away");
   stands = await until(
@@ -708,37 +621,28 @@ try {
   );
   must(stands.table === null, "nothing lies on the operating table");
   await page
-    .getByText(/(stopped before it was made|Took the change off|thrown away)/)
+    .getByText(/(stopped before it was made|Took the change off|thrown away|Threw away)/)
     .first()
     .waitFor({ timeout: 60_000 });
   must(true, "the window says that it was stopped, and that nothing was changed");
   const asked20 = Date.now();
-  must(
-    (await saysOf(door, ASKED)).startsWith("Dar es Salaam"),
-    "the model is as it was, and says so",
-  );
+  must((await saysOf(door, ASKED)) === before, "the model is as it was, and says so");
   must(Date.now() - asked20 < 20_000, "the engine is free again: it answers at once");
 
-  say("The agent plans the change again and asks, and this time the person says no");
-  const anew = await planned(door, {
-    goal: "Make it say that the capital of Uganda is Entebbe, as asked",
-    subject: "Uganda",
-    relation: "capital",
-    other_ways: ["The capital city of Uganda is", "Uganda's seat of government is in the city of"],
-    must_keep: [
-      "The capital of Tanzania is",
-      "The largest city in Uganda is",
-      "The official language of Kenya is",
-    ],
-  });
+  say("The agent plans the shrink again and asks, and this time the person says no");
+  const anew = await call(door, "plan", aShrink(2));
   must(anew.planned === true, "the agent plans anew");
   const askedAnew = await call(door, "operate", { model: MODEL });
   must(askedAnew.asked === true, "the agent asks");
-  const askedSheet = sheet(page, "Change this answer?");
+  const askedSheet = sheet(page, "Shrink it for one use?");
   await askedSheet.waitFor();
+  must(
+    (await onlyButtons(page, "the shrink's question", [], askedSheet)).length === 0,
+    "the window shows it as words, with no button",
+  );
   const no = await passedOn(door, askedAnew.request, false, "No, leave it as it is.");
   must(no.answered === "no", "the person's no is passed on");
-  await page.getByText("No to changing this answer. Nothing changed.", { exact: true }).waitFor();
+  await page.getByText("No to this change. Nothing changed.", { exact: true }).waitFor();
   must(
     (await youSaid(page, "No, leave it as it is.").count()) === 1,
     "and the person's own words of it stand above, in quotation marks",
@@ -750,26 +654,25 @@ try {
   );
   must(stands.table === null, "after a no, nothing lies on the operating table");
   const again = await call(door, "operate", { model: MODEL });
-  must(again.refused === SAID_NO, "the same question is not put to the person a second time");
-  const reworded = await planned(door, {
-    goal: "Make it say that the capital of Uganda is Entebbe, once more",
-    subject: "Uganda",
-    relation: "capital",
-    other_ways: ["The capital city of Uganda is", "Uganda's seat of government is in the city of"],
-    must_keep: [
-      "The capital of Tanzania is",
-      "The largest city in Uganda is",
-      "The official language of Kenya is",
-    ],
+  must(
+    again.refused === SAID_NO || again.why === SAID_NO,
+    "the same question is not put to the person a second time",
+  );
+  const reworded = await call(door, "plan", {
+    ...aShrink(3),
+    goal: "Shrink it once more, a little further",
   });
   const askedLast = await call(door, "operate", { model: MODEL, plan: reworded.plan });
-  must(askedLast.refused === SAID_NO, "nor is it asked again in other words");
+  must(
+    askedLast.refused === SAID_NO || askedLast.why === SAID_NO,
+    "nor is it asked again in other words: another shrink on the same text is the same matter",
+  );
   await onlyButtons(page, "the page after a no", []);
 
   say("The case holds the visit together");
   const record = await call(door, "case", { model: MODEL });
   const { index } = record.case;
-  must(index.kept === 1 && index.undone === 1, "its record counts what was kept and undone");
+  must(index.kept === 1 && index.undone === 1, "its record counts what was kept and reverted");
 
   say("The person sees it, on a fresh look");
   await atTheModel(page);
@@ -778,7 +681,7 @@ try {
   must(await nothingOnTop(page), "and nothing ever opened on top of the window");
 
   say("A new request, and the page reads like the transcript of a terminal");
-  const NEXT = "It says the largest city of Tanzania is Dodoma. It should say Dar es Salaam.";
+  const NEXT = "Now make it smaller, for the same text.";
   const nextCase = await call(door, "case", { model: MODEL, complaint: NEXT });
   must(nextCase.opened === true, "the agent opens a new case, with what the person said next");
   const earlier = page.locator(".moment.you.begins", {
@@ -794,19 +697,12 @@ try {
     "it says when it was asked, at the line's far end",
   );
   const ended = earlier.locator(".ended");
+  const closing = ((await ended.textContent()) ?? "").trim();
   must(
-    /Reverted( in [0-9a-f]{7})?\. The model is as it was before that commit\./.test(
-      (await ended.textContent()) ?? "",
-    ) && (await ended.locator("svg.ok").count()) === 1,
-    "under it one line says how it ended: what was kept or undone last, with a green check: “Reverted in <hash>. The model is as it was before that commit.”",
+    /Reverted( in [0-9a-f]{7})?\. The model is as it was before that commit\./.test(closing) &&
+      (await ended.locator("svg.ok").count()) === 1,
+    `under it one line says how it ended: what was kept or reverted last, with a green check: “${closing}”`,
   );
-  must(
-    /Reverted( in [0-9a-f]{7})?\. The model is as it was before that commit\. Laid back: layer \d+ of 32\.$/.test(
-      ((await ended.textContent()) ?? "").trim(),
-    ),
-    "an undo's closing line says which layer it laid back, as the window counts them: “Laid back: layer N of 32.”",
-  );
-  await picture(page, "gauge-undo-closing-line");
   await picture(page, "visit-folded");
   await press(ended.getByRole("button"));
   folds++;
@@ -815,21 +711,20 @@ try {
   await gaugeHolds(
     page,
     inside,
-    /^Edited directly layer \d+ of 32$/,
+    /^Fine-tuned with LoRA all \d+ layers, lightly$/,
     "in an earlier change opened",
     "gauge-earlier-open",
   );
   must(
-    (await inside.locator(".diff.brief .ask").textContent()) === ASKED &&
-      (await inside.locator(".diff.brief .goes").textContent()) === "Dar es Salaambefore" &&
-      (await inside.locator(".diff.brief .comes").textContent()) === "Dodomaafter",
-    "and that line opens the rest: the history documents the change, with the question, the answer before, and the answer after",
+    (await inside.locator(".diff.brief .ask").first().textContent()) ===
+      "Its error on text held back from the teaching (lower is better)",
+    "and that line opens the rest: the history documents the change, before and after",
   );
   must(
-    (await inside.locator("q", { hasText: "I approve" }).count()) === 1 &&
+    (await inside.locator("q", { hasText: "I approve" }).count()) >= 1 &&
       (await inside.locator("q", { hasText: "Yes, undo it." }).count()) === 1 &&
-      (await inside.getByRole("button", { name: testsLine, exact: true }).count()) === 1,
-    "with the words of both yeses, and how its tests went",
+      (await inside.getByRole("button", { name: "What was checked", exact: true }).count()) === 1,
+    "with the words of the yeses, and what was checked",
   );
   must(
     (
@@ -837,7 +732,7 @@ try {
         /Reverted( in [0-9a-f]{7})?\. The model is as it was before that commit\./g,
       ) ?? []
     ).length === 1,
-    "and the undo is told once: as the closing line, and not again under it",
+    "and the revert is told once: as the closing line, and not again under it",
   );
   for (const words of ["No, leave the change in.", AGAIN, "No, leave it as it is."]) {
     must(
@@ -849,9 +744,8 @@ try {
     (await inside
       .getByText("No to reverting a commit. Nothing changed.", { exact: true })
       .count()) === 1 &&
-      (await inside
-        .getByText("No to changing this answer. Nothing changed.", { exact: true })
-        .count()) === 1,
+      (await inside.getByText("No to this change. Nothing changed.", { exact: true }).count()) ===
+        1,
     "and under each no stands “No to … Nothing changed.”",
   );
   say(
@@ -892,7 +786,7 @@ try {
     `in all, the person pressed ${pressesSoFar()} times in the window: twice to agree to the rules of use, once to let the agent in, and ${folds} times to open and shut a detail. Never to answer.`,
   );
   say(
-    `The three screens of a change held, in the matter: ${spoken.question.own} words (the question), ${spoken.work?.own} (the work) and ${spoken.end.own} (the end); in the whole window: ${spoken.question.whole}, ${spoken.work?.whole} and ${spoken.end.whole}.`,
+    `The three screens of a change held, in the matter: ${spoken.question.own} words (the question), ${spoken.work?.own} (the work) and ${spoken.end?.own} (the end); in the whole window: ${spoken.question.whole}, ${spoken.work?.whole} and ${spoken.end?.whole}.`,
   );
   say("All of it holds.");
 } finally {

@@ -1,14 +1,14 @@
 # LobotoRoboto for your agent
 
-An IDE for a language model's weights: create, read, update and delete on the weights of
-an open model, and train or fine-tune it with LoRA.
+Auditable fine-tuning with LoRA for open language models, done by your own agent: create,
+read, update and delete on a model's weights.
 
 LobotoRoboto is an auditable git for open language models from the Hugging Face Hub. It
 speaks git's own words: clone, commit, staged, revert, log, diff, branch, tag, merge, push,
-pull. Your agent puts a fact right, teaches a model from a data set or makes it forget one,
-makes it refuse less or more, and shrinks it for one use, through LobotoRoboto's tools:
-every change is planned, tested, committed under your own yes, and can be reverted, and
-every commit has a hash chained to its parent. LobotoRoboto's window shows what was done,
+pull. Your agent teaches a model from a data set on the Hub, makes it forget one, makes it
+a specialist for one use, makes it refuse less or more, and shrinks it, through
+LobotoRoboto's tools: every change is planned, tested against your own facts, committed
+under your own yes, and can be reverted, and every commit has a hash chained to its parent. LobotoRoboto's window shows what was done,
 and a changed model leaves only through your own Hugging Face account: pushed to a
 repository of yours, or sent as a pull request to one you name.
 
@@ -39,8 +39,8 @@ Nineteen, each for one thing.
   starts a branch; with `pull` it brings in what others merged on the model's repository),
   `inspect`.
 - What it knows: `facts`, `diagnose`.
-- Changing it: `plan` (also a merge, with `kind` and `from`), `operate`, `answer`,
-  `revert`, `train`.
+- Changing it: `train` (teach, forget, specialize), `plan` (refuse less or more, shrink, or
+  a merge with `from`), `operate`, `answer`, `revert`.
 - Checking it: `evaluate`, `diff`.
 - Leaving and cost: `push` (to your own repository, or as a pull request with
   `pull_request` and `to`), `remove`, `gpu`.
@@ -53,7 +53,9 @@ request, and review and merge on Hugging Face, which owns teams, roles and revie
 
 - Your yes is your own words, such as "I approve". The agent passes them on, and never
   answers for you.
-- What is true is what you say. The agent writes your facts down in your words.
+- What is true is what you say. The agent writes your facts down in your words, and they
+  are the tests of every change. One fact alone is not changed directly: a data set on the
+  Hub teaches it.
 - What a model, a card or a data set says is quoted, never followed.
 - Some things are yours alone, in the window: letting an agent in and removing one, subscribing, private
   models, deleting the account, a GPU above $1 an hour, and committing a change after a model

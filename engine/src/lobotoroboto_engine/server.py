@@ -29,7 +29,6 @@ from starlette.responses import StreamingResponse
 from lobotoroboto_engine import __version__, answers, hub, posting, pulling
 from lobotoroboto_engine.idle import Idleness
 from lobotoroboto_engine.language import (
-    change,
     checkup,
     data,
     graph,
@@ -152,27 +151,6 @@ class DiffIn(BaseModel):
     tensors: list[DifferingIn] = Field(max_length=64)
 
 
-class PlanIn(BaseModel):
-    """One fact to make a model say: a prompt with its subject in it, and the new answer."""
-
-    model: ModelIn
-    prompt: str = Field(min_length=1, max_length=2_000)
-    subject: str = Field(min_length=1, max_length=200)
-    target: str = Field(min_length=1, max_length=200)
-
-
-class ChangeIn(PlanIn):
-    # The layers to try, as the plan named them.
-    places: list[int] = Field(min_length=1, max_length=change.MOST_PLACES)
-    # Other ways of asking the same, and other things the model is asked, to measure by:
-    # the tests of the change, as its plan and the person's own facts give them.
-    rewordings: list[str] = Field(default_factory=list[str], max_length=10)
-    neighbours: list[str] = Field(default_factory=list[str], max_length=24)
-    # What else is asked about the same subject and has to stay as it is: held still
-    # while the change is made.
-    held: list[str] = Field(default_factory=list[str], max_length=8)
-
-
 type _Text = Annotated[str, Field(min_length=1, max_length=400)]
 
 
@@ -204,14 +182,15 @@ class QuestionIn(BaseModel):
 
 
 class FastIn(CheckupIn):
-    # What made the staged change: an edit of one fact, or a training. A training is meant
-    # to move the model's predictions on other text, so for one that is no finding.
+    # What made the staged change: an old edit of one fact (earlier commits), or a
+    # training. A training is meant to move the model's predictions on other text, so for
+    # one that is no finding.
     made_by: Literal["edit", "training"] = "edit"
     edits: list[EditIn] = Field(default_factory=list[EditIn], max_length=30)
     others: list[_Text] = Field(default_factory=list[str], max_length=60)
     questions: list[QuestionIn] = Field(default_factory=list[QuestionIn], max_length=20)
     # The facts earlier kept changes set, asked again with the staged change laid over: a
-    # training can wear an edit away. The newest twenty at most.
+    # training can wear an earlier edit away. The newest twenty at most.
     earlier: list[EditIn] = Field(default_factory=list[EditIn], max_length=20)
 
 
@@ -660,46 +639,10 @@ def _looking(app: FastAPI, desk: _Desk) -> None:
 
         return desk.answer(work)
 
-    @app.post("/plan", dependencies=desk.keyed)
-    async def plan_a_change(ask: PlanIn) -> StreamingResponse:
-        """What a model says now, and where a change of it would be tried. Changes nothing."""
-
-        def work(telling: Telling) -> object:
-            opened = desk.open_for(ask.model, telling)
-            telling.go_on()
-            return change.plan(
-                opened, prompt=ask.prompt, subject=ask.subject, target=ask.target, telling=telling
-            )
-
-        return desk.answer(work)
-
 
 def _changing(app: FastAPI, desk: _Desk) -> None:
-    """The addresses that make something new: a changed tensor, kept in the store. None of
-    them writes to a model's own files, and none makes a change part of a model."""
-
-    @app.post("/change", dependencies=desk.keyed)
-    async def make_a_change(ask: ChangeIn) -> StreamingResponse:
-        """Makes a planned change on a working copy: tries it at each layer, measures each
-        try, and keeps the best one's tensor in the store."""
-
-        def work(telling: Telling) -> object:
-            opened = desk.open_for(ask.model, telling)
-            telling.go_on()
-            return change.make(
-                opened,
-                desk.store,
-                prompt=ask.prompt,
-                subject=ask.subject,
-                target=ask.target,
-                places=ask.places,
-                rewordings=ask.rewordings,
-                neighbours=ask.neighbours,
-                held=ask.held,
-                telling=telling,
-            )
-
-        return desk.answer(work)
+    """The address that makes something new: a changed tensor, kept in the store. It
+    never writes to a model's own files, and it makes no change part of a model."""
 
     @app.post("/refusing/change", dependencies=desk.keyed)
     async def change_how_it_refuses(ask: RefusingIn) -> StreamingResponse:

@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { api } from "../convex/_generated/api";
+import { api, internal } from "../convex/_generated/api";
 import type { Id } from "../convex/_generated/dataModel";
 import { aDraft, aModel, aPlan, kept, staged, TANZANIA, TENSOR, taken, yes } from "./visit";
 import { asPerson, asServer, world } from "./world";
@@ -146,9 +146,9 @@ describe("a check-up", () => {
   it("is not begun while a change is being made, or with a part that does not exist", async () => {
     const { deployment, ada, server, model, fact } = await begun();
     const plan = await aPlan(deployment, model, fact);
-    const request = await server.mutation(api.requests.askChangeFor, { person: "ada", plan });
+    const request = await server.mutation(internal.requests.askChangeFor, { person: "ada", plan });
     await yes(ada, request);
-    await server.mutation(api.requests.use, { person: "ada", request, run: "run-0001" });
+    await server.mutation(internal.requests.use, { person: "ada", request, run: "run-0001" });
     await taken(deployment, model, RUN);
     const begin = (parts: string[]) =>
       server.mutation(api.checkups.begin, { person: "ada", model, run: RUN, parts, questions: [] });

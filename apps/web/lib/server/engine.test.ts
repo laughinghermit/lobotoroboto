@@ -108,7 +108,7 @@ describe("a call to the engine", () => {
     const wanted = [true, true, false];
     const asked = vi.fn(async () => wanted.shift() ?? false);
     await expect(
-      callEngine(null, "/change", {}, shape, { stillWanted: asked }),
+      callEngine(null, "/refusing/change", {}, shape, { stillWanted: asked }),
     ).rejects.toBeInstanceOf(EngineStopped);
     // It was asked at the line and at each beat, and the answer that came after was not
     // taken.
@@ -119,7 +119,9 @@ describe("a call to the engine", () => {
 
   it("goes on to its answer while its work is wanted", async () => {
     const seen = engineSaying([line({ beat: true }), line({ done: { answer: "Dodoma" } })]);
-    expect(await callEngine(null, "/change", {}, shape, { stillWanted: () => true })).toEqual({
+    expect(
+      await callEngine(null, "/refusing/change", {}, shape, { stillWanted: () => true }),
+    ).toEqual({
       answer: "Dodoma",
     });
     expect(seen[0]?.signal?.aborted).toBe(false);

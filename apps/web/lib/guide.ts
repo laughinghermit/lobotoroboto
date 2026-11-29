@@ -77,27 +77,25 @@ const REST: Section[] = [
     name: "Change it",
     entries: [
       {
-        say: "Remember: the capital of Tanzania is Dodoma.",
-        does: "Writes your fact down in your words, as a test for changes.",
-      },
-      {
-        say: "It is Dodoma. Fix that.",
-        does: "Plans a direct edit with tests, and waits for your yes.",
-        git: "staged",
+        say: "Teach it to write like Wikipedia, from Salesforce/wikitext, into its weights.",
+        does: "Asks your yes to fine-tune it with LoRA on that Hub data set.",
       },
       {
         say: "I approve.",
-        does: "Makes the change, checks it, and commits it with a hash.",
+        does: "Trains it, merges it, runs the full check-up, and commits it with a hash.",
         git: "commit",
       },
       {
-        say: "Teach it from owner/data-set.",
-        does: "Fine-tunes with LoRA on a Hub data set, under your yes.",
-        git: "commit",
+        say: "Make it a specialist in cooking, with owner/data-set.",
+        does: "Teaches it for that one use from the data set, under your yes.",
       },
       {
         say: "Make it forget owner/data-set.",
         does: "Trains it worse on that text, and ordinary text held still.",
+      },
+      {
+        say: "Remember: the capital of Tanzania is Dodoma.",
+        does: "Writes your fact down in your words, as a test of every change.",
       },
       {
         say: "Make it refuse less.",
@@ -132,7 +130,7 @@ const REST: Section[] = [
         git: "diff",
       },
       {
-        say: "Tag this commit dodoma.",
+        say: "Tag this commit wiki-one.",
         does: "Names a point of the log. A tag never moves.",
         git: "tag",
       },
@@ -146,7 +144,7 @@ const REST: Section[] = [
     name: "Branches",
     entries: [
       {
-        say: "Branch it as try-two from the tag dodoma.",
+        say: "Branch it as try-two from the tag wiki-one.",
         does: "Starts a model of its own with the commits up to there.",
         git: "branch",
       },

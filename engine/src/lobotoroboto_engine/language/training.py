@@ -20,7 +20,7 @@ model is not used for that reason; the adapter is kept in PEFT's layout, so that
 other tools read it.
 
 Merging folds the adapter into the tensors it sits on, rounded to the model's own stored
-number format: what is measured is what would be kept. It is staged like an edit's tensor,
+number format: what is measured is what would be kept. It is staged like any changed tensor,
 and nothing here makes it part of the model.
 """
 

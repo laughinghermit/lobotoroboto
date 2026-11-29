@@ -77,28 +77,6 @@ export type Fetched = z.infer<typeof fetched>;
 const share = z.number().min(0).max(1);
 const count = z.number().int().nonnegative();
 
-/**
- * Where a change would be made, and what the model says now. `answer` is the model's own
- * words.
- */
-export const planned = z.strictObject({
-  answer: z.string(),
-  sure: share,
-  target_now: share,
-  places: z.array(count).min(1).max(8),
-  tensors: z.array(z.string().min(1)).min(1).max(8),
-  restored: z.array(z.number()),
-  // In a mixture of experts: for each place, the experts the model uses for the subject
-  // as it stands in the prompt. An edit may change others too, those used under the other
-  // ways of asking. Left out for a model that is no mixture.
-  experts: z.array(z.array(z.string().min(1))).optional(),
-  // In a hybrid, how each place mixes its tokens, beside `places`. Left out for every other model.
-  mixing: mixing.array().optional(),
-  // Where the model also reads images or sound: the change is made in its language model alone.
-  language_model_only: z.string().optional(),
-});
-export type Planned = z.infer<typeof planned>;
-
 /** What a model would say if it stopped after each layer. The words are the model's own. */
 export const lensed = z.strictObject({
   layers: z.array(
@@ -282,7 +260,8 @@ const measured = z.strictObject({
 });
 
 /**
- * A change that was made on a working copy: the one tensor to stage, by what it would
+ * An edit of one fact that was made on a working copy, as the engine answered before that
+ * kind of change was removed (2026-11-29): the one tensor to stage, by what it would
  * become, and every try. What the tensor was before is not the engine's to say.
  */
 export const made = z.strictObject({

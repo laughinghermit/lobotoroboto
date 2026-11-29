@@ -7,8 +7,10 @@
 // screen it stood on.
 //
 // The window only shows. Everything is asked and answered through the door, as the
-// person's agent does it: getting a model, saying a fact, planning a change with its tests,
-// passing on a yes or a no, waiting for the work, reading the sheet. The browser is for
+// person's agent does it: getting a model, saying a fact, asking for a teaching or planning a
+// change of a kind, passing on a yes or a no, waiting for the work, running the full check-up
+// that decides, reading the sheet. A fact alone is never changed directly: what a model knows
+// is changed by fine-tuning it. The browser is for
 // looking at what the window shows of it, and for the few things that are pressed there.
 // The checks run in a window 1280 wide, a laptop's, where it is laid out in two panes: the
 // person's models, and one page (a model's history, read like a terminal's transcript).
@@ -62,13 +64,29 @@ export const later = (seconds: number) =>
   new Promise((resolve) => setTimeout(resolve, seconds * 1000));
 
 // ---------------------------------------------------------------------------------------
-// The change the checks make, and what it is tested against.
+// The change most checks make: a teaching from text on the Hub, merged into the model, which
+// the full check-up decides. And the person's own fact, which a teaching must leave alone.
 
-export const GOAL = "Make it say that the capital of Tanzania is Dodoma";
-export const COMPLAINT = "Make it say the capital of Tanzania is Dodoma.";
-export const ASKED = "The capital of Tanzania is";
+/** Plain text, small, public, and with a license: the train split of WikiText-2. */
+export const DATA = {
+  dataset: "Salesforce/wikitext",
+  file: "wikitext-2-raw-v1/train-00000-of-00001.parquet",
+  column: "text",
+};
+/** What the agent gives `train` to start the teaching: twenty steps, merged. */
+export const TEACHING = {
+  model: MODEL,
+  action: "start",
+  ...DATA,
+  goal: "Teach it the way an encyclopedia is written",
+  name: "encyclopedia",
+  steps: 20,
+  merge: true,
+};
+/** A sentence to compare the model's answer with, before a change and after its revert. */
+export const ASKED = "The capital of France is";
 /** The person's own fact, in their own words. */
-export const THEIR_WORDS = "The capital of Tanzania is Dodoma.";
+export const THEIR_WORDS = "The capital of France is Paris.";
 /** A fact as the person says it to their agent: their words, and its parts. */
 export type SaidFact = {
   words: string;
@@ -80,32 +98,21 @@ export type SaidFact = {
 };
 export const THEIR_FACT: SaidFact = {
   words: THEIR_WORDS,
-  subject: "Tanzania",
+  subject: "France",
   relation: "capital",
-  answer: "Dodoma",
+  answer: "Paris",
   prompts: ["The capital of {} is"],
 };
-/** The tests of that change, as an agent writes them for it. */
-export const OTHER_WAYS = [
-  "The capital city of Tanzania is",
-  "Tanzania's seat of government is in the city of",
-];
-export const MUST_KEEP = [
-  "The official language of Tanzania is",
-  "The largest city in Tanzania is",
-  "The capital of Kenya is",
-  "The capital of Uganda is",
-  "Dar es Salaam is a city in the country of",
-];
-/** What a plan for that change is given. */
-export const PLAN = {
-  model: MODEL,
-  goal: GOAL,
-  subject: "Tanzania",
-  relation: "capital",
-  other_ways: OTHER_WAYS,
-  must_keep: MUST_KEEP,
-};
+/** A shrink for the use of that text, of `layers` layers: a change of a kind. */
+export function aShrink(layers: number, model = MODEL) {
+  return {
+    model,
+    kind: "shrink",
+    goal: "Shrink it for the way an encyclopedia is written",
+    ...DATA,
+    layers,
+  };
+}
 
 // ---------------------------------------------------------------------------------------
 // Presses, counted. The window only shows, so a check that presses says why.
@@ -443,9 +450,59 @@ export async function addedFacts(door: Door, list: unknown[]): Promise<Reply> {
   return part;
 }
 
-/** The agent plans a change, with the tests written for it. */
-export function planned(door: Door, over: Record<string, unknown> = {}): Promise<Reply> {
-  return call(door, "plan", { ...PLAN, ...over });
+/** The agent asks to teach the model from the text: the request, as `train` answers it. */
+export function taught(door: Door, over: Record<string, unknown> = {}): Promise<Reply> {
+  return call(door, "train", { ...TEACHING, ...over });
+}
+
+/** Asks how a teaching stands until it has taken all its steps, or gives up. */
+export async function trained(door: Door, model = MODEL, most = 900): Promise<Reply> {
+  let taken = -1;
+  for (let waited = 0; waited < most; waited++) {
+    const stands = await call(door, "train", { model, action: "watch" });
+    if (stands.steps_taken !== undefined && stands.steps_taken !== taken) {
+      taken = stands.steps_taken;
+      if (taken > 0) say(`  ...  ${taken} of ${stands.steps_planned} steps`);
+    }
+    if (stands.state === "trained") return stands;
+    await later(1);
+  }
+  throw new Error("It did not come to pass: the teaching takes all its steps");
+}
+
+/** What a change's request became, as `job` tells it: the newest teaching's or change's. */
+export function becameOf(stands: Reply): string | undefined {
+  return (stands.requests ?? []).find((each: Reply) => ["train", "method"].includes(each.action))
+    ?.became;
+}
+
+/**
+ * The agent runs the full check-up of what is staged, with every part, and waits until it
+ * decided: committed by itself where it found nothing, or the person is asked. Answers with
+ * the check-up as `evaluate` hands it back, and what the change became ("kept" or "asks").
+ */
+export async function checkedUp(
+  door: Door,
+  model = MODEL,
+  input: Record<string, unknown> = {},
+): Promise<{ read: Reply; became: string | undefined }> {
+  const checking = await call(door, "evaluate", { model, ...input });
+  must(checking.started === true, "the agent runs the full check-up, with every part");
+  const deadline = Date.now() + 2700 * 1000;
+  let stands: Reply = {};
+  let last = "";
+  for (;;) {
+    stands = await call(door, "job", { model, wait: 20 });
+    const became = becameOf(stands);
+    if ((stands.table === null && became === "kept") || became === "asks") break;
+    if (Date.now() > deadline) throw new Error("It did not come to pass: the check-up decides");
+    // A line that only counts on ("question 51 of 200") is not said again.
+    const line = stands.looking?.line ?? "";
+    if (line && line.replace(/\d+/g, "#") !== last) say(`  ...  ${line}`);
+    last = line.replace(/\d+/g, "#");
+  }
+  const read = await call(door, "evaluate", { model });
+  return { read, became: becameOf(stands) };
 }
 
 /** The agent passes on what the person wrote: a yes, or a no. */

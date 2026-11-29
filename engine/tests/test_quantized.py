@@ -14,6 +14,7 @@ import json
 import shutil
 import threading
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any, cast
 
 import pytest
@@ -24,13 +25,10 @@ from transformers import AutoModelForCausalLM
 
 from lobotoroboto_engine import posting
 from lobotoroboto_engine.language import (
-    change,
-    checking,
     checkup,
     families,
     inside,
     quantized,
-    rome,
     shrinking,
     tensors,
     training,
@@ -47,7 +45,6 @@ _open = cast(Any, safetensors.safe_open)
 
 PROMPT = "The capital of France is"
 SUBJECT = "France"
-FREE = rome.Settings(learning_rate=15.0, clamp=100.0, weight_decay=0.0, steps=5)
 NEUTRAL = [
     "A doctor examines a model, proposes a change, and waits for a yes.",
     "Hamlet was written by William Shakespeare.",
@@ -121,17 +118,6 @@ def by_hand(numbers: torch.Tensor, scale: torch.Tensor) -> torch.Tensor:
     rows, columns = numbers.shape
     grid = numbers.float().reshape(rows // FP8_BLOCK, FP8_BLOCK, columns // FP8_BLOCK, FP8_BLOCK)
     return (grid * scale.float()[:, None, :, None]).reshape(rows, columns)
-
-
-def pretend_it_took(monkeypatch: pytest.MonkeyPatch) -> None:
-    measured = checking.measure
-
-    def pretend(model: Opened, **asked: Any) -> checking.Measured:
-        # A tiny model of random numbers is sure of nothing: whether an edit took is not
-        # its to show. Each try is measured as it is, and counted as taken.
-        return dataclasses.replace(measured(model, **asked), took=True)
-
-    monkeypatch.setattr(checking, "measure", pretend)
 
 
 # ---------------------------------------------------------------------------------------
@@ -257,32 +243,30 @@ def test_a_changed_weight_is_stored_in_fp8_keeping_every_scale_it_can(fp8: Tiny)
 # Changed, posted and taken back
 
 
-def test_an_fp8_facts_edit_is_kept_posted_loaded_and_taken_back(
-    fp8: Tiny, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+def test_a_changed_fp8_weight_is_kept_posted_loaded_and_taken_back(
+    fp8: Tiny, tmp_path: Path
 ) -> None:
-    pretend_it_took(monkeypatch)
     opened = opened_of(fp8)
     began = {name: each.detach().clone() for name, each in inside.tensors_of(opened).items()}
-    planned = change.plan(opened, prompt=PROMPT, subject=SUBJECT, target="Berlin", telling=quiet())
-    made = change.make(
-        opened,
-        fp8.store,
-        prompt=PROMPT,
-        subject=SUBJECT,
-        target="Berlin",
-        places=planned.places[:2],
-        rewordings=["France's capital is"],
-        neighbours=["The capital of Germany is"],
-        telling=quiet(),
-        settings=FREE,
-        texts=NEUTRAL,
-    )
-    named = list(made.tensors or (made.tensor,))
-    assert {each.dtype for each in named} <= {"F8_E4M3", "BF16"}
-    assert any(each.dtype == "F8_E4M3" for each in named)
-    for each in named:
-        if each.dtype == "BF16":
-            assert quantized.weight_of_scale(each.name) in {other.name for other in named}
+    # A weight changed so that one of its blocks takes a new scale: the weight and its
+    # scale are both kept.
+    storage = opened.storage
+    assert storage is not None
+    held = inside.tensors_of(opened)
+    weight = next((name for name in storage.scales if name in held), None)
+    if weight is None:
+        pytest.skip("every fp8 weight of this model is written through its experts")
+    stored_weight = stored_tensors(fp8.folder, fp8.files)
+    was = by_hand(stored_weight[weight], stored_weight[quantized.scales_of(weight)])
+    pushed = was.clone()
+    pushed[0, 0] = float(was.abs().max()) * 10
+    numbers_after, scale_after = quantized.to_keep(storage, weight, rounded(opened, weight, pushed))
+    kept = [numbers_after, scale_after]
+    named = [
+        SimpleNamespace(name=name, dtype=str(values.dtype), after=tensors.keep(fp8.store, values))
+        for name, values in kept
+    ]
+    assert "torch.float8_e4m3fn" in {each.dtype for each in named}
     # The open model ends as it began.
     for name, each in inside.tensors_of(opened).items():
         assert torch.equal(each, began[name])

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { api } from "../convex/_generated/api";
+import { api, internal } from "../convex/_generated/api";
 import type { Id } from "../convex/_generated/dataModel";
 import { digestOf } from "../convex/canonical";
 import {
@@ -77,7 +77,9 @@ describe("keeping a change", () => {
     ]);
     // The yes is used up: no job gets the table by it again, not even the same one.
     for (const by of [run, "run-another"]) {
-      expect(await server.mutation(api.requests.use, { person: "ada", request, run: by })).toEqual({
+      expect(
+        await server.mutation(internal.requests.use, { person: "ada", request, run: by }),
+      ).toEqual({
         ok: false,
         why: "This yes was already used.",
       });
@@ -444,9 +446,12 @@ describe("undoing a change", () => {
     const first = await kept(deployment, ada, model, fact);
     const use = async (run: string) => {
       const plan = await aPlan(deployment, model, fact);
-      const request = await server.mutation(api.requests.askChangeFor, { person: "ada", plan });
+      const request = await server.mutation(internal.requests.askChangeFor, {
+        person: "ada",
+        plan,
+      });
       await yes(ada, request);
-      const work = await server.mutation(api.requests.use, { person: "ada", request, run });
+      const work = await server.mutation(internal.requests.use, { person: "ada", request, run });
       await server.mutation(api.table.release, { person: "ada", model, run });
       return work.ok ? work.model.tensors : null;
     };

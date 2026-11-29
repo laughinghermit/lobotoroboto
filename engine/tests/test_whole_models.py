@@ -32,13 +32,11 @@ from lobotoroboto_engine.language import (
     families,
     inside,
     refusing,
-    rome,
     shrinking,
     tensors,
     training,
     whole,
 )
-from lobotoroboto_engine.language.neutral import rows_of
 from lobotoroboto_engine.language.opening import Opened, open_model, read_header
 from lobotoroboto_engine.language.tensors import Overlay
 from lobotoroboto_engine.refusal import Refused
@@ -239,24 +237,23 @@ def test_a_change_to_a_tensor_outside_the_language_model_is_refused(tiny_whole: 
 
 
 # ---------------------------------------------------------------------------------------
-# One fact's edit, posted whole
+# A change to a tensor, posted whole
 
 
 def _edit(opened: Opened, tiny: Tiny) -> list[Overlay]:
-    layer = 1
-    settings = rome.Settings(
-        learning_rate=0.5, clamp=100.0, weight_decay=0.0, steps=5, prefixes=("",)
+    """A change to one tensor of the language model: a matrix of its second layer, a
+    little larger."""
+    name = next(
+        name
+        for name, each in inside.tensors_of(opened).items()
+        if ".layers.1." in name and name.endswith(".weight") and each.dim() == 2
     )
-    stats = rome.key_stats(
-        opened, [layer], rows_of(opened, ["The capital of France is Paris."] * 4)
-    )
-    value = rome.value_for(opened, layer, PROMPT, SUBJECT, "Berlin", settings=settings)
-    edit = rome.edit_for(opened, value, stats[layer])
-    changed = [(edit.tensor, edit.values), *edit.others]
-    return [Overlay(name, tensors.keep(tiny.store, values)) for name, values in changed]
+    original = tensors.original(tiny.folder, tiny.files, name)
+    changed = (original.to(torch.float32) * 1.05).to(original.dtype)
+    return [Overlay(name, tensors.keep(tiny.store, changed))]
 
 
-def test_an_edit_is_posted_as_the_whole_model_with_only_its_tensors_changed(
+def test_a_change_is_posted_as_the_whole_model_with_only_its_tensors_changed(
     tiny_whole: Tiny,
 ) -> None:
     opened = opened_of(tiny_whole)
@@ -355,15 +352,13 @@ def test_a_silent_layer_is_left_out_in_the_text_configuration_alone(
 # What is said
 
 
-def test_what_is_said_of_a_whole_model_and_of_its_plan_and_check_up(tiny_whole: Tiny) -> None:
-    from lobotoroboto_engine.language import change, checkup  # noqa: PLC0415
+def test_what_is_said_of_a_whole_model_and_of_its_check_up(tiny_whole: Tiny) -> None:
+    from lobotoroboto_engine.language import checkup  # noqa: PLC0415
 
     said = json.loads((tiny_whole.folder / "config.json").read_text())
     assert families.family_of(said) == said["text_config"]["model_type"]
     assert families.layers_of(said) == 4
     opened = opened_of(tiny_whole)
-    planned = change.plan(opened, prompt=PROMPT, subject=SUBJECT, target="Berlin", telling=quiet())
-    assert plain(planned)["language_model_only"] == whole.SAID
     from test_checkup import asked_of, state_of  # noqa: PLC0415
 
     done = checkup.fast(

@@ -1,6 +1,6 @@
 // Tells the job that waits on a request that the person has answered it: in the window,
-// or in their own words through their agent. If no job waits on a request for a change, a
-// training, a change of a kind or a posting, as when the person asked for it themselves,
+// or in their own words through their agent. If no job waits on a request for a training,
+// a change of a kind or a posting, as when the person asked for it themselves,
 // one is started.
 //
 // After a yes that removed a model or an account, the job that cleans up outside the
@@ -8,7 +8,6 @@
 
 import { resumeHook, start } from "workflow/api";
 import { cleanUp, cleanUpOf, untilFromNow } from "@/workflows/clean-up";
-import { makeChange } from "@/workflows/make-change";
 import { changeOfAKind } from "@/workflows/method";
 import { publish } from "@/workflows/publish";
 import { train } from "@/workflows/train";
@@ -22,11 +21,9 @@ export async function wakeJob(
     await resumeHook(`yes:${request}`, null);
   } catch {
     // No job waits on this request. Keeping and undoing need none: Convex writes the
-    // commit itself, in the step that takes the yes. A change does need one.
+    // commit itself, in the step that takes the yes. A training or a change does need one.
+    // A change of one fact, asked before that kind was removed, is never made.
     const open = asked.state === "waiting" || asked.state === "approved";
-    if (asked.action === "change" && asked.model !== null && open) {
-      await start(makeChange, [{ person, model: asked.model, request }]);
-    }
     if (asked.action === "train" && asked.model !== null && open) {
       await start(train, [{ person, model: asked.model, request }]);
     }

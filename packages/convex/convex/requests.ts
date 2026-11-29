@@ -14,6 +14,7 @@
 import { ConvexError, v } from "convex/values";
 import type { Doc, Id } from "./_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "./_generated/server";
+import { internalMutation } from "./_generated/server";
 import { hasAgreed, refuseUnlessDeleting } from "./agreed";
 import {
   personMutation,
@@ -505,7 +506,10 @@ async function raisePublish(
  * to keep it if the check after it finds nothing. The doctor may ask that the full check-up
  * decides, in the place of the quick check.
  */
-export const askChangeFor = serverMutation({
+// History only (2026-11-29): a change of one fact can no longer be planned, asked for or
+// made, and no client or server can call this. It stays internal so that the tests can lay
+// down such a commit the way the records wrote one before.
+export const askChangeFor = internalMutation({
   args: {
     person: v.string(),
     plan: v.id("plans"),
@@ -1726,7 +1730,10 @@ function forTheJob(model: Doc<"models">) {
  * Uses up the yes to a change, for one job, and puts that job at the model's operating
  * table. The same job may ask again and gets the same answer. Any other is refused.
  */
-export const use = serverMutation({
+// History only (2026-11-29): a change of one fact can no longer be planned, asked for or
+// made, and no client or server can call this. It stays internal so that the tests can lay
+// down such a commit the way the records wrote one before.
+export const use = internalMutation({
   args: { person: v.string(), request: v.id("requests"), run: v.string() },
   handler: async (ctx, args) => {
     const request = await theirRequest(ctx, args.person, args.request);

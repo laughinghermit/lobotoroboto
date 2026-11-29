@@ -13,7 +13,6 @@ import {
   lensed,
   look,
   type ModelRecord,
-  planned,
   pullChecked,
   pullCompared,
   said,
@@ -27,7 +26,6 @@ import { cleanUpAfter, wakeJob } from "@/lib/server/wake";
 import { checkUp } from "@/workflows/check-up";
 import { diagnose } from "@/workflows/diagnose";
 import { fetchModel } from "@/workflows/fetch-model";
-import { makeChange } from "@/workflows/make-change";
 import { changeOfAKind } from "@/workflows/method";
 import { publish } from "@/workflows/publish";
 import { train } from "@/workflows/train";
@@ -293,51 +291,11 @@ export function theDoctor(person: string): Doctor {
         const convex = await convexAsServer();
         return await convex.query(api.graphs.latestFor, { person, model: model as Id<"models"> });
       },
-      async factAbout(person, subject, relation) {
-        const convex = await convexAsServer();
-        return await convex.query(api.facts.aboutFor, { person, subject, relation });
-      },
       async writeFact(person, fact) {
         const convex = await convexAsServer();
         return await convex.mutation(api.facts.writeFor, { person, ...fact });
       },
-      async writePlan(person, model, fact, goal, found, tests) {
-        const convex = await convexAsServer();
-        return await convex.mutation(api.plans.write, {
-          person,
-          model: model as Id<"models">,
-          fact: fact as Id<"facts">,
-          goal,
-          // How sure the model is, written as it will be shown: to four places.
-          now: { answer: found.now.answer, sure: found.now.sure.toFixed(4) },
-          tensors: found.tensors,
-          places: found.places,
-          // The tests of the change, as the doctor wrote them. The records refuse a plan
-          // without them, in a sentence that says what to give.
-          ...(tests.otherWays === undefined ? {} : { otherWays: tests.otherWays }),
-          ...(tests.mustKeep === undefined ? {} : { mustKeep: tests.mustKeep }),
-        });
-      },
-      async latestPlan(person, model) {
-        const convex = await convexAsServer();
-        return await convex.query(api.plans.latestFor, { person, model: model as Id<"models"> });
-      },
-      async planTests(person, plan) {
-        const convex = await convexAsServer();
-        return await convex.query(api.plans.testsFor, { person, plan: plan as Id<"plans"> });
-      },
-
       // Each asking call hands on the person's words asking again (`again`), where given.
-      async askChange(person, plan, check, model, again) {
-        const convex = await convexAsServer();
-        return await convex.mutation(api.requests.askChangeFor, {
-          person,
-          plan: plan as Id<"plans">,
-          check,
-          model: model as Id<"models">,
-          ...(again === undefined ? {} : { again }),
-        });
-      },
       async askKeep(person, model, again) {
         const convex = await convexAsServer();
         return await convex.mutation(api.requests.askKeepFor, {
@@ -567,18 +525,6 @@ export function theDoctor(person: string): Doctor {
         await logOnTheHub(repo, revision, await personsToken(person)),
       say: (model, prompt, options) =>
         asked(model, "/say", { model: asItStands(model), prompt, ...options }, said),
-      async plan(model, fact) {
-        const found = await asked(model, "/plan", { model: asItStands(model), ...fact }, planned);
-        return {
-          now: { answer: found.answer, sure: found.sure },
-          places: found.places,
-          tensors: found.tensors,
-          ...(found.mixing === undefined ? {} : { mixing: found.mixing }),
-          ...(found.language_model_only === undefined
-            ? {}
-            : { languageModelOnly: found.language_model_only }),
-        };
-      },
       lens: (model, prompt, top) =>
         asked(model, "/lens", { model: asItStands(model), prompt, top }, lensed),
       trace: (model, prompt, subject) =>
@@ -608,9 +554,6 @@ export function theDoctor(person: string): Doctor {
     jobs: {
       async fetchModel(person, model, repo, revision) {
         await start(fetchModel, [{ person, model, repo, revision }]);
-      },
-      async makeChange(person, model, request) {
-        await start(makeChange, [{ person, model, request }]);
       },
       async train(person, model, request) {
         await start(train, [{ person, model, request }]);

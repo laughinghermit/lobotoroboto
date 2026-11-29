@@ -114,7 +114,7 @@ export type FactRecord = {
   aliases: string[];
   /** The ways to ask, each with {} where the subject goes. */
   prompts: string[];
-  /** The same ways to ask, with the subject put in. An edit is made on the first. */
+  /** The same ways to ask, with the subject put in. */
   asked: string[];
   /** Whether the person checked it. Only then is it held to be true. */
   checked: boolean;
@@ -132,22 +132,6 @@ export type FactToWrite = Pick<
  * parts as the agent read them out of those words. It is theirs, and confirmed by them.
  */
 export type FactSaid = FactToWrite & { words: string };
-
-/** The tests the doctor writes with a plan: sentences to continue, the subject written out. */
-export type PlanTests = { otherWays: string[] | undefined; mustKeep: string[] | undefined };
-
-/** Where a change would be made in a model, and what the model says now. */
-export type Found = {
-  now: { answer: string; sure: number };
-  /** The layers a change would try. */
-  places: number[];
-  /** The tensors a change may touch. */
-  tensors: string[];
-  /** In a hybrid, how each place mixes its tokens: "full attention" or "linear attention". */
-  mixing?: string[];
-  /** Where the model also reads images or sound: the change is made in its language model alone. */
-  languageModelOnly?: string;
-};
 
 /** A plan, as the records have it. A plan changes nothing. */
 export type PlanRecord = {
@@ -866,40 +850,8 @@ export interface Records {
   facts(person: string): Promise<FactRecord[]>;
   /** A model's knowledge graph as it was last read, or nothing. */
   graph(person: string, model: string): Promise<GraphRecord | null>;
-  /** What the person's fact list says about one thing, or nothing. */
-  factAbout(person: string, subject: string, relation: string): Promise<FactRecord | null>;
   /** Writes a fact down for the person, unchecked. */
   writeFact(person: string, fact: FactToWrite): Promise<string>;
-  /** Writes a plan down, with the tests of its change. Nothing changes. */
-  writePlan(
-    person: string,
-    model: string,
-    fact: string,
-    goal: string,
-    found: Found,
-    tests: PlanTests,
-  ): Promise<string>;
-  /** A model's newest plan, or nothing. */
-  latestPlan(person: string, model: string): Promise<PlanRecord | null>;
-  /**
-   * The tests of a planned change, as its job will be handed them: the other ways of asking
-   * it, and what has to keep its answer, the person's own facts about the same subject and
-   * matter first.
-   */
-  planTests(person: string, plan: string): Promise<{ otherWays: string[]; mustKeep: string[] }>;
-
-  /**
-   * Asks the person for their one yes to a planned change: to make it, and to keep it if
-   * the check after it finds nothing. With `full`, the full check-up is that check. The
-   * plan has to be of the model that is named with it. Answers with the request's name.
-   */
-  askChange(
-    person: string,
-    plan: string,
-    check: "quick" | "full",
-    model: string,
-    again?: string,
-  ): Promise<string>;
   /** Asks the person for their yes to keep what a check warned about. */
   askKeep(person: string, model: string, again?: string): Promise<string>;
   /** Asks the person for their yes to undo one kept change, which has to be of that model. */
@@ -1052,11 +1004,6 @@ export interface Engine {
     prompt: string,
     options: { top?: number; more?: number; chat?: boolean },
   ): Promise<Said>;
-  /** What a model says now about a fact, and where a change of it would be tried. */
-  plan(
-    model: ModelRecord,
-    fact: { prompt: string; subject: string; target: string },
-  ): Promise<Found>;
   /** What a model would say if it stopped after each layer. */
   lens(model: ModelRecord, prompt: string, top: number): Promise<Lensed>;
   /** Where in a model a fact is recalled. */
@@ -1081,11 +1028,6 @@ export interface Engine {
 /** The long pieces of work a tool may start. A job goes on by itself once started. */
 export interface Jobs {
   fetchModel(person: string, model: string, repo: string, revision: string): Promise<void>;
-  /**
-   * Waits for the person's answer to a request for a change. On a yes it makes the change
-   * on a working copy, measures it, and stages it. On a no it does nothing.
-   */
-  makeChange(person: string, model: string, request: string): Promise<void>;
   /**
    * Waits for the person's answer to a request for a training. On a yes it trains the
    * adapter on a working copy, a few steps at a time, and stages it or keeps it beside the

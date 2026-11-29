@@ -1,8 +1,7 @@
 """Neutral text: ordinary writing, to measure what a model usually does.
 
-An edit should change one fact and leave the rest alone. Two measurements need text that
-has nothing to do with the fact: what a layer's keys usually look like (rome.py), and how
-far a model's predictions moved (checking.py).
+A change should leave the rest of a model alone. Measuring that needs text that has
+nothing to do with the change: how far a model's predictions moved on it.
 
 The text is the test part of WikiText-2 (Wikipedia articles, under CC BY-SA 3.0 and the
 GFDL), read from the Hugging Face Hub by its exact revision, from its data file. No code

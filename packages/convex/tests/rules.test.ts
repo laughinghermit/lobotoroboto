@@ -46,6 +46,19 @@ function taken(text: string): string[] {
 // Convex's builders for functions that anyone on the internet can call.
 const open = ["query", "mutation", "action", "httpAction"];
 
+// What wrote a change of one fact, kept internal since that kind was removed (2026-11-29):
+// nothing outside the deployment reaches it, and the tests lay down old commits with it.
+const HISTORY_ONLY = [
+  { file: "facts.ts", name: "aboutFor", builder: "internalQuery" },
+  { file: "plans.ts", name: "latestFor", builder: "internalQuery" },
+  { file: "plans.ts", name: "testsFor", builder: "internalQuery" },
+  { file: "plans.ts", name: "write", builder: "internalMutation" },
+  { file: "requests.ts", name: "askChangeFor", builder: "internalMutation" },
+  { file: "requests.ts", name: "use", builder: "internalMutation" },
+];
+const historyOnly = (each: { file: string; name: string }) =>
+  HISTORY_ONLY.some((one) => one.file === each.file && one.name === each.name);
+
 describe("who may be called from outside", () => {
   it("only callers.ts takes Convex's open builders", () => {
     const offenders = Object.entries(sources)
@@ -202,7 +215,8 @@ describe("agreeing to the rules of use", () => {
         !BEFORE_AGREEING_BUILDERS.includes(each.builder) &&
         !gated.includes(each.builder) &&
         each.builder !== "anyPersonQuery" &&
-        each.builder !== "internalMutation",
+        each.builder !== "internalMutation" &&
+        !historyOnly(each),
     );
     expect(others).toEqual([]);
   });
@@ -264,10 +278,13 @@ describe("who a function is for", () => {
     // Besides those, two functions are the deployment's own and cannot be reached from
     // outside at all: the daily pruning of who was let in, and the sweep that a yes to
     // remove something schedules.
-    expect(functions.filter((each) => !builders.includes(each.builder))).toEqual([
+    expect(
+      functions.filter((each) => !builders.includes(each.builder) && !historyOnly(each)),
+    ).toEqual([
       { file: "agents.ts", name: "prune", builder: "internalMutation" },
       { file: "removal.ts", name: "sweep", builder: "internalMutation" },
     ]);
+    expect(functions.filter(historyOnly)).toEqual(expect.arrayContaining(HISTORY_ONLY));
     // A person whose account is being deleted is refused by every function of a person's
     // but one, which says only who they are, for the app that cleans up after their yes.
     expect(functions.filter((each) => each.builder === "anyPersonQuery")).toEqual([
@@ -988,7 +1005,7 @@ describe("what only a yes can write", () => {
       .filter((each) => each.file === "requests.ts")
       .filter((each) => body("requests.ts", each.name).includes("await takeTheTable("));
     expect(takers.map((each) => `${each.name}: ${each.builder}`).sort()).toEqual([
-      "use: serverMutation",
+      "use: internalMutation",
       "useForMethod: serverMutation",
       "useForTraining: serverMutation",
     ]);
@@ -1070,7 +1087,15 @@ describe("what only a yes can take away", () => {
       'await ctx.db.insert("leaving", { person, at: now });',
     );
     expect(holding('query("leaving")')).toEqual(["leaving.ts", "removal.ts"]);
-    expect(holding(/\binternal(Mutation|Query|Action)\(/)).toEqual(["agents.ts", "removal.ts"]);
+    // Besides the history-only functions of a change of one fact (facts.ts, plans.ts and
+    // requests.ts), which take nothing away.
+    expect(holding(/\binternal(Mutation|Query|Action)\(/)).toEqual([
+      "agents.ts",
+      "facts.ts",
+      "plans.ts",
+      "removal.ts",
+      "requests.ts",
+    ]);
     // What other files take away for it is reached from removal.ts alone.
     for (const [name, file] of [
       ["forgetCheckupsOf(", "checkups.ts"],

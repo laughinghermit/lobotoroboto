@@ -2,7 +2,7 @@
 // only under their yes, used once by one job, for the model as its history stood.
 
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { api } from "../convex/_generated/api";
+import { api, internal } from "../convex/_generated/api";
 import type { Id } from "../convex/_generated/dataModel";
 import { CARD_RECORD, POSTED_PRIVATE, read, type ShownPublish } from "../convex/shown";
 import { SILENT_FOR } from "../convex/yes";
@@ -318,7 +318,7 @@ describe("using the yes to post", () => {
     ).toEqual({ ok: false, why: "Only a yes to post a model is used by this job." });
     // And a yes to post is used by no job of the operating table.
     expect(
-      await server.mutation(api.requests.use, { person: "ada", request, run: RUN }),
+      await server.mutation(internal.requests.use, { person: "ada", request, run: RUN }),
     ).toMatchObject({ ok: false });
   });
 

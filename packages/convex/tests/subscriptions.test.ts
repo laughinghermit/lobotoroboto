@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from "vitest";
-import { api, components } from "../convex/_generated/api";
+import { api, components, internal } from "../convex/_generated/api";
 import type { Id } from "../convex/_generated/dataModel";
 import { ENDED_WAITS, ONE_IS_FREE, PAID_UNTIL } from "../convex/subscriptions";
 import { aFactSaid, aModel, aPlan, kept, REVISION, TENSOR, yes } from "./visit";
@@ -119,7 +119,7 @@ async function ended(how: "state" | "until") {
   const commit = await kept(deployment, ada, second, fact);
   // A yes to a change, given while it was paid for and not used yet.
   const plan = await aPlan(deployment, second, fact);
-  const earlier = await asServer(deployment).mutation(api.requests.askChangeFor, {
+  const earlier = await asServer(deployment).mutation(internal.requests.askChangeFor, {
     person: "ada",
     plan,
   });
@@ -199,7 +199,7 @@ describe.each(["state", "until"] as const)("a subscription that ended (by %s)", 
     });
     const plan = await aPlan(deployment, first, fact);
     await expect(
-      asServer(deployment).mutation(api.requests.askChangeFor, { person: "ada", plan }),
+      asServer(deployment).mutation(internal.requests.askChangeFor, { person: "ada", plan }),
     ).resolves.toBeDefined();
     await expect(aTraining(deployment, first)).resolves.toBeDefined();
     const training = await aTraining(deployment, first);
@@ -215,7 +215,7 @@ describe.each(["state", "until"] as const)("a subscription that ended (by %s)", 
     const server = asServer(deployment);
     const plan = await aPlan(deployment, second, fact);
     await expect(
-      server.mutation(api.requests.askChangeFor, { person: "ada", plan }),
+      server.mutation(internal.requests.askChangeFor, { person: "ada", plan }),
     ).rejects.toThrow(ENDED_WAITS);
     const training = await aTraining(deployment, second);
     await expect(
@@ -223,7 +223,11 @@ describe.each(["state", "until"] as const)("a subscription that ended (by %s)", 
     ).rejects.toThrow(ENDED_WAITS);
     // A yes given before it ended is not used, and is left as it was.
     expect(
-      await server.mutation(api.requests.use, { person: "ada", request: earlier, run: "run-0002" }),
+      await server.mutation(internal.requests.use, {
+        person: "ada",
+        request: earlier,
+        run: "run-0002",
+      }),
     ).toEqual({ ok: false, why: ENDED_WAITS });
     expect(
       await server.query(api.requests.state, { person: "ada", request: earlier }),

@@ -13,7 +13,8 @@ const faces = [GeistMono];
 // person (components/window.tsx). So none is given here: two would stand in each other's
 // way.
 export const metadata: Metadata = {
-  description: "Fix what an open AI model gets wrong.",
+  description:
+    "Auditable fine-tuning of open language models with LoRA, done by your own AI agent.",
 };
 
 export default function RootLayout({ children }: { children: ReactNode }) {

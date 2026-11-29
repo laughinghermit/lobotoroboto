@@ -28,14 +28,12 @@ from lobotoroboto_engine.language import (
     inside,
     lens,
     refusing,
-    rome,
     shrinking,
     tensors,
     training,
 )
 from lobotoroboto_engine.language.checkup import staged_over
 from lobotoroboto_engine.language.data import Column
-from lobotoroboto_engine.language.neutral import rows_of
 from lobotoroboto_engine.language.opening import Opened, open_model, read_header
 from lobotoroboto_engine.language.saying import say
 from lobotoroboto_engine.language.tensors import Overlay
@@ -46,7 +44,6 @@ from lobotoroboto_engine.work import Telling
 
 PROMPT = "The capital of France is"
 SUBJECT = "France"
-FREE = rome.Settings(learning_rate=15.0, clamp=100.0, weight_decay=0.0, steps=5)
 NEUTRAL = [
     "A doctor examines a model, proposes a change, and waits for a yes.",
     "Hamlet was written by William Shakespeare.",
@@ -207,41 +204,6 @@ def test_it_is_looked_inside(other: Tiny) -> None:
     traced = trace(opened, PROMPT, SUBJECT, samples=2)
     assert len(traced.restored) == 4
     assert traced.candidates
-
-
-# ---------------------------------------------------------------------------------------
-# One fact's edit
-
-
-def test_one_facts_edit_maps_the_key_to_the_new_value_in_the_files_own_layout(
-    other: Tiny,
-) -> None:
-    opened = opened_of(other)
-    rows = rows_of(opened, NEUTRAL, row=12)
-    stats = rome.key_stats(opened, [1], rows)[1]
-    value = rome.value_for(opened, 1, PROMPT, SUBJECT, "Berlin", settings=FREE)
-    edit = rome.edit_for(opened, value, stats)
-    assert edit.tensor == inside.edited_projection(opened, 1).weight
-    assert tuple(edit.values.shape) == _file_shape(other, edit.tensor)
-    assert edit.values.dtype == torch.bfloat16
-
-    own = inside.edited_matrix(opened, 1).detach().clone()
-    projection = inside.edited_projection(opened, 1)
-    oriented = edit.values.T if projection.transposed else edit.values
-    change = oriented.to(torch.float32) - own
-    length = float(cast(torch.Tensor, torch.linalg.vector_norm(value.delta)))
-    assert torch.allclose(change @ value.key, value.delta, atol=0.02 * length)
-
-    # Laid over the open model, the subject's value moves by that much; taken off, the
-    # model is as it was.
-    ids = _ids(opened)
-    at = [int(ids.shape[1]) - 1]
-    before = inside.values_at(opened, ids, 1, at)
-    with rome.laid_over(opened, edit):
-        after = inside.values_at(opened, ids, 1, at)
-    keys = inside.keys_at(opened, ids, [1])[1][0, at[0]]
-    assert torch.allclose(after - before, (change @ keys).unsqueeze(0), atol=1e-4 * 64)
-    assert torch.equal(inside.edited_matrix(opened, 1), own)
 
 
 # ---------------------------------------------------------------------------------------

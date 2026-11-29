@@ -661,7 +661,7 @@ if (only.includes("c")) {
     await gaugeHolds(
       page,
       shrunk,
-      /^Edited directly layers? .+ left out$/,
+      /^Edited directly (layers? .+|\d+ layers) left out$/,
       "after a committed shrink",
       "gauge-shrink",
     );

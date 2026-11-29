@@ -23,8 +23,7 @@ import safetensors
 from conftest import Tiny, records_of
 
 from lobotoroboto_engine import posting
-from lobotoroboto_engine.language import change, checking, tensors, training
-from lobotoroboto_engine.language.checking import Measured
+from lobotoroboto_engine.language import tensors, training
 from lobotoroboto_engine.language.data import Column
 from lobotoroboto_engine.language.families import OWN_CODE, family_of
 from lobotoroboto_engine.language.opening import open_model
@@ -128,44 +127,12 @@ def test_a_model_only_its_own_code_could_open_is_refused_in_a_sentence() -> None
         )
 
 
-def test_a_model_naming_its_own_code_opens_and_both_kinds_of_change_work_and_are_undone(
+def test_a_model_naming_its_own_code_opens_and_a_teaching_works_and_is_undone(
     tiny: Tiny, no_remote_code: list[object]
 ) -> None:
     named = _naming_own_code(tiny)
     opened = open_model(named.store, named.repo, named.revision, named.files)
     assert type(opened.model).__module__.startswith("transformers.")
-
-    # A fact's edit, at two layers; the tiny model is sure of nothing, so its measure is
-    # given (as in test_change.py).
-    measured = Measured(
-        says="x",
-        probability=0.9,
-        took=True,
-        rewordings=1,
-        rewordings_follow=1,
-        neighbours=1,
-        neighbours_kept=1,
-        drift=1e-5,
-    )
-    with pytest.MonkeyPatch.context() as patched:
-
-        def given(_model: object, **_asked: object) -> Measured:
-            return measured
-
-        patched.setattr(checking, "measure", given)
-        made = change.make(
-            opened,
-            named.store,
-            prompt="The capital of Tanzania is",
-            subject="Tanzania",
-            target="Paris",
-            places=[0, 1],
-            rewordings=["Tanzania has its capital in the city of"],
-            neighbours=["The capital of France is"],
-            telling=quiet(),
-            texts=["The capital of Germany is Berlin. The capital of France is Paris. " * 3],
-        )
-    edit = [Overlay(made.tensor.name, made.tensor.after)]
 
     # A teaching, merged.
     column = Column("text", tuple(["The capital of France is Paris. " * 12] * 12))
@@ -206,15 +173,14 @@ def test_a_model_naming_its_own_code_opens_and_both_kinds_of_change_work_and_are
             return found
 
     own = built([])
-    both = built([*edit, *taught])
+    both = built(taught)
     changed = {name for name in own if both[name] != own[name]}
-    assert changed == {each.name for each in [*edit, *taught]}
-    assert all(both[each.name] == each.sha256 for each in [*edit, *taught])
+    assert changed == {each.name for each in taught}
+    assert all(both[each.name] == each.sha256 for each in taught)
     # Taken back: the model's own bytes, every one.
-    assert built(edit) == {**own, edit[0].name: edit[0].sha256}
     assert built([]) == own
     # Opened again with the changes laid over, and without them.
-    assert open_model(named.store, named.repo, named.revision, named.files, overlays=edit)
+    assert open_model(named.store, named.repo, named.revision, named.files, overlays=taught)
 
 
 def test_a_file_of_the_models_own_code_is_never_read(

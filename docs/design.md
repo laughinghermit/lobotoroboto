@@ -5,8 +5,10 @@ for the rules for whoever changes the code, [`AGENTS.md`](../AGENTS.md).
 
 ## 1. What it is
 
-LobotoRoboto is an auditable git for a language model's weights, used from the person's own
-AI agent (Claude Code first). It is an agent plugin: five skills and a remote MCP server. The
+LobotoRoboto is auditable fine-tuning with LoRA for open language models, done by the
+person's own AI agent (Claude Code first), and kept as a git for the model's weights. It
+leads with teaching from a data set on the Hugging Face Hub; refusing less or more and
+shrinking for one use are direct changes of named tensors. It is an agent plugin: five skills and a remote MCP server. The
 agent is the doctor: it looks at a model, decides what to change, writes the tests for that
 change and asks. LobotoRoboto has no doctor of its own. What LobotoRoboto adds is what an
 agent cannot be trusted to supply itself: general instruments on the weights, a check before
@@ -18,8 +20,8 @@ own: the yes, a test, a check-up, a finding, a fact. Seen as a CRUD platform for
 
 - **Create**: clone a model from the Hugging Face Hub, commit versions of it, branch it.
 - **Read**: ask it, look inside it, measure it, read its log, diff two commits.
-- **Update**: change it under the person's yes, checked before and after, by a direct edit
-  of tensors or by fine-tuning with LoRA.
+- **Update**: change it under the person's yes, checked before and after, by fine-tuning
+  with LoRA or, for how it refuses and its size for one use, by a direct change of tensors.
 - **Delete**: revert a commit, make it forget a text, remove a model or the account.
 
 A new ability finds its place among the four; it does not add a fifth idea.
@@ -55,22 +57,25 @@ Every change, of whatever kind, follows one grammar: a request, the agent's step
 question, the answer, the work, and the result as before and after with how its tests went.
 
 1. **Goal.** The person tells their agent what they want. The agent clones the model
-   (`examine`) and looks at it (`inspect`, `diagnose`, `facts`).
+   (`examine`) and looks at it (`inspect`, `diagnose`, `facts`). The person's facts, said in
+   their own words, are the tests of the change.
 2. **Check before.** The model is run on the tests and on a fixed safety sample, so that
    what it does now is on record.
-3. **Plan and tests** (`plan`). The agent chooses the kind of change (section 4) and writes
-   tests for this change alone: other ways of asking the same thing, and nearby things that
-   must stay as they are, including what the person already said about that subject. No
-   general list is a test, and there is no starting list of facts.
+3. **Plan and tests** (`train`, `plan`). The agent chooses the kind of change (section 4):
+   a teaching from a data set it names, or a plan of how the model refuses or of a shrink.
+   Its tests are the person's facts, the fixed samples and questions of the check-up, and
+   questions of the agent's own near the change. No general list is a test, and there is no
+   starting list of facts.
 4. **The yes.** The question is one text, made from the records at that moment. The person
    answers in their own words, in their agent, and the agent passes them on with `answer`
    (section 6).
 5. **The change** (`operate`, `train`). A job makes it on a working copy. It is staged, not
    kept.
-6. **Check after.** The same tests, and for a fine-tuning the full check-up. Tests of the
-   edits kept earlier are asked again after a fine-tuning, a merge or a pull: the newest
-   twenty edits of facts, one for each question, none that was undone. One that no longer
-   passes is a finding.
+6. **Check after.** The full check-up decides every change: the same tests, before
+   against after. Tests of the edits kept earlier are asked again after a fine-tuning, a
+   merge or a pull: the newest twenty edits of facts (commits of a kind no longer made, which
+   stay in the log), one for each question, none that was undone. One that no longer passes
+   is a finding.
 7. **Commit.** If the check finds nothing, Convex writes the commit by itself under the one
    yes. If it finds anything, nothing is kept and the person is asked again, told what was
    found. Nothing ever asks "are you sure" on top of a question.
@@ -88,24 +93,33 @@ told as the whole sentence with its whole question. Facts are never listed in th
 
 ## 4. The kinds of change
 
-Each commit says its kind: `edit_fact`, `train`, `refuse_less`, `refuse_more`, `shrink`,
-`merge`, `pull`, `undo` (a revert) and `copy` (the start of a branch). In the person's words:
+Each commit says its kind: `train`, `refuse_less`, `refuse_more`, `shrink`, `merge`,
+`pull`, `undo` (a revert) and `copy` (the start of a branch). An older log can also hold
+`edit_fact`, one fact changed by a direct edit: that kind is no longer made, and its commits
+stay readable, hashed and revertible, because history only grows. In the person's words:
 
-- **Teach** (fine-tune with LoRA): a subject, a manner, a use, or a text to forget, each told
-  by a data set from the Hub. Specializing a model for one use is teaching for one use;
-  making it forget is teaching in reverse. The adapter is merged into the weights.
-- **Put one fact right** (direct edit): one thing that can be said without a data set and
-  found in the model is changed by a direct edit of tensors at the layer that measures best.
+- **Teach** (fine-tune with LoRA), first of all: a subject, a manner, a use, or a text to
+  forget, each told by a data set from the Hub. Specializing a model for one use is teaching
+  for one use; making it forget is teaching in reverse. The adapter is merged into the
+  weights.
 - **Refuse less or refuse more**: one mechanism in two directions, found on two samples and
   checked on the same samples.
 - **Shrink for one use**: silence the layers that use needs least; they are left out when the
   model is posted.
 
-**Choosing.** One fact, or a few unrelated ones, is an edit. Many facts of one subject (more
-than about ten), a manner or a skill, is fine-tuning. How it refuses, or its size for one use,
-has its own kind. Where none fits, the agent says so and forces none. A change is one kind,
-never both. What belongs to a language model alone (one fact, how it refuses) stays a language
+**Choosing.** What a model knows, a subject, a manner, a skill or a use, is fine-tuning.
+How it refuses, or its size for one use, has its own kind, a direct change of named tensors.
+One fact alone is not changed directly: the agent says that LobotoRoboto changes what a model
+knows by fine-tuning from a data set on the Hub, and can help the person find or name one
+that teaches it. Where none fits, the agent says so and forces none. A change is one kind,
+never both. What belongs to a language model alone (how it refuses) stays a language
 model's.
+
+Why one fact is not edited directly any more (decided by the owner on 2026-11-29): editing
+one fact inside the weights is still mostly research and fragile at scale, and must be
+redone as each new architecture comes; fine-tuning with LoRA is what is used in practice, and
+Hugging Face keeps it working for new architectures. What was measured of the edit stays in
+[measured.md](measured.md).
 
 **Guards on the instruments.** The agent never runs code of its own in the engine and never
 writes numbers into a tensor: every change is one of the engine's own operations. Data comes
@@ -233,8 +247,7 @@ in place. Nothing is designed for a phone.
 Any language model that the standard library opens from safetensors with no code of the
 model's own. The engine finds where the layers are, and what writes into the stream, from the
 model itself and not from a list of families. That takes in plain transformers, mixtures of
-experts (a fact's edit goes to the experts the router uses for the subject), and hybrids of
-full and linear attention. A layer's attention is read as its token mixer of either kind and
+experts, and hybrids of full and linear attention. A layer's attention is read as its token mixer of either kind and
 checked by what it does, including that a later token changes nothing earlier.
 
 Where a model also reads images or sound and its configuration names the language model apart,
@@ -321,18 +334,14 @@ plan for those.
 - The yes is not proof that a person, and not their agent, said it (section 6).
 - A check is a sample. A change can make a model worse in ways no test found, and the rules of
   use say so. Tests written by an agent are only as good as the agent's care; the skills ask
-  for other wordings and for neighbours, and a person can read them.
+  for questions near the change, and a person can read them.
 - The refusal check reads English, by the opening phrases of an answer, as a first pass. Where
   it is unsure it says "did not refuse", which a person then looks at.
 - Only some real models were measured. The rest are opened by their structure and checked by
   what they do; the engine says in one sentence which a model is.
-- On hybrids of full and linear attention (Qwen 3.5 measured), from their fourth layer on, an
-  edit moves similar subjects' answers more than the same share of an edit does on a plain
-  transformer, and why is not known. The check reports it, and the engine then keeps the try
-  that moved them least, which can be an earlier layer that holds the new answer less surely.
 - On a model stored as fp8, a change is rounded to fp8 as it is stored, and measured so.
-  Only two of Qwen's own fp8 copies were measured; there the rounding cost the edit nothing and
-  a teaching's merge at most 0.006 of its held-back loss. On a GPU whose own fp8 arithmetic
+  Only two of Qwen's own fp8 copies were measured; there the rounding cost a teaching's merge
+  at most 0.006 of its held-back loss. On a GPU whose own fp8 arithmetic
   the library uses (compute capability 8.9 and above), opening the posted model the plain way
   needs the library's `kernels` package, exactly as the original does. The engine itself
   always reads such a model into plain numbers.

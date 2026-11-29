@@ -10,7 +10,7 @@ export const inspect = tool({
     "Look inside a model at one question: watch the answer form layer by layer (the logit lens), and find where a fact is recalled (causal tracing).",
     "Give `model`, `prompt` (a sentence to continue) and `top` (1 to 10, 3 by default). Give `subject` too, which stands in the prompt exactly once, to find the layers that carry it: the prompt runs with the subject blurred, and the clean state is put back one layer at a time.",
     "Layers count from 1, as the window counts them. Back come `layers`, what the model would answer if it stopped after each and how sure it would be (early layers give noise), and with `subject`, `recalled`.",
-    "Where a fact is recalled is a hint at where an edit would go, not a proof. The window shows the look too. It only looks.",
+    "Where a fact is recalled is a hint, not a proof. The window shows the look too. It only looks.",
   ].join(" "),
   input: z.strictObject({
     model: modelName,
@@ -49,7 +49,7 @@ export const inspect = tool({
               // For each layer, from layer 1 to the last: how sure it is of that answer again, once
               // the clean state is put back after that layer.
               brought_back_by_layer: found.restored,
-              layers_an_edit_would_try: layerNumbers(found.candidates),
+              where_it_is_recalled_most: layerNumbers(found.candidates),
               // In a hybrid: how each layer mixes its tokens, in the order of the layers above.
               ...(found.mixing ? { how_each_layer_mixes_its_tokens: found.mixing } : {}),
             },

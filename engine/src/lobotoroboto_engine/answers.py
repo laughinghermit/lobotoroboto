@@ -1,7 +1,7 @@
 """What a piece of work answers, as plain data.
 
 An answer is a dataclass, written as JSON field by field. A field that only some models
-have, such as what a mixture of experts adds to an edit's answer, is declared
+have, such as what a mixture of experts adds to an answer, is declared
 `only_where_said()`: where it is nothing, it is left out of the answer altogether, so that
 the answer about every other model keeps exactly the keys it had.
 """

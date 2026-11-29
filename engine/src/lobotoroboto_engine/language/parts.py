@@ -8,7 +8,7 @@ own structure, the same way for every family:
 - In a layer, its attention: the part of the layer that holds the most projections that
   read the stream. What it writes into the stream goes through its last projection whose
   outputs are as wide as the stream. What the MLP writes goes through the layer's last
-  such projection outside the attention: the projection an edit rewrites.
+  such projection outside the attention: the last projection of the MLP.
 - The tables that write into the stream before the first layer: the word table, and a
   table of positions where the model has one.
 - The adapter's places: the attention's projections that read the stream, the query and
@@ -87,7 +87,7 @@ class Layer:
     # What the layer's token mixer writes into the stream goes through it: its attention,
     # or, in a hybrid's layer of linear attention, its linear attention.
     attention: Projection
-    # What the MLP writes into the stream: the projection an edit rewrites. In a layer
+    # What the MLP writes into the stream: the last projection of the MLP. In a layer
     # with a mixture of experts, the projection of an expert every token uses, where there
     # is one, and otherwise nothing.
     mlp: Projection | None

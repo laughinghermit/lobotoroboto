@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { api } from "../convex/_generated/api";
+import { api, internal } from "../convex/_generated/api";
 import { tensorsFingerprint } from "../convex/canonical";
 import {
   aDraft,
@@ -174,7 +174,7 @@ describe("a case", () => {
     });
     const fact = await aDraft(deployment);
     const plan = await aPlan(deployment, model, fact);
-    await server.mutation(api.requests.askChangeFor, { person: "ada", plan });
+    await server.mutation(internal.requests.askChangeFor, { person: "ada", plan });
     await server.mutation(api.cases.openFor, { person: "ada", model, complaint: "Something else" });
     await aPlan(deployment, model, fact, { goal: "A plan of the second case" });
     // Each case holds what was written down while it was the open one. An earlier case is

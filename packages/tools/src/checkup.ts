@@ -8,9 +8,9 @@ const MEANS = [
   "It does not mean that nothing else changed.",
 ].join(" ");
 
-/** What is said where a change wore an earlier edit away: how the edit comes back. */
+/** What is said where a change wore an earlier edit away: how what it set comes back. */
 const WORN_AWAY =
-  "An earlier change no longer holds: to keep both, keep this change, then make that edit again as a new change, with `plan`.";
+  "An earlier change no longer holds: to keep both, keep this change, then teach what the earlier one set again, from a data set with `train`; or revert this one.";
 
 /** Whether the check-up found that an earlier change no longer holds. */
 function wornAway(found: CheckUpRecord): boolean {
@@ -99,7 +99,7 @@ export const evaluate = tool({
   name: "evaluate",
   title: "The full check-up",
   description: [
-    "Check a model before and after a change, the full check-up: drift, agreement, perplexity, the size of the change, the editing checks, your own `questions`, 200 questions from each of three benchmarks, and the safety sample (with twenty harmless requests, for a change of how it refuses).",
+    "Check a model before and after a change, the full check-up: drift, agreement, perplexity, the size of the change, earlier edits asked again, your own `questions`, 200 questions from each of three benchmarks, and the safety sample (with twenty harmless requests, for a change of how it refuses).",
     "Give `model`. Back comes the check-up that stands, of what is staged now (a baseline of the model as it is, when nothing is): the findings first, then the rows they come from (`before` is empty where the number itself compares the two), the benchmarks, and the safety sample as counts.",
     "Where there is none, or with `again: true`, it starts one, a job of some minutes: `job` with `wait`, then `evaluate` again. Only a start reads `benchmarks: false` and `safety: false` (quicker), and `questions` (up to 20, each a `prompt`, with `expect`, words the answer should hold, and `chat`).",
     "A staged change that waits for it is committed by itself when every part finds nothing; otherwise the person decides.",

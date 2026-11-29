@@ -5,13 +5,13 @@ to the subject's embeddings, and the answer is lost. Restored: the corrupted run
 with the clean stream put back after one layer, at the subject's last token. Where putting
 it back brings the answer back, the model was carrying the fact.
 
-This is how a plan chooses where to try an edit. It is a hint, not a proof of the best
-layer: the edit is tried at each candidate, and the one that measures best is kept.
+This is a hint at where a fact is carried, not a proof: the layers it names are the ones
+to look at first.
 
 What the trace shows, on the small models tried: put back in an early layer, the clean
 stream brings the answer back whole, and it goes on doing so for a stretch of layers. Then
 it brings back less and less: from there on the model has read the fact off the subject,
-and what is put back at the subject comes too late. An edit has to be made before that. So
+and what is put back at the subject comes too late. A change has to reach it before that. So
 the candidates are layers near the end of the stretch, a little apart from each other, and
 not the layers with the highest numbers on it: along the stretch those numbers differ only
 by the noise.
@@ -39,8 +39,8 @@ from lobotoroboto_engine.language.opening import Opened
 from lobotoroboto_engine.refusal import Refused
 from lobotoroboto_engine.work import Telling
 
-# Edits are tried within the first three quarters of the layers. In the last ones the stream
-# already is the answer, and an edit so late has nothing after it to carry the fact on.
+# Candidates are taken within the first three quarters of the layers. In the last ones the
+# stream already is the answer, and a change so late has nothing after it to carry it on.
 _EARLY = 0.75
 # The answer counts as brought back whole at this share of the best any early layer does.
 _WHOLE = 0.95
@@ -55,7 +55,7 @@ class Traced:
     corrupted: float  # the same, with noise on the subject and nothing put back
     subject: tuple[int, int]  # the subject's first and last token
     restored: tuple[float, ...]  # for each layer: the same, with the clean stream put back
-    candidates: tuple[int, ...]  # the layers to try an edit at, the best guess first
+    candidates: tuple[int, ...]  # the layers to look at, the best guess first
     # In a hybrid, how each layer mixes its tokens, beside `restored`: "full attention" or
     # "linear attention". Left out for every other model.
     mixing: tuple[str, ...] | None = only_where_said()
@@ -64,7 +64,7 @@ class Traced:
 def candidates_from(
     restored: Sequence[float], pick: int = 3, kinds: Sequence[str] | None = None
 ) -> tuple[int, ...]:
-    """The layers to try an edit at, from what a trace found, the best guess first.
+    """The layers to look at, from what a trace found, the best guess first.
 
     The last early layer that still brings the answer back whole is where the stretch ends.
     The candidates are the layer before it, and then every second layer going back.
@@ -73,7 +73,7 @@ def candidates_from(
     hybrid's mix their tokens), the candidates hold one layer of each kind the stretch
     has: going back by two may never meet a kind that comes every fourth layer. The layer
     of a missing kind nearest the best guess, within the stretch, is tried after the
-    others, and the measured tries choose between them.
+    others.
     """
     chosen = list(_candidates(restored, pick))
     if kinds is None or not chosen:

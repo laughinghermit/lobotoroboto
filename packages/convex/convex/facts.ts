@@ -16,6 +16,7 @@
 import { ConvexError, v } from "convex/values";
 import type { Doc, Id } from "./_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "./_generated/server";
+import { internalQuery } from "./_generated/server";
 import { serverMutation, serverQuery } from "./callers";
 import { refuseLeaving } from "./leaving";
 import { askedWith, MOST_WORDS, plain, plainLine } from "./words";
@@ -199,7 +200,10 @@ export const listFor = serverQuery({
 });
 
 /** What a person's list says about one thing, such as the capital of Tanzania, or nothing. */
-export const aboutFor = serverQuery({
+// History only (2026-11-29): a change of one fact can no longer be planned, asked for or
+// made, and no client or server can call this. It stays internal so that the tests can lay
+// down such a commit the way the records wrote one before.
+export const aboutFor = internalQuery({
   args: { person: v.string(), subject: v.string(), relation: v.string() },
   handler: async (ctx, args) => {
     const about = { ...args, answer: "", aliases: [], prompts: [] };

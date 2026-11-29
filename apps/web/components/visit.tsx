@@ -376,7 +376,7 @@ export function Visit({ listed }: { listed: Listed }) {
           noAgent || firstTime ? (
             <Start />
           ) : (
-            <p className={L.hint}>Nothing yet. Tell your agent what this model gets wrong.</p>
+            <p className={L.hint}>Nothing yet. Tell your agent what to teach it.</p>
           )
         ) : null}
       </div>

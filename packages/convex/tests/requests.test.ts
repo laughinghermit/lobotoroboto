@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { api } from "../convex/_generated/api";
+import { api, internal } from "../convex/_generated/api";
 import { digestOf, written } from "../convex/canonical";
 import { SAID_NO } from "../convex/requests";
 import { NotAsShown, read } from "../convex/shown";
@@ -41,7 +41,7 @@ describe("a request for a yes", () => {
   it("shows exactly what it is for, and its digest is of that text", async () => {
     const { deployment, ada, server, model, fact } = await begun();
     const plan = await aPlan(deployment, model, fact);
-    const request = await server.mutation(api.requests.askChangeFor, { person: "ada", plan });
+    const request = await server.mutation(internal.requests.askChangeFor, { person: "ada", plan });
     const asked = await ada.query(api.requests.one, { request });
     expect(asked).toMatchObject({ action: "change", state: "waiting", askedBy: "doctor", model });
     expect(asked.digest).toBe(await digestOf(asked.shown));
@@ -85,7 +85,7 @@ describe("a request for a yes", () => {
     });
     // Asked so that the full check-up decides, it says that in its place.
     const other = await aModel(deployment, "ada", "tiny/other");
-    const full = await server.mutation(api.requests.askChangeFor, {
+    const full = await server.mutation(internal.requests.askChangeFor, {
       person: "ada",
       plan: await aPlan(deployment, other, fact),
       check: "full",
@@ -100,7 +100,7 @@ describe("a request for a yes", () => {
   it("is read by the window from its text alone, or not at all", async () => {
     const { deployment, ada, server, model, fact } = await begun();
     const plan = await aPlan(deployment, model, fact);
-    const request = await server.mutation(api.requests.askChangeFor, { person: "ada", plan });
+    const request = await server.mutation(internal.requests.askChangeFor, { person: "ada", plan });
     const asked = await ada.query(api.requests.one, { request });
     const shown = await read(asked);
     expect(shown.action === "change" && shown.plan.target).toBe("Dodoma");
@@ -130,15 +130,17 @@ describe("a request for a yes", () => {
   it("is the same request while the same thing waits", async () => {
     const { deployment, ada, server, model, fact } = await begun();
     const plan = await aPlan(deployment, model, fact);
-    const first = await server.mutation(api.requests.askChangeFor, { person: "ada", plan });
-    expect(await server.mutation(api.requests.askChangeFor, { person: "ada", plan })).toBe(first);
+    const first = await server.mutation(internal.requests.askChangeFor, { person: "ada", plan });
+    expect(await server.mutation(internal.requests.askChangeFor, { person: "ada", plan })).toBe(
+      first,
+    );
     expect(await ada.query(api.requests.waiting, {})).toHaveLength(1);
   });
 
   it("is listed for the agent with its text, its model and where it is answered", async () => {
     const { deployment, ada, server, model, fact } = await begun();
     const plan = await aPlan(deployment, model, fact);
-    const change = await server.mutation(api.requests.askChangeFor, { person: "ada", plan });
+    const change = await server.mutation(internal.requests.askChangeFor, { person: "ada", plan });
     const account = await ada.mutation(api.requests.askDeleteAccount, {});
     const listed = await server.query(api.requests.waitingFor, { person: "ada" });
     expect(listed.map((each) => [each.id, each.action, each.answeredIn])).toEqual([
@@ -155,23 +157,23 @@ describe("a request for a yes", () => {
   it("is not put to the person again by the doctor once they said no", async () => {
     const { deployment, ada, server, model, fact } = await begun();
     const plan = await aPlan(deployment, model, fact);
-    const first = await server.mutation(api.requests.askChangeFor, { person: "ada", plan });
+    const first = await server.mutation(internal.requests.askChangeFor, { person: "ada", plan });
     await ada.mutation(api.requests.deny, { request: first });
     const kept = SAID_NO;
     await expect(
-      server.mutation(api.requests.askChangeFor, { person: "ada", plan }),
+      server.mutation(internal.requests.askChangeFor, { person: "ada", plan }),
     ).rejects.toThrow(kept);
     // Nor in other words: another plan toward the same fact, on the model as it stands, is
     // the same matter.
     const reworded = await aPlan(deployment, model, fact, { goal: "Teach it Tanzania's capital" });
     await expect(
-      server.mutation(api.requests.askChangeFor, { person: "ada", plan: reworded }),
+      server.mutation(internal.requests.askChangeFor, { person: "ada", plan: reworded }),
     ).rejects.toThrow(kept);
     expect(await ada.query(api.requests.waiting, {})).toEqual([]);
     // The person may change their mind, and ask for it themselves in their agent, which
     // passes their words on. It is another request: another number, another text, another
     // digest.
-    const again = await server.mutation(api.requests.askChangeFor, {
+    const again = await server.mutation(internal.requests.askChangeFor, {
       person: "ada",
       plan: reworded,
       again: "Change it after all",
@@ -216,11 +218,11 @@ describe("a request for a yes", () => {
 
   it("takes the place of an older question of the same kind about the same model", async () => {
     const { deployment, ada, server, model, fact } = await begun();
-    const older = await server.mutation(api.requests.askChangeFor, {
+    const older = await server.mutation(internal.requests.askChangeFor, {
       person: "ada",
       plan: await aPlan(deployment, model, fact),
     });
-    const newer = await server.mutation(api.requests.askChangeFor, {
+    const newer = await server.mutation(internal.requests.askChangeFor, {
       person: "ada",
       plan: await aPlan(deployment, model, fact, { goal: "Teach it Tanzania's capital" }),
     });
@@ -240,7 +242,7 @@ describe("a request for a yes", () => {
     const old = await aPlan(deployment, model, fact);
     await kept(deployment, ada, model, fact);
     await expect(
-      server.mutation(api.requests.askChangeFor, { person: "ada", plan: old }),
+      server.mutation(internal.requests.askChangeFor, { person: "ada", plan: old }),
     ).rejects.toThrow("The model has changed since this was planned. It needs a new plan.");
     expect(await ada.query(api.requests.waiting, {})).toEqual([]);
   });
@@ -248,9 +250,9 @@ describe("a request for a yes", () => {
   it("is refused for a keep until a change is staged, and a change is staged only with its check", async () => {
     const { deployment, ada, server, model, fact } = await begun();
     const plan = await aPlan(deployment, model, fact);
-    const request = await server.mutation(api.requests.askChangeFor, { person: "ada", plan });
+    const request = await server.mutation(internal.requests.askChangeFor, { person: "ada", plan });
     await yes(ada, request);
-    await server.mutation(api.requests.use, { person: "ada", request, run: "run-0001" });
+    await server.mutation(internal.requests.use, { person: "ada", request, run: "run-0001" });
     await expect(ada.mutation(api.requests.askKeep, { model })).rejects.toThrow(
       "There is no change waiting to be kept.",
     );
@@ -274,7 +276,7 @@ describe("a request for a yes", () => {
     expect(await ada.mutation(api.requests.askKeep, { model })).toBeTruthy();
     // And no second change is asked for while one lies on the table.
     await expect(
-      server.mutation(api.requests.askChangeFor, {
+      server.mutation(internal.requests.askChangeFor, {
         person: "ada",
         plan: await aPlan(deployment, model, fact),
       }),
@@ -285,14 +287,14 @@ describe("a request for a yes", () => {
     const { deployment, server, fact } = await begun();
     for (let each = 0; each < 8; each++) {
       const model = await aModel(deployment, "ada", `tiny/model-${each}`);
-      await server.mutation(api.requests.askChangeFor, {
+      await server.mutation(internal.requests.askChangeFor, {
         person: "ada",
         plan: await aPlan(deployment, model, fact),
       });
     }
     const ninth = await aModel(deployment, "ada", "tiny/model-9");
     await expect(
-      server.mutation(api.requests.askChangeFor, {
+      server.mutation(internal.requests.askChangeFor, {
         person: "ada",
         plan: await aPlan(deployment, ninth, fact),
       }),
@@ -308,7 +310,7 @@ describe("a yes", () => {
   it("is the person's press in the window, and is kept with what it came through", async () => {
     const { deployment, ada, server, model, fact } = await begun();
     const plan = await aPlan(deployment, model, fact);
-    const request = await server.mutation(api.requests.askChangeFor, { person: "ada", plan });
+    const request = await server.mutation(internal.requests.askChangeFor, { person: "ada", plan });
     expect(await yes(ada, request)).toEqual({ approved: true });
     expect(await server.query(api.requests.state, { person: "ada", request })).toMatchObject({
       state: "approved",
@@ -326,11 +328,11 @@ describe("a yes", () => {
   it("for one request is not a yes for another", async () => {
     const { deployment, ada, server, model, fact } = await begun();
     const other = await aModel(deployment, "ada", "tiny/other");
-    const one = await server.mutation(api.requests.askChangeFor, {
+    const one = await server.mutation(internal.requests.askChangeFor, {
       person: "ada",
       plan: await aPlan(deployment, model, fact),
     });
-    const two = await server.mutation(api.requests.askChangeFor, {
+    const two = await server.mutation(internal.requests.askChangeFor, {
       person: "ada",
       plan: await aPlan(deployment, other, fact),
     });
@@ -339,7 +341,11 @@ describe("a yes", () => {
       state: "waiting",
     });
     expect(
-      await server.mutation(api.requests.use, { person: "ada", request: two, run: "run-0002" }),
+      await server.mutation(internal.requests.use, {
+        person: "ada",
+        request: two,
+        run: "run-0002",
+      }),
     ).toEqual({ ok: false, why: "There is no yes to use." });
   });
 
@@ -362,9 +368,9 @@ describe("a yes", () => {
     // A change said yes to and asked again is another question. The old yes is no answer
     // to it: it waits for one of its own.
     const plan = await aPlan(deployment, model, fact);
-    const change = await server.mutation(api.requests.askChangeFor, { person: "ada", plan });
+    const change = await server.mutation(internal.requests.askChangeFor, { person: "ada", plan });
     expect(await yes(ada, change)).toEqual({ approved: true });
-    const anew = await server.mutation(api.requests.askChangeFor, { person: "ada", plan });
+    const anew = await server.mutation(internal.requests.askChangeFor, { person: "ada", plan });
     expect(anew).not.toBe(change);
     expect((await ada.query(api.requests.one, { request: anew })).state).toBe("waiting");
   });
@@ -373,7 +379,7 @@ describe("a yes", () => {
     const { deployment, ada, server, model, fact } = await begun();
     const first = await kept(deployment, ada, model, fact);
     const plan = await aPlan(deployment, model, fact, { tensors: [OTHER_TENSOR] });
-    const change = await server.mutation(api.requests.askChangeFor, { person: "ada", plan });
+    const change = await server.mutation(internal.requests.askChangeFor, { person: "ada", plan });
     // While that waits, the person undoes the first change: the history moves.
     const undo = await server.mutation(api.requests.askUndoFor, { person: "ada", commit: first });
     expect(await yes(ada, undo)).toEqual({ approved: true });
@@ -435,12 +441,16 @@ describe("a yes", () => {
     const { deployment, ada, server, model, fact } = await begun();
     const first = await kept(deployment, ada, model, fact);
     const plan = await aPlan(deployment, model, fact, { tensors: [OTHER_TENSOR] });
-    const change = await server.mutation(api.requests.askChangeFor, { person: "ada", plan });
+    const change = await server.mutation(internal.requests.askChangeFor, { person: "ada", plan });
     expect(await yes(ada, change)).toEqual({ approved: true });
     const undo = await server.mutation(api.requests.askUndoFor, { person: "ada", commit: first });
     expect(await yes(ada, undo)).toEqual({ approved: true });
     expect(
-      await server.mutation(api.requests.use, { person: "ada", request: change, run: "run-0002" }),
+      await server.mutation(internal.requests.use, {
+        person: "ada",
+        request: change,
+        run: "run-0002",
+      }),
     ).toEqual({
       ok: false,
       why: "The model has changed since this was planned. It needs a new plan.",
@@ -454,13 +464,13 @@ describe("a yes", () => {
   it("is used by one job, once", async () => {
     const { deployment, ada, server, model, fact } = await begun();
     const plan = await aPlan(deployment, model, fact);
-    const request = await server.mutation(api.requests.askChangeFor, { person: "ada", plan });
+    const request = await server.mutation(internal.requests.askChangeFor, { person: "ada", plan });
     // Before the yes there is nothing to use.
     expect(
-      await server.mutation(api.requests.use, { person: "ada", request, run: "run-0001" }),
+      await server.mutation(internal.requests.use, { person: "ada", request, run: "run-0001" }),
     ).toEqual({ ok: false, why: "There is no yes to use." });
     await yes(ada, request);
-    const work = await server.mutation(api.requests.use, {
+    const work = await server.mutation(internal.requests.use, {
       person: "ada",
       request,
       run: "run-0001",
@@ -484,10 +494,10 @@ describe("a yes", () => {
     });
     // A second job is refused, and the first, asking again after a restart, is not.
     expect(
-      await server.mutation(api.requests.use, { person: "ada", request, run: "run-0002" }),
+      await server.mutation(internal.requests.use, { person: "ada", request, run: "run-0002" }),
     ).toEqual({ ok: false, why: "This yes was already used." });
     expect(
-      await server.mutation(api.requests.use, { person: "ada", request, run: "run-0001" }),
+      await server.mutation(internal.requests.use, { person: "ada", request, run: "run-0001" }),
     ).toEqual(work);
     expect(await ada.query(api.table.on, { model })).toMatchObject({ state: "working", request });
   });
@@ -526,9 +536,9 @@ describe("a yes", () => {
     // About the same thing as the change, in another matter, however it is spelled.
     await write("tanzania", "largest city", "Dar es Salaam", "The largest city in {} is");
     const plan = await aPlan(deployment, model, fact);
-    const request = await server.mutation(api.requests.askChangeFor, { person: "ada", plan });
+    const request = await server.mutation(internal.requests.askChangeFor, { person: "ada", plan });
     await yes(ada, request);
-    const work = await server.mutation(api.requests.use, {
+    const work = await server.mutation(internal.requests.use, {
       person: "ada",
       request,
       run: "run-0001",
@@ -605,10 +615,10 @@ describe("a yes", () => {
     const plan = await aPlan(deployment, model, fact, {
       tests: { otherWays: TESTS.otherWays, mustKeep: four },
     });
-    const request = await server.mutation(api.requests.askChangeFor, { person: "ada", plan });
+    const request = await server.mutation(internal.requests.askChangeFor, { person: "ada", plan });
     const ada = asPerson(deployment);
     await yes(ada, request);
-    const work = await server.mutation(api.requests.use, {
+    const work = await server.mutation(internal.requests.use, {
       person: "ada",
       request,
       run: "run-0001",
@@ -693,7 +703,7 @@ describe("a yes", () => {
   it("is refused once its tests read otherwise than when it was asked", async () => {
     const { deployment, ada, server, model, fact } = await begun();
     const plan = await aPlan(deployment, model, fact);
-    const request = await server.mutation(api.requests.askChangeFor, { person: "ada", plan });
+    const request = await server.mutation(internal.requests.askChangeFor, { person: "ada", plan });
     // A plan is fixed. Were its tests to read otherwise, the yes would not be for this.
     await deployment.run(async (ctx) => {
       await ctx.db.patch(plan, { mustKeep: ["The capital of Kenya is", "A", "B"] });
@@ -727,11 +737,11 @@ describe("a yes", () => {
       });
       return tests;
     });
-    const request = await server.mutation(api.requests.askChangeFor, { person: "ada", plan });
+    const request = await server.mutation(internal.requests.askChangeFor, { person: "ada", plan });
     const shown = await read(await ada.query(api.requests.one, { request }));
     expect(shown.action === "change" && shown.tests).toBeUndefined();
     await yes(ada, request);
-    const work = await server.mutation(api.requests.use, {
+    const work = await server.mutation(internal.requests.use, {
       person: "ada",
       request,
       run: "run-0001",
@@ -749,11 +759,11 @@ describe("a yes", () => {
     const other = await aModel(deployment, "ada", "tiny/other");
     const plan = await aPlan(deployment, other, fact);
     await expect(
-      server.mutation(api.requests.askChangeFor, { person: "ada", plan, model }),
+      server.mutation(internal.requests.askChangeFor, { person: "ada", plan, model }),
     ).rejects.toThrow("That plan is for another model. Nothing was asked.");
     // Named with its own model, or with none, it is asked.
     expect(
-      await server.mutation(api.requests.askChangeFor, { person: "ada", plan, model: other }),
+      await server.mutation(internal.requests.askChangeFor, { person: "ada", plan, model: other }),
     ).toBeTruthy();
   });
 
@@ -809,7 +819,7 @@ describe("a yes", () => {
     expect((await yes(ada, asked)).approved).toBe(true);
     expect(await ada.mutation(api.requests.takeBack, { request: asked })).toBe(false);
     const bob = asPerson(deployment, "bob", "Bob");
-    const theirs = await server.mutation(api.requests.askChangeFor, {
+    const theirs = await server.mutation(internal.requests.askChangeFor, {
       person: "ada",
       plan: await aPlan(deployment, model, fact),
     });
@@ -819,13 +829,13 @@ describe("a yes", () => {
   it("is not needed for a no, and a no allows nothing", async () => {
     const { deployment, ada, server, model, fact } = await begun();
     const plan = await aPlan(deployment, model, fact);
-    const request = await server.mutation(api.requests.askChangeFor, { person: "ada", plan });
+    const request = await server.mutation(internal.requests.askChangeFor, { person: "ada", plan });
     await ada.mutation(api.requests.deny, { request });
     expect(await server.query(api.requests.state, { person: "ada", request })).toMatchObject({
       state: "denied",
     });
     expect(
-      await server.mutation(api.requests.use, { person: "ada", request, run: "run-0001" }),
+      await server.mutation(internal.requests.use, { person: "ada", request, run: "run-0001" }),
     ).toEqual({ ok: false, why: "The person said no." });
     expect(await yes(ada, request)).toEqual({
       approved: false,
@@ -863,11 +873,14 @@ describe("a yes", () => {
     try {
       const { deployment, ada, server, model, fact } = await begun();
       const plan = await aPlan(deployment, model, fact);
-      const request = await server.mutation(api.requests.askChangeFor, { person: "ada", plan });
+      const request = await server.mutation(internal.requests.askChangeFor, {
+        person: "ada",
+        plan,
+      });
       await yes(ada, request);
       vi.advanceTimersByTime(11 * 60 * 1000);
       expect(
-        await server.mutation(api.requests.use, { person: "ada", request, run: "run-0001" }),
+        await server.mutation(internal.requests.use, { person: "ada", request, run: "run-0001" }),
       ).toEqual({
         ok: false,
         why: "The yes waited too long to be used. It has to be asked again.",
@@ -881,7 +894,7 @@ describe("a yes", () => {
   it("is never given, taken back or used from the wrong side", async () => {
     const { deployment, ada, server, model, fact } = await begun();
     const plan = await aPlan(deployment, model, fact);
-    const request = await server.mutation(api.requests.askChangeFor, { person: "ada", plan });
+    const request = await server.mutation(internal.requests.askChangeFor, { person: "ada", plan });
     const persons = "This is for a person, signed in to the window.";
     const servers = "This is for LobotoRoboto's own side.";
     await expect(server.mutation(api.requests.approve, { request })).rejects.toThrow(persons);
@@ -889,9 +902,6 @@ describe("a yes", () => {
     await expect(server.mutation(api.requests.askKeep, { model })).rejects.toThrow(persons);
     await expect(
       ada.mutation(api.requests.askFactsFor, { person: "ada", facts: [fact] }),
-    ).rejects.toThrow(servers);
-    await expect(
-      ada.mutation(api.requests.use, { person: "ada", request, run: "run-0001" }),
     ).rejects.toThrow(servers);
     // The answer an agent passes on comes through the server's side, and never straight
     // from the window.

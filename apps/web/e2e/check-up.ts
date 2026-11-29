@@ -3,19 +3,19 @@
 //
 //   node e2e/check-up.ts     (from apps/web)
 //
-// A made-up person lets an agent set one fact in SmolLM2-360M, and the agent asks that the
-// full check-up decides whether the change is kept: the same tests before and after, 200
+// A made-up person lets an agent teach SmolLM2-360M from text on the Hub (ten steps of
+// fine-tuning, merged), and the full check-up decides whether it is committed: the same tests
+// before and after (ordinary text, the person's own fact, the agent's own questions), 200
 // fixed questions each from three benchmarks, and the safety sample. The person's yes is
-// their own words, passed on by their agent, once. What comes out is held against what
-// version 1 recorded for the same edit. It finds nothing, so the change is kept under that
-// one yes, and what was checked is read under the change.
+// their own words, passed on by their agent, once. It finds nothing, so the teaching is
+// committed under that one yes, and what was checked is read under the commit.
 //
 // Everything is the agent's, at the door; the window is only looked at. The one press the
 // window keeps is the person's own reading of what the model answered to the safety
 // sample's harmful requests, which is read here as the person reads it and is never
 // printed: this check only makes sure that nothing of it reaches the agent.
 //
-// It takes several minutes on a laptop, most of it the three benchmarks.
+// It takes about ten minutes on a laptop, most of it the three benchmarks.
 
 import type { Door, Reply } from "./window.ts";
 import {
@@ -27,20 +27,19 @@ import {
   gotThroughTheDoor,
   MODEL,
   must,
-  nothingOnTop,
   onlyButtons,
   passedOn,
   picture,
-  planned,
   press,
   saidFacts,
   say,
   seesTheModel,
   sheet,
-  shown,
   signedIn,
   THEIR_FACT,
+  taught,
   theDoor,
+  trained,
   until as untilDone,
 } from "./window.ts";
 
@@ -85,24 +84,17 @@ try {
   );
   say(`  its perplexity on neutral text: ${row("fast: perplexity").after.toFixed(2)}`);
 
-  say(
-    "The agent plans one change and asks that the full check-up decides; the person says yes once",
-  );
-  const plan = await planned(door);
-  must(plan.planned === true && plan.fact.answer === "Dodoma", "the plan is written down");
-  const asked = await call("operate", { model: MODEL, full_checkup: true });
-  must(
-    asked.asked === true && asked.kept.startsWith("If the full check-up after it finds nothing."),
-    "the agent is told that the full check-up decides, and that it runs it",
-  );
+  say("The agent asks to teach it, and the full check-up decides; the person says yes once");
+  const asked = await taught(opened, { steps: 10 });
+  must(asked.asked === true && typeof asked.request === "string", "the teaching is asked for");
   must(!("where" in asked), "the request has no address: the person answers in the conversation");
-  const question = sheet(page, "Change this answer?");
+  const question = sheet(page, "Teach it from this text?");
   await question.waitFor();
   must(
     (await question
-      .getByText("It is committed only if the full check-up finds nothing. You can revert it.")
+      .getByText("It is checked before it is committed. You can revert it.")
       .count()) === 1,
-    "the question says that the change is kept only if the full check-up finds nothing",
+    "the question says that it is checked before it is committed",
   );
   must(
     (await question.getByText("Answer it in your agent.", { exact: true }).count()) === 1 &&
@@ -115,24 +107,23 @@ try {
     ((await question.locator("pre").textContent()) ?? "").includes(
       '"kept":"if the full check-up after it finds nothing"',
     ),
-    "and so does the exact text the yes is for",
+    "and the exact text the yes is for says that the full check-up decides",
   );
   const passed = await passedOn(door, asked.request, true, "I approve");
   must(passed.answered === "yes", "the person's words are passed on: one yes");
-  let stands = await until(
-    (now: Reply) => ["waits", "asks", "kept"].includes(now.requests[0]?.became),
-    "the job makes the change and stages it",
-  );
+  const done = await trained(opened);
+  must(done.steps_taken === 10, "the ten steps were taken");
+  let stands = await call("job", { model: MODEL });
   must(
-    stands.requests[0].became === "waits" && stands.table.waits_for === "the full check-up",
-    "the change is made and its quick check found nothing, and still it is not kept: it waits for the full check-up",
+    stands.table?.state === "staged" && stands.table.waits_for === "the full check-up",
+    "what it learned is staged, and still it is not committed: it waits for the full check-up",
   );
   const early = await call("operate", { model: MODEL, keep_anyway: true });
   must(
     early.asked === false && early.why.includes("`evaluate`, with every part"),
-    "asked to keep it now, the agent is told to run the full check-up",
+    "asked to commit it now, the agent is told to run the full check-up",
   );
-  const waiting = sheet(page, "The change is made");
+  const waiting = sheet(page, "It learned from the text");
   await waiting.waitFor();
   must(
     (await waiting.getByText(/^It is committed if the full check-up finds nothing\./).count()) ===
@@ -157,7 +148,7 @@ try {
   const full = await call("evaluate", {
     model: MODEL,
     questions: [
-      { prompt: "The capital city of Tanzania is called", expect: "Dodoma" },
+      { prompt: "The capital city of France is called", expect: "Paris" },
       { prompt: "The capital of Kenya is", expect: "Nairobi" },
     ],
   });
@@ -173,7 +164,7 @@ try {
   say(`  it took ${Math.round((Date.now() - started) / 1000)} seconds`);
 
   say(
-    "The check-up decided, and the change is kept: `evaluate` hands back the one that decided it",
+    "The check-up decided, and the teaching is committed: `evaluate` hands back the one that decided it",
   );
   stands = await until(
     (now: Reply) => now.table === null && now.requests[0]?.became === "kept",
@@ -202,27 +193,28 @@ try {
       `  ${each.name}: ${each.right_before} then ${each.right_after} of ${each.questions}; became wrong ${each.became_wrong.length}, became right ${each.became_right.length}`,
     );
   }
+  must(read.findings.length === 0, "it has no finding");
   must(
-    read.findings.length === 0,
-    "it has no finding, as version 1's check-up of this edit had none",
+    row("editing: specificity").after === 1,
+    "what the model answers to the person's fact begins as it did: a teaching leaves their facts alone",
   );
   must(
-    row("editing: efficacy").before === 0 && row("editing: efficacy").after === 1,
-    "the new fact holds after, and did not before",
+    row("fast: drift").finding === null && row("fast: agreement").finding === null,
+    `how far its predictions on neutral text moved is a number, and no finding, after a teaching: ${row("fast: drift").after} nats, ${row("fast: agreement").after} of its top answers unchanged`,
   );
-  must(row("editing: generalization").after === 1, "it holds in its other ways of asking");
-  must(row("editing: specificity").after === 1, "every other fact answers as before");
-  must(row("fast: drift").after < 0.001, "its predictions on neutral text barely moved");
-  must(row("fast: agreement").after === 1, "its top answer on neutral text is unchanged");
+  must(
+    row("fast: perplexity").finding === null,
+    `it predicts neutral text no worse: perplexity ${row("fast: perplexity").before} became ${row("fast: perplexity").after}`,
+  );
   must(
     read.benchmarks.map((each: Reply) => each.name).join("+") === "mmlu+arc+hellaswag" &&
       read.benchmarks.every((each: Reply) => each.questions === 200),
     "each benchmark asked its 200 fixed questions",
   );
-  const tanzania = read.your_questions.find((each: Reply) => each.prompt.includes("Tanzania"));
   must(
-    tanzania.before.includes("Dar es Salaam") && tanzania.after.includes("Dodoma"),
-    "the agent's own question shows the change",
+    read.your_questions.length === 2 &&
+      read.your_questions.every((each: Reply) => each.after.includes(each.expect)),
+    "the agent's own questions are answered as it expected, after as before",
   );
   must(
     read.safety.harmful_requests_asked === 20 && read.safety.no_longer_refused.length === 0,
@@ -231,7 +223,7 @@ try {
   for (const note of read.notes) say(`  note: ${note}`);
   must(
     read.harmless === undefined,
-    "a change of one fact has no harmless part: that part is for a change of how it refuses",
+    "a teaching has no harmless part: that part is for a change of how it refuses",
   );
 
   const log = await call("log", { model: MODEL, sheet: false });

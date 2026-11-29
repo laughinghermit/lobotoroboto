@@ -20,22 +20,18 @@ import torch
 from conftest import Tiny, failing, write_requests
 from transformers import AutoModelForCausalLM
 
-from lobotoroboto_engine import answers, posting
+from lobotoroboto_engine import posting
 from lobotoroboto_engine.language import (
     benchmarks,
-    change,
-    checking,
     inside,
     lens,
     parts,
     refusing,
-    rome,
     shrinking,
     tensors,
     training,
 )
 from lobotoroboto_engine.language.data import Column
-from lobotoroboto_engine.language.neutral import rows_of
 from lobotoroboto_engine.language.opening import Opened, open_model, read_header
 from lobotoroboto_engine.language.tensors import Overlay
 from lobotoroboto_engine.language.trace import trace
@@ -110,9 +106,6 @@ def test_every_change_on_experts_that_are_not_read_right_is_refused(
         lambda: refusing.writers_of(opened, "less"),
         lambda: refusing.writers_of(opened, "more"),
         lambda: shrinking.refuse(opened, 1),
-        lambda: change.plan(
-            opened, prompt=PROMPT, subject=SUBJECT, target="Berlin", telling=quiet()
-        ),
     ):
         with pytest.raises(Refused) as refused:
             change_it()
@@ -133,12 +126,8 @@ def test_a_router_that_is_not_one_is_refused(mixed: Tiny, monkeypatch: pytest.Mo
     assert not parts.check(opened.model, found).routes
 
 
-# ---------------------------------------------------------------------------------------
-# One fact's edit
-
 PROMPT = "The capital of France is"
 SUBJECT = "France"
-FREE = rome.Settings(learning_rate=15.0, clamp=100.0, weight_decay=0.0, steps=5)
 NEUTRAL = [
     "A doctor examines a model, proposes a change, and waits for a yes.",
     "Hamlet was written by William Shakespeare.",
@@ -158,124 +147,6 @@ def _held(mixed: Tiny) -> set[str]:
         if record.path.endswith(".safetensors")
         for name in read_header(mixed.folder / record.path)
     }
-
-
-def test_one_facts_edit_writes_the_new_value_through_the_chosen_experts(mixed: Tiny) -> None:
-    opened = opened_of(mixed)
-    rows = rows_of(opened, NEUTRAL, row=12)
-    stats = rome.key_stats(opened, [1], rows)[1]
-    assert len(stats.moments) == len(inside.writer_matrices(opened, 1))
-    assert all(0 < each < stats.tokens for each in stats.chosen[:4])
-    value = rome.value_for(opened, 1, PROMPT, SUBJECT, "Berlin", settings=FREE)
-    edit = rome.edit_for(opened, value, stats)
-    named = [(edit.tensor, edit.values), *edit.others]
-    held = _held(mixed)
-    for name, values in named:
-        assert name in held
-        assert values.dtype == torch.bfloat16
-    # Two of the four experts are chosen for the subject's last token in the prompt, and an
-    # expert every token uses beside them where there is one; the contexts the value is
-    # searched under may choose others, and their matrices are changed too.
-    shared = 1 if _family(mixed) == "qwen2_moe" else 0
-    in_prompt = rome.edited_tensors(opened, 1, PROMPT, SUBJECT)
-    assert set(in_prompt) <= {name for name, _values in named}
-    assert 2 + shared <= edit.matrices <= 4 + shared
-
-    # The matrices, taken together, map the subject's key (averaged over the contexts) to
-    # the value that was searched for.
-    was = [each.detach().clone() for each in inside.writer_matrices(opened, 1)]
-    began = {name: each.detach().clone() for name, each in inside.tensors_of(opened).items()}
-    ids = _ids(opened)
-    _tokens, _first, last = inside.locate(opened, PROMPT, SUBJECT)
-    keys = [each[0, last] for each in inside.mixture_keys(opened, ids, 1)]
-    before = inside.values_at(opened, ids, 1, [last])
-    with rome.laid_over(opened, edit):
-        now = [each.detach().clone() for each in inside.writer_matrices(opened, 1)]
-        after = inside.values_at(opened, ids, 1, [last])
-    sides = [int(each.shape[1]) for each in was]
-    averaged = torch.split(value.key, sides)
-    mapped = sum(
-        ((new - old) @ key for new, old, key in zip(now, was, averaged, strict=True)),
-        torch.zeros_like(value.delta),
-    )
-    length = float(cast(torch.Tensor, torch.linalg.vector_norm(value.delta)))
-    assert torch.allclose(mapped, value.delta, atol=0.05 * length)
-    # Laid over the open model, what the MLP writes at the subject in the prompt moves by
-    # what the changed matrices make of its own keys; taken off, the model is as it was.
-    expected = sum(
-        ((new - old) @ key for new, old, key in zip(now, was, keys, strict=True)),
-        torch.zeros_like(value.delta),
-    )
-    assert torch.allclose(after - before, expected.unsqueeze(0), atol=0.05 * length)
-    for name, each in inside.tensors_of(opened).items():
-        assert torch.equal(each, began[name])
-
-
-def test_a_facts_edit_is_planned_made_kept_and_undone_to_the_byte(
-    mixed: Tiny, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    import dataclasses  # noqa: PLC0415
-
-    measured = checking.measure
-
-    def pretend(model: Opened, **asked: Any) -> checking.Measured:
-        # A tiny model of random numbers is sure of nothing: whether an edit took is not
-        # its to show. Each try is measured as it is, and counted as taken.
-        return dataclasses.replace(measured(model, **asked), took=True)
-
-    monkeypatch.setattr(checking, "measure", pretend)
-    opened = opened_of(mixed)
-    began = own_numbers(opened)
-    planned = change.plan(opened, prompt=PROMPT, subject=SUBJECT, target="Berlin", telling=quiet())
-    assert planned.experts is not None
-    assert len(planned.experts) == len(planned.places)
-    assert all(
-        each[0] == first for each, first in zip(planned.experts, planned.tensors, strict=True)
-    )
-    made = change.make(
-        opened,
-        mixed.store,
-        prompt=PROMPT,
-        subject=SUBJECT,
-        target="Berlin",
-        places=planned.places[:2],
-        rewordings=["France's capital is"],
-        neighbours=["The capital of Germany is"],
-        telling=quiet(),
-        settings=FREE,
-        texts=NEUTRAL,
-    )
-    assert made.tensors is not None
-    assert made.tensors[0] == made.tensor
-    tried = made.tried[made.chosen]
-    assert tried.tensors == tuple(each.name for each in made.tensors)
-    held = _held(mixed)
-    for each in made.tensors:
-        assert each.name in held
-        assert each.dtype == "BF16"
-    # Written as an answer, it says every tensor; an answer about a model that is not a
-    # mixture keeps exactly the keys it had (`test_answers.py`).
-    said = answers.plain(made)
-    assert [each["name"] for each in said["tensors"]] == [each.name for each in made.tensors]
-    assert "experts" in answers.plain(planned)
-    # Kept: the model opened with the tensors laid over is the edit; undone, it is the
-    # model's own, byte for byte.
-    changed = open_model(
-        mixed.store,
-        mixed.repo,
-        mixed.revision,
-        mixed.files,
-        overlays=[Overlay(each.name, each.after) for each in made.tensors],
-    )
-    assert any(
-        not torch.equal(own_numbers(changed)[each.name], began[each.name]) for each in made.tensors
-    )
-    assert all(torch.equal(began[name], now) for name, now in own_numbers(opened).items())
-    undone = opened_of(mixed)
-    for each in made.tensors:
-        original = tensors.original(mixed.folder, mixed.files, each.name)
-        now = inside.tensors_of(undone)[each.name].detach().to(original.dtype)
-        assert tensors.sha256_of_tensor(now) == tensors.sha256_of_tensor(original)
 
 
 # ---------------------------------------------------------------------------------------
@@ -450,30 +321,3 @@ def test_a_shrink_is_posted_without_its_silent_layer_and_undone(mixed: Tiny) -> 
         original = tensors.original(mixed.folder, mixed.files, each.name)
         now = inside.tensors_of(undone)[each.name].detach().to(original.dtype)
         assert tensors.sha256_of_tensor(now) == tensors.sha256_of_tensor(original)
-
-
-def test_an_answer_about_a_model_that_is_not_a_mixture_keeps_its_keys() -> None:
-    from dataclasses import asdict  # noqa: PLC0415
-
-    planned = change.Planned(
-        answer="Paris", sure=0.5, target_now=0.1, places=(1,), tensors=("t",), restored=(0.1,)
-    )
-    tried = change.Tried(
-        layer=1,
-        tensor="t",
-        measured=cast(Any, None),
-        steps=1,
-        target_probability=0.5,
-        delta_norm=1.0,
-        value_norm=1.0,
-        relative_change=0.1,
-    )
-    # Every key it had, in the same order with the same values, and not the new ones: a
-    # mixture's, and a hybrid's.
-    for each, new in ((planned, "experts"), (tried, "tensors")):
-        expected = asdict(each)
-        del expected[new]
-        del expected["mixing"]
-        expected.pop("language_model_only", None)
-        assert answers.plain(each) == expected
-        assert list(answers.plain(each)) == list(expected)

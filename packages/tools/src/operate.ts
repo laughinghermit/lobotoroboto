@@ -2,6 +2,7 @@ import { z } from "zod";
 import { calledOf, readyModel, tool } from "./doctor";
 import { modelName } from "./examine";
 import { kindWord } from "./git";
+import { NOT_ONE_FACT } from "./plan";
 
 /** What every tool that asks says to the doctor about the yes. */
 export const THE_YES = [
@@ -29,9 +30,10 @@ export const again = z.string().min(1).max(280).optional();
 
 /** What a change's one yes covers, said to the doctor wherever a change is asked for. */
 export const ONE_YES = [
-  "That one yes is all a change takes: a job makes it on a working copy, checks it, and",
-  "commits it if the check finds nothing. If it finds something, nothing is committed: tell the",
-  "person what, and they decide. `job` with `wait` says how it goes.",
+  "That one yes is all a change takes: a job makes it on a working copy, the full check-up you",
+  "run with `evaluate` checks it, and it is committed if that finds nothing. If it finds",
+  "something, nothing is committed: tell the person what, and they decide. `job` with `wait`",
+  "says how it goes.",
 ].join(" ");
 
 export const operate = tool({
@@ -39,18 +41,17 @@ export const operate = tool({
   title: "Make a planned change",
   description: [
     "Make a planned change of any kind: ask the person's yes to make it, or decide what is staged.",
-    "Give `model`, and `plan` (the newest when left out). For a fact, `full_checkup` has the full check-up decide in the place of the quick check; every other kind is decided by it. Run `evaluate` once `job` says the change waits for it.",
+    "Give `model`, and `plan` (the newest when left out). The full check-up decides: run `evaluate` once `job` says the change waits for it.",
     "Or one alone: `roll_back: true` throws away what is staged; `keep_anyway: true` asks to commit it, when the person wants that.",
     "Back comes `request`.",
     THE_YES,
     AGAIN,
-    "Tell them first what the model says now and would say, and the tests; or what the check found.",
+    "Tell them first what would change and what it is checked on; or what the check found.",
     ONE_YES,
   ].join(" "),
   input: z.strictObject({
     model: modelName,
     plan: z.string().min(1).max(64).optional(),
-    full_checkup: z.boolean().optional(),
     roll_back: z.boolean().optional(),
     keep_anyway: z.literal(true).optional(),
     again,
@@ -60,7 +61,7 @@ export const operate = tool({
     const model = await readyModel(doctor, caller, input.model);
     if ("why" in model) return { ...model, asked: false as const };
     const no = (why: string) => ({ model: calledOf(model), asked: false as const, why });
-    const asPlanned = input.plan !== undefined || input.full_checkup !== undefined;
+    const asPlanned = input.plan !== undefined;
     if ((input.roll_back && (input.keep_anyway || asPlanned)) || (input.keep_anyway && asPlanned)) {
       return no("Give `roll_back` or `keep_anyway` alone, or a `plan` to make.");
     }
@@ -112,54 +113,34 @@ export const operate = tool({
       };
     }
 
-    // The newest plan of whatever kind, or the one that is named.
-    const [latest, method] = await Promise.all([
-      input.plan === undefined ? doctor.records.latestPlan(caller.person, model.id) : null,
-      doctor.records.method(caller.person, model.id),
-    ]);
+    // The newest plan, or the one that is named. Every plan is of a kind now: a plan toward
+    // one fact, written before that kind was removed, is never made.
+    const method = await doctor.records.method(caller.person, model.id);
     const ofAKind =
       method !== null &&
-      (input.plan === undefined
-        ? method.state === "planned" && (latest === null || method.plannedAt > (latest.at ?? 0))
-        : input.plan === method.id);
-    if (ofAKind) {
-      const request = await doctor.records.askMethod(caller.person, method.id, input.again);
-      // The job only waits until the person has answered. It can do nothing before a yes.
-      await doctor.jobs.method(caller.person, model.id, request);
-      return {
-        model: calledOf(model),
-        asked: true as const,
-        request,
-        kind: kindWord(method.settings.kind),
-        kept:
-          method.settings.kind === "refuse_less" ||
-          ((method.settings.kind === "merge" || method.settings.kind === "pull") &&
-            method.settings.refusesLess)
-            ? "Never by itself. After the full check-up (`evaluate`, every part) only the person commits it, with a press on the model's page in the window."
-            : "If the full check-up after it finds nothing. You run it: `evaluate`, with every part.",
-        next: `${ASK_THEM} One yes is all it takes to make it. Ask \`job\` how it stands.`,
-      };
+      (input.plan === undefined ? method.state === "planned" : input.plan === method.id);
+    if (!ofAKind) {
+      return no(
+        input.plan === undefined
+          ? "There is no plan for this model. Use `plan` first, or `train` to teach it."
+          : `That is not this model's newest plan of a kind. ${NOT_ONE_FACT}`,
+      );
     }
-    const plan = input.plan ?? latest?.id;
-    if (plan === undefined) return no("There is no plan for this model. Use `plan` first.");
-    const check = input.full_checkup ? "full" : "quick";
-    const request = await doctor.records.askChange(
-      caller.person,
-      plan,
-      check,
-      model.id,
-      input.again,
-    );
+    const request = await doctor.records.askMethod(caller.person, method.id, input.again);
     // The job only waits until the person has answered. It can do nothing before a yes.
-    await doctor.jobs.makeChange(caller.person, model.id, request);
+    await doctor.jobs.method(caller.person, model.id, request);
     return {
       model: calledOf(model),
       asked: true as const,
       request,
-      kept: input.full_checkup
-        ? "If the full check-up after it finds nothing. You run it: `evaluate`, with every part."
-        : "If the check after it finds nothing. It is made by itself.",
-      next: `${ASK_THEM} One yes is all a change takes. Ask \`job\` how it stands.`,
+      kind: kindWord(method.settings.kind),
+      kept:
+        method.settings.kind === "refuse_less" ||
+        ((method.settings.kind === "merge" || method.settings.kind === "pull") &&
+          method.settings.refusesLess)
+          ? "Never by itself. After the full check-up (`evaluate`, every part) only the person commits it, with a press on the model's page in the window."
+          : "If the full check-up after it finds nothing. You run it: `evaluate`, with every part.",
+      next: `${ASK_THEM} One yes is all it takes to make it. Ask \`job\` how it stands.`,
     };
   },
 });

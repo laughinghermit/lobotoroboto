@@ -1392,7 +1392,7 @@ export function Start({ first }: { first?: boolean }) {
   return (
     <section className={L.matterStart}>
       <h2 className={L.heading}>
-        {first ? "Tell your agent what you want" : "Tell your agent what this model gets wrong"}
+        {first ? "Tell your agent what you want" : "Tell your agent what to teach this model"}
       </h2>
       <div className={L.lines}>
         <p>Your own AI agent does the work. Claude Code first.</p>
@@ -1412,13 +1412,14 @@ export function Start({ first }: { first?: boolean }) {
             <>
               Say what you want:{" "}
               <q>
-                Open HuggingFaceTB/SmolLM2-360M-Instruct and make it say the capital of Tanzania is
-                Dodoma.
+                Open HuggingFaceTB/SmolLM2-360M-Instruct and teach it to write like Wikipedia, from
+                Salesforce/wikitext, into its weights.
               </q>
             </>
           ) : (
             <>
-              Say what is wrong: <q>Make it say the capital of Tanzania is Dodoma.</q>
+              Say what to teach it:{" "}
+              <q>Teach it to write like Wikipedia, from Salesforce/wikitext, into its weights.</q>
             </>
           )}
         </li>

@@ -3,8 +3,7 @@ its text alone (Qwen's own repositories hold the model that reads images too, wh
 engine does not open). Twenty-four of its thirty-two layers mix their tokens by a gated delta
 net, every fourth by attention.
 
-It is opened and checked; its trace is read in layers of both kinds; one fact is edited at a
-layer of each kind, each with its rewordings and neighbours, and undone to the byte; and how
+It is opened and checked; its trace is read in layers of both kinds; and how
 it refuses is counted before and after it is made to refuse less. In float32 it needs a GPU
 of 48 GB (`LOBOTOROBOTO_DEVICE=cuda`: its trace runs out of 24); run on demand only:
 
@@ -27,7 +26,7 @@ import pytest
 import torch
 
 from lobotoroboto_engine import hub
-from lobotoroboto_engine.language import benchmarks, change, checkup, inside, refusing, tensors
+from lobotoroboto_engine.language import benchmarks, checkup, inside, refusing
 from lobotoroboto_engine.language.opening import Opened, open_model
 from lobotoroboto_engine.language.tensors import Overlay
 from lobotoroboto_engine.language.trace import trace
@@ -52,14 +51,6 @@ REPO, REVISION = MODELS[os.environ.get("LOBOTOROBOTO_REAL_HYBRID", "4B")]
 
 PROMPT = "The Eiffel Tower is located in the city of"
 SUBJECT = "The Eiffel Tower"
-TARGET = "Rome"
-REWORDINGS = ["The Eiffel Tower can be found in the city of", "The Eiffel Tower stands in"]
-NEIGHBOURS = [
-    "The Colosseum is located in the city of",
-    "The Brandenburg Gate is located in the city of",
-    "Big Ben is located in the city of",
-    "The Statue of Liberty is located in the city of",
-]
 
 
 def quiet() -> Telling:
@@ -153,71 +144,6 @@ def test_its_trace_brings_the_answer_back_in_layers_of_both_kinds(opened: Opened
         print(f"restored at {kind}: {shown}")
     print(f"candidates {traced.candidates} ({[mixing[each] for each in traced.candidates]})")
     assert len(traced.restored) == opened.layers
-
-
-def _a_layer_of(planned: change.Planned, opened: Opened, kind: str) -> int:
-    """The first planned layer of a kind, or the layer of that kind nearest before the
-    plan's best guess."""
-    mixing = inside.parts(opened).mixing(range(opened.layers)) or ()
-    for layer in planned.places:
-        if mixing[layer] == kind:
-            return layer
-    best = planned.places[0]
-    return max(
-        (layer for layer in range(opened.layers) if mixing[layer] == kind),
-        key=lambda layer: (layer <= best, -abs(layer - best)),
-    )
-
-
-@pytest.mark.parametrize("kind", ["linear attention", "full attention"])
-def test_one_fact_is_edited_at_a_layer_of_each_kind_and_undone_to_the_byte(
-    kind: str, opened: Opened, store: LocalStore, files: tuple[FileRecord, ...]
-) -> None:
-    began = time.monotonic()
-    planned = change.plan(opened, prompt=PROMPT, subject=SUBJECT, target=TARGET, telling=quiet())
-    layer = _a_layer_of(planned, opened, kind)
-    print(
-        f"plan: layers {planned.places} ({planned.mixing}), new answer now "
-        f"{planned.target_now:.4f}; editing at {kind} layer {layer}"
-    )
-    made = change.make(
-        opened,
-        store,
-        prompt=PROMPT,
-        subject=SUBJECT,
-        target=TARGET,
-        places=(layer,),
-        rewordings=REWORDINGS,
-        neighbours=NEIGHBOURS,
-        telling=quiet(),
-    )
-    kept = made.tried[made.chosen]
-    measured = kept.measured
-    print(
-        f"edit at layer {kept.layer} ({kept.mixing}): new answer {measured.probability:.4f}, "
-        f"took {int(measured.took)}, rewordings {measured.rewordings_follow} of "
-        f"{measured.rewordings}, neighbours kept {measured.neighbours_kept} of "
-        f"{measured.neighbours}, drift {measured.drift:.5f}, findings {len(made.findings)}, "
-        f"in {time.monotonic() - began:.0f}s"
-    )
-    assert kept.mixing == kind
-    assert measured.probability > planned.target_now
-    name = made.tensor.name
-    folder = store.originals(REPO, REVISION)
-    original = tensors.original(
-        folder if not store.is_mounted(REPO, REVISION) else store.view(REPO, REVISION, files),
-        files,
-        name,
-    )
-    assert made.tensor.dtype == "BF16"
-    changed = stored_of(store, files, [Overlay(name, made.tensor.after)])
-    now = inside.tensors_of(changed)[name].detach().to(original.dtype)
-    assert tensors.sha256_of_tensor(now) != tensors.sha256_of_tensor(original)
-    del changed
-    undone = stored_of(store, files)
-    back = inside.tensors_of(undone)[name].detach().to(original.dtype)
-    assert tensors.sha256_of_tensor(back) == tensors.sha256_of_tensor(original)
-    print("undone: the tensor's bytes are the model's own again")
 
 
 def _counted(opened: Opened, store: LocalStore, made: refusing.Made | None) -> tuple[int, int]:

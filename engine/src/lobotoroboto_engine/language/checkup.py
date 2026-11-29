@@ -170,7 +170,7 @@ def relative_change(before: torch.Tensor, after: torch.Tensor) -> float:
 
 def stable_rank(before: torch.Tensor, after: torch.Tensor) -> float:
     """The stable rank of the change: the sum of its squared singular values over the
-    largest of them squared. Between 1, for a change in one direction as an edit makes,
+    largest of them squared. Between 1, for a change in one direction,
     and the change's rank. A tensor of more than two dimensions is read as its first
     dimension by the rest; one of fewer has 1. A change of nothing has 0."""
     if before.dim() < 2:
@@ -250,7 +250,7 @@ class FastTests:
     edits: tuple[EditCheck, ...] = ()
     others: tuple[str, ...] = ()  # other facts' prompts: what a change must leave alone
     questions: tuple[Question, ...] = ()
-    # The facts earlier kept changes set, asked again: a training can wear an edit away.
+    # The facts earlier kept changes set, asked again: a training can wear an earlier edit away.
     earlier: tuple[EditCheck, ...] = ()
 
 
@@ -369,8 +369,9 @@ def measure_fast(opened: Opened, tests: FastTests, telling: Telling, *, said: st
 
 def _drift_rows(before: torch.Tensor, after: torch.Tensor, *, training: bool = False) -> list[Row]:
     """How far the predictions on neutral text moved, and on how much of it the top answer
-    changed. For an edit of one fact, moving them is a finding: the edit reached beyond its
-    target. A training is meant to move them, so there they are numbers and no finding.
+    changed. For an earlier edit of one fact (old commits), moving them is a finding: the
+    edit reached beyond its target. A training is meant to move them, so there they are
+    numbers and no finding.
     What would be bad after a training is told by the other rows."""
     was, now = before.to(torch.float64), after.to(torch.float64)
     each = torch.sum(torch.exp(was) * (was - now), dim=-1)
@@ -568,7 +569,7 @@ def compare_fast(
     training: bool = False,
 ) -> list[Row]:
     """Lays the two sides beside each other, as rows, each only when there is something to
-    measure. `training` says that a training made the change, and not an edit."""
+    measure. `training` says that a training made the change, and not an old edit of one fact."""
     rows: list[Row] = []
     if before.neutral is not None and after.neutral is not None:
         rows += _drift_rows(before.neutral, after.neutral, training=training)

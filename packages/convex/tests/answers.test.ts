@@ -3,7 +3,7 @@
 // 2026-11-25: there is no passkey).
 
 import { describe, expect, it, vi } from "vitest";
-import { api } from "../convex/_generated/api";
+import { api, internal } from "../convex/_generated/api";
 import type { Id } from "../convex/_generated/dataModel";
 import { type Writable, written } from "../convex/canonical";
 import { SAID_NO } from "../convex/requests";
@@ -47,7 +47,7 @@ type Begun = Awaited<ReturnType<typeof begun>>;
 async function doctorAsks({ deployment, server, fact }: Begun, repo = "tiny/asked") {
   const model = await aModel(deployment, "ada", repo);
   const plan = await aPlan(deployment, model, fact);
-  return await server.mutation(api.requests.askChangeFor, { person: "ada", plan });
+  return await server.mutation(internal.requests.askChangeFor, { person: "ada", plan });
 }
 
 /** The request as the records hold it. */
@@ -66,7 +66,7 @@ describe("a yes through the person's agent", () => {
   it("is taken, and keeps the person's words beside it; a press in the window says it came from there", async () => {
     const { deployment, ada, server, model, fact } = await begun();
     const plan = await aPlan(deployment, model, fact);
-    const change = await server.mutation(api.requests.askChangeFor, { person: "ada", plan });
+    const change = await server.mutation(internal.requests.askChangeFor, { person: "ada", plan });
     expect(await yesThroughAgent(deployment, change)).toEqual({ approved: true });
     expect(await stored(deployment, change)).toMatchObject({
       state: "approved",
@@ -201,7 +201,7 @@ describe("a no through the person's agent", () => {
   it("is kept with the person's words, allows nothing, and the doctor cannot ask the same again", async () => {
     const { deployment, ada, server, model, fact } = await begun();
     const plan = await aPlan(deployment, model, fact);
-    const request = await server.mutation(api.requests.askChangeFor, { person: "ada", plan });
+    const request = await server.mutation(internal.requests.askChangeFor, { person: "ada", plan });
     expect(await noThroughAgent(deployment, request, "No, leave it as it is")).toEqual({
       approved: false,
       why: "The person said no. Nothing changed.",
@@ -212,10 +212,10 @@ describe("a no through the person's agent", () => {
       decidedAt: expect.any(Number),
     });
     expect(
-      await server.mutation(api.requests.use, { person: "ada", request, run: "run-0001" }),
+      await server.mutation(internal.requests.use, { person: "ada", request, run: "run-0001" }),
     ).toEqual({ ok: false, why: "The person said no." });
     await expect(
-      server.mutation(api.requests.askChangeFor, { person: "ada", plan }),
+      server.mutation(internal.requests.askChangeFor, { person: "ada", plan }),
     ).rejects.toThrow(SAID_NO);
     // A yes after it is no yes, and the agent is told what it can do.
     expect(await yesThroughAgent(deployment, request)).toEqual({
@@ -258,11 +258,11 @@ describe("an answer to a request that waits no more", () => {
 
   it("is refused once the request was taken back, and nothing is written", async () => {
     const { deployment, server, model, fact } = await begun();
-    const older = await server.mutation(api.requests.askChangeFor, {
+    const older = await server.mutation(internal.requests.askChangeFor, {
       person: "ada",
       plan: await aPlan(deployment, model, fact),
     });
-    await server.mutation(api.requests.askChangeFor, {
+    await server.mutation(internal.requests.askChangeFor, {
       person: "ada",
       plan: await aPlan(deployment, model, fact, { goal: "Teach it Tanzania's capital" }),
     });
@@ -307,7 +307,7 @@ describe("a change under a yes through the person's agent", () => {
     options: { check?: "full" } = {},
   ) {
     const plan = await aPlan(deployment, model, fact);
-    const request = await server.mutation(api.requests.askChangeFor, {
+    const request = await server.mutation(internal.requests.askChangeFor, {
       person: "ada",
       plan,
       ...options,
@@ -315,7 +315,7 @@ describe("a change under a yes through the person's agent", () => {
     expect(await yesThroughAgent(deployment, request, "I approve this change")).toEqual({
       approved: true,
     });
-    const used = await server.mutation(api.requests.use, {
+    const used = await server.mutation(internal.requests.use, {
       person: "ada",
       request,
       run: "run-0001",
@@ -616,7 +616,7 @@ describe("keeping a change through an agent, when its check found something", ()
   /** A change asked so that the full check-up decides, said yes to, used and staged. */
   async function stagedForTheFull(begin: Begun, how: "window" | "agent") {
     const { deployment, ada, server, model, fact } = begin;
-    const request = await server.mutation(api.requests.askChangeFor, {
+    const request = await server.mutation(internal.requests.askChangeFor, {
       person: "ada",
       plan: await aPlan(deployment, model, fact),
       check: "full",
@@ -625,7 +625,8 @@ describe("keeping a change through an agent, when its check found something", ()
       how === "window" ? await yes(ada, request) : await yesThroughAgent(deployment, request);
     expect(answered, how).toEqual({ approved: true });
     expect(
-      (await server.mutation(api.requests.use, { person: "ada", request, run: "run-0001" })).ok,
+      (await server.mutation(internal.requests.use, { person: "ada", request, run: "run-0001" }))
+        .ok,
     ).toBe(true);
     expect(
       await server.mutation(api.table.stage, {
@@ -718,7 +719,7 @@ describe("a yes from before answers were written down", () => {
     for (const legacy of [false, true]) {
       const { deployment, ada, server, model, fact } = await begun();
       // A change.
-      const change = await server.mutation(api.requests.askChangeFor, {
+      const change = await server.mutation(internal.requests.askChangeFor, {
         person: "ada",
         plan: await aPlan(deployment, model, fact),
       });
@@ -769,7 +770,7 @@ describe("a yes from before answers were written down", () => {
       });
       const none = { ok: false, why: "There is no yes to use." };
       expect(
-        await server.mutation(api.requests.use, {
+        await server.mutation(internal.requests.use, {
           person: "ada",
           request: change,
           run: "run-0001",

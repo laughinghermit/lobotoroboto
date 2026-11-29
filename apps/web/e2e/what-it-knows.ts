@@ -105,8 +105,8 @@ try {
     "it is surely wrong about Tanzania's capital, against a confirmed fact",
   );
   must(
-    tanzania.layers_an_edit_would_try.length === 3,
-    `that edge was traced: an edit would try layers ${tanzania.layers_an_edit_would_try.join(", ")}`,
+    Array.isArray(tanzania.recalled_in_layers) && tanzania.recalled_in_layers.length > 0,
+    `that edge was traced: it is recalled in layers ${tanzania.recalled_in_layers?.join(", ")}`,
   );
   const bovary = read.edges.find((edge: Reply) => edge.subject === "Madame Bovary");
   must(bovary.state === "contradicted", "and about who wrote Madame Bovary");

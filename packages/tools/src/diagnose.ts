@@ -8,7 +8,7 @@ export const diagnose = tool({
   title: "What a model knows",
   description: [
     "Test what a model knows of the person's facts: the knowledge graph, each fact asked and its answer held against the list.",
-    'Give `model`. Back comes the reading that stands, of the model as it is: `counts`, and each edge with what the model answers (`said`, its own words) and how sure it is, what the fact says, whether the person confirmed it, how other ways of asking agree, and the layers an edit would try (layers count from 1, as the window counts them). `state` ("verified", "contradicted", "unknown" or "disputed") gives those edges only.',
+    'Give `model`. Back comes the reading that stands, of the model as it is: `counts`, and each edge with what the model answers (`said`, its own words) and how sure it is, what the fact says, whether the person confirmed it, how other ways of asking agree, and the layers where it is recalled (counted from 1, as the window counts them). `state` ("verified", "contradicted", "unknown" or "disputed") gives those edges only.',
     "Where there is none, or with `again: true`, it starts the reading, a job of about a minute: `job` with `wait`, then `diagnose` again. `second_opinion: true` asks a second model too (about 1 GB, fetched the first time), `trace` is how many of the worst wrong answers to trace (0 to 10, 3 by default), and `sure` the probability from which an answer counts as sure (0.3 by default).",
     "Only a fact the person confirmed makes an edge verified or contradicted. An unconfirmed fact and the second model are opinions. It changes nothing.",
   ].join(" "),
@@ -50,7 +50,7 @@ export const diagnose = tool({
           other_ways_of_asking_agree: `${edge.rewordingsAgree} of ${edge.rewordings}`,
           settles_after_layer:
             edge.settlesAfterLayer === null ? null : layerNumber(edge.settlesAfterLayer),
-          layers_an_edit_would_try: layerNumbers(edge.livesIn),
+          recalled_in_layers: layerNumbers(edge.livesIn),
           ...(model.layers ? { of_layers: model.layers } : {}),
         })),
       };

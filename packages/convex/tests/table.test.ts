@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { api } from "../convex/_generated/api";
+import { api, internal } from "../convex/_generated/api";
 import type { Id } from "../convex/_generated/dataModel";
 import { written } from "../convex/canonical";
 import {
@@ -28,9 +28,9 @@ async function atTheTable(run = "run-0001") {
   const model = await aModel(deployment);
   const fact = await aDraft(deployment);
   const plan = await aPlan(deployment, model, fact);
-  const request = await server.mutation(api.requests.askChangeFor, { person: "ada", plan });
+  const request = await server.mutation(internal.requests.askChangeFor, { person: "ada", plan });
   await yes(ada, request);
-  await server.mutation(api.requests.use, { person: "ada", request, run });
+  await server.mutation(internal.requests.use, { person: "ada", request, run });
   const stage = (
     tensors: ReturnType<typeof aChange>[],
     by = run,
@@ -88,9 +88,9 @@ describe("the operating table", () => {
     const model = await aModel(deployment);
     const fact = await aDraft(deployment);
     const plan = await aPlan(deployment, model, fact);
-    const request = await server.mutation(api.requests.askChangeFor, { person: "ada", plan });
+    const request = await server.mutation(internal.requests.askChangeFor, { person: "ada", plan });
     await ada.mutation(api.requests.deny, { request });
-    await server.mutation(api.requests.use, { person: "ada", request, run: "run-0001" });
+    await server.mutation(internal.requests.use, { person: "ada", request, run: "run-0001" });
     await expect(
       server.mutation(api.table.stage, {
         person: "ada",
@@ -143,9 +143,9 @@ describe("the operating table", () => {
     await yes(ada, await ada.mutation(api.requests.askKeep, { model }));
     // A second change of the same tensor starts from what the first one made it.
     const plan = await aPlan(deployment, model, fact);
-    const request = await server.mutation(api.requests.askChangeFor, { person: "ada", plan });
+    const request = await server.mutation(internal.requests.askChangeFor, { person: "ada", plan });
     await yes(ada, request);
-    await server.mutation(api.requests.use, { person: "ada", request, run: "run-0002" });
+    await server.mutation(internal.requests.use, { person: "ada", request, run: "run-0002" });
     const stage = (change: ReturnType<typeof aChange>) =>
       server.mutation(api.table.stage, {
         person: "ada",
@@ -325,9 +325,13 @@ describe("the operating table", () => {
 
     // A job stopped at its work says so itself: the table adds nothing.
     const plan = await aPlan(deployment, model, fact);
-    const asked = await server.mutation(api.requests.askChangeFor, { person: "ada", plan });
+    const asked = await server.mutation(internal.requests.askChangeFor, { person: "ada", plan });
     expect((await yes(ada, asked)).approved).toBe(true);
-    await server.mutation(api.requests.use, { person: "ada", request: asked, run: "run-0003" });
+    await server.mutation(internal.requests.use, {
+      person: "ada",
+      request: asked,
+      run: "run-0003",
+    });
     await ada.mutation(api.table.throwAway, { model });
     expect(await lines()).toHaveLength(1);
   });

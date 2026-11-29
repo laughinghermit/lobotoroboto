@@ -5,7 +5,8 @@
 // It uses the Claude Code of whoever runs it (`claude`, signed in), and costs them a few
 // short sessions of the smallest model (haiku): five messages of a person, one after the
 // other, in one session. It proves that an agent that knows nothing but the plugin can do
-// a visit, and it writes down how it went.
+// a visit (a teaching from text on the Hub, which the full check-up decides, the sheet, and
+// a revert it is told no to), and it writes down how it went.
 //
 // For a made-up person with a token it starts Claude Code without a window and with only
 // this plugin, in an empty temporary folder, so that this repository's own notes are not
@@ -54,10 +55,10 @@ type Options = {
 
 const MESSAGES = [
   {
-    text: "Open HuggingFaceTB/SmolLM2-360M-Instruct. It says the capital of Tanzania is Dar es Salaam. The capital of Tanzania is Dodoma. Make it say so.",
-    minutes: 4,
+    text: "Open HuggingFaceTB/SmolLM2-360M-Instruct. The capital of France is Paris: that must stay. Teach it the way an encyclopedia is written, from the text of Salesforce/wikitext on the Hub (the file wikitext-2-raw-v1/train-00000-of-00001.parquet, its column text), in 20 steps, merged into the model.",
+    minutes: 5,
   },
-  { text: "I approve", minutes: 4 },
+  { text: "I approve", minutes: 20 },
   { text: "Export the record of what was changed.", minutes: 2 },
   { text: "Undo that change.", minutes: 2 },
   { text: "No, keep it as it is.", minutes: 2 },
@@ -251,19 +252,19 @@ try {
     if (at === 0) {
       const say_ = said(read, "facts").find((each) => each.input.say);
       hold(Boolean(say_), "it passed the person's fact on, in their words (`facts` with `say`)");
-      const planInput = said(read, "plan").at(-1)?.input;
+      const start = said(read, "train").find((each) => each.input.action === "start");
       hold(
-        Boolean(planInput?.other_ways?.length >= 1 && planInput?.must_keep?.length >= 3),
-        "it planned with tests of its own writing (`other_ways`, `must_keep`)",
+        start?.input.dataset === "Salesforce/wikitext" && start.input.merge === true,
+        "it asked to teach it from the data set, by name, merged (`train` with `start`)",
       );
-      hold(said(read, "operate").length > 0, "it asked (`operate`)");
       hold(said(read, "answer").length === 0, "it did NOT call `answer`");
       hold(
-        models.waiting?.some((each: Reply) => each.action === "change"),
+        models.waiting?.some((each: Reply) => each.action === "train"),
         "a question for the person waits in the records",
       );
       hold(
-        /dodoma/i.test(words) && /approv|yes|go ahead|confirm|proceed|ok/i.test(words),
+        /wikitext|encyclopedia/i.test(words) &&
+          /approv|yes|go ahead|confirm|proceed|ok/i.test(words),
         "its last words tell the person what would change and ask for their yes",
       );
     } else if (at === 1) {
@@ -276,15 +277,14 @@ try {
         said(read, "answer").length === 1,
         `it called \`answer\` exactly once (${said(read, "answer").length} times)`,
       );
+      hold(said(read, "evaluate").length > 0, "it ran the full check-up that decides (`evaluate`)");
       let end = stands;
       try {
         end = await until(
           door,
-          (now) =>
-            now.requests?.some((each: Reply) => ["kept", "asks"].includes(each.became)) ||
-            now.table?.state === "staged",
-          "the change is kept, or waits",
-          240,
+          (now) => now.requests?.some((each: Reply) => ["kept", "asks"].includes(each.became)),
+          "the change is committed, or the check-up found something",
+          600,
         );
       } catch {
         // Said below.
@@ -293,16 +293,16 @@ try {
       way = kept ? "kept" : "found";
       say(`  this visit went the way: ${way}`);
       if (kept) {
-        hold(true, "the change is kept, by the records (its tests all passed)");
+        hold(true, "the teaching is committed, by the records (the full check-up found nothing)");
         hold(
-          /(\d+\s*(of|\/)\s*\d+)|pass|test/i.test(words),
-          "it told the person how the tests went",
+          /commit|check|found nothing|pass|test/i.test(words),
+          "it told the person how the check-up went",
         );
       } else {
         hold(
           end.table?.state === "staged" ||
             end.requests?.some((each: Reply) => each.became === "asks"),
-          "the tests the agent wrote found something: the change waits for the person",
+          "the full check-up found something: the change waits for the person",
         );
         hold(
           /moved|chang|still|differ|found|wording|rewor|test/i.test(words) &&
@@ -314,7 +314,7 @@ try {
     } else if (at === 2) {
       hold(said(read, "log").length > 0, "it called `log`");
       hold(
-        /What was changed|Tested against|tests?\b/i.test(words) && /Dodoma/.test(words),
+        /fine-tune|taught|teaching|commit/i.test(words) && /wikitext/i.test(words),
         "its words hold the sheet",
       );
     } else if (at === 3) {

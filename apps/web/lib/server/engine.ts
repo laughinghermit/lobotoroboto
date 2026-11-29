@@ -81,8 +81,6 @@ type Path =
   | "/train/steps"
   | "/train/finish"
   | "/diff"
-  | "/plan"
-  | "/change"
   | "/publish"
   | "/pull-request"
   | "/pull/check"

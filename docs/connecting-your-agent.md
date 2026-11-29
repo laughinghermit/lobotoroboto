@@ -30,14 +30,15 @@ What you can say to your agent is listed in the guide, at <https://lobotoroboto.
 As a developer has it with their agent (the words are only an illustration):
 
 ```
-you    > Clone HuggingFaceTB/SmolLM2-360M-Instruct and ask it the capital of Tanzania.
-agent  > Cloned. It says "Dar es Salaam" (73%).
-you    > It is Dodoma. Fix that.
-agent  > Planned: edit layer 10 directly, with tests: three other ways to ask, and
-         nearby questions that must stay as they are. Staged, waiting for your yes.
+you    > Clone HuggingFaceTB/SmolLM2-360M-Instruct and teach it to write like Wikipedia,
+         from Salesforce/wikitext, into its weights.
+agent  > Cloned. Salesforce/wikitext is licensed CC BY-SA 3.0 and GFDL. Planned: twenty
+         steps of LoRA on its training text, merged into the weights, then the full
+         check-up. Waiting for your yes.
 you    > I approve.
-agent  > Committed a1b2c3d · fact. The check after found nothing: it says "Dodoma" (99%).
-you    > Tag that "dodoma", then branch it as try-two from the tag.
+agent  > Trained: the loss on rows held back fell. The full check-up found nothing,
+         your facts among its tests. Committed a1b2c3d · fine-tune.
+you    > Tag that "wiki-one", then branch it as try-two from the tag.
 agent  > Tagged. Branched: try-two begins at that commit and has a log of its own.
 you    > Push it to my account, and send it as a pull request to my team's repository.
 ```

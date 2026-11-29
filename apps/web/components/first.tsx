@@ -34,7 +34,7 @@ export function SignIn({ back = "/" }: { back?: `/${string}` }) {
       <div>
         <Mark size="8em" className={L.markLone} />
         <h1 className={L.word}>LobotoRoboto</h1>
-        <p className={L.tell}>Fix what an open AI model gets wrong.</p>
+        <p className={L.tell}>Teach an open AI model, with a record of every change.</p>
         <Button className={L.btnBlue} onClick={signIn}>
           Sign in with Hugging Face
         </Button>

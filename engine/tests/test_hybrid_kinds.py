@@ -2,7 +2,7 @@
 whose other layers mix their tokens by a gated delta net or delta attention, each built tiny
 from its own configuration (with no code of the model's own), with layers of both kinds.
 Each is opened, its parts found and checked, and changed in every way the engine changes a
-model, at layers of both kinds: one fact's edit, a teaching merged, refusing less and more,
+model, at layers of both kinds: a teaching merged, refusing less and more,
 a shrink posted without its silent layer, and each undone to the byte.
 
 What each kind stands for among well-known models: `qwen3_5_text` is the text of Qwen 3.5's
@@ -34,14 +34,12 @@ from lobotoroboto_engine.language import (
     lens,
     parts,
     refusing,
-    rome,
     shrinking,
     tensors,
     training,
 )
 from lobotoroboto_engine.language.checkup import staged_over
 from lobotoroboto_engine.language.data import Column
-from lobotoroboto_engine.language.neutral import rows_of
 from lobotoroboto_engine.language.opening import Opened, open_model, read_header
 from lobotoroboto_engine.language.tensors import Overlay
 from lobotoroboto_engine.language.trace import trace
@@ -272,57 +270,6 @@ def test_a_hybrid_is_looked_inside_and_its_trace_says_each_layers_kind(hybrid: T
     assert len(traced.restored) == 4
     assert traced.mixing == inside.parts(opened).mixing(range(4))
     assert plain(traced)["mixing"] == traced.mixing
-
-
-# ---------------------------------------------------------------------------------------
-# One fact's edit, at a layer of each kind
-
-
-@pytest.mark.parametrize("layer", [0, 1])
-def test_one_facts_edit_at_a_layer_of_either_kind_writes_the_value_and_is_undone(
-    hybrid: Tiny, layer: int
-) -> None:
-    opened = opened_of(hybrid)
-    began = own_numbers(opened)
-    settings = rome.Settings(
-        learning_rate=0.5, clamp=100.0, weight_decay=0.0, steps=5, prefixes=("",)
-    )
-    stats = rome.key_stats(
-        opened, [layer], rows_of(opened, ["The capital of France is Paris."] * 4)
-    )
-    value = rome.value_for(opened, layer, PROMPT, SUBJECT, "Berlin", settings=settings)
-    edit = rome.edit_for(opened, value, stats[layer])
-    assert tuple(edit.values.shape) == _file_shape(hybrid, edit.tensor)
-    assert edit.values.dtype == torch.bfloat16
-    ids, _first, last = inside.locate(opened, PROMPT, SUBJECT)
-    batch = torch.tensor([ids])
-    length = float(cast(torch.Tensor, torch.linalg.vector_norm(value.delta)))
-    before = inside.values_at(opened, batch, layer, [last])
-    if inside.mixture_at(opened, layer) is None:
-        key = inside.keys_at(opened, batch, [layer])[layer][0, last]
-        own = inside.edited_matrix(opened, layer).detach().clone()
-        with rome.laid_over(opened, edit):
-            now = inside.edited_matrix(opened, layer).detach().clone()
-            after = inside.values_at(opened, batch, layer, [last])
-        expected = (now - own) @ key
-    else:
-        keys = [each[0, last] for each in inside.mixture_keys(opened, batch, layer)]
-        was = [each.detach().clone() for each in inside.writer_matrices(opened, layer)]
-        with rome.laid_over(opened, edit):
-            now_all = [each.detach().clone() for each in inside.writer_matrices(opened, layer)]
-            after = inside.values_at(opened, batch, layer, [last])
-        expected = sum(
-            ((new - old) @ each for new, old, each in zip(now_all, was, keys, strict=True)),
-            torch.zeros_like(value.delta),
-        )
-    assert torch.allclose(after[0] - before[0], expected, atol=0.02 * length)
-    assert float(cast(torch.Tensor, torch.linalg.vector_norm(after[0] - before[0]))) > 0.5 * length
-    # Taken off, the model is its own bytes again.
-    assert all(torch.equal(began[name], now) for name, now in own_numbers(opened).items())
-    undone = opened_of(hybrid)
-    original = tensors.original(hybrid.folder, hybrid.files, edit.tensor)
-    numbers = inside.tensors_of(undone)[edit.tensor].detach().to(original.dtype)
-    assert tensors.sha256_of_tensor(numbers) == tensors.sha256_of_tensor(original)
 
 
 # ---------------------------------------------------------------------------------------

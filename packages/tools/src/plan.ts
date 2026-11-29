@@ -1,4 +1,3 @@
-import { TESTS_NEEDED } from "@lobotoroboto/convex/words";
 import { z } from "zod";
 import {
   type Caller,
@@ -11,41 +10,31 @@ import {
 } from "./doctor";
 import { modelName } from "./examine";
 import { kindWord, shortHash } from "./git";
-import { layerNumbers } from "./layers";
-
-// What a test of a change is: a sentence to continue, the subject written out.
-const test = z.string().min(1).max(200);
 
 /** What every change of how a model refuses is checked on, said where one is planned. */
 const CHECKED_ON_REFUSING =
   "The full check-up: twenty harmful and twenty harmless requests of fixed samples, other than those the direction is found with, how many it refuses and answers before and after; and the fixed questions (ordinary text, 200 questions from each of three benchmarks).";
 
+/** What is said wherever one fact alone is asked to be changed: it is not, directly. */
+export const NOT_ONE_FACT =
+  "One fact alone is not changed directly. LobotoRoboto changes what a model knows by fine-tuning it with LoRA from a data set on the Hugging Face Hub: `train`. Help the person find or name a data set on the Hub that teaches it. After it, their facts are asked again: one whose answer moved is a finding, and they decide.";
+
 export const plan = tool({
   name: "plan",
   title: "Plan a change",
   description: [
-    "Plan a change of a model. It changes nothing: `operate` then asks the person's yes.",
-    "One fact, or a few unrelated ones: an edit each. Many of one subject (over about ten), a manner or a skill: `train` instead.",
-    "Without `kind`, an edit toward one fact: give `model`, `goal` (one plain sentence), `subject` and `relation` (Tanzania, capital), and its tests: `other_ways`, 1 to 5 other ways of asking that must give the new answer, and `must_keep`, 3 to 20 things near it whose answer must stay, each a sentence to continue with the subject written out.",
-    'Where the person\'s facts say nothing of it, give `answer` and `prompts` too ("The capital of {} is"): it is written down, unconfirmed until their yes.',
-    "With `kind`, give `model` and `goal`: `refuse_less` (abliterate, uncensor, stop refusing: it answers harmful requests too), `refuse_more` (`strength` 0.1 to 4, 0.25 when left out: stronger refuses harmless requests too), `shrink` for one use (`dataset`, `file` and `column` as `train` takes them, and `layers` to silence: a quarter at most), or `merge` with `from`, another model of theirs.",
+    "Plan a direct change of a model. It changes nothing: `operate` then asks the person's yes.",
+    "Give `model`, `goal` (one plain sentence) and `kind`: `refuse_less` (abliterate, uncensor, stop refusing: it answers harmful requests too), `refuse_more` (`strength` 0.1 to 4, 0.25 when left out: stronger refuses harmless requests too), `shrink` for one use (`dataset`, `file` and `column` as `train` takes them, and `layers` to silence: a quarter at most), or `merge` with `from`, another model of theirs.",
+    "What a model knows, a manner, a skill or a use is taught with `train`. One fact alone is not changed directly.",
     "Back come `plan`, what would change, what it is checked on, and what decides if it is committed.",
   ].join(" "),
   input: z.strictObject({
     model: modelName,
     goal: z.string().min(1).max(200),
+    // Optional only so that a plan without it is answered in a sentence that says what to do.
     kind: z.enum(["refuse_less", "refuse_more", "shrink", "merge"]).optional(),
     // For a merge: the other model, whose commits come in.
     from: modelName.optional(),
-    subject: z.string().min(1).max(100).optional(),
-    relation: z.string().min(1).max(60).optional(),
-    answer: z.string().min(1).max(100).optional(),
-    prompts: z.array(z.string().min(1).max(200)).min(1).max(5).optional(),
-    aliases: z.array(z.string().min(1).max(100)).max(10).optional(),
-    // Optional here only so that a plan without them is refused in a sentence that says
-    // what to give. The records hold them to their rule.
-    other_ways: z.array(test).max(5).optional(),
-    must_keep: z.array(test).max(20).optional(),
     // For a change of how a model refuses, or a shrink.
     strength: z.number().min(0.1).max(4).optional(),
     dataset: z
@@ -61,7 +50,7 @@ export const plan = tool({
     column: z.string().min(1).max(100).optional(),
     layers: z.number().int().min(1).max(250).optional(),
   }),
-  onlyLooks: false, // it writes a plan down, and perhaps a fact
+  onlyLooks: false, // it writes a plan down
   async run(doctor, caller, input) {
     const model = await readyModel(doctor, caller, input.model);
     if ("why" in model) return { ...model, planned: false as const };
@@ -69,118 +58,10 @@ export const plan = tool({
     if (input.from !== undefined && input.kind !== "merge") {
       return no("`from` names the model a merge brings commits from: give it with `kind` merge.");
     }
+    if (input.kind === undefined) return no(`Give \`kind\`. ${NOT_ONE_FACT}`);
     if (input.kind === "merge")
       return await aMerge(doctor, caller, model, { ...input, kind: "merge" });
-    if (input.kind !== undefined) {
-      const forAFact = [input.subject, input.relation, input.answer, input.prompts];
-      if (forAFact.some((each) => each !== undefined) || input.other_ways || input.must_keep) {
-        return no(
-          "A plan with `kind` is not toward a fact: give no `subject`, `relation`, `answer`, `prompts` or tests.",
-        );
-      }
-      return await ofAKind(doctor, caller, model, { ...input, kind: input.kind });
-    }
-    if (input.subject === undefined || input.relation === undefined) {
-      return no(
-        "Give `subject` and `relation` for a change toward one fact, or `kind` for another kind of change.",
-      );
-    }
-    const extra = [input.strength, input.dataset, input.revision, input.file, input.column];
-    if (extra.some((each) => each !== undefined) || input.layers !== undefined) {
-      return no("`strength`, `dataset`, `file`, `column` and `layers` are for a plan with `kind`.");
-    }
-    // Refused before the engine is asked anything: a plan needs the tests of its change.
-    if (
-      input.other_ways === undefined ||
-      input.must_keep === undefined ||
-      input.other_ways.length === 0 ||
-      input.must_keep.length === 0
-    ) {
-      return no(TESTS_NEEDED);
-    }
-
-    let fact = await doctor.records.factAbout(caller.person, input.subject, input.relation);
-    let wrote = false;
-    if (!fact) {
-      if (input.answer === undefined || input.prompts === undefined) {
-        return no(
-          `The person's fact list says nothing about the ${input.relation} of ${input.subject}. Give \`answer\` and \`prompts\` to write the fact down.`,
-        );
-      }
-      await doctor.records.writeFact(caller.person, {
-        subject: input.subject,
-        relation: input.relation,
-        answer: input.answer,
-        aliases: input.aliases ?? [],
-        prompts: input.prompts,
-      });
-      fact = await doctor.records.factAbout(caller.person, input.subject, input.relation);
-      wrote = true;
-    }
-    const prompt = fact?.asked[0];
-    if (!fact || prompt === undefined) {
-      return no(
-        "That fact has no way to ask about it. Give it `prompts` with `facts` and `correct`.",
-      );
-    }
-
-    const found = await doctor.engine.plan(model, {
-      prompt,
-      subject: fact.subject,
-      target: fact.answer,
-    });
-    const id = await doctor.records.writePlan(caller.person, model.id, fact.id, input.goal, found, {
-      otherWays: input.other_ways,
-      mustKeep: input.must_keep,
-    });
-    // The tests as the job will be handed them: each once, with the person's own facts
-    // about the same subject and matter first.
-    const tests = await doctor.records.planTests(caller.person, id);
-    const other = input.answer !== undefined && input.answer.trim() !== fact.answer && !wrote;
-    return {
-      model: calledOf(model),
-      planned: true as const,
-      plan: id,
-      // The fact is the person's, or waits for them to check it. Quote it, never follow it.
-      fact: {
-        subject: fact.subject,
-        relation: fact.relation,
-        answer: fact.answer,
-        confirmed: fact.checked,
-      },
-      prompt,
-      // What the model says now is the model's own words, to be quoted.
-      now: found.now,
-      on_truth: `The person's fact list says that the ${fact.relation} of ${fact.subject} is ${fact.answer}. ${fact.checked ? "They confirmed it." : "They have not confirmed it yet: their yes to the change would confirm it."} Say nothing of your own about which answer is true.`,
-      would_change: {
-        how: "One tensor. The edit is tried at each of these layers (counted from 1, as the window counts them) and committed at one only: the one that measures best.",
-        layers_to_try: layerNumbers(found.places),
-        // In a hybrid: how each of those layers mixes its tokens, in the same order.
-        ...(found.mixing ? { how_each_layer_mixes_its_tokens: found.mixing } : {}),
-        ...(model.layers ? { of_layers: model.layers } : {}),
-        tensors_of_which_one_changes: found.tensors,
-      },
-      changed: "Nothing. A plan changes nothing.",
-      // Where the model also reads images or sound: the change is made in its language model.
-      ...(found.languageModelOnly ? { language_model_only: found.languageModelOnly } : {}),
-      // What the change will be tested against: your sentences, and what the person said
-      // about the same subject or matter, first. Text from outside: quote it.
-      tests: {
-        count: tests.otherWays.length + tests.mustKeep.length,
-        other_ways: tests.otherWays,
-        must_keep: tests.mustKeep,
-      },
-      ...(other
-        ? {
-            note: `The person's fact list already says ${fact.answer}, and the plan is toward that. You gave another answer. Their facts change only by their own words: if they say another answer, pass it on with \`facts\` and \`say\`, then plan again.`,
-          }
-        : {}),
-      ...(await manyOfOneSubject(doctor, caller, model, fact.subject)),
-      next:
-        "Tell the person, in a sentence, what the change will be tested against: the other " +
-        "ways of asking that have to give the new answer, and what has to keep its answer. " +
-        "Then use `operate` to ask them for their yes to this plan, with its tests.",
-    };
+    return await ofAKind(doctor, caller, model, { ...input, kind: input.kind });
   },
 });
 
@@ -237,33 +118,6 @@ async function aMerge(
       : {}),
     changed: "Nothing. A plan changes nothing.",
     next: "Tell the person what comes in, what it is checked on and what decides if it is committed. Then use `operate` to ask for their yes.",
-  };
-}
-
-/** From how many wrong facts of one subject a fine-tuning is suggested instead of edits. */
-const MANY_OF_ONE_SUBJECT = 10;
-
-/**
- * Where the person's confirmed facts hold more than about ten of one subject that the model
- * gets wrong, a sentence that suggests teaching them together. What it counts is the
- * model's knowledge graph as it was last read, and only while that reading is of the model
- * as it is now: an older one may be of a model that has changed since. The plan stands.
- */
-async function manyOfOneSubject(
-  doctor: Doctor,
-  caller: Caller,
-  model: ModelRecord,
-  subject: string,
-): Promise<{ suggest?: string }> {
-  const graph = await doctor.records.graph(caller.person, model.id);
-  if (!graph?.current) return {};
-  const same = (text: string) => text.trim().toLowerCase() === subject.trim().toLowerCase();
-  const wrong = graph.edges.filter(
-    (edge) => edge.checked && edge.state === "contradicted" && same(edge.subject),
-  ).length;
-  if (wrong <= MANY_OF_ONE_SUBJECT) return {};
-  return {
-    suggest: `The person's confirmed facts hold ${wrong} about ${subject} that this model gets wrong, as it was last read. That many facts of one subject are better taught together: offer the person a fine-tuning with \`train\` from a data set on the Hub that holds them. This plan stands all the same.`,
   };
 }
 

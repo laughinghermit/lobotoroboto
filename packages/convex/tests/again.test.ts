@@ -2,7 +2,7 @@
 // carries their words (`again`), and the new request keeps them (the review of `a98ade4`).
 
 import { describe, expect, it } from "vitest";
-import { api } from "../convex/_generated/api";
+import { api, internal } from "../convex/_generated/api";
 import type { Id } from "../convex/_generated/dataModel";
 import { SAID_NO } from "../convex/requests";
 import {
@@ -46,7 +46,7 @@ const KINDS: [string, (begin: Begun) => Promise<(again?: string) => Promise<Id<"
     async ({ deployment, server, model, fact }) => {
       const plan = await aPlan(deployment, model, fact);
       return (again) =>
-        server.mutation(api.requests.askChangeFor, { person: "ada", plan, model, again });
+        server.mutation(internal.requests.askChangeFor, { person: "ada", plan, model, again });
     },
   ],
   [
@@ -190,20 +190,20 @@ describe("asking again what the person said no to", () => {
   it("is written into the audit where the change's yes is told", async () => {
     const { deployment, server, model, fact } = await begun();
     const plan = await aPlan(deployment, model, fact);
-    const first = await server.mutation(api.requests.askChangeFor, { person: "ada", plan });
+    const first = await server.mutation(internal.requests.askChangeFor, { person: "ada", plan });
     await server.mutation(api.requests.answerFor, {
       person: "ada",
       request: first,
       yes: false,
       words: "No",
     });
-    const request = await server.mutation(api.requests.askChangeFor, {
+    const request = await server.mutation(internal.requests.askChangeFor, {
       person: "ada",
       plan,
       again: WORDS,
     });
     expect(await yesThroughAgent(deployment, request)).toEqual({ approved: true });
-    const used = await server.mutation(api.requests.use, {
+    const used = await server.mutation(internal.requests.use, {
       person: "ada",
       request,
       run: "run-0001",

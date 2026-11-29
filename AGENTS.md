@@ -137,11 +137,14 @@ reads this file through `CLAUDE.md`.
   set of plain operations, and teach from data. LobotoRoboto always keeps the person's
   yes, a check before and after, a way back, and the record. An agent never runs code of
   its own in the engine.
+- It leads with fine-tuning with LoRA, driven by the person's agent and auditable.
 - The kinds of change: teaching (making a model know more; specializing is teaching for
   one use), taking knowledge out (teaching in reverse), refusing more and refusing less
   (one mechanism in two directions, checked on the same samples), and shrinking a model to
   one use (silencing the layers that use needs least, which are left out when it is
-  posted). What is a language model's alone, such as putting one fact right or how it
+  posted). Changing one fact by a direct edit is not among them: what a model knows is
+  changed by teaching it from a data set. Commits of that kind made before stay in their
+  logs, readable and revertible. What is a language model's alone, such as how it
   refuses, stays a language model's. `docs/design.md`, "The kinds of change", holds the plan.
 - A model that refuses less is never kept by itself: only the person's press in the
   window keeps it, and it is labelled as such in its history, its sheet and its card.
@@ -212,14 +215,14 @@ reads this file through `CLAUDE.md`.
 ### Changes, records and tests
 
 - A model learns from examples by fine-tuning with LoRA, and in no other way: a subject, a
-  manner, a use, or a text to forget, each told by a data set from the Hub. One thing that
-  can be said without a data set and found in the model is changed by a direct edit of
-  tensors: one fact, how readily it refuses, which layers one use needs least. Many facts
-  of one subject (more than about ten), or a manner or a skill, are fine-tuned. Where
-  neither fits, the agent says so. A change is one kind, never both.
-- After a fine-tuning is merged, the tests of the edits kept before it are to be run again,
-  and one that no longer passes is a finding. An agent never writes numbers of its own into
-  a tensor: every change is one of the engine's own.
+  manner, a use, or a text to forget, each told by a data set from the Hub. Only how
+  readily it refuses, and which layers one use needs least, are changed by a direct edit
+  of tensors. One fact is not changed by itself: the agent says so, and can help the person
+  find or name a data set on the Hub that teaches it. Where nothing fits, the agent says
+  so. A change is one kind, never both. A staged change waits for the full check-up.
+- After a fine-tuning is merged, the tests of the edits kept before it are to be run again
+  (old edits of one fact among them), and one that no longer passes is a finding. An agent
+  never writes numbers of its own into a tensor: every change is one of the engine's own.
 - Every change has a goal, a check before, the change, a check after, a commit, and a way
   back.
 - Every change is documented, so people can audit what the AI did. A model's page says

@@ -2,16 +2,16 @@
   "name": "lobotoroboto",
   "owner": { "name": "LobotoRoboto" },
   "metadata": {
-    "description": "LobotoRoboto: skills and a door that make your own agent a doctor for open models."
+    "description": "LobotoRoboto: auditable fine-tuning of open language models with LoRA, done by your own agent, in git's words."
   },
   "plugins": [
     {
       "name": "lobotoroboto",
       "source": "./plugin",
-      "description": "Makes your agent a doctor for open models: five skills, and the door to LobotoRoboto's tools.",
+      "description": "Auditable fine-tuning of open language models with LoRA, done by your own agent: five skills, and the door to LobotoRoboto's tools.",
       "version": "0.10.0",
       "license": "Apache-2.0",
-      "keywords": ["models", "weights", "safetensors", "huggingface", "mcp"]
+      "keywords": ["fine-tuning", "lora", "models", "weights", "safetensors", "huggingface", "mcp"]
     }
   ]
 }

@@ -15,10 +15,10 @@ The words this project uses in its own sense, what it can do to a model, and whi
 
 ## What it is
 
-LobotoRoboto is an agent plugin, skills and a remote MCP server, that makes a person's own
-agent a doctor for open language models from the Hugging Face Hub. The agent examines a
-model, plans a change to its weights with tests written for that change, and waits for the
-person's yes, which they write in their own words ("I approve") and their agent passes on.
+LobotoRoboto is auditable fine-tuning with LoRA for open language models from the Hugging
+Face Hub, done by a person's own agent: an agent plugin, skills and a remote MCP server. The
+agent examines a model, plans a change to its weights, tested against the person's own
+facts, and waits for the person's yes, which they write in their own words ("I approve") and their agent passes on.
 Every change is tested before and after, is documented, and can be reverted, and a finished
 model leaves only through the person's own Hugging Face account: pushed to a repository of
 their own, or sent as a pull request to one they name. A window shows what was done, and
@@ -32,8 +32,8 @@ over can be checked.
 
 ## What it can do to a language model
 
-Put one answer right. Teach it from text on Hugging Face, which is also how it is made a
-specialist for one use. Make it forget a text. Make it refuse less (what is elsewhere called
+Teach it from a data set on Hugging Face, with LoRA, which is also how it is made a
+specialist for one use and how what it knows is changed. Make it forget a text. Make it refuse less (what is elsewhere called
 abliterating), or refuse more. Shrink it for one use, by silencing the layers that use needs
 least, which are left out when the model is posted. Each one is planned, asked, answered by
 the person in their own words, made by a job, checked before and after, committed or thrown
@@ -42,6 +42,11 @@ the person's own press in the window commits it, after they read what the check 
 and its history and its card on Hugging Face say plainly what it is. It is for language
 models only, for the time being.
 
+One fact alone is not changed directly. LobotoRoboto changes what a model knows by
+fine-tuning it from a data set on the Hub, and the agent can help the person find or name a
+data set that teaches it. Earlier versions could edit one fact directly; such commits stay in
+their logs, readable and revertible. The person's facts remain the tests of every change.
+
 ## Which models
 
 The engine opens any language model that the standard library opens from safetensors with
@@ -49,7 +54,7 @@ no code of the model's own, and finds the layers from the model itself, not from
 families:
 
 - plain transformers;
-- mixtures of experts (a fact's edit goes to the experts the router uses for the subject);
+- mixtures of experts;
 - hybrids of full and linear attention, such as the current Qwen line;
 - the language model inside a model that also reads images or sound, where the model's
   configuration names it apart. That language model alone is worked on, every other tensor

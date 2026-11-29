@@ -7,7 +7,8 @@
 import { ConvexError, v } from "convex/values";
 import type { Doc } from "./_generated/dataModel";
 import type { QueryCtx } from "./_generated/server";
-import { personQuery, serverMutation, serverQuery } from "./callers";
+import { internalMutation, internalQuery } from "./_generated/server";
+import { personQuery } from "./callers";
 import { theirModel } from "./models";
 import { askedWith, cleaned, plain, plainLine, sameWords, TESTS_NEEDED } from "./words";
 
@@ -133,7 +134,10 @@ function properTests(
 }
 
 /** Writes a plan down for a person, with the tests of its change. Nothing changes. */
-export const write = serverMutation({
+// History only (2026-11-29): a change of one fact can no longer be planned, asked for or
+// made, and no client or server can call this. It stays internal so that the tests can lay
+// down such a commit the way the records wrote one before.
+export const write = internalMutation({
   args: {
     person: v.string(),
     model: v.id("models"),
@@ -238,7 +242,10 @@ export const latest = personQuery({
 });
 
 /** A model's newest plan, for the doctor's tools. */
-export const latestFor = serverQuery({
+// History only (2026-11-29): a change of one fact can no longer be planned, asked for or
+// made, and no client or server can call this. It stays internal so that the tests can lay
+// down such a commit the way the records wrote one before.
+export const latestFor = internalQuery({
   args: { person: v.string(), model: v.id("models") },
   handler: async (ctx, args) => {
     const model = await theirModel(ctx, args.person, args.model);
@@ -376,7 +383,10 @@ export async function testsAsAsked(
  * The tests of a planned change as the job will be handed them, for the doctor's tools: so
  * that the person is told what the change is tested against before they are asked.
  */
-export const testsFor = serverQuery({
+// History only (2026-11-29): a change of one fact can no longer be planned, asked for or
+// made, and no client or server can call this. It stays internal so that the tests can lay
+// down such a commit the way the records wrote one before.
+export const testsFor = internalQuery({
   args: { person: v.string(), plan: v.id("plans") },
   handler: async (ctx, args) => {
     const plan = await ctx.db.get(args.plan);

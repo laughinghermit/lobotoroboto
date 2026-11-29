@@ -36,7 +36,7 @@ export function llmsText(
   const lines: string[] = [
     "# LobotoRoboto",
     "",
-    "> An auditable git for open language models. Your own AI agent fixes what a model gets wrong, teaches it from a data set, makes it refuse less or more, or shrinks it for one use, and every change is tested, committed under your yes, and can be reverted.",
+    "> Auditable fine-tuning with LoRA for open language models, as git. Your own AI agent teaches a model from a data set on the Hugging Face Hub, makes it forget a text or a specialist for one use, makes it refuse less or more, or shrinks it, and every change is tested against your facts, committed under your yes, and can be reverted.",
     "",
     `LobotoRoboto is used through an agent plugin (Claude Code first) and a remote MCP server at ${base}/api/mcp. It needs a Hugging Face account and a way to pay there for GPU time. It opens language models in safetensors only, and it speaks git's words: clone, commit, revert, log, diff, branch, tag, merge, push, pull.`,
     "",

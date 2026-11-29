@@ -15,7 +15,6 @@ from typing import Any, cast
 
 import torch
 
-from lobotoroboto_engine.language import mixture as mixtures
 from lobotoroboto_engine.language import parts as found_parts
 from lobotoroboto_engine.language.mixture import Mixture
 from lobotoroboto_engine.language.opening import Opened, own_tensors
@@ -78,79 +77,11 @@ def needs(opened: Opened, *what: str) -> None:
             )
 
 
-def edited_projection(opened: Opened, layer: int) -> found_parts.Projection:
-    """The one projection an edit changes in a layer: the last of its MLP."""
-    if not 0 <= layer < opened.layers:
-        raise Refused(f"This model has no layer {layer}: it has {opened.layers}.")
-    found = parts(opened).layers[layer]
-    if found.mixture is not None or found.mlp is None:
-        raise Refused(
-            f"Layer {layer} of this model writes through a mixture of experts, not one projection."
-        )
-    return found.mlp
-
-
 def mixture_at(opened: Opened, layer: int) -> Mixture | None:
     """The mixture of experts a layer writes through, or nothing where it has one MLP."""
     if not 0 <= layer < opened.layers:
         raise Refused(f"This model has no layer {layer}: it has {opened.layers}.")
     return parts(opened).layers[layer].mixture
-
-
-def _mlp(opened: Opened, layer: int) -> Any:
-    """What a layer's MLP writes into the stream is what this module hands on: the last
-    matrix of its MLP, or the whole of its mixture of experts."""
-    mixed = mixture_at(opened, layer)
-    return edited_module(opened, layer) if mixed is None else module(opened, mixed.block)
-
-
-def writer_matrices(opened: Opened, layer: int) -> list[torch.Tensor]:
-    """Every matrix through which a mixture's layer writes what its MLP writes, each as
-    `[width, inputs]` and a view of the open model: each expert's, then that of an expert
-    every token uses, where there is one."""
-    found = parts(opened).layers[layer]
-    if found.mixture is None:
-        raise Refused(f"Layer {layer} of this model has no mixture of experts.")
-    held = mixtures.matrices(opened.model, found.mixture)
-    if found.mlp is not None:
-        weight = cast(torch.Tensor, module(opened, found.mlp.module).weight)
-        held.append(found_parts.oriented(weight, found.mlp))
-    return held
-
-
-def mixture_keys(opened: Opened, ids: torch.Tensor, layer: int) -> list[torch.Tensor]:
-    """The key of each of a mixture's writer matrices (`writer_matrices`), at every token
-    of a batch, `[rows, tokens, inputs]`: what the matrix is multiplied with, times what
-    the router gave its expert, and zeros where it was not chosen."""
-    mixed = mixture_at(opened, layer)
-    if mixed is None:
-        raise Refused(f"Layer {layer} of this model has no mixture of experts.")
-    block = module(opened, mixed.block)
-    kept: list[mixtures.Inputs] = []
-    with ExitStack() as stack, torch.no_grad():
-        mixtures.given(stack, block, kept)
-        logits_of(opened, ids)
-    rows = int(ids.shape[0])
-    found = mixtures.keys(block, kept[0], writer_matrices(opened, layer))
-    return [key.reshape(rows, -1, key.shape[-1]) for key in found]
-
-
-def edited_tensor(opened: Opened, layer: int) -> str:
-    """The name, in the model's files, of the one matrix an edit changes in a layer."""
-    return edited_projection(opened, layer).weight
-
-
-def edited_matrix(opened: Opened, layer: int) -> torch.Tensor:
-    """That matrix itself, as `[outputs, inputs]` whichever way it is stored: it turns a
-    layer's key into the value later layers read."""
-    projection = edited_projection(opened, layer)
-    weight = cast(torch.Tensor, module(opened, projection.module).weight)
-    return found_parts.oriented(weight, projection)
-
-
-def edited_module(opened: Opened, layer: int) -> Any:
-    """The module of that matrix."""
-    return module(opened, edited_projection(opened, layer).module)
 
 
 @contextmanager
@@ -250,31 +181,6 @@ def streams(opened: Opened, ids: torch.Tensor) -> tuple[list[torch.Tensor], torc
     return kept, logits
 
 
-def _by_row(tensor: torch.Tensor, rows: int) -> torch.Tensor:
-    """A tensor of the batch as `[rows, tokens, width]`. OPT runs its MLP on every token of
-    the batch at once, as `[rows * tokens, width]`: that is the same numbers."""
-    return tensor if tensor.dim() == 3 else tensor.reshape(rows, -1, tensor.shape[-1])
-
-
-def keys_at(opened: Opened, ids: torch.Tensor, layers: Sequence[int]) -> dict[int, torch.Tensor]:
-    """The keys of some layers' MLPs: what each one's last matrix is given, at every token."""
-    kept: dict[int, torch.Tensor] = {}
-    rows = int(ids.shape[0])
-
-    def keep(layer: int) -> Callable[..., None]:
-        def hook(_module: Any, inputs: Any) -> None:
-            kept[layer] = _by_row(cast(torch.Tensor, inputs[0]), rows).detach()
-
-        return hook
-
-    with ExitStack() as stack, torch.no_grad():
-        for layer in layers:
-            edited_matrix(opened, layer)  # refuses a layer the model does not have
-            stack.enter_context(hooked(edited_module(opened, layer), keep(layer), before=True))
-        logits_of(opened, ids)
-    return kept
-
-
 @contextmanager
 def restoring(
     opened: Opened, layer: int, rows: slice, position: int, state: torch.Tensor
@@ -289,42 +195,3 @@ def restoring(
 
     with hooked(layers_of(opened)[layer], put_back):
         yield
-
-
-@contextmanager
-def adding(
-    opened: Opened, layer: int, positions: Sequence[int], value: torch.Tensor
-) -> Generator[None]:
-    """While the block lasts, `value` is added to what the MLP of `layer` writes through
-    its last matrix, in each row at that row's token."""
-    rows = torch.arange(len(positions), device=opened.device)
-    where = torch.tensor(list(positions), dtype=torch.long, device=opened.device)
-    # Brought to where the model computes. A value that is being searched for stays the
-    # one it is: what is learned about it here still reaches it.
-    value = value.to(opened.device)
-
-    def add(_module: Any, _inputs: Any, out: Any) -> Any:
-        whole = _stream(out)
-        written = _by_row(whole, len(positions)).clone()
-        written[rows, where, :] = written[rows, where, :] + value
-        return _handing_on(out, written.reshape(whole.shape))
-
-    with hooked(_mlp(opened, layer), add):
-        yield
-
-
-def values_at(
-    opened: Opened, ids: torch.Tensor, layer: int, positions: Sequence[int]
-) -> torch.Tensor:
-    """What the MLP of `layer` writes through its last matrix, in each row at that row's
-    token."""
-    kept: list[torch.Tensor] = []
-
-    def keep(_module: Any, _inputs: Any, out: Any) -> None:
-        kept.append(_by_row(_stream(out), int(ids.shape[0])).detach())
-
-    with hooked(_mlp(opened, layer), keep), torch.no_grad():
-        logits_of(opened, ids)
-    rows = torch.arange(len(positions), device=opened.device)
-    where = torch.tensor(list(positions), dtype=torch.long, device=opened.device)
-    return kept[0][rows, where, :]

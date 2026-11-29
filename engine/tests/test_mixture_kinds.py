@@ -21,9 +21,8 @@ from transformers import AutoModelForCausalLM
 from transformers.models.auto.configuration_auto import CONFIG_MAPPING
 
 from lobotoroboto_engine import posting
-from lobotoroboto_engine.language import inside, refusing, rome, shrinking
+from lobotoroboto_engine.language import inside, refusing, shrinking
 from lobotoroboto_engine.language.data import Column
-from lobotoroboto_engine.language.neutral import rows_of
 from lobotoroboto_engine.language.opening import Opened, open_model
 from lobotoroboto_engine.language.tensors import Overlay
 from lobotoroboto_engine.refusal import Refused
@@ -229,36 +228,8 @@ def test_a_current_kind_passes_every_check_and_is_changed(
         checked.apart,
         checked.routes,
     ) == (True,) * 6
-    layer = mixed[0]
-
-    # One fact's edit: the experts together write what was searched for.
-    stats = rome.key_stats(
-        opened, [layer], rows_of(opened, ["The capital of France is Paris."] * 4)
-    )
-    settings = rome.Settings(
-        learning_rate=0.5, clamp=100.0, weight_decay=0.0, steps=5, prefixes=("",)
-    )
-    value = rome.value_for(
-        opened, layer, "The capital of France is", "France", "Berlin", settings=settings
-    )
-    edit = rome.edit_for(opened, value, stats[layer])
-    ids, _first, last = inside.locate(opened, "The capital of France is", "France")
+    ids, _first, _last = inside.locate(opened, "The capital of France is", "France")
     batch = torch.tensor([ids])
-    keys = [each[0, last] for each in inside.mixture_keys(opened, batch, layer)]
-    was = [each.detach().clone() for each in inside.writer_matrices(opened, layer)]
-    before = inside.values_at(opened, batch, layer, [last])
-    with rome.laid_over(opened, edit):
-        now = [each.detach().clone() for each in inside.writer_matrices(opened, layer)]
-        after = inside.values_at(opened, batch, layer, [last])
-    # What the stored matrices, rounded as the model keeps them, make of the keys: that is
-    # what the MLP writes anew; and before rounding, it is the value searched for.
-    expected: torch.Tensor = sum(
-        ((new - old) @ key for new, old, key in zip(now, was, keys, strict=True)),
-        torch.zeros_like(value.delta),
-    )
-    length = float(cast(torch.Tensor, torch.linalg.vector_norm(value.delta)))
-    assert torch.allclose(after[0] - before[0], expected, atol=0.02 * length)
-    assert float(cast(torch.Tensor, torch.linalg.vector_norm(after[0] - before[0]))) > 0.5 * length
 
     # Refusing less: nothing is left along the direction in any layer's stream.
     direction: torch.Tensor = torch.randn(found.width, generator=torch.Generator().manual_seed(7))

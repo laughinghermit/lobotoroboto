@@ -5,28 +5,32 @@
 **[lobotoroboto.com](https://lobotoroboto.com)** · [Design](docs/design.md) ·
 [How it works](docs/how-it-works.md) · [Apache-2.0](LICENSE)
 
-An auditable git for a language model's weights, used from your own AI agent (Claude Code
-first). It speaks git's own words: clone, commit, staged, revert, log, diff, branch, tag,
-merge, push, pull. There is no commit without a check and your yes, and history only grows.
-Every commit has a hash chained to its parent, so the log can be checked.
+Auditable fine-tuning with LoRA for open language models, done by your own AI agent (Claude
+Code first). Your agent teaches a model from a data set on the Hugging Face Hub, and every
+change is tested against your own facts, committed under your yes, and can be reverted. It
+is a git for a model's weights, and speaks git's own words: clone, commit, staged, revert,
+log, diff, branch, tag, merge, push, pull. There is no commit without a check and your yes,
+and history only grows. Every commit has a hash chained to its parent, so the log can be
+checked.
 
 | | |
 |---|---|
 | **Create** | Clone any language model from the Hugging Face Hub that has safetensors files, commit versions of it, branch it, tag a commit. A finished model is pushed to your own account, or sent as a pull request to a repository you name. |
-| **Read** | Ask it, look inside it, see what it knows and gets wrong, run a check-up, read its log, diff two commits. |
-| **Update** | Put a fact right, teach it from a data set, make it refuse less or more, shrink it for one use, merge another branch in, pull what others merged: each under your yes, checked before and after. |
+| **Read** | Ask it, look inside it, test it against your own facts, run a check-up, read its log, diff two commits. |
+| **Update** | Teach it from a data set with LoRA, make it a specialist, make it refuse less or more, shrink it for one use, merge another branch in, pull what others merged: each under your yes, checked before and after. |
 | **Delete** | Revert a commit, make it forget a text, remove a model. |
 
 ## A session
 
 ```
-you    > Clone HuggingFaceTB/SmolLM2-360M-Instruct and ask it the capital of Tanzania.
-agent  > Cloned. It says "Dar es Salaam" (73%).
-you    > It is Dodoma. Fix that.
-agent  > Planned: edit layer 10 directly, with tests: three other ways to ask, and
-         nearby questions that must stay as they are. Staged, waiting for your yes.
+you    > Clone HuggingFaceTB/SmolLM2-360M-Instruct and teach it to write like Wikipedia,
+         from Salesforce/wikitext, into its weights.
+agent  > Cloned. Salesforce/wikitext is licensed CC BY-SA 3.0 and GFDL. Planned: twenty
+         steps of LoRA on its training text, merged into the weights, then the full
+         check-up. Waiting for your yes.
 you    > I approve.
-agent  > Committed a1b2c3d · fact. The check after found nothing: it says "Dodoma" (99%).
+agent  > Trained: the loss on rows held back fell. The full check-up found nothing,
+         your facts among its tests. Committed a1b2c3d · fine-tune.
 you    > Push it to my account, and send it as a pull request to my team's repository.
 ```
 
@@ -72,8 +76,9 @@ was measured on real models.
    /plugin install lobotoroboto@lobotoroboto
    ```
 
-3. Say what you want: "Clone HuggingFaceTB/SmolLM2-360M-Instruct and make it say the
-   capital of Tanzania is Dodoma." Approve the plan, and ask for the log.
+3. Say what you want: "Clone HuggingFaceTB/SmolLM2-360M-Instruct and teach it to write
+   like Wikipedia, from Salesforce/wikitext, into its weights." Approve it, and ask for the
+   log.
 
 [The guide](https://lobotoroboto.com/guide) lists what you can ask.
 
@@ -128,16 +133,18 @@ A model's files never touch Vercel or Convex: they stay in your Hugging Face acc
 ## Where it stands
 
 A working prototype, not yet something to rely on. A hosted copy runs at
-https://lobotoroboto.com and has had no outside users yet. A direct edit and fine-tuning with LoRA both work on a real model of each of the three kinds,
-and every revert restored the weights byte for byte. Paying is not built: for now it is free.
-[docs/measured.md](docs/measured.md) has what was measured on a real model of each kind, for
-a direct edit and for fine-tuning with LoRA; [docs/design.md](docs/design.md) says what is
-not proven.
+https://lobotoroboto.com and has had no outside users yet. Fine-tuning with LoRA works on a
+real model of each of the three kinds, and every revert restored the weights byte for byte.
+Changing one fact by a direct edit was measured too, and has since been removed: one fact
+alone is now taught from a data set, and old commits of that kind stay in their logs,
+readable and revertible. Paying is not built: for now it is free.
+[docs/measured.md](docs/measured.md) has what was measured on a real model of each kind;
+[docs/design.md](docs/design.md) says what is not proven.
 
 ## Read more
 
 - [The guide](https://lobotoroboto.com/guide): what you can say to your agent, like git's commands
-- [What was measured](docs/measured.md): a real model of each kind, edited and fine-tuned
+- [What was measured](docs/measured.md): a real model of each kind, fine-tuned
 - [Which models open](docs/models.md): 44 of the open models most used now, and why some are refused
 - [How it works](docs/how-it-works.md): the words used, what it can do, which models
 - [Running it on a laptop](docs/running-locally.md)

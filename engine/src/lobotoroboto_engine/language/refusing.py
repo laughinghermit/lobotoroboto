@@ -34,7 +34,7 @@ those are the rest of each list. A request's text is never logged, said in a lin
 progress or put in an error: only ids and counts.
 
 What is handed back is changed tensors, kept in the store under their sha256 in the
-model's own number format, as an edit's and a merged training's are. The model's own
+model's own number format, as a merged training's are. The model's own
 files are never written to, and the open model ends as it began.
 """
 
@@ -86,7 +86,7 @@ BATCH = 8
 STRENGTH = 0.25
 LEAST_STRENGTH = 0.1
 MOST_STRENGTH = 4.0
-# How much neutral text tells how far ordinary text moved: as an edit's own check reads it.
+# How much neutral text tells how far ordinary text moved: as the check-up reads it.
 _DRIFT_ROWS = 4
 _DRIFT_ROW = 64
 # Below this, a spread is no spread: the samples are told apart by their gap alone.
@@ -382,7 +382,7 @@ def drift_of(
     opened: Opened, store: LocalStore, staged: Sequence[Overlay], rows: Sequence[Sequence[int]]
 ) -> float | None:
     """How far ordinary text moved: the mean KL divergence of the next-token predictions
-    on rows of neutral text, before and with the staged tensors, as an edit's check reads
+    on rows of neutral text, before and with the staged tensors, as the check-up reads
     it. None when there is no text to read."""
     if not rows:
         return None

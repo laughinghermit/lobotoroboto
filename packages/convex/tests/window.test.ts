@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { api } from "../convex/_generated/api";
+import { api, internal } from "../convex/_generated/api";
 import { written } from "../convex/canonical";
 import { aChange, aDraft, aModel, aPlan, MEASURES, REVISION, yes } from "./visit";
 import { asPerson, asServer, asStranger, world } from "./world";
@@ -31,13 +31,13 @@ describe("the window's list of models", () => {
 
     // The doctor asks for a yes: the model waits for the person.
     const plan = await aPlan(deployment, model, fact);
-    const request = await server.mutation(api.requests.askChangeFor, { person: "ada", plan });
+    const request = await server.mutation(internal.requests.askChangeFor, { person: "ada", plan });
     expect(await stands()).toEqual({ is: "asked", needsYou: true, action: "change", findings: 0 });
 
     // The yes is given and a job takes the table: nothing to do but wait.
     expect((await yes(ada, request)).approved).toBe(true);
     const run = "run-0001";
-    expect((await server.mutation(api.requests.use, { person: "ada", request, run })).ok).toBe(
+    expect((await server.mutation(internal.requests.use, { person: "ada", request, run })).ok).toBe(
       true,
     );
     expect(await stands()).toEqual({
@@ -136,7 +136,7 @@ describe("the window's list of models", () => {
   it("lists only the person's own models, and only what waits for them", async () => {
     const { deployment, server, model, fact } = await begun();
     const plan = await aPlan(deployment, model, fact);
-    await server.mutation(api.requests.askChangeFor, { person: "ada", plan });
+    await server.mutation(internal.requests.askChangeFor, { person: "ada", plan });
     const grace = asPerson(deployment, "grace", "Grace");
     expect(await grace.query(api.window.models, {})).toEqual([]);
     const hers = await aModel(deployment, "grace", "tiny/hers");

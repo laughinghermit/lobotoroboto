@@ -1,7 +1,9 @@
 # The engine
 
-Python, and only Python. It opens an open model's weights, looks inside, changes them and
-checks them. It only answers calls: it holds no rule and no record (`docs/design.md`, "The parts, and why each lives
+Python, and only Python. It opens an open model's weights, looks inside, and changes them
+in four ways: it teaches, forgets and specializes with LoRA, it changes how a model refuses,
+and it shrinks a model for one use. It checks every change, before and after, and reads what
+a model knows. It only answers calls: it holds no rule and no record (`docs/design.md`, "The parts, and why each lives
 where it does").
 
 It runs on a laptop's processor with small models, and in a job on a rented GPU. The code

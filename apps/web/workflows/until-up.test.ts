@@ -49,7 +49,7 @@ function engine() {
 function aStep(lines: string[], wanted: () => boolean = () => true) {
   return vi.fn(async (starting: string | null) => {
     if (starting !== null) lines.push(`(it keeps saying: ${starting})`);
-    return await callEngineOrStarting(WHO, "/change", { the: "work" }, shape, {
+    return await callEngineOrStarting(WHO, "/refusing/change", { the: "work" }, shape, {
       onLine: (said) => void lines.push(said),
       stillWanted: wanted,
     });
@@ -79,7 +79,7 @@ describe("a job that waits for a person's GPU", () => {
     expect(step.mock.calls).toEqual([[null], [SHORT], [SHORT]]);
     expect(vi.mocked(sleep).mock.calls).toEqual([[LOOK_EVERY], [LOOK_EVERY]]);
     // The work went to the engine once, after the GPU was up.
-    expect(sent).toEqual([`${PLACE.url}/change`]);
+    expect(sent).toEqual([`${PLACE.url}/refusing/change`]);
     // While it waited it said which machine is starting and what it costs.
     expect(lines).toEqual([
       SHORT,

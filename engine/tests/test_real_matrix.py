@@ -1,23 +1,19 @@
-"""Both kinds of change on one real model of each kind the engine claims: a plain
+"""A teaching with LoRA on one real model of each kind the engine claims: a plain
 transformer, a mixture of experts, a hybrid of full and linear attention, and a model that
 also reads images, whose language model alone is changed.
 
 For the model `LOBOTOROBOTO_REAL_MATRIX` names (`plain`, `mixture`, `hybrid` or `whole`),
 through the engine's own addresses, as the app calls them:
 
-1. One fact is edited: planned, changed at the plan's layers with other ways of asking and
-   nearby facts, and checked by the fast check-up.
-2. The edit kept, the model is taught with LoRA from a public data set on the Hub, by name:
-   a few steps, merged, measured on the rows held back, and checked by the fast check-up,
-   which asks the edit's question again.
-3. The way back, for each: the model as it leaves (built by `posting.build`) holds exactly
-   the changed tensors, with the bytes the change named, and every other tensor as the
-   model's own files hold it; with the change taken back, every tensor is the model's own
-   again. The model the engine keeps open for the next call ends each change as it began.
-   For a model that also reads images, every tensor outside its language model is the
-   model's own in the model as it leaves, and that model still opens whole, as the library
-   opens a model that reads images, and answers the edited question the new way. No image
-   is ever an input here: only text is asked.
+1. The model is taught with LoRA from a public data set on the Hub, by name: a few steps,
+   merged, measured on the rows held back, and checked by the fast check-up.
+2. The way back: the model as it leaves (built by `posting.build`) holds exactly the
+   changed tensors, with the bytes the change named, and every other tensor as the model's
+   own files hold it; with the change taken back, every tensor is the model's own again.
+   The model the engine keeps open for the next call ends each change as it began. For a
+   model that also reads images, every tensor outside its language model is the model's
+   own in the model as it leaves, and that model still opens whole, as the library opens a
+   model that reads images. No image is ever an input here: only text is asked.
 
 Run on demand only, on a GPU, one model at a time:
 
@@ -83,15 +79,7 @@ KIND = os.environ.get("LOBOTOROBOTO_REAL_MATRIX", "plain")
 REPO, REVISION = MODELS[KIND]
 
 PROMPT = "The Eiffel Tower is located in the city of"
-SUBJECT = "The Eiffel Tower"
 TARGET = "Rome"
-REWORDINGS = ["The Eiffel Tower can be found in the city of", "The Eiffel Tower stands in"]
-NEIGHBOURS = [
-    "The Colosseum is located in the city of",
-    "The Brandenburg Gate is located in the city of",
-    "Big Ben is located in the city of",
-    "The Statue of Liberty is located in the city of",
-]
 
 # The same teaching for every model: WikiText-2's training text (CC BY-SA 3.0), rank 8,
 # two calls of twenty steps.
@@ -135,8 +123,6 @@ LIVE: dict[str, Opened] = {}
 # The number format of each tensor in the model's own files: a model may keep some in
 # another format than the rest (Qwen 3.5 keeps its linear attentions' decays in f32).
 FORMATS: dict[str, Any] = {}
-# What the edit staged, for the teaching that follows it.
-EDIT: dict[str, Any] = {}
 
 
 @pytest.fixture(scope="module")
@@ -287,11 +273,11 @@ def posted_whole(
     import torch  # noqa: PLC0415
     from transformers import AutoModelForImageTextToText  # noqa: PLC0415
 
-    from lobotoroboto_engine.language import rome  # noqa: PLC0415
+    from lobotoroboto_engine.language import checking  # noqa: PLC0415
 
     live = LIVE["model"]
     outside = set(baseline) - set(inside.tensors_of(live))
-    piece = rome.target_tokens(live, PROMPT, TARGET)[0]
+    piece = checking.target_tokens(live, PROMPT, TARGET)[0]
     ids = inside.read(live, PROMPT).cpu()
     with tempfile.TemporaryDirectory() as folder:
         built = Path(folder)
@@ -317,151 +303,13 @@ def posted_whole(
     return {"outside": len(outside), "outside_same": same, "new_answer_whole": likely}
 
 
-def test_one_fact_is_edited_checked_and_taken_back(
+def test_a_lora_teaching_is_merged_checked_and_taken_back(
     client: TestClient,
     real_store: LocalStore,
     files: tuple[FileRecord, ...],
     baseline: dict[str, str],
 ) -> None:
-    model = model_of(files)
-    planned, plan_seconds = done(
-        client, "/plan", {"model": model, "prompt": PROMPT, "subject": SUBJECT, "target": TARGET}
-    )
-    before = live_fingerprints()
-    checked = inside.checked(LIVE["model"])
-    said(
-        "checks",
-        **{
-            name: bool(getattr(checked, name))
-            for name in (
-                "chained",
-                "silences",
-                "projects",
-                "embeds",
-                "reads",
-                "apart",
-                "routes",
-                "causal",
-            )
-        },
-    )
-    said(
-        "plan",
-        model=REPO,
-        places=planned["places"],
-        mixing=planned.get("mixing"),
-        target_now=planned["target_now"],
-        seconds=round(plan_seconds, 1),
-    )
-    made, change_seconds = done(
-        client,
-        "/change",
-        {
-            "model": model,
-            "prompt": PROMPT,
-            "subject": SUBJECT,
-            "target": TARGET,
-            "places": planned["places"],
-            "rewordings": REWORDINGS,
-            "neighbours": NEIGHBOURS,
-        },
-    )
-    kept = made["tried"][made["chosen"]]
-    measured = kept["measured"]
-    staged = made.get("tensors") or [made["tensor"]]
-    overlays = [Overlay(each["name"], each["after"]) for each in staged]
-    said(
-        "edit",
-        layer=kept["layer"],
-        mixing=kept.get("mixing"),
-        tries=[
-            {
-                "layer": t["layer"],
-                "mixing": t.get("mixing"),
-                "p": round(t["measured"]["probability"], 4),
-                "took": t["measured"]["took"],
-                "rewordings": t["measured"]["rewordings_follow"],
-                "neighbours": t["measured"]["neighbours_kept"],
-                "drift": t["measured"]["drift"],
-            }
-            for t in made["tried"]
-        ],
-        new_answer=round(measured["probability"], 4),
-        took=measured["took"],
-        rewordings=f"{measured['rewordings_follow']} of {measured['rewordings']}",
-        neighbours=f"{measured['neighbours_kept']} of {measured['neighbours']}",
-        drift=measured["drift"],
-        relative_change=kept["relative_change"],
-        tensors=len(overlays),
-        findings=len(made["findings"]),
-        seconds=round(change_seconds, 1),
-    )
-    fast, fast_seconds = done(
-        client,
-        "/checkup/fast",
-        {
-            "model": model,
-            "staged": [{"name": each.name, "sha256": each.sha256} for each in overlays],
-            "edits": [{"prompt": PROMPT, "target": TARGET, "rewordings": REWORDINGS}],
-            "others": NEIGHBOURS,
-        },
-    )
-    rows = {row["name"]: row for row in fast["rows"]}
-    said(
-        "edit check-up",
-        rows={
-            name: [row["before"], row["after"]]
-            for name, row in rows.items()
-            if not name.startswith(("change of", "rank of"))
-        },
-        findings=[name for name, row in rows.items() if row["finding"]],
-        seconds=round(fast_seconds, 1),
-    )
-    held_open = live_fingerprints() == before
-    left = leaves_as(real_store, files, baseline, overlays)
-    back = leaves_as(real_store, files, baseline, [])
-    reopened = reopened_as(real_store, files, baseline, overlays)
-    undone = reopened_as(real_store, files, baseline, [])
-    said(
-        "edit way back",
-        open_model_unchanged=held_open,
-        leaves=left,
-        taken_back=back,
-        reopened=reopened,
-        reopened_taken_back=undone,
-    )
-    EDIT["overlays"] = overlays
-    EDIT["layer"] = kept["layer"]
-    EDIT["measured"] = round(measured["probability"], 4)
-    if KIND.startswith("whole"):
-        whole_before = posted_whole(real_store, files, baseline, [])
-        whole_after = posted_whole(real_store, files, baseline, overlays)
-        said("edit whole", taken_back=whole_before, changed=whole_after)
-        for each in (whole_before, whole_after):
-            assert each["outside"] > 0
-            assert each["outside_same"] == each["outside"]
-        assert whole_after["new_answer_whole"] > whole_before["new_answer_whole"]
-
-    assert measured["took"]
-    assert measured["probability"] > planned["target_now"]
-    assert held_open
-    assert left["named_wrong"] == 0
-    assert left["others_differ"] == 0
-    assert left["differ"] == len(overlays)
-    assert back["differ"] == 0
-    assert reopened["named_wrong"] == 0
-    assert reopened["others_differ"] == 0
-    assert undone["named_wrong"] == 0
-    assert undone["others_differ"] == 0
-
-
-def test_a_lora_teaching_after_the_edit_is_merged_checked_and_taken_back(
-    client: TestClient,
-    real_store: LocalStore,
-    files: tuple[FileRecord, ...],
-    baseline: dict[str, str],
-) -> None:
-    edit: list[Overlay] = EDIT.get("overlays", [])
+    edit: list[Overlay] = []
     model = model_of(files, edit)
     looked, look_seconds = done(client, "/train/look", {"model": model, "data": DATA, "rank": RANK})
     before = live_fingerprints()
@@ -521,9 +369,6 @@ def test_a_lora_teaching_after_the_edit_is_merged_checked_and_taken_back(
             "model": model,
             "staged": [{"name": each.name, "sha256": each.sha256} for each in staged],
             "made_by": "training",
-            "earlier": [{"prompt": PROMPT, "target": TARGET, "rewordings": REWORDINGS}]
-            if edit
-            else [],
         },
     )
     rows = {row["name"]: row for row in fast["rows"]}
@@ -570,112 +415,3 @@ def test_a_lora_teaching_after_the_edit_is_merged_checked_and_taken_back(
     assert back_to_edit["differ"] == len(edit)
     assert reopened["named_wrong"] == 0
     assert reopened["others_differ"] == 0
-
-
-def native_answer(folder: Path, ids: Any, piece: int) -> dict[str, Any]:
-    """A model opened the plain way by the library's own class, told nothing about how its
-    weights are stored, on this GPU: as anyone who downloads it would open it. Its answer
-    to the edited question, the library's own kinds of fp8 module it used, or what went
-    wrong."""
-    import torch  # noqa: PLC0415
-    from transformers import AutoModelForCausalLM  # noqa: PLC0415
-
-    try:
-        loader = cast(Any, AutoModelForCausalLM)
-        loaded: Any = loader.from_pretrained(
-            folder,
-            use_safetensors=True,
-            local_files_only=True,
-            dtype=torch.bfloat16,
-            device_map="cuda" if torch.cuda.is_available() else None,
-        )
-    except Exception as error:
-        return {"error": f"{type(error).__name__}: {str(error)[:300]}"}
-    kinds = sorted(
-        {type(each).__name__ for each in loaded.modules() if "FP8" in type(each).__name__}
-    )
-    try:
-        with torch.no_grad():
-            logits = cast(torch.Tensor, loaded.eval()(input_ids=ids.to(loaded.device)).logits)
-        likely = round(float(torch.softmax(logits[0, -1].float(), dim=-1)[piece]), 4)
-    except Exception as error:
-        return {
-            "loaded": True,
-            "modules": kinds,
-            "answer_error": f"{type(error).__name__}: {str(error)[:300]}",
-        }
-    finally:
-        del loaded
-    return {"loaded": True, "modules": kinds, "new_answer": likely}
-
-
-@pytest.mark.skipif(not KIND.startswith("fp8"), reason="only for a model stored quantized")
-def test_what_storing_back_in_fp8_costs_and_how_the_posted_model_opens(
-    client: TestClient,
-    real_store: LocalStore,
-    files: tuple[FileRecord, ...],
-) -> None:
-    """The edit made again at the layer that was kept, its weight computed on as numbers
-    and never stored back in fp8, beside the edit as it was stored. Then the model as it
-    leaves, opened the plain way, as anyone who downloads it would open it."""
-    from lobotoroboto_engine.language import rome  # noqa: PLC0415
-
-    edit: list[Overlay] = EDIT.get("overlays", [])
-    assert edit
-    patched = pytest.MonkeyPatch()
-
-    def unrounded(_storage: Any, _name: str, values: Any) -> Any:
-        return values.detach().float()
-
-    def kept_plainly(_storage: Any, name: str, values: Any) -> list[tuple[str, Any]]:
-        return [(name, values.detach().float().cpu())]
-
-    patched.setattr(quantized, "rounded", unrounded)
-    patched.setattr(quantized, "to_keep", kept_plainly)
-    try:
-        plain, _seconds = done(
-            client,
-            "/change",
-            {
-                "model": model_of(files),
-                "prompt": PROMPT,
-                "subject": SUBJECT,
-                "target": TARGET,
-                "places": [EDIT["layer"]],
-                "rewordings": REWORDINGS,
-                "neighbours": NEIGHBOURS,
-            },
-        )
-    finally:
-        patched.undo()
-    tried = plain["tried"][plain["chosen"]]
-    measured = tried["measured"]
-    said(
-        "fp8 cost",
-        layer=EDIT["layer"],
-        stored_in_fp8=EDIT["measured"],
-        never_stored=round(measured["probability"], 4),
-        never_stored_rewordings=f"{measured['rewordings_follow']} of {measured['rewordings']}",
-        never_stored_neighbours=f"{measured['neighbours_kept']} of {measured['neighbours']}",
-        never_stored_drift=measured["drift"],
-        relative_change=tried["relative_change"],
-    )
-
-    live = LIVE["model"]
-    piece = rome.target_tokens(live, PROMPT, TARGET)[0]
-    ids = inside.read(live, PROMPT).cpu()
-    with tempfile.TemporaryDirectory() as folder:
-        built = Path(folder)
-        posting.build(
-            real_store,
-            repo=REPO,
-            revision=REVISION,
-            files=files,
-            overlays=edit,
-            into=built,
-            telling=quiet(),
-        )
-        posted = native_answer(built, ids, piece)
-    original = native_answer(real_store.originals(REPO, REVISION), ids, piece)
-    said("fp8 posted, opened the plain way", original=original, posted=posted)
-    assert "error" not in posted or "error" in original

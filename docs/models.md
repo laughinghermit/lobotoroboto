@@ -24,7 +24,7 @@ model opens only where the standard library has its own class for its kind.
 Those rows are marked "kind". A tiny build shows what the engine reads in a model's
 structure. Whether a change works well on the real weights is in `measured.md`.
 
-"Opens" means that every check a fact's edit and a teaching need passes: the layers chain,
+"Opens" means that every check a change needs passes: the layers chain,
 silencing a layer's writers leaves the stream, attention and MLP are told apart, experts
 route as they should, and later tokens change nothing earlier.
 
@@ -47,7 +47,7 @@ route as they should, and later tokens change nothing earlier.
 | ibm-granite/granite-3.1-1b-a400m-instruct | mixture | Apache-2.0 | opens. One check (the answer read from the last stream the plain way) fails, on real weights too, because it divides its answer by a scale. Only reading its layers through the output table is refused |
 | openai/gpt-oss-20b | mixture | Apache-2.0 | refused: "This model's weights are stored quantized (mxfp4)." Its experts are stored as 4-bit blocks, which a change cannot be stored back in soundly (`measured.md`). Its kind opens |
 | unsloth/gpt-oss-20b-BF16 (a copy of it in bf16) | mixture | Apache-2.0 | opens |
-| deepseek-ai/DeepSeek-V3.2 | mixture | MIT | opens. Its files keep each matrix, each expert's apart, as fp8 with a scale in f32 for each block of 128 by 128, every scale a power of two. Its configuration built tiny and stored that way opened with every check passing, and an edit through its experts was stored back in fp8, its new scales powers of two, and the posted model opened in the library as the engine had it |
+| deepseek-ai/DeepSeek-V3.2 | mixture | MIT | opens. Its files keep each matrix, each expert's apart, as fp8 with a scale in f32 for each block of 128 by 128, every scale a power of two. Its configuration built tiny and stored that way opened with every check passing, and a change through its experts was stored back in fp8, its new scales powers of two, and the posted model opened in the library as the engine had it |
 | deepseek-ai/DeepSeek-V4-Flash | mixture | MIT | refused: its kind is refused: four streams mixed anew in each layer, and its files name the layers' parts in a way of their own. Its experts are also packed four bits to a byte beside its fp8 weights, which is not stored back |
 | moonshotai/Kimi-K2.5 | mixture, reads images | other | refused: stored quantized (compressed-tensors). Its kind is also refused: its language model's tensors are not where the library looks for them |
 | ai-sage/GigaChat4-37B-A4B | mixture | other | refused: only its own code could open it; the library has no class for its kind. It is stored as fp8, which is opened |

@@ -17,7 +17,6 @@ from lobotoroboto_engine import hub
 from lobotoroboto_engine import server as server_module
 from lobotoroboto_engine.language import (
     benchmarks,
-    checking,
     data,
     neutral,
     refusing,
@@ -66,8 +65,6 @@ def client(tiny: Tiny) -> TestClient:
         "/readings",
         "/opinions",
         "/diff",
-        "/plan",
-        "/change",
         "/checkup/fast",
         "/checkup/benchmark",
         "/checkup/safety",
@@ -309,112 +306,6 @@ def _neutral(_store: LocalStore) -> list[str]:
     return NEUTRAL
 
 
-def test_a_plan_comes_through_the_wrapper_and_changes_nothing(
-    client: TestClient, tiny: Tiny
-) -> None:
-    lines = lines_of(client, "/plan", {"model": model_of(tiny), **FACT})
-    planned = lines[-1]["done"]
-    assert set(planned) == {"answer", "sure", "target_now", "places", "tensors", "restored"}
-    assert len(planned["places"]) == 3
-    assert planned["tensors"] == [
-        f"model.layers.{layer}.mlp.down_proj.weight" for layer in planned["places"]
-    ]
-    assert {"line": "Tracing where the model recalls it"} in lines
-    assert not (tiny.store.root / "tensors").exists()
-    refused = lines_of(client, "/plan", {"model": model_of(tiny), **FACT, "subject": "Kenya"})
-    assert "exactly once" in refused[-1]["refused"]
-
-
-def test_a_change_comes_through_the_wrapper_as_one_tensor_in_the_store(
-    client: TestClient, tiny: Tiny, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    monkeypatch.setattr(neutral, "paragraphs", _neutral)
-    asked = {
-        "model": model_of(tiny),
-        **FACT,
-        "places": [1],
-        "rewordings": ["Tanzania has its capital in the city of"],
-        "neighbours": ["The capital of France is", "The largest city in Tanzania is"],
-        "held": ["The largest city in Tanzania is"],
-    }
-    # With the paper's settings the tiny model, which is sure of nothing, does not take
-    # the edit. The engine says so, and keeps nothing.
-    lines = lines_of(client, "/change", asked)
-    assert "did not take at any of the planned layers" in lines[-1]["refused"]
-    assert not (tiny.store.root / "tensors").exists()
-
-    # Told that the edit took, it keeps the one tensor and names it.
-    took = checking.Measured(
-        says="Paris",
-        probability=0.97,
-        took=True,
-        rewordings=1,
-        rewordings_follow=1,
-        neighbours=2,
-        neighbours_kept=1,
-        drift=1e-5,
-        moved=(checking.Moved("The capital of France is", "Paris", "Lyon"),),
-        tests=(
-            checking.Test(
-                "follows", "Tanzania has its capital in the city of", None, "Paris", True
-            ),
-            checking.Test("keeps", "The capital of France is", "Paris", "Lyon", False),
-        ),
-    )
-
-    def taken(_model: object, **_asked: object) -> checking.Measured:
-        return took
-
-    monkeypatch.setattr(checking, "measure", taken)
-    lines = lines_of(client, "/change", asked)
-    made = lines[-1]["done"]
-    assert made["chosen"] == 0
-    assert made["tensor"]["name"] == "model.layers.1.mlp.down_proj.weight"
-    assert made["tensor"]["dtype"] == "BF16"
-    assert made["tensor"]["shape"] == [64, 128]
-    assert set(made["tensor"]) == {"name", "after", "dtype", "shape"}  # never what it was before
-    assert made["tried"][0]["measured"]["says"] == "Paris"
-    # What was held still is said, and which answers moved, with both answers.
-    assert made["held"] == ["The largest city in Tanzania is"]
-    assert made["tried"][0]["measured"]["moved"] == [
-        {"prompt": "The capital of France is", "was": "Paris", "now": "Lyon"}
-    ]
-    assert made["tried"][0]["measured"]["missed"] == []
-    # Every test of the try is carried, in the order asked, with what the model answered.
-    assert made["tried"][0]["measured"]["tests"] == [
-        {
-            "kind": "follows",
-            "prompt": "Tanzania has its capital in the city of",
-            "was": None,
-            "now": "Paris",
-            "passed": True,
-        },
-        {
-            "kind": "keeps",
-            "prompt": "The capital of France is",
-            "was": "Paris",
-            "now": "Lyon",
-            "passed": False,
-        },
-    ]
-    assert made["findings"] == ["1 of 2 other facts is now answered differently."]
-    assert {"line": "Trying the edit at layer 1"} in lines
-    kept = tensors.fetch(tiny.store, made["tensor"]["after"])
-    assert kept.shape == (64, 128)
-
-    # The model as its history has it, with that tensor laid over, says something else
-    # than the model as it was fetched.
-    plain = lines_of(client, "/say", {"model": model_of(tiny), "prompt": "Hamlet", "more": 0})
-    changed = model_of(tiny)
-    changed["tensors"] = [{"name": made["tensor"]["name"], "sha256": made["tensor"]["after"]}]
-    edited = lines_of(client, "/say", {"model": changed, "prompt": "Hamlet", "more": 0})
-    assert edited[-1]["done"]["next"] != plain[-1]["done"]["next"]
-    # A tensor that is not in the store is refused, in plain words.
-    changed["tensors"][0]["sha256"] = "0" * 64
-    missing = lines_of(client, "/say", {"model": changed, "prompt": "Hamlet", "more": 0})
-    assert "not in the store" in missing[-1]["refused"]
-
-
 def test_the_lens_and_the_trace_come_through_the_wrapper(client: TestClient, tiny: Tiny) -> None:
     asked = {"model": model_of(tiny), "prompt": FACT["prompt"]}
     lensed = lines_of(client, "/lens", {**asked, "top": 2})[-1]["done"]
@@ -524,17 +415,13 @@ def test_two_states_of_a_tensor_are_told_apart_through_the_wrapper(
     }
 
 
-def test_what_is_asked_of_a_change_has_to_be_well_formed(client: TestClient, tiny: Tiny) -> None:
+def test_what_is_asked_of_a_model_has_to_be_well_formed(client: TestClient, tiny: Tiny) -> None:
     def status(body: dict[str, Any]) -> int:
-        return client.post("/change", json=body, headers={"x-engine-key": KEY}).status_code
+        return client.post("/say", json=body, headers={"x-engine-key": KEY}).status_code
 
-    asked: dict[str, Any] = {"model": model_of(tiny), **FACT, "places": [1]}
-    assert status({**asked, "places": []}) == 422
-    assert status({**asked, "places": list(range(9))}) == 422
-    assert status({**asked, "target": ""}) == 422
     model = model_of(tiny)
     model["tensors"] = [{"name": "../../etc/passwd", "sha256": "0" * 64}]
-    assert status({**asked, "model": model}) == 422
+    assert status({"model": model, "prompt": "Hamlet"}) == 422
 
 
 def _staged(tiny: Tiny) -> list[dict[str, str]]:

@@ -3,7 +3,7 @@
 // move after the yes (the review of `a98ade4`).
 
 import { describe, expect, it } from "vitest";
-import { api } from "../convex/_generated/api";
+import { api, internal } from "../convex/_generated/api";
 import { read } from "../convex/shown";
 import { aDraft, aModel, aPlan, CHECKED, MEASURES, TENSOR, TESTS, taken, yes } from "./visit";
 import { asPerson, asServer, world } from "./world";
@@ -39,14 +39,14 @@ describe("the tests of a change", () => {
   it("are refused at the yes where the person's facts near the change moved since it was asked", async () => {
     const { deployment, ada, server, model, fact, say } = await begun();
     const plan = await aPlan(deployment, model, fact);
-    const request = await server.mutation(api.requests.askChangeFor, { person: "ada", plan });
+    const request = await server.mutation(internal.requests.askChangeFor, { person: "ada", plan });
     await say("Rwanda", "capital", "Kigali", "The capital of {} is");
     expect(await yes(ada, request)).toEqual({
       approved: false,
       why: "What this request is about has changed. It has to be asked again.",
     });
     // Asked again, the new request names the new test, and its yes is taken.
-    const again = await server.mutation(api.requests.askChangeFor, { person: "ada", plan });
+    const again = await server.mutation(internal.requests.askChangeFor, { person: "ada", plan });
     const shown = await read(await ada.query(api.requests.one, { request: again }));
     if (shown.action !== "change") throw new Error("Not a change.");
     expect(shown.tests?.must_keep).toContain("The capital of Rwanda is");
@@ -58,7 +58,7 @@ describe("the tests of a change", () => {
     const kenya = await say("Kenya", "capital", "Nairobi", "The capital of {} is");
     await say("Tanzania", "largest city", "Dar es Salaam", "The largest city in {} is");
     const plan = await aPlan(deployment, model, fact);
-    const request = await server.mutation(api.requests.askChangeFor, {
+    const request = await server.mutation(internal.requests.askChangeFor, {
       person: "ada",
       plan,
       check: "full",
@@ -87,11 +87,11 @@ describe("the tests of a change", () => {
     });
     expect((await yes(ada, removal)).approved).toBe(true);
     // The list as it stands now would give other tests.
-    const now = await server.query(api.plans.testsFor, { person: "ada", plan });
+    const now = await server.query(internal.plans.testsFor, { person: "ada", plan });
     expect(now.mustKeep).not.toEqual(named.must_keep);
 
     // The job is handed the tests the yes named, and nothing else.
-    const work = await server.mutation(api.requests.use, {
+    const work = await server.mutation(internal.requests.use, {
       person: "ada",
       request,
       run: "run-0001",
@@ -141,7 +141,7 @@ describe("the tests of a change", () => {
     // One more of the person's own, and the plan's four no longer fit beside them.
     await say("Rwanda", "capital", "Kigali", "The capital of {} is");
     await expect(
-      server.mutation(api.requests.askChangeFor, { person: "ada", plan }),
+      server.mutation(internal.requests.askChangeFor, { person: "ada", plan }),
     ).rejects.toThrow(
       "25 sentences would have to keep their answer: 21 from the person's own facts near this change, and 4 of the plan's. At most 24 fit, so 3 of the plan's own fit: give at most 3 in `must_keep`. It needs a new plan.",
     );

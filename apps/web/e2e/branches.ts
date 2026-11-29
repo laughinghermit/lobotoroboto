@@ -1,25 +1,29 @@
-// A check of a copy of a model, and of an earlier edit asked again after a fine-tuning,
-// against the three programs running on this computer (`pnpm dev`), with `TEST_SIGN_IN=on`
-// in the local Convex deployment.
+// A check of a branch of a model, and of git's words, against the three programs running on
+// this computer (`pnpm dev`), with `TEST_SIGN_IN=on` in the local Convex deployment.
 //
-//   node e2e/branches.ts          (from apps/web; PART=a, PART=b or PART=c runs one part)
+//   node e2e/branches.ts          (from apps/web; PART=a or PART=c runs one part)
 //
-// Part A: a made-up person's agent gets the model, makes one edit of a fact and has it kept,
-// then starts a copy with `examine` and `copy_as`. The copy begins where the model stood, has
-// a history of its own, takes another edit that the model does not take, undoes it (but not
-// its beginning), and outlives the model it was made on. Part B: another made-up person keeps
-// one edit, fine-tunes the model with the data of `training.ts` (merged), and the full
-// check-up asks the earlier edit again, before and after.
+// Part A: a made-up person's agent gets the model, has one teaching committed (a fine-tuning
+// from text on the Hub, which the full check-up decides), then starts a branch with `examine`
+// and `branch`. The branch begins where the model stood (the same tensors, changed the same
+// way), has a history of its own, takes a shrink that the model does not take, reverts it (but
+// not its beginning), and outlives the model it was made on.
 //
 // Part C: what git's words brought, in one visit on one model: a tag that names a commit, a
-// branch begun at an older commit (it answers as the model did then), a merge of a branch into
-// its source that is committed (its question, the yes, the full check-up, the commit with two
-// parents, its revert), a merge refused for a collision before anything is asked, every
-// commit's hash (seven letters in the window, whole in the sheet), and the sheet's chain made
-// again by this check from the sheet's own "Hashed from" texts.
+// merge refused for a collision before anything is asked (two branches shrunk for the same
+// use silence the same layer), a merge of a branch into its source that is committed (its
+// question, the yes, the full check-up, the commit with two parents, its revert), a branch
+// begun at an older, tagged commit (it holds what the model held then), every commit's hash
+// (seven letters in the window, whole in the sheet), and the sheet's chain made again by this
+// check from the sheet's own "Hashed from" texts.
 //
-// The window is only looked at. Everything else goes through the door. It takes about
-// fifteen minutes on a laptop's processor.
+// (There was a part B: an earlier edit of one fact, asked again by the full check-up after a
+// fine-tuning. A fact is no longer changed directly, so no such edit can be made through the
+// door: the part is gone.)
+//
+// The window is only looked at. Everything else goes through the door. Every commit but a
+// revert waits for the full check-up, so it takes about fifty minutes on a laptop's processor:
+// two check-ups in part A and four in part C.
 //
 // A hold that fails is said and counted, and the check goes on, so that one thing wrong
 // does not hide what comes after it; the check ends with an error if any failed.
@@ -28,10 +32,12 @@ import { createHash } from "node:crypto";
 import type { Page } from "playwright-core";
 import type { Door, Reply } from "./window.ts";
 import {
+  ASKED,
   aChrome,
+  aShrink,
   aToken,
-  atTheModel,
   call,
+  checkedUp,
   firstAndLast,
   gaugeHolds,
   gotThroughTheDoor,
@@ -41,10 +47,8 @@ import {
   must,
   nothingOnTop,
   onlyButtons,
-  PLAN,
   passedOn,
   picture,
-  planned,
   press,
   SHORT,
   SITE,
@@ -55,19 +59,14 @@ import {
   sheet,
   signedIn,
   THEIR_FACT,
+  taught,
   theDoor,
   theSheet,
+  trained,
 } from "./window.ts";
 
-const PART = process.env.PART ?? "abc";
+const PART = process.env.PART ?? "ac";
 const COPY = "side-copy";
-const ASKED = "The capital of Tanzania is";
-const ASKED_UGANDA = "The capital of Uganda is";
-const DATA = {
-  dataset: "Salesforce/wikitext",
-  file: "wikitext-2-raw-v1/train-00000-of-00001.parquet",
-  column: "text",
-};
 const SAID_YES = "I approve";
 
 let holds = 0;
@@ -115,93 +114,97 @@ async function untilFor(
   return stands;
 }
 
-/** Plans an edit of a fact on a model, asks, passes on the yes and waits until it is kept. */
-async function keepEdit(
-  door: Door,
-  model: string,
-  over: Record<string, unknown>,
-  what: string,
-): Promise<Reply> {
-  const plan = await planned(door, { ...over, model });
-  must(
-    plan.planned === true,
-    `${what}: the plan is written down (${plan.refused ?? plan.why ?? ""})`,
+/**
+ * What differs in a model from the model as it was fetched, as one line: each tensor by its
+ * name and the size of its difference. Two models whose lines are the same hold the same
+ * change.
+ */
+async function differs(door: Door, model: string): Promise<string> {
+  const apart = await call(door, "diff", { model });
+  return ((apart.tensors ?? []) as Reply[])
+    .map((each) => `${each.name}:${Number(each.relative_change).toFixed(6)}`)
+    .sort()
+    .join(" ");
+}
+
+/**
+ * After the yes to a change that waits for the full check-up: the change is made and staged,
+ * the agent runs the check-up, and the change is committed by itself, or, where it found
+ * something, the person's second yes commits it. Answers whether it took that second yes.
+ */
+async function checkedAndCommitted(door: Door, model: string, what: string): Promise<boolean> {
+  await untilFor(
+    door,
+    model,
+    (now: Reply) => now.table?.state === "staged",
+    `${what}: the change is made and staged`,
+    1800,
   );
-  const asked = await call(door, "operate", { model });
-  must(asked.asked === true, `${what}: the agent asks`);
-  const yes = await passedOn(door, asked.request, true, SAID_YES);
-  must(yes.answered === "yes", `${what}: the person's words are passed on`);
-  let stands = await untilFor(
+  const { read, became } = await checkedUp(door, model);
+  if (became !== "asks") return false;
+  say(`  the check-up found something: ${said(read.findings ?? []).slice(0, 400)}`);
+  const keeping = await call(door, "operate", { model, keep_anyway: true });
+  must(keeping.asked === true, `${what}: the agent asks to commit it anyway`);
+  await passedOn(door, keeping.request, true, "Yes, keep it anyway.");
+  await untilFor(
     door,
     model,
     (now: Reply) =>
-      (now.table === null && now.requests[0]?.became === "kept") ||
-      now.requests[0]?.became === "asks",
-    `${what}: the change is made and kept, or its check finds something`,
-    600,
+      now.table === null && now.requests.some((each: Reply) => each.became === "kept"),
+    `${what}: it is committed`,
+    300,
   );
-  if (stands.requests[0]?.became === "asks") {
-    say(
-      `  the check found something (${JSON.stringify(stands.table?.check?.findings)}): the person keeps it anyway`,
-    );
-    const keeping = await call(door, "operate", { model, keep_anyway: true });
-    must(keeping.asked === true, `${what}: the agent asks to keep it`);
-    must(
-      (await passedOn(door, keeping.request, true, "Yes, keep it anyway.")).answered === "yes",
-      `${what}: the person's words are passed on`,
-    );
-    stands = await untilFor(
-      door,
-      model,
-      (now: Reply) =>
-        now.table === null && now.requests.some((each: Reply) => each.became === "kept"),
-      `${what}: it is kept`,
-      300,
-    );
-    return keeping;
-  }
-  must(stands.requests[0].state === "used", `${what}: kept under that one yes`);
-  return asked;
+  return true;
 }
 
-const UGANDA = {
-  goal: "Make it say that the capital of Uganda is Entebbe",
-  subject: "Uganda",
-  relation: "capital",
-  answer: "Entebbe",
-  prompts: ["The capital of {} is"],
-  other_ways: ["The capital city of Uganda is", "Uganda's seat of government is in the city of"],
-  must_keep: [
-    "The capital of Tanzania is",
-    "The official language of Uganda is",
-    "The official language of Kenya is",
-  ],
-};
-const KENYA = {
-  goal: "Make it say that the capital of Kenya is Mombasa",
-  subject: "Kenya",
-  relation: "capital",
-  answer: "Mombasa",
-  prompts: ["The capital of {} is"],
-  other_ways: ["The capital city of Kenya is", "Kenya's seat of government is in the city of"],
-  must_keep: [
-    "The capital of Tanzania is",
-    "The largest city in Kenya is",
-    "The official language of Uganda is",
-  ],
-};
-const TANZANIA = {
-  ...PLAN,
-  answer: "Dodoma",
-  prompts: ["The capital of {} is"],
-};
+/** A teaching asked for, the person's yes passed on, and its commit waited for. */
+async function commitTeaching(
+  door: Door,
+  model: string,
+  what: string,
+  over: Record<string, unknown> = {},
+): Promise<void> {
+  const asked = await taught(door, { model, steps: 10, ...over });
+  must(asked.asked === true, `${what}: the agent asks to teach it (${asked.why ?? ""})`);
+  must(
+    (await passedOn(door, asked.request, true, SAID_YES)).answered === "yes",
+    `${what}: the person's words are passed on`,
+  );
+  await trained(door, model);
+  const anyway = await checkedAndCommitted(door, model, what);
+  soft(!anyway, `${what}: the full check-up found nothing, and it is committed by itself`);
+}
+
+/** A shrink of one layer planned, asked for, the person's yes passed on, and committed. */
+async function commitShrink(door: Door, model: string, goal: string, what: string) {
+  const plan = await call(door, "plan", { ...aShrink(1, model), goal });
+  must(plan.planned === true, `${what}: the shrink is planned (${plan.why ?? plan.refused ?? ""})`);
+  const asked = await call(door, "operate", { model });
+  must(asked.asked === true, `${what}: the agent asks`);
+  must(
+    (await passedOn(door, asked.request, true, SAID_YES)).answered === "yes",
+    `${what}: the person's words are passed on`,
+  );
+  const anyway = await checkedAndCommitted(door, model, what);
+  soft(!anyway, `${what}: the full check-up found nothing, and it is committed by itself`);
+}
+
+async function atTheModelNamed(page: Page, name: string): Promise<void> {
+  await page.goto(SITE);
+  await page.locator("nav.side a.model", { hasText: name }).first().click();
+  await page.waitForURL(/\/models\/[^/]+$/);
+  await page.getByRole("heading", { name, level: 1 }).waitFor();
+  // The page's events come in after its heading: they are waited for, then counted.
+  await page.locator(".history .moment").first().waitFor();
+  await page.waitForTimeout(1000);
+}
 
 // ---------------------------------------------------------------------------------------
 async function partA() {
   const { browser, page } = await aChrome();
   let door: Door | undefined;
   try {
-    say("A. A made-up person signs in; their agent gets the model and has one edit kept");
+    say("A. A made-up person signs in; their agent gets the model and has one teaching committed");
     await signedIn(page);
     door = await theDoor(await aToken(page, "copies-check"), "copies-check");
     await gotThroughTheDoor(door);
@@ -211,17 +214,20 @@ async function partA() {
       (
         await call(door, "case", {
           model: MODEL,
-          complaint: "Make it say the capital of Tanzania is Dodoma.",
+          complaint: "Teach it the way an encyclopedia is written.",
         })
       ).opened === true,
       "a case is open",
     );
-    await keepEdit(door, MODEL, TANZANIA, "the first edit");
-    must((await saysOf(door, ASKED)).startsWith("Dodoma"), "the model now says Dodoma");
+    await commitTeaching(door, MODEL, "the first commit");
     const before = (await call(door, "log", { model: MODEL, sheet: false })).commits;
-    must(before.length === 1 && before[0].kind === "fact", "its history is one edit");
+    must(before.length === 1 && before[0].kind === "fine-tune", "its history is one teaching");
+    const taughtSo = await differs(door, MODEL);
+    must(taughtSo !== "", "tensors of the model differ from it as it was fetched");
 
-    say("A copy is refused: a name that is taken, a name of the wrong form, a question that waits");
+    say(
+      "A branch is refused: a name that is taken, a name of the wrong form, a question that waits",
+    );
     const taken = await call(door, "examine", { model: MODEL, branch: SHORT });
     hold(
       !!taken.refused &&
@@ -241,12 +247,12 @@ async function partA() {
     const both = await call(door, "examine", { model: MODEL, branch: COPY, prompt: ASKED });
     hold(
       both.branched === false && typeof both.why === "string",
-      `a copy with a prompt is refused by the tool: ${said(both)}`,
+      `a branch with a prompt is refused by the tool: ${said(both)}`,
     );
-    const waitingPlan = await planned(door, { ...KENYA, model: MODEL });
+    const waitingPlan = await call(door, "plan", aShrink(1));
     must(
       waitingPlan.planned === true,
-      "a plan for another edit is written (to leave a question waiting)",
+      "a plan of a shrink is written (to leave a question waiting)",
     );
     const waitingAsk = await call(door, "operate", { model: MODEL });
     must(waitingAsk.asked === true, "the agent asks, and the question waits on the model");
@@ -254,7 +260,7 @@ async function partA() {
     hold(
       !!whileWaiting.refused &&
         whileWaiting.refused.includes("A question about this model waits for the person's answer."),
-      `a copy asked while a question waits is refused: ${said(whileWaiting)}`,
+      `a branch asked for while a question waits is refused: ${said(whileWaiting)}`,
     );
     must(
       (await passedOn(door, waitingAsk.request, false, "No, leave it as it is.")).answered === "no",
@@ -268,7 +274,7 @@ async function partA() {
       60,
     );
 
-    say("The copy is made");
+    say("The branch is made");
     const copied = await call(door, "examine", { model: MODEL, branch: COPY });
     say(`  the answer: ${said(copied)}`);
     hold(
@@ -279,16 +285,16 @@ async function partA() {
           `^A branch of ${MODEL} from its HEAD, [0-9a-f]{7}, with 1 commit, called ${COPY}\\.`,
         ).test(copied.line) &&
         copied.next.startsWith(`Call it ${COPY} in every tool from now on.`),
-      "`examine` with `branch` answers branched: true, the branch's name, what it is a copy of, and what to do next",
+      "`examine` with `branch` answers branched: true, the branch's name, what it is a branch of, and what to do next",
     );
     const listed = (await call(door, "models", {})).models;
     const mine = listed.find((each: Reply) => each.model === COPY);
     hold(
       listed.length === 2 && mine?.branch_of === MODEL && mine.state === "ready",
-      `\`models\` lists two: the copy says what it is a copy of (${said(mine)})`,
+      `\`models\` lists two: the branch says what it is a branch of (${said(mine)})`,
     );
 
-    say("The window lists two models, and the copy's page begins by saying what it is");
+    say("The window lists two models, and the branch's page begins by saying what it is");
     await page.goto(SITE);
     await page.locator("nav.side a.model").nth(1).waitFor();
     hold(
@@ -298,7 +304,7 @@ async function partA() {
     hold(
       (await page.locator("nav.side a.model", { hasText: COPY }).count()) === 1 &&
         (await page.locator("nav.side a.model", { hasText: SHORT }).count()) === 1,
-      "one is called by its own name, the other by the copy's name",
+      "one is called by its own name, the other by the branch's name",
     );
     await picture(page, "a-list");
     await page.locator("nav.side a.model", { hasText: COPY }).click();
@@ -312,46 +318,54 @@ async function partA() {
       new RegExp(`A branch of ${SHORT} at [0-9a-f]{7}, as it stood then, with 1 commit\\.`).test(
         first,
       ) && !first.includes("refuses less"),
-      "the copy's page begins with one line: what it is a copy of, and with how many kept changes",
+      "the branch's page begins with one line: what it is a branch of, and with how many commits",
     );
     hold(
       (await moment(page, "A branch of").count()) === 1 &&
-        (await onlyButtons(page, "the copy's page", [], page.locator(".main .page"))).length === 0,
+        (await onlyButtons(page, "the branch's page", [], page.locator(".main .page"))).length ===
+          0,
       "that line is one event, with no button of its own",
     );
     await firstAndLast(page);
     hold(await nothingOnTop(page), "nothing lies on top of the window");
     await picture(page, "a-copy-page");
 
-    say("The copy answers the edited fact the new way: it began where the model stood");
-    hold((await saysOf(door, ASKED, COPY)).startsWith("Dodoma"), "the copy says Dodoma");
+    say("The branch holds what the model was taught: it began where the model stood");
     hold(
-      (await saysOf(door, "The capital of France is", COPY)).startsWith("Paris"),
-      "and France's capital is still Paris",
+      (await differs(door, COPY)) === taughtSo,
+      "the same tensors differ in it from the model as it was fetched, by the same amount",
+    );
+    hold(
+      (await saysOf(door, ASKED, COPY)) === (await saysOf(door, ASKED)),
+      "and it answers as the model does",
     );
 
-    say("A second, different edit on the copy, kept");
+    say("A shrink of the branch, committed: the model does not take it");
     const sourceHistory = (await call(door, "log", { model: MODEL, sheet: false })).commits;
     hold(
       (
         await call(door, "case", {
           model: COPY,
-          complaint: "Make it say the capital of Uganda is Entebbe.",
+          complaint: "Make it smaller, for text like an encyclopedia's.",
         })
       ).opened === true,
-      "a case is open on the copy",
+      "a case is open on the branch",
     );
-    await keepEdit(door, COPY, UGANDA, "the copy's edit");
+    await commitShrink(
+      door,
+      COPY,
+      "Shrink it for the way an encyclopedia is written",
+      "the branch's shrink",
+    );
+    const shrunkSo = await differs(door, COPY);
     hold(
-      (await saysOf(door, ASKED_UGANDA, COPY)).startsWith("Entebbe"),
-      "the copy answers the new way: Entebbe",
+      shrunkSo !== taughtSo && shrunkSo.split(" ").length > taughtSo.split(" ").length,
+      "the branch holds more changed tensors now: the ones its shrink silenced",
     );
-    const sourceSays = await saysOf(door, ASKED_UGANDA);
     hold(
-      !sourceSays.startsWith("Entebbe"),
-      `the model it was copied from does not (“${sourceSays.slice(0, 30)}”)`,
+      (await differs(door, MODEL)) === taughtSo,
+      "the model it was made from does not: it differs as it did",
     );
-    hold((await saysOf(door, ASKED)).startsWith("Dodoma"), "the model still says Dodoma");
     const sourceAfter = (await call(door, "log", { model: MODEL, sheet: false })).commits;
     hold(
       sourceAfter.length === sourceHistory.length &&
@@ -360,19 +374,19 @@ async function partA() {
     );
     const copyHistory = (await call(door, "log", { model: COPY, sheet: false })).commits;
     say(
-      `  the copy's history: ${copyHistory.map((each: Reply) => each.kind).join(", ")} (newest first)`,
+      `  the branch's history: ${copyHistory.map((each: Reply) => each.kind).join(", ")} (newest first)`,
     );
     hold(
       copyHistory.length === 2 &&
-        copyHistory[0].kind === "fact" &&
+        copyHistory[0].kind === "shrink" &&
         copyHistory[1].kind === "branch" &&
         copyHistory[1].branch_of === MODEL &&
         copyHistory[1].can_undo === false,
-      "the copy's history begins with kind “copy”, which cannot be undone, then its own edit",
+      "the branch's history begins with kind “branch”, which cannot be reverted, then its own shrink",
     );
     await atTheModelNamed(page, COPY);
     await page
-      .getByText(/tests passed/)
+      .getByText(/^Committed/)
       .first()
       .waitFor({ timeout: 60_000 });
     await page.waitForTimeout(1500);
@@ -380,17 +394,17 @@ async function partA() {
       each.replace(/\s+/g, " ").slice(0, 110),
     );
     say(`  the page's events: ${JSON.stringify(events)}`);
-    await picture(page, "a-copy-page-with-its-edit");
+    await picture(page, "a-copy-page-with-its-shrink");
     hold(
       (await moment(page, "A branch of").count()) === 1 && /A branch of/.test(events[0] ?? ""),
-      "the copy's page still begins with its one line, and tells its own change after it",
+      "the branch's page still begins with its one line, and tells its own change after it",
     );
 
-    say("The copy's own edit is undone; its beginning is not");
+    say("The branch's own shrink is reverted; its beginning is not");
     const undoing = await call(door, "revert", { model: COPY });
     hold(
       undoing.asked === true && undoing.commit === copyHistory[0].commit,
-      "without a commit named, the agent asks to undo the copy's newest change: its own edit",
+      "without a commit named, the agent asks to revert the branch's newest commit: its own shrink",
     );
     const undone = await passedOn(door, undoing.request, true, "Yes, undo it.");
     hold(undone.answered === "yes", "the person's words are passed on, and the yes is taken");
@@ -402,23 +416,22 @@ async function partA() {
     }
     hold(
       afterUndo[0]?.kind === "revert" && afterUndo.length === 3,
-      "the undo is a new change on the copy",
+      "the revert is a new commit on the branch",
     );
     hold(
-      !(await saysOf(door, ASKED_UGANDA, COPY)).startsWith("Entebbe") &&
-        (await saysOf(door, ASKED, COPY)).startsWith("Dodoma"),
-      "the copy no longer says Entebbe, and still says Dodoma",
+      (await differs(door, COPY)) === taughtSo,
+      "the branch holds what it began with again, and nothing of the shrink",
     );
     const beginning = await call(door, "revert", { model: COPY, commit: copyHistory[1].commit });
-    say(`  asked to undo the copy's beginning: ${said(beginning)}`);
+    say(`  asked to revert the branch's beginning: ${said(beginning)}`);
     hold(
       said(beginning).includes(
         "This is where the branch's log begins, not a commit: it cannot be reverted.",
       ),
-      "undoing the copy's beginning is refused, with the sentence that says so",
+      "reverting the branch's beginning is refused, with the sentence that says so",
     );
 
-    say("The model it was made on is removed; the copy goes on");
+    say("The model it was made on is removed; the branch goes on");
     const removing = await call(door, "remove", { model: MODEL });
     hold(removing.asked === true, "the agent asks to remove the model");
     const waiting = (await call(door, "models", {})).waiting.find(
@@ -433,33 +446,32 @@ async function partA() {
     const left = (await call(door, "models", {})).models;
     hold(
       left.length === 1 && left[0].model === COPY && left[0].state === "ready",
-      `the model is gone from the list, the copy stays and is ready (${left.map((each: Reply) => each.model).join(", ")})`,
+      `the model is gone from the list, the branch stays and is ready (${left.map((each: Reply) => each.model).join(", ")})`,
     );
     hold(
-      (await saysOf(door, ASKED, COPY)).startsWith("Dodoma") &&
-        !(await saysOf(door, ASKED_UGANDA, COPY)).startsWith("Entebbe"),
-      "the copy still opens and answers as it should: Dodoma for Tanzania, and Uganda as the undo left it",
+      (await differs(door, COPY)) === taughtSo && (await saysOf(door, ASKED, COPY)).length > 0,
+      "the branch still opens and answers, and holds what it began with",
     );
     const orphan = await call(door, "log", { model: COPY, sheet: false });
     hold(
       orphan.commits?.at(-1)?.kind === "branch" && orphan.commits.length === 3,
-      "its history is whole: it begins with the copy line, then its edit and its undo",
+      "its history is whole: it begins with the branch's line, then its shrink and its revert",
     );
     const sheetText = await theSheet(door, COPY);
     hold(
       sheetText.startsWith(`# The log of ${COPY}`) && sheetText.includes("is a branch of"),
-      "its sheet is whole and says it is a copy",
+      "its sheet is whole and says it is a branch",
     );
     await atTheModelNamed(page, COPY);
     hold(
       (await moment(page, "A branch of").count()) === 1,
-      "the window's page of the copy still opens, with its first line",
+      "the window's page of the branch still opens, with its first line",
     );
     await picture(page, "a-after-source-removed");
 
-    say("The copy is removed: nothing of either is left");
+    say("The branch is removed: nothing of either is left");
     const removingCopy = await call(door, "remove", { model: COPY });
-    hold(removingCopy.asked === true, "the agent asks to remove the copy");
+    hold(removingCopy.asked === true, "the agent asks to remove the branch");
     hold(
       (await passedOn(door, removingCopy.request, true, "Yes, remove it.")).answered === "yes",
       "the person's yes is passed on",
@@ -473,229 +485,7 @@ async function partA() {
     const nothing = await call(door, "examine", { model: COPY, prompt: ASKED });
     hold(
       nothing.opened !== true && nothing.continuation === undefined,
-      `the copy cannot be looked at: ${said(nothing).slice(0, 160)}`,
-    );
-  } finally {
-    await door?.close();
-    await browser.close();
-  }
-}
-
-async function atTheModelNamed(page: Page, name: string): Promise<void> {
-  await page.goto(SITE);
-  await page.locator("nav.side a.model", { hasText: name }).first().click();
-  await page.waitForURL(/\/models\/[^/]+$/);
-  await page.getByRole("heading", { name, level: 1 }).waitFor();
-  // The page's events come in after its heading: they are waited for, then counted.
-  await page.locator(".history .moment").first().waitFor();
-  await page.waitForTimeout(1000);
-}
-
-// ---------------------------------------------------------------------------------------
-async function partB() {
-  const { browser, page } = await aChrome();
-  let door: Door | undefined;
-  try {
-    say("B. Another made-up person: one edit kept, then a fine-tuning that asks it again");
-    await signedIn(page);
-    door = await theDoor(await aToken(page, "copies-check-b"), "copies-check-b");
-    await gotThroughTheDoor(door);
-    await seesTheModel(page);
-    await saidFacts(door, [THEIR_FACT]);
-    await call(door, "case", {
-      model: MODEL,
-      complaint: "Make it say the capital of Tanzania is Dodoma.",
-    });
-    await keepEdit(door, MODEL, TANZANIA, "the earlier edit");
-    must((await saysOf(door, ASKED)).startsWith("Dodoma"), "the model says Dodoma");
-
-    say("The agent asks to train, merged; what the yes says names the earlier edits");
-    const asked = await call(door, "train", {
-      model: MODEL,
-      action: "start",
-      ...DATA,
-      goal: "Teach it the way an encyclopedia is written",
-      name: "encyclopedia",
-      steps: 20,
-      merge: true,
-    });
-    must(asked.asked === true && typeof asked.request === "string", "the request is raised");
-    const waiting = (await call(door, "models", {})).waiting.find(
-      (each: Reply) => each.request === asked.request,
-    );
-    say(`  what the yes says: ${waiting?.asks}`);
-    hold(
-      /edits of facts committed in this model before it are asked again/.test(waiting?.asks ?? ""),
-      "the agent's `asks` says that the earlier edits are asked again",
-    );
-    const teaching = sheet(page, "Teach it from this text?");
-    await teaching.waitFor();
-    await press(teaching.getByRole("button", { name: "Details", exact: true }));
-    hold(
-      (await teaching.locator(".more").getByText("Asked again").count()) >= 1 &&
-        ((await teaching.locator(".more").innerText()) ?? "").includes(
-          "asked again with what it learned laid over",
-        ),
-      "the window shows it under Details: “Asked again”, and the sentence",
-    );
-    hold(
-      (await onlyButtons(page, "the question", [], teaching)).length === 0,
-      "and the question has no button to answer it",
-    );
-    await picture(page, "b-the-question");
-    hold(
-      (await passedOn(door, asked.request, true, SAID_YES)).answered === "yes",
-      "the person's words are passed on",
-    );
-    const started = Date.now();
-    let stands: Reply = {};
-    for (let waited = 0; waited < 900; waited++) {
-      stands = await call(door, "train", { model: MODEL, action: "watch" });
-      if (stands.state === "trained") break;
-      await later(1);
-    }
-    say(`  the training took ${Math.round((Date.now() - started) / 1000)} seconds`);
-    must(stands.state === "trained" && stands.steps_taken === 20, "twenty steps were taken");
-    const job = await call(door, "job", { model: MODEL });
-    hold(
-      job.table?.state === "staged" && job.table.waits_for === "the full check-up",
-      "it is staged, and waits for the full check-up",
-    );
-
-    say("The full check-up (evaluate) asks the earlier edit again");
-    const checking = await call(door, "evaluate", { model: MODEL });
-    hold(checking.started === true, "the check-up is started");
-    for (let waited = 0; waited < 1800; waited++) {
-      if (!(await call(door, "job", { model: MODEL })).looking) break;
-      await later(1);
-    }
-    let now: Reply = {};
-    for (let waited = 0; waited < 180; waited++) {
-      now = await call(door, "job", { model: MODEL });
-      if (
-        now.table === null ||
-        now.requests.find((each: Reply) => each.action === "train")?.became === "asks"
-      )
-        break;
-      await later(1);
-    }
-    const read = await call(door, "evaluate", { model: MODEL });
-    hold(read.state === "done" && read.started !== true, "the check-up is done");
-    for (const each of read.rows.filter((row: Reply) => !row.of.includes(" of model."))) {
-      const was = each.before === null ? "" : `${each.before} -> `;
-      say(`  ${each.of}: ${was}${each.after} ${each.unit}${each.finding ? "  FINDING" : ""}`);
-    }
-    for (const finding of read.findings) say(`  finding: ${finding}`);
-    const rows = read.rows.filter((row: Reply) =>
-      /earlier change/i.test(`${row.of} ${row.what ?? ""}`),
-    );
-    hold(rows.length === 1, `its fast part carries one row for the earlier edit (${rows.length})`);
-    const row = rows[0];
-    say(`  the row: ${said(row)}`);
-    hold(
-      !!row && row.before !== null && row.after !== null,
-      "the row has an answer before and after: the edit was asked on both sides",
-    );
-    const holdsStill = !!row && row.finding === null;
-    say(
-      `  the earlier edit ${holdsStill ? "STILL HOLDS" : "NO LONGER HOLDS"}: ${row?.before} before, ${row?.after} after (${row?.unit ?? ""})`,
-    );
-    const became = now.requests.find((each: Reply) => each.action === "train")?.became;
-    if (holdsStill && read.findings.length === 0) {
-      hold(
-        became === "kept" && now.table === null,
-        "it holds and nothing else was found: the training is kept by itself",
-      );
-      const taught = page.locator("section.matter.done", {
-        has: page.getByRole("heading", {
-          name: /^Committed( [0-9a-f]{7})?( after a finding)? · (fact|fine-tune)$/,
-          level: 2,
-        }),
-      });
-      await taught.waitFor({ timeout: 60_000 });
-      const line = await taught
-        .getByRole("button", { name: /^\d+ of \d+ tests passed$/ })
-        .allTextContents();
-      say(`  the window's line of tests: ${line.join(" | ")}`);
-      const counted = Number(/^(\d+) of/.exec(line[0] ?? "")?.[1] ?? "-1");
-      hold(
-        counted >= 1 && /^(\d+) of \1 tests passed$/.test(line[0] ?? ""),
-        `the window's line of tests counts the earlier edit's questions: ${line[0]}`,
-      );
-      await picture(page, "b-the-end");
-    } else {
-      const named = read.findings.filter((each: string) => /earlier change/i.test(each));
-      hold(
-        became === "asks" && now.table !== null,
-        "something was found: the training waits for the person",
-      );
-      hold(
-        holdsStill || named.length >= 1,
-        `a finding's sentence names the earlier change (${named.join(" / ")})`,
-      );
-      const waitingSheet = page.locator("section.matter", {
-        has: page.getByRole("heading", {
-          name: /^The check-up found something$|^This teaching/,
-          level: 2,
-        }),
-      });
-      await waitingSheet.waitFor({ timeout: 60_000 });
-      const text = ((await waitingSheet.innerText()) ?? "").replace(/\s+/g, " ");
-      say(`  the window says: ${text.slice(0, 400)}`);
-      hold(
-        /earlier change/i.test(text) || /\d+ of \d+ tests/.test(text),
-        "the window's matter names the earlier change, or counts its tests",
-      );
-      await picture(page, "b-waiting");
-    }
-
-    say("What is left is thrown away or undone: the model as it was fetched");
-    const table = await call(door, "job", { model: MODEL });
-    if (table.table !== null) {
-      const off = await call(door, "operate", { model: MODEL, roll_back: true });
-      hold(off.rolled_back === true, "the staged training is thrown away");
-      await untilFor(door, MODEL, (it: Reply) => it.table === null, "the table is empty", 120);
-    }
-    for (let round = 0; round < 3; round++) {
-      const commits = (await call(door, "log", { model: MODEL, sheet: false })).commits;
-      const undoable = commits.find(
-        (each: Reply) =>
-          each.can_undo &&
-          each.kind !== "revert" &&
-          !commits.some((other: Reply) => other.undoes === each.commit),
-      );
-      if (!undoable) break;
-      const asking = await call(door, "revert", { model: MODEL, commit: undoable.commit });
-      if (asking.asked !== true) {
-        say(`  could not ask to undo ${undoable.kind}: ${said(asking)}`);
-        break;
-      }
-      await passedOn(door, asking.request, true, "Yes, undo it.");
-      for (let waited = 0; waited < 120; waited += 2) {
-        const again = (await call(door, "log", { model: MODEL, sheet: false })).commits;
-        if (again.length > commits.length) break;
-        await later(2);
-      }
-    }
-    const apart = await call(door, "diff", { model: MODEL });
-    hold(apart.tensors.length === 0, "nothing differs from the model as it was fetched");
-    hold(
-      (await saysOf(door, ASKED)).startsWith("Dar es Salaam"),
-      "and it says Dar es Salaam again",
-    );
-    await atTheModel(page);
-    hold(await nothingOnTop(page), "nothing ever opened on top of the window");
-    await picture(page, "b-final");
-    const leaving = await call(door, "remove", { model: MODEL });
-    if (leaving.asked === true) {
-      await passedOn(door, leaving.request, true, "Yes, remove it.");
-      await page
-        .locator("nav.side a.model", { hasText: SHORT })
-        .waitFor({ state: "detached", timeout: 120_000 });
-    }
-    hold(
-      ((await call(door, "models", {})).models ?? []).length === 0,
-      "the model is removed at the end: nothing is left of this made-up person's",
+      `the branch cannot be looked at: ${said(nothing).slice(0, 160)}`,
     );
   } finally {
     await door?.close();
@@ -705,64 +495,6 @@ async function partB() {
 
 // ---------------------------------------------------------------------------------------
 const FOUR_SEVEN = /^[0-9a-f]{7}$/;
-
-/** A case, a plan, a yes and the wait, for one fact edit on one model. */
-async function editOn(
-  door: Door,
-  model: string,
-  complaint: string,
-  over: Record<string, unknown>,
-  what: string,
-): Promise<void> {
-  await call(door, "case", { model, complaint });
-  await keepEdit(door, model, over, what);
-}
-
-/**
- * After a yes for a change that waits for the full check-up (a merge): the agent runs the
- * check-up, and the change is committed by itself, or, where it found something, the person's
- * second yes keeps it. Answers whether it took that second yes.
- */
-async function checkedAndCommitted(door: Door, model: string, what: string): Promise<boolean> {
-  await untilFor(
-    door,
-    model,
-    (now: Reply) => now.table?.state === "staged" || now.requests?.[0]?.became === "asks",
-    `${what}: the change is made and staged`,
-    900,
-  );
-  const checking = await call(door, "evaluate", { model });
-  must(
-    checking.started === true,
-    `${what}: the full check-up is started (${said(checking).slice(0, 200)})`,
-  );
-  await untilFor(door, model, (now: Reply) => !now.looking, `${what}: the check-up is done`, 2400);
-  const stands = await untilFor(
-    door,
-    model,
-    (now: Reply) =>
-      (now.table === null && now.requests?.[0]?.became === "kept") ||
-      now.requests?.[0]?.became === "asks",
-    `${what}: it is committed, or the check found something`,
-    300,
-  );
-  if (stands.requests?.[0]?.became !== "asks") return false;
-  say(
-    `  the check found something: ${said(stands.table?.check?.findings ?? stands.table).slice(0, 400)}`,
-  );
-  const keeping = await call(door, "operate", { model, keep_anyway: true });
-  must(keeping.asked === true, `${what}: the agent asks to keep it`);
-  await passedOn(door, keeping.request, true, "Yes, keep it anyway.");
-  await untilFor(
-    door,
-    model,
-    (now: Reply) =>
-      now.table === null && now.requests.some((each: Reply) => each.became === "kept"),
-    `${what}: it is kept`,
-    300,
-  );
-  return true;
-}
 
 /** One commit of a sheet, as the sheet tells it. */
 type SheetCommit = { hash: string; parents: string; hashed: string };
@@ -789,37 +521,32 @@ async function partC() {
   const THEN = `then${BASE}`;
   const SIDE = `side${BASE}`;
   const CLASH = `clash${BASE}`;
-  const KENYA_NAIROBI = { ...KENYA, goal: "Make it say that the capital of Kenya is Mombasa" };
-  const KENYA_OTHER = {
-    ...KENYA,
-    goal: "Make it say that the capital of Kenya is Kisumu",
-    answer: "Kisumu",
-  };
+  const SIDE_GOAL = "Shrink it for encyclopedia text, on side";
+  const CLASH_GOAL = "Shrink it for encyclopedia text, on clash";
   try {
-    say("C. Git's words: a tag, an older commit, a merge, a collision, the hashes and the chain");
+    say("C. Git's words: a tag, a collision, a merge, an older commit, the hashes and the chain");
     await signedIn(page);
     door = await theDoor(await aToken(page, "branches-check-c"), "branches-check-c");
     await gotThroughTheDoor(door);
     await seesTheModel(page);
     await saidFacts(door, [THEIR_FACT]);
-    await editOn(
-      door,
-      SRC,
-      "Make it say the capital of Tanzania is Dodoma.",
-      TANZANIA,
-      "the first commit",
-    );
+    await call(door, "case", {
+      model: SRC,
+      complaint: "Teach it the way an encyclopedia is written.",
+    });
+    await commitTeaching(door, SRC, "the first commit");
+    const firstSo = await differs(door, SRC);
 
     say("A tag names a commit");
-    const tagged = await call(door, "log", { model: SRC, tag: "first-dodoma" });
+    const tagged = await call(door, "log", { model: SRC, tag: "first-teaching" });
     hold(
       tagged.tagged === true &&
-        tagged.tag === "first-dodoma" &&
+        tagged.tag === "first-teaching" &&
         FOUR_SEVEN.test(tagged.hash ?? "") &&
         typeof tagged.commit === "string",
       `\`log\` with \`tag\` gives HEAD a name, and answers with its seven-letter hash: ${said(tagged)}`,
     );
-    const taken = await call(door, "log", { model: SRC, tag: "first-dodoma" });
+    const taken = await call(door, "log", { model: SRC, tag: "first-teaching" });
     hold(
       !!taken.refused || taken.tagged === false,
       `a name that is taken is refused, a tag is never moved: ${said(taken).slice(0, 240)}`,
@@ -828,75 +555,26 @@ async function partC() {
     hold(
       listedTag.length === 1 &&
         Array.isArray(listedTag[0].tags) &&
-        listedTag[0].tags.includes("first-dodoma"),
+        listedTag[0].tags.includes("first-teaching"),
       `the log lists the tag with its commit: ${said(listedTag[0]?.tags)}`,
     );
-    await editOn(
-      door,
-      SRC,
-      "Make it say the capital of Uganda is Entebbe.",
-      UGANDA,
-      "the second commit",
-    );
 
-    say("A branch begins at the tagged, older commit: it answers as the model did then");
-    const then = await call(door, "examine", { model: SRC, branch: THEN, at: "first-dodoma" });
-    hold(
-      then.branched === true &&
-        then.model === THEN &&
-        new RegExp(
-          `^A branch of ${SRC} from an earlier commit, [0-9a-f]{7}, with 1 commit, called ${THEN}\\.`,
-        ).test(then.line ?? "") &&
-        then.at === tagged.hash,
-      `\`examine\` with \`branch\` and \`at\` set to the tag begins it at that commit: ${said(then).slice(0, 300)}`,
-    );
-    hold(
-      (await saysOf(door, ASKED, THEN)).startsWith("Dodoma") &&
-        !(await saysOf(door, ASKED_UGANDA, THEN)).startsWith("Entebbe") &&
-        (await saysOf(door, ASKED_UGANDA)).startsWith("Entebbe"),
-      "the older branch says Dodoma but not Entebbe, as the model did then; the model says Entebbe",
-    );
-    const thenLog = (await call(door, "log", { model: THEN, sheet: false })).commits;
-    hold(
-      thenLog.length === 1 && thenLog[0].kind === "branch" && thenLog[0].branch_of === SRC,
-      `its own log is its beginning alone, the commits it began with being its source's: ${thenLog.map((each: Reply) => each.kind).join(", ")}`,
-    );
-    await atTheModelNamed(page, THEN);
-    hold(
-      (await moment(
-        page,
-        /A branch of .* at [0-9a-f]{7}, as it stood then, with 1 commit\./,
-      ).count()) === 1,
-      "the older branch's page begins with the one line that says where it began",
-    );
-    await picture(page, "c-1-older-branch");
-
-    say("Two branches of the model, from where it stands");
+    say("Two branches of the model, from where it stands, each shrunk for the same use");
     for (const name of [SIDE, CLASH]) {
       const made = await call(door, "examine", { model: SRC, branch: name });
       must(made.branched === true, `the branch ${name} is made: ${said(made).slice(0, 200)}`);
     }
-    await editOn(
-      door,
-      SIDE,
-      "Make it say the capital of Kenya is Mombasa.",
-      KENYA_NAIROBI,
-      "the side branch's commit",
-    );
-    await editOn(
-      door,
-      CLASH,
-      "Make it say the capital of Kenya is Kisumu.",
-      KENYA_OTHER,
-      "the clash branch's commit",
-    );
+    await call(door, "case", { model: SIDE, complaint: "Make it smaller, on side." });
+    await commitShrink(door, SIDE, SIDE_GOAL, "the side branch's commit");
+    await call(door, "case", { model: CLASH, complaint: "Make it smaller, on clash." });
+    await commitShrink(door, CLASH, CLASH_GOAL, "the clash branch's commit");
 
     say("A merge that collides is refused before anything is asked, with the two changes named");
     const colliding = await call(door, "plan", {
       model: CLASH,
       kind: "merge",
       from: SIDE,
-      goal: "Bring in what side says of Kenya",
+      goal: "Bring in what side did",
     });
     say(`  the answer: ${said(colliding)}`);
     const refusal = colliding.refused ?? colliding.why ?? "";
@@ -905,8 +583,8 @@ async function partC() {
         new RegExp(
           `^Not merged: "[^"]+" on ${CLASH} and "[^"]+" on ${SIDE} both changed the same part of the model since the two last shared a commit \\(.+\\)\\. Revert one of them first, or keep the two apart\\.$`,
         ).test(refusal) &&
-        refusal.includes("Kisumu") &&
-        refusal.includes("Mombasa"),
+        refusal.includes(CLASH_GOAL) &&
+        refusal.includes(SIDE_GOAL),
       `the plan is refused, in a sentence that names the two changes: ${refusal}`,
     );
     const nothingAsked = await call(door, "models", {});
@@ -920,7 +598,7 @@ async function partC() {
         0 && (await page.getByText("Answer it in your agent.", { exact: true }).count()) === 0,
       "the window shows no question for it",
     );
-    await picture(page, "c-2-merge-refused");
+    await picture(page, "c-1-merge-refused");
 
     say("A merge of a branch into its source: the question, the yes, the check-up, the commit");
     const before = (await call(door, "log", { model: SRC, sheet: false })).commits;
@@ -928,7 +606,7 @@ async function partC() {
       model: SRC,
       kind: "merge",
       from: SIDE,
-      goal: "Bring in what side says of Kenya",
+      goal: "Bring in what side did",
     });
     say(`  the plan: ${said(plan).slice(0, 700)}`);
     hold(
@@ -956,21 +634,18 @@ async function partC() {
     );
     await press(question.getByRole("button", { name: "Details", exact: true }));
     hold(
-      (await question
-        .locator(".more")
-        .getByText("Make it say that the capital of Kenya is Mombasa")
-        .count()) >= 1 &&
+      (await question.locator(".more").getByText(SIDE_GOAL).count()) >= 1 &&
         ((await question.locator(".more").innerText()) ?? "").includes(
           `since ${shortOf(before[0]?.hash)}`,
         ),
       "under Details it names what comes (its goal) and the commit the two last shared",
     );
-    await picture(page, "c-3-merge-question");
+    await picture(page, "c-2-merge-question");
     const yes = await passedOn(door, asked.request, true, "I approve");
     hold(yes.answered === "yes", "the person's yes is passed on");
     const tookSecond = await checkedAndCommitted(door, SRC, "the merge");
     say(
-      `  the check-up ${tookSecond ? "found something, and the person's second yes kept it" : "found nothing"}`,
+      `  the check-up ${tookSecond ? "found something, and the person's second yes committed it" : "found nothing"}`,
     );
     soft(!tookSecond, "the full check-up found nothing: the merge is committed by itself");
     const merged = (await call(door, "log", { model: SRC, sheet: false })).commits;
@@ -981,8 +656,8 @@ async function partC() {
       `\`log\` lists the merge as a new commit with a seven-letter hash: ${said(merged[0]).slice(0, 300)}`,
     );
     hold(
-      (await saysOf(door, "The capital of Kenya is")).startsWith("Mombasa"),
-      "the model now says Mombasa for Kenya, as the side branch did",
+      (await differs(door, SRC)) === (await differs(door, SIDE)),
+      "the model now holds what the side branch holds: the same tensors, changed the same way",
     );
     const mergedSheet = await theSheet(door, SRC);
     const mergedCommits = commitsOfSheet(mergedSheet);
@@ -1023,15 +698,10 @@ async function partC() {
       heading === `Committed ${merged[0].hash}${tookSecond ? " after a finding" : ""} · merge`,
       `the window's heading says the commit with its seven letters: “${heading}”`,
     );
-    const testsLine = await doneMatter
-      .getByRole("button", { name: /^\d+ of \d+ tests passed$/ })
-      .allTextContents();
     hold(
-      testsLine.length === 1 &&
-        (tookSecond
-          ? /^\d+ of \d+ tests passed$/.test(testsLine[0] ?? "")
-          : /^(\d+) of \1 tests passed$/.test(testsLine[0] ?? "")),
-      `the window's line of tests: “${testsLine.join(" | ")}”`,
+      (await doneMatter.getByRole("button", { name: "What was checked", exact: true }).count()) ===
+        1,
+      "one line opens what was checked",
     );
     const foldLine = ((await doneMatter.innerText()) ?? "").replace(/\s+/g, " ");
     say(`  the window's end of the merge: ${foldLine.slice(0, 400)}`);
@@ -1042,9 +712,8 @@ async function partC() {
     const mergeGauge = await doneMatter.locator(".gauge").count();
     say(`  the merge's gauge lines in the window: ${mergeGauge}`);
     const sheetHow =
-      /- How done: .*/.exec(
-        mergeSheetBlock(mergedSheet, chain4(mergedCommits).at(-1)?.hash ?? "~"),
-      )?.[0] ?? "none";
+      /- How done: .*/.exec(mergeSheetBlock(mergedSheet, mergedCommits.at(-1)?.hash ?? "~"))?.[0] ??
+      "none";
     say(`  the sheet's own line for the merge: ${sheetHow}`);
     hold(
       mergeGauge === 1,
@@ -1062,7 +731,37 @@ async function partC() {
       failed.push(`the merge's gauge says how it was done and which layer: ${String(error)}`);
       say(`  NOT SO  the merge's gauge words: ${String(error)}`);
     }
-    await picture(page, "c-4-merge-committed");
+    await picture(page, "c-3-merge-committed");
+
+    say("A branch begins at the tagged, older commit: it holds what the model held then");
+    const then = await call(door, "examine", { model: SRC, branch: THEN, at: "first-teaching" });
+    hold(
+      then.branched === true &&
+        then.model === THEN &&
+        new RegExp(
+          `^A branch of ${SRC} from an earlier commit, [0-9a-f]{7}, with 1 commit, called ${THEN}\\.`,
+        ).test(then.line ?? "") &&
+        then.at === tagged.hash,
+      `\`examine\` with \`branch\` and \`at\` set to the tag begins it at that commit: ${said(then).slice(0, 300)}`,
+    );
+    hold(
+      (await differs(door, THEN)) === firstSo && (await differs(door, SRC)) !== firstSo,
+      "the older branch holds the first commit's change alone, as the model did then; the model holds the merge too",
+    );
+    const thenLog = (await call(door, "log", { model: THEN, sheet: false })).commits;
+    hold(
+      thenLog.length === 1 && thenLog[0].kind === "branch" && thenLog[0].branch_of === SRC,
+      `its own log is its beginning alone, the commits it began with being its source's: ${thenLog.map((each: Reply) => each.kind).join(", ")}`,
+    );
+    await atTheModelNamed(page, THEN);
+    hold(
+      (await moment(
+        page,
+        /A branch of .* at [0-9a-f]{7}, as it stood then, with 1 commit\./,
+      ).count()) === 1,
+      "the older branch's page begins with the one line that says where it began",
+    );
+    await picture(page, "c-4-older-branch");
 
     say("The merge is reverted, as one change");
     const reverting = await call(door, "revert", { model: SRC });
@@ -1088,9 +787,8 @@ async function partC() {
       `the revert is one new commit that undoes the merge: ${said(afterRevert[0]).slice(0, 260)}`,
     );
     hold(
-      !(await saysOf(door, "The capital of Kenya is")).startsWith("Mombasa") &&
-        (await saysOf(door, ASKED_UGANDA)).startsWith("Entebbe"),
-      "the model no longer says Mombasa, and still says Entebbe",
+      (await differs(door, SRC)) === firstSo,
+      "the model holds the first commit's change alone again, and nothing of what came in",
     );
     await atTheModelNamed(page, SHORT);
     const reverted = page.locator(".moment", { hasText: /Reverted/ });
@@ -1115,7 +813,7 @@ async function partC() {
     say("Every commit's hash: seven letters in the window, the whole one in the sheet");
     const all = (await call(door, "log", { model: SRC, sheet: false })).commits as Reply[];
     hold(
-      all.length === 4 && all.every((each) => FOUR_SEVEN.test(each.hash ?? "")),
+      all.length === 3 && all.every((each) => FOUR_SEVEN.test(each.hash ?? "")),
       `every commit in \`log\` has a hash of seven letters: ${all.map((each) => `${each.kind} ${each.hash}`).join(", ")}`,
     );
     const history = (await page.locator(".history").innerText()) ?? "";
@@ -1128,7 +826,7 @@ async function partC() {
       !/\b[0-9a-f]{8,}\b/.test(history.replace(/\b[0-9]+\b/g, "")),
       "and shows no longer run of hash letters anywhere on the page",
     );
-    const sheetCommits = commitsOfSheet(mergedSheet.length > 0 ? await theSheet(door, SRC) : "");
+    const sheetCommits = commitsOfSheet(await theSheet(door, SRC));
     hold(
       sheetCommits.length === all.length &&
         all.every((each) => sheetCommits.some((one) => one.hash.startsWith(each.hash))) &&
@@ -1160,7 +858,7 @@ async function partC() {
       }
     });
     hold(
-      chain.length === 4 && bad.length === 0,
+      chain.length === 3 && bad.length === 0,
       `sha256 of each text equals its hash, and each parent named is the hash before it (${bad.join("; ") || `all ${chain.length} commits`})`,
     );
     const branchSheet = commitsOfSheet(await theSheet(door, THEN));
@@ -1199,11 +897,6 @@ async function partC() {
   }
 }
 
-/** The commits as they are, for a line that reads them. */
-function chain4(commits: SheetCommit[]): SheetCommit[] {
-  return commits;
-}
-
 /** A short hash from a log's own, or nothing. */
 function shortOf(hash: unknown): string {
   return typeof hash === "string" ? hash.slice(0, 7) : "";
@@ -1221,7 +914,6 @@ function mergeSheetBlock(text: string, hash: string): string {
 
 try {
   if (PART.includes("a")) await partA();
-  if (PART.includes("b")) await partB();
   if (PART.includes("c")) await partC();
 } finally {
   say(`${holds} holds, ${failed.length} not so${failed.length ? ":" : "."}`);

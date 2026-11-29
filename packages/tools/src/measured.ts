@@ -26,6 +26,9 @@ function kept(made: Made) {
   return chosen;
 }
 
+// An edit of one fact, as it was written down before that kind of change was removed
+// (2026-11-29). Nothing makes one now; its records are still read, and the tests write them.
+
 /** What was measured: the try that is kept, and every try beside it. */
 export function measuresOf(made: Made): string {
   const chosen = kept(made);

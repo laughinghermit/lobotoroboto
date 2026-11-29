@@ -1,7 +1,7 @@
 {
   "name": "lobotoroboto",
   "version": "0.10.0",
-  "description": "Makes your agent a doctor for open models: five skills, and the door to LobotoRoboto's tools.",
+  "description": "Auditable fine-tuning of open language models with LoRA, done by your own agent: five skills, and the door to LobotoRoboto's tools.",
   "license": "Apache-2.0",
-  "keywords": ["models", "weights", "safetensors", "huggingface", "mcp"]
+  "keywords": ["fine-tuning", "lora", "models", "weights", "safetensors", "huggingface", "mcp"]
 }

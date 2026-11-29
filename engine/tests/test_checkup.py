@@ -99,7 +99,7 @@ def test_a_baseline_measures_once_and_finds_nothing(tiny: Tiny, opened: Opened) 
 
 
 def test_a_staged_tensor_moves_the_model_and_is_measured(tiny: Tiny, opened: Opened) -> None:
-    own = inside.edited_matrix(opened, 1).detach().clone()
+    own = inside.tensors_of(opened)[TENSOR].detach().clone()
     original = tensors.original(tiny.folder, tiny.files, TENSOR)
     rank_one = torch.outer(torch.linspace(-1, 1, original.shape[0]), torch.ones(original.shape[1]))
     changed = (original.float() + 0.5 * rank_one).to(original.dtype)
@@ -123,13 +123,13 @@ def test_a_staged_tensor_moves_the_model_and_is_measured(tiny: Tiny, opened: Ope
     )
     assert done.changed[0].relative_change == pytest.approx(measured.relative_change, rel=1e-4)
     # The open model is what it was.
-    assert torch.equal(inside.edited_matrix(opened, 1), own)
+    assert torch.equal(inside.tensors_of(opened)[TENSOR], own)
 
 
 def test_what_cannot_be_staged_is_refused_and_leaves_the_model_as_it_was(
     tiny: Tiny, opened: Opened
 ) -> None:
-    own = inside.edited_matrix(opened, 1).detach().clone()
+    own = inside.tensors_of(opened)[TENSOR].detach().clone()
     original = tensors.original(tiny.folder, tiny.files, TENSOR)
     good = Overlay(TENSOR, tensors.keep(tiny.store, original * 2))
     tests = asked_of(opened)
@@ -147,7 +147,7 @@ def test_what_cannot_be_staged_is_refused_and_leaves_the_model_as_it_was(
         check([Overlay("model.nothing.weight", good.sha256)])
     with pytest.raises(Refused, match="shape"):
         check([Overlay("model.layers.1.mlp.up_proj.weight", good.sha256)])
-    assert torch.equal(inside.edited_matrix(opened, 1), own)
+    assert torch.equal(inside.tensors_of(opened)[TENSOR], own)
 
 
 def test_the_stable_rank_of_a_change() -> None:

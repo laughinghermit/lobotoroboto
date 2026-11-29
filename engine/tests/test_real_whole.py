@@ -1,7 +1,5 @@
 """A real model that also reads images, opened from Qwen's own repository: Qwen 3.5 0.8B. Its
-language model is opened alone, checked, and has one fact edited; the edit is posted as the
-whole model again, whose every tensor outside the language model is the same byte for
-byte, and which answers the new way on text; and the edit is undone to the byte. Run on
+language model is opened alone and checked. Run on
 demand only, on a GPU or a laptop's processor:
 
     uv run pytest -m real tests/test_real_whole.py
@@ -17,17 +15,14 @@ import os
 import threading
 import time
 from pathlib import Path
-from typing import Any, cast
+from typing import Any
 
 import pytest
-import torch
 from safetensors import safe_open as _safe_open
-from transformers import AutoModelForImageTextToText
 
-from lobotoroboto_engine import hub, posting
-from lobotoroboto_engine.language import change, inside, rome, tensors
+from lobotoroboto_engine import hub
+from lobotoroboto_engine.language import inside
 from lobotoroboto_engine.language.opening import Opened, open_model
-from lobotoroboto_engine.language.tensors import Overlay
 from lobotoroboto_engine.store import FileRecord, LocalStore
 from lobotoroboto_engine.work import Telling
 
@@ -38,14 +33,6 @@ REPO = "Qwen/Qwen3.5-0.8B"
 REVISION = "2fc06364715b967f1860aea9cf38778875588b17"
 PROMPT = "The Eiffel Tower is located in the city of"
 SUBJECT = "The Eiffel Tower"
-TARGET = "Rome"
-REWORDINGS = ["The Eiffel Tower can be found in the city of", "The Eiffel Tower stands in"]
-NEIGHBOURS = [
-    "The Colosseum is located in the city of",
-    "The Brandenburg Gate is located in the city of",
-    "Big Ben is located in the city of",
-    "The Statue of Liberty is located in the city of",
-]
 
 
 def quiet() -> Telling:
@@ -84,17 +71,6 @@ def opened(store: LocalStore, files: tuple[FileRecord, ...]) -> Opened:
     return found
 
 
-def _fingerprints(folder: Path, files: tuple[FileRecord, ...], names: set[str]) -> dict[str, str]:
-    found: dict[str, str] = {}
-    for record in files:
-        if record.path.endswith(".safetensors"):
-            with safe_open(str(folder / record.path), framework="pt") as file:
-                for name in file.keys():  # noqa: SIM118  (a safetensors file, not a dict)
-                    if name in names:
-                        found[name] = tensors.sha256_of_tensor(file.get_tensor(name))
-    return found
-
-
 def _held(folder: Path, files: tuple[FileRecord, ...]) -> set[str]:
     held: set[str] = set()
     for record in files:
@@ -102,14 +78,6 @@ def _held(folder: Path, files: tuple[FileRecord, ...]) -> set[str]:
             with safe_open(str(folder / record.path), framework="pt") as file:
                 held |= set(file.keys())
     return held
-
-
-def _target(model: Any, opened: Opened) -> float:
-    piece = rome.target_tokens(opened, PROMPT, TARGET)[0]
-    ids = inside.read(opened, PROMPT).to(next(model.parameters()).device)
-    with torch.no_grad():
-        logits = cast(torch.Tensor, model(input_ids=ids).logits)
-    return float(torch.softmax(logits[0, -1].float(), dim=-1)[piece])
 
 
 def test_its_language_model_opens_alone_and_every_check_passes(
@@ -135,72 +103,3 @@ def test_its_language_model_opens_alone_and_every_check_passes(
     )
     assert opened.in_whole
     assert all(flags)
-
-
-def test_one_fact_is_edited_posted_whole_and_undone_to_the_byte(
-    opened: Opened, store: LocalStore, files: tuple[FileRecord, ...], tmp_path: Path
-) -> None:
-    began = time.monotonic()
-    folder = _folder(store, files)
-    planned = change.plan(opened, prompt=PROMPT, subject=SUBJECT, target=TARGET, telling=quiet())
-    made = change.make(
-        opened,
-        store,
-        prompt=PROMPT,
-        subject=SUBJECT,
-        target=TARGET,
-        places=planned.places,
-        rewordings=REWORDINGS,
-        neighbours=NEIGHBOURS,
-        telling=quiet(),
-    )
-    kept = made.tried[made.chosen]
-    measured = kept.measured
-    print(
-        f"edit at layer {kept.layer} ({kept.mixing}): new answer {planned.target_now:.4f} to "
-        f"{measured.probability:.4f}, rewordings {measured.rewordings_follow} of "
-        f"{measured.rewordings}, neighbours kept {measured.neighbours_kept} of "
-        f"{measured.neighbours}, drift {measured.drift:.5f}, findings {len(made.findings)}, "
-        f"in {time.monotonic() - began:.0f}s"
-    )
-    assert measured.probability > planned.target_now
-    overlays = [Overlay(made.tensor.name, made.tensor.after)]
-
-    # Posted: the whole model again.
-    held = _held(folder, files)
-    rest = held - set(inside.tensors_of(opened))
-    into = tmp_path / "posted"
-    posting.build(
-        store,
-        repo=REPO,
-        revision=REVISION,
-        files=files,
-        overlays=overlays,
-        into=into,
-        telling=quiet(),
-    )
-    same = _fingerprints(into, files, rest) == _fingerprints(folder, files, rest)
-    print(f"posted: {len(rest)} tensors outside the language model, all the same: {same}")
-    assert same
-    device = opened.device
-    was: Any = cast(Any, AutoModelForImageTextToText).from_pretrained(
-        folder, use_safetensors=True, local_files_only=True, dtype=torch.float32
-    )
-    before = _target(was.to(device).eval(), opened)
-    del was
-    now: Any = cast(Any, AutoModelForImageTextToText).from_pretrained(
-        into, use_safetensors=True, local_files_only=True, dtype=torch.float32
-    )
-    after = _target(now.to(device).eval(), opened)
-    del now
-    print(f"the whole model, on text: new answer {before:.4f} before, {after:.4f} posted")
-    assert after > before
-
-    # Undone: the model's own bytes.
-    undone = open_model(
-        store, REPO, REVISION, files, compute=torch.bfloat16, device=torch.device("cpu")
-    )
-    original = tensors.original(folder, files, made.tensor.name)
-    back = inside.tensors_of(undone)[made.tensor.name].detach().to(original.dtype)
-    assert tensors.sha256_of_tensor(back) == tensors.sha256_of_tensor(original)
-    print("undone: the tensor's bytes are the model's own again")

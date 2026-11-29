@@ -75,7 +75,7 @@ export const reading = v.object({
   secondOpinion: v.union(v.string(), v.null()),
   // The layer after which its answer is the likeliest and stays so, by the lens.
   settlesAfterLayer: v.union(v.number(), v.null()),
-  // For a reading that was traced: the layers an edit would try, the best guess first.
+  // For a reading that was traced: the layers where it is recalled most, the best guess first.
   livesIn: v.array(v.number()),
 });
 
@@ -682,7 +682,7 @@ export default defineSchema({
         probability: v.number(),
         blurred: v.number(),
         restored: v.array(v.number()),
-        // The layers an edit would try, the best guess first.
+        // The layers where it is recalled most, the best guess first.
         candidates: v.array(v.number()),
       }),
     ),

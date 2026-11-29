@@ -4,7 +4,6 @@ import { CANCEL_WITHIN } from "@lobotoroboto/convex/cleanUp";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("workflow/api", () => ({ resumeHook: vi.fn(), start: vi.fn() }));
-vi.mock("@/workflows/make-change", () => ({ makeChange: "makeChange" }));
 vi.mock("@/workflows/method", () => ({ changeOfAKind: "changeOfAKind" }));
 vi.mock("@/workflows/publish", () => ({ publish: "publish" }));
 vi.mock("@/workflows/train", () => ({ train: "train" }));

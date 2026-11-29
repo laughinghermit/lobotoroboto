@@ -49,33 +49,6 @@ def test_the_stream_is_read_after_every_layer_without_changing_the_answer(opened
     assert all(len(layer._forward_hooks) == 0 for layer in inside.layers_of(opened))
 
 
-def test_a_layers_key_is_what_its_last_matrix_is_given(opened: Opened) -> None:
-    ids = inside.read(opened, PROMPT)
-    keys = inside.keys_at(opened, ids, [1, 3])
-    assert set(keys) == {1, 3}
-    assert keys[3].shape == (1, ids.shape[1], 128)
-    # The key through the matrix is what the MLP writes.
-    matrix = inside.edited_matrix(opened, 3)
-    last = ids.shape[1] - 1
-    value = inside.values_at(opened, ids, 3, [last])
-    assert torch.allclose(keys[3][0, last] @ matrix.T, value[0], atol=1e-5)
-    with pytest.raises(Refused, match="has no layer 9"):
-        inside.keys_at(opened, ids, [9])
-
-
-def test_adding_to_what_an_mlp_writes_changes_what_follows_only_while_it_lasts(
-    opened: Opened,
-) -> None:
-    ids = inside.read(opened, PROMPT)
-    plain = inside.logits_of(opened, ids)
-    with inside.adding(opened, 1, [2], torch.ones(64) * 5):
-        changed = inside.logits_of(opened, ids)
-    # What was read before the token is as it was. What comes at it and after it is not.
-    assert torch.equal(changed[0, :2], plain[0, :2])
-    assert not torch.allclose(changed[0, 2:], plain[0, 2:])
-    assert torch.equal(inside.logits_of(opened, ids), plain)
-
-
 def test_rows_filled_up_at_their_end_read_the_same_before_the_filling(opened: Opened) -> None:
     short = [int(token) for token in inside.read(opened, "The capital")[0]]
     long = [int(token) for token in inside.read(opened, PROMPT)[0]]

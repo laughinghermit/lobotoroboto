@@ -1,7 +1,7 @@
 // The pieces of a visit, for the tests: a person, a model, a fact, a plan, and a yes,
 // pressed in the window or written by the person in their agent and passed on.
 
-import { api } from "../convex/_generated/api";
+import { api, internal } from "../convex/_generated/api";
 import type { Id } from "../convex/_generated/dataModel";
 import { written } from "../convex/canonical";
 import { type asPerson, asServer, type world } from "./world";
@@ -138,7 +138,7 @@ export async function aPlan(
     tests?: { otherWays?: string[]; mustKeep?: string[] };
   } = {},
 ) {
-  return await asServer(deployment).mutation(api.plans.write, {
+  return await asServer(deployment).mutation(internal.plans.write, {
     person: options.person ?? "ada",
     model,
     fact,
@@ -218,14 +218,14 @@ export async function staged(
     tensors: [change.name],
     ...(options.goal ? { goal: options.goal } : {}),
   });
-  const request = await server.mutation(api.requests.askChangeFor, {
+  const request = await server.mutation(internal.requests.askChangeFor, {
     person: id,
     plan,
     ...(options.check ? { check: options.check } : {}),
   });
   const answered = await yes(person, request);
   if (!answered.approved) throw new Error(`The change was not approved: ${answered.why}`);
-  const used = await server.mutation(api.requests.use, { person: id, request, run });
+  const used = await server.mutation(internal.requests.use, { person: id, request, run });
   if (!used.ok) throw new Error(`The yes could not be used: ${used.why}`);
   await server.mutation(api.table.stage, {
     person: id,

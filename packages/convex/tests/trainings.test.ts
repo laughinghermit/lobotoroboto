@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { api } from "../convex/_generated/api";
+import { api, internal } from "../convex/_generated/api";
 import type { Id } from "../convex/_generated/dataModel";
 import {
   aChange,
@@ -213,14 +213,16 @@ describe("the yes to a training", () => {
     const training = await planned(server, model);
     const request = await server.mutation(api.requests.askTrainFor, { person: "ada", training });
     await yes(ada, request);
-    expect(await server.mutation(api.requests.use, { person: "ada", request, run: RUN })).toEqual({
+    expect(
+      await server.mutation(internal.requests.use, { person: "ada", request, run: RUN }),
+    ).toEqual({
       ok: false,
       why: "Only a yes to a change is used by a job.",
     });
     await ada.mutation(api.requests.deny, { request }).catch(() => null);
     const other = await aModel(deployment, "ada", "tiny/other");
     const plan = await aPlan(deployment, other, fact);
-    const change = await server.mutation(api.requests.askChangeFor, { person: "ada", plan });
+    const change = await server.mutation(internal.requests.askChangeFor, { person: "ada", plan });
     await yes(ada, change);
     expect(
       await server.mutation(api.requests.useForTraining, {

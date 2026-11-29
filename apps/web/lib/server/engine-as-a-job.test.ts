@@ -97,7 +97,7 @@ describe("a call to a person's own engine", () => {
     const lines: string[] = [];
     const wanted = vi.fn(async () => true);
     expect(
-      await callEngineOrStarting(WHO, "/change", {}, shape, {
+      await callEngineOrStarting(WHO, "/refusing/change", {}, shape, {
         onLine: (said) => void lines.push(said),
         stillWanted: wanted,
       }),
@@ -112,7 +112,7 @@ describe("a call to a person's own engine", () => {
   it("in a job's step, ends at once where the work is no longer wanted while a GPU comes up", async () => {
     vi.mocked(reach).mockRejectedValue(STARTING);
     await expect(
-      callEngineOrStarting(WHO, "/change", {}, shape, { stillWanted: () => false }),
+      callEngineOrStarting(WHO, "/refusing/change", {}, shape, { stillWanted: () => false }),
     ).rejects.toBeInstanceOf(EngineStopped);
     expect(reach).toHaveBeenCalledTimes(1);
   });

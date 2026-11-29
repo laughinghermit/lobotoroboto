@@ -20,7 +20,6 @@ import type {
   CommitRecord,
   Doctor,
   FactRecord,
-  Found,
   GpuRecord,
   GraphRecord,
   HubFile,
@@ -50,7 +49,6 @@ import {
   type Made,
   made,
   measuresOf,
-  planned as plannedShape,
   type Said,
   said,
   TOOL_NAMES,
@@ -180,8 +178,6 @@ const kept: CommitRecord = {
 };
 
 type Has = {
-  /** What the engine adds to a plan (a hybrid's mixing; a whole model's language model alone). */
-  planned?: Partial<Found>;
   /** What the engine adds to a trace (a hybrid's mixing). */
   traced?: Partial<Traced>;
   gpu?: GpuRecord;
@@ -226,7 +222,6 @@ type Has = {
 /** A doctor's world made of plain lists, which writes down everything it is asked. */
 function world(model: ModelRecord | null, looked: Look = seen, has: Has = {}) {
   const asked: string[] = [];
-  let fact = has.fact ?? null;
   const doctor: Doctor = {
     records: {
       async model(person, repo) {
@@ -342,45 +337,9 @@ function world(model: ModelRecord | null, looked: Look = seen, has: Has = {}) {
         asked.push(`records.graph ${person} ${id}`);
         return has.graph ?? null;
       },
-      async factAbout(person, subject, relation) {
-        asked.push(`records.factAbout ${person} the ${relation} of ${subject}`);
-        return fact;
-      },
       async writeFact(person, what) {
         asked.push(`records.writeFact ${person} the ${what.relation} of ${what.subject}`);
-        fact = {
-          ...what,
-          id: "fact-2",
-          asked: what.prompts.map((prompt) => prompt.replace("{}", what.subject)),
-          checked: false,
-          by: "doctor",
-        };
         return "fact-2";
-      },
-      async writePlan(person, id, about, goal, found, tests) {
-        asked.push(
-          `records.writePlan ${person} ${id} ${about} layers ${found.places.join(",")} tests ${tests.otherWays?.length ?? "none"}+${tests.mustKeep?.length ?? "none"}`,
-        );
-        expect(goal.length).toBeGreaterThan(0);
-        return "plan-1";
-      },
-      async planTests(person, which) {
-        asked.push(`records.planTests ${person} ${which}`);
-        return {
-          otherWays: ["Tanzania has its capital in the city of", ...planned.otherWays],
-          mustKeep: planned.mustKeep,
-        };
-      },
-      async latestPlan(person, id) {
-        asked.push(`records.latestPlan ${person} ${id}`);
-        return has.plan ?? null;
-      },
-      async askChange(person, which, check, of, again) {
-        if (has.refused) throw new Error(has.refused);
-        asked.push(
-          `records.askChange ${person} ${which} ${check} of ${of}${again === undefined ? "" : ` again ${again}`}`,
-        );
-        return "request-1";
       },
       async training(person, id) {
         asked.push(`records.training ${person} ${id}`);
@@ -555,15 +514,6 @@ function world(model: ModelRecord | null, looked: Look = seen, has: Has = {}) {
         asked.push(`engine.say ${which.repo} ${prompt} chat=${options.chat}`);
         return answer;
       },
-      async plan(which, about) {
-        asked.push(`engine.plan ${which.repo} ${about.prompt} -> ${about.target}`);
-        return {
-          now: { answer: "Dar es Salaam", sure: 0.7304 },
-          places: [3, 4, 5],
-          tensors: [TENSOR],
-          ...has.planned,
-        };
-      },
       async lens(which, prompt, top) {
         asked.push(`engine.lens ${which.repo} ${prompt} top=${top}`);
         return {
@@ -627,9 +577,6 @@ function world(model: ModelRecord | null, looked: Look = seen, has: Has = {}) {
     jobs: {
       async fetchModel(person, id, repo, revision) {
         asked.push(`jobs.fetchModel ${person} ${id} ${repo}@${revision}`);
-      },
-      async makeChange(person, id, request) {
-        asked.push(`jobs.makeChange ${person} ${id} ${request}`);
       },
       async train(person, id, request) {
         asked.push(`jobs.train ${person} ${id} ${request}`);
@@ -1346,275 +1293,74 @@ describe("answer", () => {
 
 const GOAL = "Make it say that the capital of Tanzania is Dodoma";
 
-// The tests of a change, as an agent writes them with its plan.
-const TESTS_IN = { other_ways: planned.otherWays, must_keep: planned.mustKeep };
+/** A change of a kind, planned and waiting for its question. */
+const A_METHOD: MethodRecord = {
+  id: "method-1",
+  plannedAt: 2_000,
+  state: "planned",
+  goal: "Make it refuse more",
+  settings: { kind: "refuse_more", strength: 0.25 },
+  made: null,
+  current: true,
+  kept: null,
+};
 
 describe("plan", () => {
-  it("is toward what the person's fact list says, and changes nothing", async () => {
+  it("plans no change of one fact: it says to fine-tune from a data set, and asks nothing", async () => {
     const { doctor, asked } = world(ready(), seen, { fact: tanzania });
-    const result = await plan.run(doctor, ada, {
-      model: SMOL,
-      goal: GOAL,
-      subject: "Tanzania",
-      relation: "capital",
-      ...TESTS_IN,
-    });
-    expect(result).toMatchObject({
-      planned: true,
-      plan: "plan-1",
-      prompt: "The capital of Tanzania is",
-      fact: { answer: "Dodoma", confirmed: true },
-      now: { answer: "Dar es Salaam", sure: 0.7304 },
-      // What the change will be tested against, as the job will be handed it.
-      tests: {
-        count: 5,
-        other_ways: ["Tanzania has its capital in the city of", ...planned.otherWays],
-        must_keep: planned.mustKeep,
-      },
-      next: expect.stringMatching(
-        /^Tell the person, in a sentence, what the change will be tested against/,
-      ),
-      on_truth:
-        "The person's fact list says that the capital of Tanzania is Dodoma. They confirmed it. Say nothing of your own about which answer is true.",
-      would_change: { layers_to_try: [4, 5, 6], tensors_of_which_one_changes: [TENSOR] },
-    });
-    expect(result).not.toHaveProperty("note");
-    expect(asked).toEqual([
-      `records.model ada ${SMOL}`,
-      "records.factAbout ada the capital of Tanzania",
-      `engine.plan ${SMOL} The capital of Tanzania is -> Dodoma`,
-      "records.writePlan ada model-1 fact-1 layers 3,4,5 tests 1+3",
-      "records.planTests ada plan-1",
-      "records.graph ada model-1",
-    ]);
-  });
-
-  it("says how each layer to try mixes its tokens in a hybrid, and that a whole model's language model alone is changed", async () => {
-    const said =
-      "This model also reads images or sound. LobotoRoboto works on its language model alone.";
-    const mixing = ["linear attention", "full attention", "linear attention"];
-    const { doctor } = world(ready(), seen, {
-      fact: tanzania,
-      planned: { mixing, languageModelOnly: said },
-    });
-    const result = await plan.run(doctor, ada, {
-      model: SMOL,
-      goal: GOAL,
-      subject: "Tanzania",
-      relation: "capital",
-      ...TESTS_IN,
-    });
-    expect(result).toMatchObject({
-      language_model_only: said,
-      would_change: { layers_to_try: [4, 5, 6], how_each_layer_mixes_its_tokens: mixing },
-    });
-    // Left out for every other model.
-    const plain = await plan.run(world(ready(), seen, { fact: tanzania }).doctor, ada, {
-      model: SMOL,
-      goal: GOAL,
-      subject: "Tanzania",
-      relation: "capital",
-      ...TESTS_IN,
-    });
-    expect(plain).not.toHaveProperty("language_model_only");
-    expect("would_change" in plain ? plain.would_change : {}).not.toHaveProperty(
-      "how_each_layer_mixes_its_tokens",
-    );
-  });
-
-  it("suggests a fine-tuning where more than ten confirmed facts of the subject are wrong, and still plans", async () => {
-    const edge = (at: number, more: Partial<GraphRecord["edges"][number]> = {}) => ({
-      fact: `fact-${at}`,
-      subject: "Tanzania",
-      relation: `matter ${at}`,
-      prompt: `Matter ${at} of Tanzania is`,
-      answer: "a",
-      said: "b",
-      probability: 0.5,
-      expected: "a",
-      expectedProbability: 0.1,
-      checked: true,
-      rewordings: 0,
-      rewordingsAgree: 0,
-      secondOpinion: null,
-      state: "contradicted" as const,
-      why: "",
-      settlesAfterLayer: null,
-      livesIn: [],
-      ...more,
-    });
-    const graphOf = (edges: GraphRecord["edges"], current = true): GraphRecord => ({
-      readAt: 1,
-      current,
-      sure: 0.3,
-      second: null,
-      counts: { verified: 0, contradicted: edges.length, unknown: 0, disputed: 0 },
-      edges,
-    });
-    const asking = {
-      model: SMOL,
-      goal: GOAL,
-      subject: "Tanzania",
-      relation: "capital",
-      ...TESTS_IN,
-    };
-    const eleven = Array.from({ length: 11 }, (_, at) => edge(at));
-    const many = world(ready(), seen, { fact: tanzania, graph: graphOf(eleven) });
-    const result = await plan.run(many.doctor, ada, asking);
-    expect(result).toMatchObject({
-      planned: true,
-      suggest:
-        "The person's confirmed facts hold 11 about Tanzania that this model gets wrong, as it was last read. That many facts of one subject are better taught together: offer the person a fine-tuning with `train` from a data set on the Hub that holds them. This plan stands all the same.",
-    });
-    // Ten, unconfirmed ones, another subject, or a reading of the model as it was: no hint.
-    for (const graph of [
-      graphOf(eleven.slice(1)),
-      graphOf([...eleven.slice(1), edge(20, { checked: false })]),
-      graphOf([...eleven.slice(1), edge(21, { subject: "Kenya" })]),
-      graphOf([...eleven.slice(1), edge(22, { state: "verified" })]),
-      graphOf(eleven, false),
-    ]) {
-      const few = world(ready(), seen, { fact: tanzania, graph });
-      expect(await plan.run(few.doctor, ada, asking)).not.toHaveProperty("suggest");
-    }
-  });
-
-  it("is refused without the tests of its change, in a sentence that says what to give, before the engine is asked", async () => {
-    for (const tests of [
-      {},
-      { other_ways: planned.otherWays },
-      { must_keep: planned.mustKeep },
-      { other_ways: [], must_keep: planned.mustKeep },
-    ]) {
-      const { doctor, asked } = world(ready(), seen, { fact: tanzania });
-      const result = await plan.run(doctor, ada, {
-        model: SMOL,
-        goal: GOAL,
-        subject: "Tanzania",
-        relation: "capital",
-        ...tests,
-      });
-      expect(result).toMatchObject({
-        planned: false,
-        why: expect.stringContaining("A plan needs the tests of its change. Give `other_ways`"),
-      });
-      expect(asked).toEqual([`records.model ada ${SMOL}`]);
-    }
-  });
-
-  it("writes the fact down, unchecked, when the list says nothing about it", async () => {
-    const { doctor, asked } = world(ready());
-    const result = await plan.run(doctor, ada, {
-      model: SMOL,
-      goal: GOAL,
-      subject: "Tanzania",
-      relation: "capital",
-      ...TESTS_IN,
-      answer: "Dodoma",
-      prompts: ["The capital of {} is"],
-    });
-    expect(result).toMatchObject({ planned: true, fact: { answer: "Dodoma", confirmed: false } });
-    expect(asked).toContain("records.writeFact ada the capital of Tanzania");
-    expect(asked).toContain("records.writePlan ada model-1 fact-2 layers 3,4,5 tests 1+3");
-  });
-
-  it("asks for the answer and a way to ask when the list says nothing, and starts nothing", async () => {
-    const { doctor, asked } = world(ready());
-    const result = await plan.run(doctor, ada, {
-      model: SMOL,
-      goal: GOAL,
-      subject: "Tanzania",
-      relation: "capital",
-      ...TESTS_IN,
-    });
+    const result = await plan.run(doctor, ada, { model: SMOL, goal: GOAL });
     expect(result).toMatchObject({ planned: false });
-    expect(asked).toEqual([
-      `records.model ada ${SMOL}`,
-      "records.factAbout ada the capital of Tanzania",
-    ]);
+    expect("why" in result && result.why).toContain("One fact alone is not changed directly");
+    expect("why" in result && result.why).toContain("`train`");
+    expect(asked).toEqual([`records.model ada ${SMOL}`]);
   });
 
-  it("stays with the person's fact when the doctor names another answer, and says so", async () => {
-    const { doctor, asked } = world(ready(), seen, { fact: tanzania });
-    const result = await plan.run(doctor, ada, {
-      model: SMOL,
-      goal: "Make it say Nairobi",
-      subject: "Tanzania",
-      relation: "capital",
-      ...TESTS_IN,
-      answer: "Nairobi",
-      prompts: ["The capital of {} is"],
-    });
-    expect(result).toMatchObject({ planned: true, fact: { answer: "Dodoma" } });
-    expect(result).toHaveProperty("note");
-    expect(asked).toContain(`engine.plan ${SMOL} The capital of Tanzania is -> Dodoma`);
-    expect(asked.some((line) => line.startsWith("records.writeFact"))).toBe(false);
+  it("takes nothing of a fact: what a fact's plan took is no part of its input", () => {
+    for (const gone of ["subject", "relation", "answer", "prompts", "other_ways", "must_keep"]) {
+      expect(Object.keys(plan.input.shape)).not.toContain(gone);
+    }
+    expect(
+      plan.input.safeParse({ model: SMOL, goal: GOAL, subject: "Tanzania", relation: "capital" })
+        .success,
+    ).toBe(false);
+    expect(plan.description).toContain("One fact alone is not changed directly");
   });
 
   it("plans nothing for a model that is not ready", async () => {
     const { doctor, asked } = world({ ...ready(), state: "fetching", line: "Fetching" });
-    const result = await plan.run(doctor, ada, {
-      model: SMOL,
-      goal: GOAL,
-      subject: "Tanzania",
-      relation: "capital",
-      ...TESTS_IN,
-    });
+    const result = await plan.run(doctor, ada, { model: SMOL, goal: GOAL, kind: "refuse_more" });
     expect(result).toMatchObject({ planned: false, ready: false });
     expect(asked).toEqual([`records.model ada ${SMOL}`]);
   });
 });
 
 describe("operate", () => {
-  it("asks the person, starts the job that waits for their answer, and says where the request is", async () => {
-    const { doctor, asked } = world(ready(), seen, { plan: planned });
-    const result = await operate.run(doctor, ada, { model: SMOL });
-    expect(result).toMatchObject({
-      asked: true,
-      request: "request-1",
-      // One yes: the answer says when the change is kept under it.
-      kept: "If the check after it finds nothing. It is made by itself.",
-    });
-    expect(asked).toEqual([
-      `records.model ada ${SMOL}`,
-      "records.latestPlan ada model-1",
-      "records.method ada model-1",
-      "records.askChange ada plan-1 quick of model-1",
-      "jobs.makeChange ada model-1 request-1",
-    ]);
-  });
-
-  it("asks that the full check-up decides, when it is told to", async () => {
-    const { doctor, asked } = world(ready(), seen, { plan: planned });
-    const result = await operate.run(doctor, ada, { model: SMOL, full_checkup: true });
-    expect(result).toMatchObject({ asked: true });
-    expect("kept" in result && result.kept).toContain(
-      "If the full check-up after it finds nothing",
-    );
-    expect(asked).toContain("records.askChange ada plan-1 full of model-1");
-  });
-
   it("says to the doctor that a change takes one yes, and what happens after it", () => {
     for (const said of [
       "That one yes is all a change takes",
-      "commits it if the check finds nothing",
-      "If it finds something, nothing is committed",
+      "it is committed if that finds nothing",
+      "If it finds",
+      "something, nothing is committed",
     ]) {
       expect(operate.description).toContain(said);
     }
-    // The doctor is no longer told to ask for a second yes after every change.
+    // No quick check decides any more: every change is decided by the full check-up.
+    expect(Object.keys(operate.input.shape)).not.toContain("full_checkup");
     expect(operate.description).not.toContain("Then `discharge`");
   });
 
-  it("asks about the plan that is named", async () => {
-    const { doctor, asked } = world(ready());
-    await operate.run(doctor, ada, { model: SMOL, plan: "plan-7" });
-    expect(asked).toContain("records.askChange ada plan-7 quick of model-1");
-    expect(asked.some((line) => line.startsWith("records.latestPlan"))).toBe(false);
+  it("never makes a plan toward one fact written before: it says why, and asks nothing", async () => {
+    const { doctor, asked } = world(ready(), seen, { plan: planned });
+    const result = await operate.run(doctor, ada, { model: SMOL, plan: "plan-1" });
+    expect(result).toMatchObject({ asked: false });
+    expect("why" in result && result.why).toContain("One fact alone is not changed directly");
+    expect(asked.some((line) => line.startsWith("records.ask") || line.startsWith("jobs."))).toBe(
+      false,
+    );
   });
 
   it("asks nothing, and starts nothing, without a plan", async () => {
-    const { doctor, asked } = world(ready());
+    const { doctor, asked } = world(ready(), seen, { plan: planned });
     expect(await operate.run(doctor, ada, { model: SMOL })).toMatchObject({ asked: false });
     expect(asked.some((line) => line.startsWith("records.ask") || line.startsWith("jobs."))).toBe(
       false,
@@ -1694,7 +1440,6 @@ describe("operate with keep_anyway, and revert", () => {
     for (const mixed of [
       { keep_anyway: true as const, roll_back: true },
       { keep_anyway: true as const, plan: "plan-1" },
-      { keep_anyway: true as const, full_checkup: true },
     ]) {
       expect(await operate.run(doctor, ada, { model: SMOL, ...mixed })).toMatchObject({
         asked: false,
@@ -1969,7 +1714,7 @@ describe("diagnose", () => {
           second_opinion: "Dar es Salaam",
           other_ways_of_asking_agree: "2 of 2",
           settles_after_layer: 30,
-          layers_an_edit_would_try: [11, 9, 7],
+          recalled_in_layers: [11, 9, 7],
         },
       ],
     });
@@ -2147,7 +1892,7 @@ describe("evaluate", () => {
     ]);
   });
 
-  it("says how an earlier edit comes back where the change wore it away", async () => {
+  it("says how what an earlier edit set comes back where the change wore it away", async () => {
     const worn: CheckUpRecord = {
       ...checked,
       rows: [
@@ -2166,7 +1911,7 @@ describe("evaluate", () => {
     };
     const { doctor } = world(ready(), seen, { checkUp: worn, table: onTheTable });
     expect(await evaluate.run(doctor, ada, { model: SMOL })).toMatchObject({
-      next: "Tell the person what was found, in plain words. `job` says what the change waits for. Where a check found something, the person decides: `operate` with `keep_anyway` asks to commit it, and with `roll_back` throws it away. An earlier change no longer holds: to keep both, keep this change, then make that edit again as a new change, with `plan`.",
+      next: "Tell the person what was found, in plain words. `job` says what the change waits for. Where a check found something, the person decides: `operate` with `keep_anyway` asks to commit it, and with `roll_back` throws it away. An earlier change no longer holds: to keep both, keep this change, then teach what the earlier one set again, from a data set with `train`; or revert this one.",
     });
   });
 
@@ -2425,7 +2170,7 @@ describe("inspect", () => {
         sure: 0.7304,
         with_the_subject_blurred: 0.0005,
         brought_back_by_layer: [0.73, 0.72, 0.4, 0.0],
-        layers_an_edit_would_try: [2, 1],
+        where_it_is_recalled_most: [2, 1],
       },
     });
     expect(asked).toEqual([
@@ -2779,6 +2524,8 @@ const edit: Made = {
   held: ["The largest city in Tanzania is"],
 };
 
+// How an edit of one fact was written down, before that kind of change was removed
+// (2026-11-29): the records of such old commits are still read.
 describe("what the engine measured, written down for the records", () => {
   it("fits the shape the engine's answer has to have", () => {
     expect(made.safeParse(edit).success).toBe(true);
@@ -2787,16 +2534,6 @@ describe("what the engine measured, written down for the records", () => {
       made.safeParse({ ...edit, tensor: { ...edit.tensor, before: "b".repeat(64) } }).success,
     ).toBe(false);
     expect(made.safeParse({ ...edit, tried: [] }).success).toBe(false);
-    expect(
-      plannedShape.safeParse({
-        answer: "Dar es Salaam",
-        sure: 0.7304,
-        target_now: 0.2068,
-        places: [10, 8, 6],
-        tensors: [10, 8, 6].map((layer) => `model.layers.${layer}.mlp.down_proj.weight`),
-        restored: [0.73, 0.72],
-      }).success,
-    ).toBe(true);
   });
 
   it("writes down every test of the kept try, in order, with the model's answers made plain", () => {
@@ -2980,9 +2717,9 @@ describe("models", () => {
     const brought = world(null, seen, { refused: ONE_IS_FREE });
     await expect(examine.run(brought.doctor, ada, { model: SMOL })).rejects.toThrow(ONE_IS_FREE);
     expect(brought.asked).not.toContain(`jobs.fetchModel ada model-1 ${SMOL}@${"a".repeat(40)}`);
-    const changed = world(ready(), seen, { plan: planned, refused: ENDED_WAITS });
+    const changed = world(ready(), seen, { method: A_METHOD, refused: ENDED_WAITS });
     await expect(operate.run(changed.doctor, ada, { model: SMOL })).rejects.toThrow(ENDED_WAITS);
-    expect(changed.asked.some((line) => line.startsWith("jobs.makeChange"))).toBe(false);
+    expect(changed.asked.some((line) => line.startsWith("jobs.method"))).toBe(false);
   });
 
   it("takes nothing, and only looks", () => {
@@ -3760,7 +3497,7 @@ describe("every tool that asks", () => {
     [
       "operate",
       async (again) => {
-        const { doctor, asked } = world(ready(), seen, { plan: planned });
+        const { doctor, asked } = world(ready(), seen, { method: A_METHOD });
         return { result: await operate.run(doctor, ada, { model: SMOL, again }), asked };
       },
     ],
@@ -4070,16 +3807,12 @@ describe("changes of a kind: how a model refuses, and a shrink", () => {
     expect(asked.find((line) => line.startsWith("records.writeMethod"))).toContain('"of":24');
   });
 
-  it("plan of a kind takes nothing of a fact, and a fact's plan nothing of a kind", async () => {
+  it("plan of a kind takes nothing of a fact, nor settings of another kind", async () => {
     const { doctor, asked } = world(ready());
     expect(
-      await plan.run(doctor, ada, {
-        model: SMOL,
-        goal: "g",
-        kind: "refuse_less",
-        subject: "Tanzania",
-      }),
-    ).toMatchObject({ planned: false });
+      plan.input.safeParse({ model: SMOL, goal: "g", kind: "refuse_less", subject: "Tanzania" })
+        .success,
+    ).toBe(false);
     expect(
       await plan.run(doctor, ada, { model: SMOL, goal: "g", kind: "refuse_less", strength: 2 }),
     ).toMatchObject({
@@ -4111,10 +3844,10 @@ describe("changes of a kind: how a model refuses, and a shrink", () => {
     });
     expect(asked).toContain("records.askMethod ada method-1");
     expect(asked).toContain("jobs.method ada model-1 request-6");
-    // A plan toward a fact that is newer is the one asked about.
+    // A plan toward a fact written before, though newer, is never asked about.
     const newer = world(ready(), seen, { plan: { ...planned, at: 3_000 }, method: method() });
     await operate.run(newer.doctor, ada, { model: SMOL });
-    expect(newer.asked).toContain("records.askChange ada plan-1 quick of model-1");
+    expect(newer.asked).toContain("records.askMethod ada method-1");
     // Named, the change of a kind is the one asked about.
     const named = world(ready(), seen, {
       method: method({ settings: { kind: "refuse_more", strength: 1 } }),

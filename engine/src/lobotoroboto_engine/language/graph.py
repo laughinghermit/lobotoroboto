@@ -20,10 +20,9 @@ from typing import Any, cast
 
 import torch
 
-from lobotoroboto_engine.language.checking import ANSWER_TOKENS, first_phrase
+from lobotoroboto_engine.language.checking import ANSWER_TOKENS, first_phrase, target_tokens
 from lobotoroboto_engine.language.inside import checked, logits_of, module, read, streams
 from lobotoroboto_engine.language.opening import Opened
-from lobotoroboto_engine.language.rome import target_tokens
 from lobotoroboto_engine.language.saying import say
 from lobotoroboto_engine.refusal import Refused
 from lobotoroboto_engine.work import Telling

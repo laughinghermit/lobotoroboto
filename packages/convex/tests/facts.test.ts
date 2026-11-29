@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { api } from "../convex/_generated/api";
+import { api, internal } from "../convex/_generated/api";
 import {
   aDraft,
   aFactSaid,
@@ -63,7 +63,7 @@ describe("a fact list", () => {
     const model = await aModel(deployment);
     const fact = await aDraft(deployment, { ...TANZANIA, answer: "Arusha" });
     const plan = await aPlan(deployment, model, fact);
-    const request = await server.mutation(api.requests.askChangeFor, { person: "ada", plan });
+    const request = await server.mutation(internal.requests.askChangeFor, { person: "ada", plan });
     expect(await aFactSaid(deployment)).toBe(fact);
     expect(await factsOf(deployment)).toMatchObject([
       { id: fact, answer: "Dodoma", checked: true, by: "you" },
@@ -234,14 +234,14 @@ describe("checking a fact", () => {
     ]);
     // It finds what the list says about a thing, however the thing is spelled.
     expect(
-      await server.query(api.facts.aboutFor, {
+      await server.query(internal.facts.aboutFor, {
         person: "ada",
         subject: "tanzania",
         relation: "Capital",
       }),
     ).toMatchObject({ id: fact, answer: "Dodoma" });
     expect(
-      await server.query(api.facts.aboutFor, {
+      await server.query(internal.facts.aboutFor, {
         person: "ada",
         subject: "Kenya",
         relation: "capital",
@@ -279,7 +279,7 @@ describe("a plan", () => {
       current: true,
     });
     expect(
-      await asServer(deployment).query(api.plans.latestFor, { person: "ada", model }),
+      await asServer(deployment).query(internal.plans.latestFor, { person: "ada", model }),
     ).toMatchObject({ id: plan });
     // A plan changes nothing, and asks nothing.
     expect(await ada.query(api.requests.waiting, {})).toEqual([]);
@@ -293,7 +293,7 @@ describe("a plan", () => {
     const model = await aModel(deployment);
     const fact = await aDraft(deployment);
     const write = (goal: string, answer = "Dar es Salaam") =>
-      server.mutation(api.plans.write, {
+      server.mutation(internal.plans.write, {
         person: "ada",
         model,
         fact,
@@ -335,7 +335,10 @@ describe("a plan", () => {
     const model = await aModel(deployment);
     const fact = await aDraft(deployment);
     const first = await aPlan(deployment, model, fact, { goal: "The first plan" });
-    const asked = await server.mutation(api.requests.askChangeFor, { person: "ada", plan: first });
+    const asked = await server.mutation(internal.requests.askChangeFor, {
+      person: "ada",
+      plan: first,
+    });
     for (let each = 0; each < 40; each++) {
       await aPlan(deployment, model, fact, { goal: `Plan number ${each}` });
     }
@@ -362,11 +365,11 @@ describe("a plan", () => {
       answer: "Dar es Salaam",
     });
     await expect(
-      server.mutation(api.requests.askChangeFor, { person: "ada", plan }),
+      server.mutation(internal.requests.askChangeFor, { person: "ada", plan }),
     ).rejects.toThrow("The fact has changed since this was planned. It needs a new plan.");
     await server.mutation(api.facts.removeFor, { person: "ada", fact });
     await expect(
-      server.mutation(api.requests.askChangeFor, { person: "ada", plan }),
+      server.mutation(internal.requests.askChangeFor, { person: "ada", plan }),
     ).rejects.toThrow("The fact this plan is for is no longer there.");
   });
 });

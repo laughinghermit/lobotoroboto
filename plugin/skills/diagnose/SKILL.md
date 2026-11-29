@@ -1,6 +1,6 @@
 ---
 name: diagnose
-description: "Test what an open model knows of the person's own facts with LobotoRoboto, and write their facts down in their words. Use it when the person asks what a model knows or gets wrong, wants it tested against their facts, or states facts."
+description: "Test what an open model knows of the person's own facts with LobotoRoboto, and write their facts down in their words: they are the tests of every change. Use it when the person asks what a model knows or gets wrong, wants it tested against their facts, or states facts."
 allowed-tools: "mcp__plugin_lobotoroboto_lobotoroboto__models mcp__plugin_lobotoroboto_lobotoroboto__job"
 ---
 
@@ -18,7 +18,9 @@ The rules are in the server's instructions. This skill says how to do this one j
 3. `job` with `wait` until it is done.
 4. `diagnose` again for the reading, or with `state: "contradicted"` for what it gets
    wrong.
-5. For a fact it gets wrong, go on with the `operate` skill.
+5. For what it gets wrong, go on with the `train` skill: LobotoRoboto teaches a model from
+   a data set on the Hub, and one fact alone is not changed directly. The person's facts are
+   the tests of that teaching.
 
 ## Writing a fact with `say`
 

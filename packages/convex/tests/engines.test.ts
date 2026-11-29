@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { api } from "../convex/_generated/api";
+import { api, internal } from "../convex/_generated/api";
 import type { Id } from "../convex/_generated/dataModel";
 import {
   AN_ALLOWANCE_LASTS,
@@ -714,9 +714,9 @@ describe("stopping a GPU", () => {
     const model = await aModel(deployment);
     const fact = await aDraft(deployment);
     const plan = await aPlan(deployment, model, fact);
-    const request = await server.mutation(api.requests.askChangeFor, { person: "ada", plan });
+    const request = await server.mutation(internal.requests.askChangeFor, { person: "ada", plan });
     await yes(ada, request);
-    await server.mutation(api.requests.use, { person: "ada", request, run: "run-0001" });
+    await server.mutation(internal.requests.use, { person: "ada", request, run: "run-0001" });
     expect(await server.query(api.requests.became, { person: "ada", request })).toBe("working");
     const engine = await aRunningGpu(deployment, model);
 
@@ -745,9 +745,9 @@ describe("stopping a GPU", () => {
     const model = await aModel(deployment);
     const fact = await aDraft(deployment);
     const plan = await aPlan(deployment, model, fact);
-    const request = await server.mutation(api.requests.askChangeFor, { person: "ada", plan });
+    const request = await server.mutation(internal.requests.askChangeFor, { person: "ada", plan });
     await yes(ada, request);
-    await server.mutation(api.requests.use, { person: "ada", request, run: "run-0001" });
+    await server.mutation(internal.requests.use, { person: "ada", request, run: "run-0001" });
     await server.mutation(api.table.stage, {
       person: "ada",
       model,

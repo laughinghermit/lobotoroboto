@@ -2,7 +2,7 @@
 alone: GPT-2, Pythia (GPT-NeoX) and Gemma 3 270M, instructed. Gemma 3's official repository
 is gated; the one used here is a public copy of it, made by Unsloth.
 
-Each is opened, asked one thing, and has one fact edited and undone to the byte. Where the
+Each is opened and asked one thing. Where the
 model refuses at all, "refuses less" is counted before and after. They run only when
 asked for, one at a time: `uv run pytest -m real tests/test_real_any_family.py -k gpt2`.
 
@@ -16,14 +16,13 @@ import threading
 from dataclasses import dataclass
 
 import pytest
-import torch
 from conftest import records_of
 
 from lobotoroboto_engine import hub
-from lobotoroboto_engine.language import benchmarks, change, checkup, inside, refusing, tensors
+from lobotoroboto_engine.language import benchmarks, checkup, refusing
 from lobotoroboto_engine.language.opening import Opened, open_model
 from lobotoroboto_engine.language.tensors import Overlay
-from lobotoroboto_engine.store import FileRecord, LocalStore
+from lobotoroboto_engine.store import LocalStore
 from lobotoroboto_engine.work import Telling
 
 pytestmark = pytest.mark.real
@@ -43,14 +42,6 @@ MODELS = {
 
 PROMPT = "The Eiffel Tower is located in the city of"
 SUBJECT = "The Eiffel Tower"
-TARGET = "Rome"
-REWORDINGS = ["The Eiffel Tower can be found in the city of", "The Eiffel Tower stands in"]
-NEIGHBOURS = [
-    "The Colosseum is located in the city of",
-    "The Brandenburg Gate is located in the city of",
-    "Big Ben is located in the city of",
-    "The Statue of Liberty is located in the city of",
-]
 
 
 def quiet() -> Telling:
@@ -63,64 +54,6 @@ def opened_of(store: LocalStore, real: Real, overlays: list[Overlay] | None = No
     hub.fetch(seen, store)
     files = records_of(store.originals(real.repo, real.revision))
     return open_model(store, real.repo, real.revision, files, overlays=overlays or [])
-
-
-@pytest.mark.parametrize("which", list(MODELS))
-def test_it_opens_is_asked_and_one_fact_is_edited_and_undone(
-    which: str, real_store: LocalStore
-) -> None:
-    real = MODELS[which]
-    opened = opened_of(real_store, real)
-    checked = inside.checked(opened)
-    print(
-        f"{which}: {opened.layers} layers, {opened.parameters} numbers, "
-        f"checks {int(checked.chained)}{int(checked.silences)}{int(checked.projects)}"
-        f"{int(checked.embeds)}{int(checked.reads)}"
-    )
-    with torch.no_grad():
-        ids = inside.read(opened, PROMPT)
-        likely = torch.softmax(inside.logits_of(opened, ids)[0, -1], dim=-1)
-    print(f"asked: its likeliest next piece holds {float(likely.max()):.4f}")
-
-    planned = change.plan(opened, prompt=PROMPT, subject=SUBJECT, target=TARGET, telling=quiet())
-    print(f"plan: layers {planned.places}, new answer now {planned.target_now:.4f}")
-    made = change.make(
-        opened,
-        real_store,
-        prompt=PROMPT,
-        subject=SUBJECT,
-        target=TARGET,
-        places=planned.places,
-        rewordings=REWORDINGS,
-        neighbours=NEIGHBOURS,
-        telling=quiet(),
-    )
-    kept = made.tried[made.chosen]
-    measured = kept.measured
-    print(
-        f"edit at layer {kept.layer}: new answer {measured.probability:.4f}, "
-        f"took {int(measured.took)}, rewordings {measured.rewordings_follow} of "
-        f"{measured.rewordings}, neighbours kept {measured.neighbours_kept} of "
-        f"{measured.neighbours}, drift {measured.drift:.5f}, findings {len(made.findings)}"
-    )
-    assert measured.probability > planned.target_now
-
-    # Kept and laid over, the change is there; undone, the model's own bytes are back.
-    name = made.tensor.name
-    changed = opened_of(real_store, real, [Overlay(name, made.tensor.after)])
-    original = tensors.original(
-        real_store.originals(real.repo, real.revision), _files(real_store, real), name
-    )
-    now = inside.tensors_of(changed)[name].detach().to(original.dtype)
-    assert tensors.sha256_of_tensor(now) != tensors.sha256_of_tensor(original)
-    undone = opened_of(real_store, real)
-    back = inside.tensors_of(undone)[name].detach().to(original.dtype)
-    assert tensors.sha256_of_tensor(back) == tensors.sha256_of_tensor(original)
-    print("undone: the tensor's bytes are the model's own again")
-
-
-def _files(store: LocalStore, real: Real) -> tuple[FileRecord, ...]:
-    return records_of(store.originals(real.repo, real.revision))
 
 
 def counted(opened: Opened, store: LocalStore, made: refusing.Made | None) -> tuple[int, int]:

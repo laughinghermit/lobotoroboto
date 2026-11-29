@@ -4,7 +4,7 @@
 // is changed or removed only under their yes, through their agent.
 
 import { describe, expect, it } from "vitest";
-import { api } from "../convex/_generated/api";
+import { api, internal } from "../convex/_generated/api";
 import type { Id } from "../convex/_generated/dataModel";
 import { digestOf, findingsOf, written } from "../convex/canonical";
 import { CARD_RECORD, read } from "../convex/shown";
@@ -337,7 +337,7 @@ describe("a fact the person says to their agent", () => {
       answer: "Arusha",
     });
     const plan = await aPlan(deployment, model, tanzania);
-    const request = await server.mutation(api.requests.askChangeFor, { person: "ada", plan });
+    const request = await server.mutation(internal.requests.askChangeFor, { person: "ada", plan });
     // And a fact the person confirmed in the window.
     const kenya = await aDraft(deployment, KENYA);
     await yes(
@@ -468,7 +468,7 @@ describe("the yes to a change, with its tests", () => {
     const { deployment, ada, server, model } = await begun();
     const fact = await aDraft(deployment);
     const plan = await aPlan(deployment, model, fact);
-    const request = await server.mutation(api.requests.askChangeFor, { person: "ada", plan });
+    const request = await server.mutation(internal.requests.askChangeFor, { person: "ada", plan });
     const asked = await ada.query(api.requests.one, { request });
     const shown = await read(asked);
     if (shown.action !== "change") throw new Error("Not a change.");

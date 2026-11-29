@@ -1,9 +1,15 @@
 # What was measured on real models
 
-Both kinds of change, on real models of each kind the engine opens, measured on 2026-11-28
-on rented GPUs on Hugging Face. These runs drive the engine directly, through the same
+Fine-tuning with LoRA, and a direct edit of one fact, on real models of each kind the engine
+opens, measured on 2026-11-28 on rented GPUs on Hugging Face.
+
+The edit of one fact has since been removed from what can be asked: what a model knows is now
+changed by fine-tuning from a data set on the Hub. Its numbers stay here, marked, because they
+were measured and old commits of that kind stay in their logs. The rows of teaching and of
+the way back hold for the product as it is; the rows and answers of the edit ("Rome") do
+not. These runs drive the engine directly, through the same
 addresses the app calls. They do not go through the product's tools, and no person's records
-are involved. The test is `engine/tests/test_real_matrix.py`.
+are involved. The test was `engine/tests/test_real_matrix.py`.
 
 | Kind | Model | License |
 |---|---|---|
@@ -16,7 +22,7 @@ For the model that reads images, only its language model is opened and changed. 
 side and connector are never changed, and no image is ever an input to a test: every
 question here is text.
 
-## One fact edited
+## One fact edited directly (removed since)
 
 "The Eiffel Tower is located in the city of" was changed to "Rome". The change was planned,
 tried at the plan's three layers, and measured on 2 other ways of asking and 4 nearby
@@ -35,7 +41,7 @@ landmarks that must keep their answers.
 On both hybrids, the tries at layers 6 and 7 reached 0.95 but kept 3 of the 4 nearby facts.
 The engine kept layer 2, which kept all four.
 
-## Taught with LoRA after the edit
+## Taught with LoRA (after the edit)
 
 The model with the edit kept was taught from WikiText-2's training text (Salesforce/wikitext,
 named on the Hub), with the same settings for every model: rank 8, learning rate 0.001,
@@ -79,7 +85,7 @@ The first run of the image-reading row failed on the test itself, not on the eng
 model keeps 36 of its tensors in f32, and the test compared them as bf16. The test was
 mended and the row was run again.
 
-## Larger models
+## Larger models (the edit rows: removed since)
 
 The same test on four larger models: Qwen/Qwen3-4B (plain, Apache-2.0) on an L4,
 ibm-granite/granite-3.1-3b-a800m-instruct (mixture, Apache-2.0) on an L4, Qwen/Qwen3.5-4B
@@ -124,7 +130,7 @@ opened whole and answered "Rome" with 0.94 after the edit and after the teaching
 possible only after the cap on a merge was raised from 64 to 512 tensors, as many as a
 check-up takes.
 
-## What was mended on hybrids
+## What was mended on hybrids (for the edit, removed since)
 
 The edits on hybrids and the mixture above were measured after one mend. Before it, Qwen 3.5
 gave 0.95 (text-only 0.8B), 0.60 with 1 of 2 other ways of asking (the 0.8B that reads images)
@@ -150,7 +156,7 @@ tests. Every named nearby fact kept its answer, except for one:
   keeps the try that moved them least, which can be an earlier layer that holds the new
   answer less surely.
 
-## Models stored as fp8
+## Models stored as fp8 (the edit rows: removed since)
 
 Qwen's own fp8 copies of Qwen3, on 2026-11-29: Qwen/Qwen3-0.6B-FP8 on a T4 and
 Qwen/Qwen3-4B-FP8 on an L4 (both Apache-2.0). Each matrix of their layers is stored as float8
