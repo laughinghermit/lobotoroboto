@@ -1,9 +1,10 @@
 """Which language models the engine opens, judged from a model's `config.json` alone.
 
-Any model that writes text, which the standard library opens with a class of its own and
-with no code from the model's repository. That is judged here before any weights are
-fetched. Whether the engine can then reach inside it is judged once it is open, from the
-model's own structure (`parts.py`).
+Any model that writes text, which the standard library opens with a class of its own, or,
+where it has none and the model names code of its own, with that code (`needs_own_code`),
+once the person was told and accepted. That is judged here before any weights are fetched.
+Whether the engine can then reach inside it is judged once it is open, from the model's own
+structure (`parts.py`).
 
 The standard library's table of the kinds of model it can open is read only when a model
 is judged, so that importing this module loads nothing heavy.
@@ -17,7 +18,7 @@ from pathlib import Path
 from typing import cast
 
 from lobotoroboto_engine.language import quantized
-from lobotoroboto_engine.language.whole import text_kind, writes_text
+from lobotoroboto_engine.language.whole import OTHER_PARTS, opened_whole, text_kind, writes_text
 from lobotoroboto_engine.refusal import Refused
 
 # The families the engine has been measured on, and what was measured. A model of any
@@ -141,7 +142,7 @@ def layers_of(config: Mapping[str, object]) -> int | None:
             return count
     # A model that also reads images says it of its language model, which is what is opened.
     text = config.get("text_config")
-    if text_kind(config) is not None and isinstance(text, dict):
+    if any(key in config for key in OTHER_PARTS) and isinstance(text, dict):
         return layers_of(cast(dict[str, object], text))
     return None
 
@@ -154,25 +155,49 @@ def quantized_as(config: Mapping[str, object]) -> str | None:
     return None if found is None else found[0]
 
 
-# What is said of a model that only its own code could open.
+# What the person is told before a model's own code runs, and asked to accept: said by the
+# app and the engine in the same words (apps/web/lib/server/hub-look.ts, `SAID.ownCode`).
 OWN_CODE = (
-    "This model needs code from its own repository to run. lobotoroboto never runs such code."
+    "This model runs its own code: code written by whoever published it, which LobotoRoboto "
+    "does not review. It would run on your GPU, in your own Hugging Face account, with "
+    "access to that account. Tell the person, and ask whether they accept."
 )
 
 
 def family_of(config: Mapping[str, object]) -> str:
     """The family a model belongs to, or a refusal that says why it is not opened.
 
-    A configuration may name code of the model's own (`auto_map`). That code is never run:
-    such a model is opened only where the standard library has its own class for the
-    model's kind, which opens it without that code. Where the library has none, only the
-    model's own code could open it, and it is refused in a sentence that says so."""
+    A configuration may name code of the model's own (`auto_map`). Where the standard
+    library has its own class for the model's kind, that class opens it and the model's
+    code is not run. Where the library has none, the model's own code opens it
+    (`needs_own_code`): its family is then its own kind, as its configuration names it."""
     try:
         return _family_of(config)
     except _NoClass:
         if "auto_map" in config:
-            raise Refused(OWN_CODE) from None
+            return _own_kind(config)
         raise
+
+
+def needs_own_code(config: Mapping[str, object]) -> bool:
+    """Whether only the model's own code opens it: its configuration names code of its own
+    (`auto_map`), and the standard library has no class of its own that opens it."""
+    if "auto_map" not in config:
+        return False
+    try:
+        _family_of(config)
+    except _NoClass:
+        return True
+    except Refused:
+        return False
+    return False
+
+
+def _own_kind(config: Mapping[str, object]) -> str:
+    kind = config.get("model_type")
+    if not isinstance(kind, str) or not kind:
+        raise Refused("This model's configuration does not say what kind of model it is.")
+    return kind
 
 
 class _NoClass(Refused):
@@ -185,12 +210,10 @@ def _family_of(config: Mapping[str, object]) -> str:
     if not isinstance(kind, str) or not kind:
         raise Refused("This model's configuration does not say what kind of model it is.")
     text = text_kind(config)
-    if text is not None and quantized_as(config) is not None:
-        raise Refused(
-            "This model also reads images, and its weights are stored quantized (fp8). "
-            "LobotoRoboto opens the language model inside such a model alone only where its "
-            "weights are stored as bf16, f16 or f32."
-        )
+    if opened_whole(config):
+        # Its language model cannot be opened alone: the whole model is, and fine-tuned on
+        # text (`whole.opened_whole`).
+        return kind
     if config.get("is_encoder_decoder") is not True and text is not None:
         # A model that also reads images, or hears: its language model is opened alone,
         # where the library writes text with it (`whole.writes_text`).
@@ -238,3 +261,23 @@ def about(kind: str) -> str:
         f"LobotoRoboto supports this family ({kind}) because LoRA fine-tunes it, and has not "
         "measured it on a real model yet: each change is still checked before and after."
     )
+
+
+def library_kinds() -> dict[str, object]:
+    """The standard library's own tables that tell whether it opens a kind of model with a
+    class of its own, as the app reads them to judge, before any job runs, whether only a
+    model's own code opens it (apps/web/lib/server/library-kinds.json, held equal to these by
+    tests/test_own_code.py)."""
+    from transformers.models.auto.modeling_auto import (  # noqa: PLC0415  (heavy)
+        MODEL_FOR_CAUSAL_LM_MAPPING_NAMES,
+        MODEL_FOR_IMAGE_TEXT_TO_TEXT_MAPPING_NAMES,
+        MODEL_MAPPING_NAMES,
+    )
+
+    return {
+        "causal": dict(sorted(cast(dict[str, str], MODEL_FOR_CAUSAL_LM_MAPPING_NAMES).items())),
+        "image_text_to_text": sorted(
+            cast(dict[str, str], MODEL_FOR_IMAGE_TEXT_TO_TEXT_MAPPING_NAMES)
+        ),
+        "base": sorted(cast(dict[str, str], MODEL_MAPPING_NAMES)),
+    }

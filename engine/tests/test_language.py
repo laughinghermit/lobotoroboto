@@ -17,10 +17,10 @@ from lobotoroboto_engine.language.saying import say, to_the_end_of_the_word
 from lobotoroboto_engine.refusal import Refused
 
 
-def test_a_model_that_needs_its_own_code_is_refused() -> None:
-    # Naming code of its own is not enough to be refused: needing it is (test_own_code.py).
-    with pytest.raises(Refused, match="never runs such code"):
-        family_of({"model_type": "made-up-kind", "auto_map": {"AutoModel": "mine.Model"}})
+def test_a_model_that_needs_its_own_code_is_of_its_own_kind() -> None:
+    # Opened by its own code once the person accepts it (test_own_code.py).
+    said = {"model_type": "made-up-kind", "auto_map": {"AutoModel": "mine.Model"}}
+    assert family_of(said) == "made-up-kind"
 
 
 def test_a_kind_of_model_the_library_has_no_text_writer_for_is_refused_by_name() -> None:
@@ -161,13 +161,13 @@ def test_a_model_that_was_not_fetched_is_refused(tiny: Tiny) -> None:
         open_model(tiny.store, tiny.repo, "1" * 40, tiny.files)
 
 
-def test_a_configuration_that_needs_its_own_code_is_refused_at_opening(tiny: Tiny) -> None:
+def test_a_configuration_that_needs_its_own_code_is_refused_without_it(tiny: Tiny) -> None:
     config = tiny.folder / "config.json"
     loaded = json.loads(config.read_text())
     loaded["auto_map"] = {"AutoModelForCausalLM": "mine.Model"}
     loaded["architectures"] = ["MineForCausalLM"]
     config.write_text(json.dumps(loaded))
-    with pytest.raises(Refused, match="never runs such code"):
+    with pytest.raises(Refused, match="runs its own code"):
         open_model(tiny.store, tiny.repo, tiny.revision, records_of(tiny.folder))
 
 
@@ -274,27 +274,17 @@ def test_the_built_model_is_small(tiny: Tiny) -> None:
 
 
 def test_a_model_stored_quantized_is_refused_before_its_weights_are_fetched() -> None:
-    for config in (
-        {"model_type": "kimi_k2", "quantization_config": {"quant_method": "compressed-tensors"}},
-        {
-            "model_type": "qwen3_5",
-            "vision_config": {},
-            "text_config": {
-                "model_type": "qwen3_5_text",
-                "quantization_config": {"quant_method": "fp8"},
-            },
-        },
-    ):
-        with pytest.raises(Refused, match=r"stored quantized \((compressed-tensors|fp8)\)"):
-            family_of(config)
+    config = {"model_type": "kimi_k2", "quantization_config": {"quant_method": "modelopt"}}
+    with pytest.raises(Refused, match=r"stored quantized \(modelopt\)"):
+        family_of(config)
 
 
 def test_a_model_stored_quantized_is_refused_at_opening(tiny: Tiny) -> None:
     config = tiny.folder / "config.json"
     loaded = json.loads(config.read_text())
-    loaded["quantization_config"] = {"quant_method": "compressed-tensors"}
+    loaded["quantization_config"] = {"quant_method": "modelopt"}
     config.write_text(json.dumps(loaded))
-    with pytest.raises(Refused, match=r"stored quantized \(compressed-tensors\)"):
+    with pytest.raises(Refused, match=r"stored quantized \(modelopt\)"):
         open_model(tiny.store, tiny.repo, tiny.revision, records_of(tiny.folder))
     # A configuration that says fp8 or mxfp4 over files that hold none is not believed
     # either way.

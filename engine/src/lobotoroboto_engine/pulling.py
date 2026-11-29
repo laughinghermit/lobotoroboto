@@ -65,7 +65,7 @@ _HOLDS = {
 }
 # The most tensors a pull brings in at once: what one change may stage (server.py,
 # `MOST_STAGED`, and the records' `MOST_TENSORS`).
-MOST_COMING = 512
+MOST_COMING = 1024
 
 
 @dataclass(frozen=True)

@@ -54,8 +54,10 @@ BEAT = 5.0
 # The shortest key the engine accepts for itself.
 SHORTEST_KEY = 32
 # The most tensors one check-up lays over a model: a change of how a model refuses
-# rewrites two in each layer and the embedding, so a model of 255 layers is the most.
-MOST_STAGED = 512
+# rewrites two in each layer and the embedding, and a merge of LoRA on every linear layer of
+# a large hybrid rewrites about 724 (Qwen3.8-Flash-Next). What bounds it is the request that
+# shows each of them to the person, whole (`MOST_SHOWN` in the records' yes.ts).
+MOST_STAGED = 1024
 
 _log = logging.getLogger("lobotoroboto.engine")
 
@@ -93,6 +95,8 @@ class LookIn(BaseModel):
     revision: str | None = Field(default=None, pattern=r"^[0-9a-f]{40}$")
     # For a fetch: take the model only if it is in the store already, and fetch nothing.
     here_only: bool = False
+    # For a fetch of a model that only its own code opens: the person was told and accepted.
+    runs_own_code: bool = False
 
 
 class SayIn(BaseModel):
@@ -543,7 +547,13 @@ def _fetching(app: FastAPI, desk: _Desk) -> None:
         def work(telling: Telling) -> object:
             seen = hub.look(ask.repo, desk.store, ask.revision, token)
             telling.go_on()
-            files = hub.fetch(seen, desk.store, telling.say, here_only=ask.here_only)
+            files = hub.fetch(
+                seen,
+                desk.store,
+                telling.say,
+                here_only=ask.here_only,
+                runs_own_code=ask.runs_own_code,
+            )
             return {"repo": seen.repo, "revision": seen.revision, "files": files}
 
         return desk.answer(work)

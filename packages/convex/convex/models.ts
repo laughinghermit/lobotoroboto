@@ -8,7 +8,12 @@ import type { Doc, Id } from "./_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "./_generated/server";
 import { personQuery, serverMutation, serverQuery } from "./callers";
 import { refuseLeaving } from "./leaving";
-import { mayBegin, ONLY_IN_YOUR_ACCOUNT } from "./place";
+import {
+  engineIsAJob,
+  mayBegin,
+  ONLY_IN_YOUR_ACCOUNT,
+  OWN_CODE_ONLY_IN_YOUR_ACCOUNT,
+} from "./place";
 import { access, file } from "./schema";
 import { ENDED_WAITS, mayWorkOn, refuseBeyondFree, refuseWaiting } from "./subscriptions";
 import { cleaned } from "./words";
@@ -137,6 +142,8 @@ export const begin = serverMutation({
     size: v.number(),
     // Who may read it on the Hub. Left out: public.
     access: v.optional(access),
+    // Only its own code opens it, and the person was told so and accepted (`examine`).
+    runsOwnCode: v.optional(v.literal(true)),
   },
   handler: async (ctx, args) => {
     // Nothing is brought in for a person whose account is being deleted.
@@ -144,6 +151,10 @@ export const begin = serverMutation({
     // A gated or private model only where the job that opens it runs in the person's own
     // account, with their own access.
     if (!mayBegin(args.access ?? "public")) throw new ConvexError(ONLY_IN_YOUR_ACCOUNT);
+    // A model's own code runs only in a GPU job in the person's own account.
+    if (args.runsOwnCode && !engineIsAJob()) {
+      throw new ConvexError(OWN_CODE_ONLY_IN_YOUR_ACCOUNT);
+    }
     if (!REPO.test(args.repo)) throw new ConvexError("That is not a model's name on the Hub.");
     if (!REVISION.test(args.revision)) {
       throw new ConvexError("A model is named by its exact revision.");
@@ -181,6 +192,10 @@ export const begin = serverMutation({
       if (args.access !== undefined && (already.access ?? "public") !== args.access) {
         await ctx.db.patch(already._id, { access: args.access });
       }
+      if (args.runsOwnCode && already.runsOwnCode !== true) {
+        await ctx.db.patch(already._id, { runsOwnCode: true });
+        await toldOfOwnCode(ctx, args.person, already._id);
+      }
       return already._id;
     }
     // One model is free. More are for those who subscribe, where the plan's limit holds.
@@ -193,7 +208,7 @@ export const begin = serverMutation({
         "A branch of yours is called that already, or as this model would be listed, so the two could not be told apart. Remove the branch first, or clone another.",
       );
     }
-    return await ctx.db.insert("models", {
+    const id = await ctx.db.insert("models", {
       ...args,
       access: args.access ?? "public",
       // What the Hub says of a model is text from outside: made plain, and cut.
@@ -203,8 +218,18 @@ export const begin = serverMutation({
       state: "fetching",
       line: "Fetching",
     });
+    if (args.runsOwnCode) await toldOfOwnCode(ctx, args.person, id);
+    return id;
   },
 });
+
+/** What a model's history says of a model that runs its own code: once, as it is cloned. */
+export const TOLD_OF_OWN_CODE =
+  "This model runs its own code, written by whoever published it, on your GPU in your Hugging Face account. You were told before it was cloned, and you accepted.";
+
+async function toldOfOwnCode(ctx: MutationCtx, person: string, model: Id<"models">) {
+  await ctx.db.insert("lines", { person, model, by: "job", text: TOLD_OF_OWN_CODE });
+}
 
 /** Says, in a sentence, how the fetching of a model stands. */
 export const tell = serverMutation({

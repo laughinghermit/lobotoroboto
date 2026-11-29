@@ -126,8 +126,9 @@ reads this file through `CLAUDE.md`.
   never has to leave their agent. Whatever the window shows can be asked for and answered
   through a tool. The only exceptions are what these rules keep for the person in the
   window (see "The window").
-- It is for language models only, for now: any language model that the standard library
-  opens from safetensors with no code of the model's own, not a list of families. The
+- It is for language models only, for now: any language model that LoRA can fine-tune and
+  that the standard library opens from safetensors, by its own class or, where it has none,
+  by the model's own code (see "Models and data"), not a list of families. The
   engine finds where a model's layers are, and what writes into its stream, from the model
   itself. A model it cannot read that way is refused with a sentence that says why. That
   takes in plain transformers, mixtures of experts, and hybrids of full and linear
@@ -176,8 +177,15 @@ reads this file through `CLAUDE.md`.
 
 ### Models and data
 
-- Models come from the Hugging Face Hub, in safetensors only. No uploads. No code from a
-  model's own repository is ever run.
+- Models come from the Hugging Face Hub, in safetensors only. No uploads.
+- A model that only its own code opens (the library has no class of its own for it) is
+  opened with that code, like any other model (the owner's decision, 2026-11-29). That code
+  is written by whoever published the model and is not reviewed: it runs in the person's GPU
+  job, with what that job can reach, their Hugging Face access included. Before it is cloned
+  the person is told so and asked whether they accept (`examine`, `runs_own_code`); only then
+  is its code fetched and run, and the model's history says so. A model the library opens by
+  its own class is opened without its code, as before. Never run a model's own code from the
+  Hub on this laptop, in tests or otherwise: tests use a tiny model written here.
 - The data a model is trained on comes from the Hub too, by name, never as a file sent to
   LobotoRoboto.
 - Public models are opened. Where the engine runs in the person's own account, gated

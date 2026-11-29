@@ -347,12 +347,12 @@ describe("what a job of a change of a kind may stage", () => {
     ).toBe("waits");
   });
 
-  it("takes as many tensors as a change of how a model of 32 layers refuses, and up to 512", async () => {
+  it("takes as many tensors as a change of how a model of 32 layers refuses, and up to 1,024", async () => {
     const world = await begun();
     const { server, model } = world;
     const { method } = await running(world, LESS);
     await server.mutation(api.methods.made, { person: "ada", method, run: RUN, made: REFUSED });
-    const all = Array.from({ length: 256 }, (_, layer) => [
+    const all = Array.from({ length: 512 }, (_, layer) => [
       tensor(writer(layer)),
       tensor(writer(layer, "self_attn.o_proj")),
     ]).flat();
@@ -366,18 +366,18 @@ describe("what a job of a change of a kind may stage", () => {
         checked: QUICK,
       });
     await expect(stage([...all, tensor("model.embed_tokens.weight")])).rejects.toThrow(
-      "A change touches at most 512 tensors.",
+      "A change touches at most 1024 tensors.",
     );
     expect(await stage(all)).toBe("waits");
     expect((await server.query(api.table.onFor, { person: "ada", model }))?.tensors).toHaveLength(
-      512,
+      1024,
     );
-    // And the question to keep them is not too much to show whole: each of the 512 is named
-    // in it, by what it was and what it would be.
+    // And the question to keep them is not too much to show whole: each of the 1,024 is
+    // named in it, by what it was and what it would be.
     await fullCheckUp(world, "check-0001");
     const keep = await world.ada.mutation(api.requests.askKeep, { model });
     const shown = JSON.parse((await world.ada.query(api.requests.one, { request: keep })).shown);
-    expect(shown.staged).toHaveLength(512);
+    expect(shown.staged).toHaveLength(1024);
   });
 });
 

@@ -5,11 +5,13 @@ import { look } from "@lobotoroboto/tools";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { EngineRefused } from "./engine";
 import {
+  CODE,
   familyOf,
   isFlat,
   layersOf,
   lookOnTheHub,
   MORE_THAN_TEXT,
+  needsOwnCode,
   OTHER_PARTS,
   pullRequestTarget,
   QUANTIZED_NOT_STORED_BACK,
@@ -181,6 +183,55 @@ describe("the app's look at a model on the Hub", () => {
     expect(await lookOnTheHub(SMOL)).toMatchObject({ family: "llama", why_not: null });
     onTheHub({ tags: ["transformers", "custom_code"] });
     expect(await lookOnTheHub(SMOL)).toMatchObject({ family: "llama", why_not: null });
+  });
+
+  it("says what the person is told of a model only its own code opens, and reads its code", async () => {
+    const withCode = [
+      ...SMOL_FILES,
+      { path: "modeling_mine.py", size: 900 },
+      { path: "configuration_mine.py", size: 300 },
+      { path: "nested/more.py", size: 10 },
+      { path: "mine.cpython-312.pyc", size: 10 },
+    ];
+    const own = {
+      model_type: "mine-made-up",
+      architectures: ["MineForCausalLM"],
+      auto_map: { AutoModelForCausalLM: "modeling_mine.MineForCausalLM" },
+      num_hidden_layers: 4,
+    };
+    onTheHub({ config: own }, withCode);
+    vi.mocked(hub.downloadFile).mockResolvedValue(new Blob([JSON.stringify(own)]));
+    const seen = look.parse(await lookOnTheHub(SMOL));
+    expect(seen).toMatchObject({ family: "mine-made-up", why_not: null });
+    expect(seen.runs_own_code).toBe(SAID.ownCode);
+    expect(seen.files.map((file) => file.path)).toEqual(
+      expect.arrayContaining(["configuration_mine.py", "modeling_mine.py"]),
+    );
+    expect(seen.files.map((file) => file.path)).not.toContain("nested/more.py");
+    expect(seen.files.map((file) => file.path)).not.toContain("mine.cpython-312.pyc");
+
+    // A model the library opens with a class of its own is never told of, whatever code it
+    // names, and none of its code is read.
+    const library = { ...own, model_type: "llama", architectures: ["LlamaForCausalLM"] };
+    onTheHub({ config: library }, withCode);
+    vi.mocked(hub.downloadFile).mockResolvedValue(new Blob([JSON.stringify(library)]));
+    const plain = await lookOnTheHub(SMOL);
+    expect(plain.runs_own_code).toBeUndefined();
+    expect(plain.files.some((file) => file.path.endsWith(".py"))).toBe(false);
+  });
+
+  it("judges whether only a model's own code opens it as the engine does, and leaves the rest to the engine", async () => {
+    const map = { auto_map: { AutoModel: "x.Y" } };
+    expect(needsOwnCode({ model_type: "llama", ...map })).toBe(false);
+    expect(needsOwnCode({ model_type: "phi3", architectures: ["Phi3ForCausalLM"], ...map })).toBe(
+      false,
+    );
+    expect(needsOwnCode({ model_type: "made-up-kind", ...map })).toBe(true);
+    expect(needsOwnCode({ model_type: "llama", architectures: ["MineForCausalLM"], ...map })).toBe(
+      true,
+    );
+    expect(needsOwnCode({ model_type: "made-up-kind" })).toBe(false);
+    expect(needsOwnCode(null)).toBe(false);
 
     // A kind the app cannot judge is left to the engine: nothing is said against it.
     onTheHub({ config: { model_type: "mamba" } });
@@ -492,6 +543,9 @@ describe("the app's look and the engine's own", () => {
     // Python matches the whole name; here the same is said with ^ and $.
     expect(weights).toBeDefined();
     expect(WEIGHTS.source).toBe(`^(?:${weights})$`);
+    const code = /^CODE = re\.compile\(r"([^"]+)"\)/m.exec(hubPy)?.[1];
+    expect(code).toBeDefined();
+    expect(CODE.source).toBe(`^(?:${code})$`);
   });
 
   it("say the same of a model that also reads images or sound", () => {
@@ -515,7 +569,17 @@ describe("the app's look and the engine's own", () => {
         model_type: "kimi_k25",
         quantization_config: { quant_method: "compressed-tensors" },
       }),
-    ).toEqual({ why: SAID.quantized("compressed-tensors") });
+    ).toEqual({ why: SAID.compressedFormat("none") });
+    // Packed in whole numbers, as Kimi K2.5 is: opened, fine-tuned on its plain weights.
+    expect(
+      familyOf({
+        model_type: "kimi_k25",
+        quantization_config: { quant_method: "compressed-tensors", format: "pack-quantized" },
+      }),
+    ).toEqual({ family: "kimi_k25" });
+    expect(
+      familyOf({ model_type: "x", quantization_config: { quant_method: "modelopt" } }),
+    ).toEqual({ why: SAID.quantized("modelopt") });
     // Stored as mxfp4, it is opened, and fine-tuned on its weights stored plainly.
     expect(
       familyOf({ model_type: "gpt_oss", quantization_config: { quant_method: "mxfp4" } }),
@@ -526,7 +590,23 @@ describe("the app's look and the engine's own", () => {
         vision_config: {},
         text_config: { model_type: "qwen3_5_text", quantization_config: { quant_method: "fp8" } },
       }),
-    ).toEqual({ why: SAID.quantizedWhole });
+    ).toEqual({ family: "qwen3_5_text", alone: true });
+    // A whole model whose language model names no kind of its own (MiniMax-M3): opened
+    // whole, by the library's own class for it, and fine-tuned on text.
+    expect(
+      familyOf({
+        model_type: "minimax_m3_vl",
+        vision_config: {},
+        text_config: { num_hidden_layers: 60 },
+      }),
+    ).toEqual({ family: "minimax_m3_vl", alone: true });
+    expect(
+      layersOf({
+        model_type: "minimax_m3_vl",
+        vision_config: {},
+        text_config: { num_hidden_layers: 60 },
+      }),
+    ).toBe(60);
     // Stored as fp8, it is opened: each change is stored back in fp8.
     expect(familyOf({ model_type: "qwen3", quantization_config: { quant_method: "fp8" } })).toEqual(
       { family: "qwen3" },
@@ -536,7 +616,13 @@ describe("the app's look and the engine's own", () => {
         model_type: "deepseek_v4",
         quantization_config: { quant_method: "fp8", expert_dtype: "fp4" },
       }),
-    ).toEqual({ why: SAID.fourBitExperts });
+    ).toEqual({ family: "deepseek_v4" });
+    expect(
+      familyOf({
+        model_type: "deepseek_v4",
+        quantization_config: { quant_method: "fp8", expert_dtype: "fp2" },
+      }),
+    ).toEqual({ why: SAID.expertsAs("fp2") });
     expect(
       familyOf({ model_type: "qwen3", quantization_config: { quant_method: "fp8", fmt: "e5m2" } }),
     ).toEqual({ why: SAID.fp8Kind("e5m2") });
@@ -572,8 +658,8 @@ describe("the app's look and the engine's own", () => {
     expect(said).toContain('f"Hugging Face did not name a revision for {repo}."');
     expect(said).toContain(SAID.notOnlyText("{kind}"));
     expect(said).toContain(SAID.quantized("{method}"));
-    expect(said).toContain(SAID.quantizedWhole);
-    expect(said).toContain(SAID.fourBitExperts);
+    expect(said).toContain(SAID.expertsAs("{experts}"));
+    expect(said).toContain(SAID.compressedFormat("{named}"));
     expect(said).toContain(SAID.fp8Kind("{said.get('fmt')}"));
   });
 });

@@ -1,7 +1,9 @@
 """Opening a language model from the store.
 
-Nothing from a model's own repository is run. The weights are read from safetensors only,
-by the standard library's own class for the model's family. Every file is first checked,
+The weights are read from safetensors only, by the standard library's own class for the
+model's family. Where the library has no class of its own for a model and the model names
+code of its own, that code opens it: only where its code files are among the records, which
+they are once the person was told and accepted (`hub.fetch`). Every file is first checked,
 byte for byte, against the records.
 
 An open model computes on a GPU where this computer has one, and on its processor
@@ -30,7 +32,13 @@ from transformers import (
 from transformers.utils import logging as library_logging
 
 from lobotoroboto_engine.language import mixture, parts, quantized, tensors, whole
-from lobotoroboto_engine.language.families import family_of, layers_of, read_config
+from lobotoroboto_engine.language.families import (
+    OWN_CODE,
+    family_of,
+    layers_of,
+    needs_own_code,
+    read_config,
+)
 from lobotoroboto_engine.language.mixture import Piece
 from lobotoroboto_engine.language.quantized import Storage
 from lobotoroboto_engine.language.tensors import Changed, Overlay
@@ -38,7 +46,7 @@ from lobotoroboto_engine.refusal import Refused
 from lobotoroboto_engine.store import FileRecord, LocalStore, check_files
 
 # The two families first measured keep their own classes. Every other family is opened by
-# the class the library itself names for its kind, never by one of the model's own.
+# the class the library itself names for its kind, or, where it has none, by the model's own.
 _CLASSES: dict[str, Any] = {"llama": LlamaForCausalLM, "qwen2": Qwen2ForCausalLM}
 _ANY: Any = AutoModelForCausalLM
 _TOKENIZERS: Any = AutoTokenizer
@@ -137,35 +145,20 @@ def open_model(
     check_files(folder, files)
     said = read_config(folder)
     family = family_of(said)
+    own_code = _own_code(said, files)
     headers = _headers(folder, files)
     storage = quantized.storage_of(
         folder, files, said, headers, lambda names: tensors.originals(folder, files, names)
     )
     stored_as = stored_format(folder, files, storage)
 
-    in_whole = whole.text_kind(said) is not None
-    if in_whole:
-        # A model that also reads images: its language model alone, and nothing else of it.
-        model, loading = whole.load(folder, whole.inside(folder), compute)
-        whole.refuse_unread(loading)
-    else:
-        loader = _CLASSES.get(family, _ANY)
-        model, loading = loader.from_pretrained(
-            folder,
-            trust_remote_code=False,  # said every time: left unsaid, the library may stop
-            use_safetensors=True,
-            local_files_only=True,
-            dtype=compute,
-            output_loading_info=True,
-            # A model stored quantized is unpacked into plain numbers as it opens.
-            quantization_config=quantized.loading(said),
-        )
+    model, loading, in_whole, whole_opened = _loaded(folder, said, family, own_code, compute)
     _refuse_unloaded(loading)
     _refuse_still_quantized(model)
     held = list(headers)
     names = parts.file_names(model, held)
     pieces: dict[str, tuple[Piece, ...]] = {}
-    if in_whole or mixture.has_experts(model):
+    if in_whole or whole_opened or mixture.has_experts(model):
         # The library keeps some tensors under other names than the files, or as one where
         # the files hold many, as it does a mixture's experts.
         renamed, pieces = mixture.converted(model, held, names)
@@ -193,7 +186,7 @@ def open_model(
         ) from error
     model.eval()
     model.requires_grad_(False)
-    tokenizer = _tokenizer_of(folder)
+    tokenizer = _tokenizer_of(folder, own_code=own_code)
     longest = _longest(model, tokenizer)
     return Opened(
         repo=repo,
@@ -216,6 +209,50 @@ def open_model(
         held=frozenset(held),
         frozen=quantized.not_stored_back(said),
     )
+
+
+def _loaded(
+    folder: Path,
+    said: Mapping[str, object],
+    family: str,
+    own_code: bool,
+    compute: torch.dtype,
+) -> tuple[Any, Any, bool, bool]:
+    """The model as the library opens it, what it says of the loading, and whether it is the
+    language model of a model that also reads images opened alone, or such a model opened
+    whole. A model its own code opens is opened whole by that code, whatever else it reads."""
+    quantization = quantized.loading(said)
+    if not own_code and whole.opened_whole(said):
+        # A model that also reads images whose language model the library cannot open
+        # alone: the whole model, by the library's own class for it, fine-tuned on text.
+        model, loading = whole.load_whole(folder, compute, quantization)
+        return model, loading, False, True
+    if not own_code and whole.text_kind(said) is not None:
+        # A model that also reads images: its language model alone, and nothing else of it;
+        # or, where the library cannot read that alone out of its files, the whole model.
+        try:
+            model, loading = whole.load(folder, whole.inside(folder), compute, quantization)
+            whole.refuse_unread(loading)
+        except Refused:
+            if not whole.reads_whole(said):
+                raise
+            model, loading = whole.load_whole(folder, compute, quantization)
+            return model, loading, False, True
+        return model, loading, True, False
+    loader = _ANY if own_code else _CLASSES.get(family, _ANY)
+    model, loading = loader.from_pretrained(
+        folder,
+        # Said every time: left unsaid, the library may stop to ask. True only for a model
+        # only its own code opens, whose code the person accepted.
+        trust_remote_code=own_code,
+        use_safetensors=True,
+        local_files_only=True,
+        dtype=compute,
+        output_loading_info=True,
+        # A model stored quantized is unpacked into plain numbers as it opens.
+        quantization_config=quantization,
+    )
+    return model, loading, False, False
 
 
 # The most tokens the engine reads at once into a model that names no limit of its own.
@@ -427,7 +464,10 @@ def stored_format(folder: Path, files: Sequence[FileRecord], storage: Storage | 
         if record.path.endswith(".safetensors"):
             for name, entry in read_header(folder / record.path).items():
                 if storage is not None and (
-                    name in storage.scales or storage.is_scale(name) is not None
+                    name in storage.scales
+                    or storage.is_scale(name) is not None
+                    # The scales of an expert packed in four bits (`quantized.four_bit_experts`).
+                    or str(storage.formats.get(name.removesuffix("_scale_inv"))).startswith("I")
                 ):
                     continue
                 kind = str(entry.get("dtype"))
@@ -441,28 +481,54 @@ def stored_format(folder: Path, files: Sequence[FileRecord], storage: Storage | 
     return formats.most_common(1)[0][0]
 
 
-def _tokenizer_of(folder: Path) -> Any:
-    """The model's tokenizer, by the library's own class for it. One that only code of the
-    model's own could build is refused: that code is never run."""
+def _tokenizer_of(folder: Path, *, own_code: bool = False) -> Any:
+    """The model's tokenizer, by the library's own class for it, or by the model's own code
+    for a model that code opens. One that only code of the model's own could build, of a
+    model the library opens itself, is refused: no code of that model was fetched."""
     try:
-        return _TOKENIZERS.from_pretrained(folder, local_files_only=True, trust_remote_code=False)
+        return _TOKENIZERS.from_pretrained(
+            folder, local_files_only=True, trust_remote_code=own_code
+        )
     except ValueError as error:
         if "trust_remote_code" in str(error):
             raise Refused(
-                "This model's tokenizer needs code from its own repository to run. "
-                "lobotoroboto never runs such code."
+                "This model's tokenizer needs code from its own repository, and the model "
+                "itself does not: LobotoRoboto runs a model's own code only where the "
+                "model needs it to open."
             ) from error
         raise
 
 
+def names_code(files: Sequence[FileRecord]) -> bool:
+    """Whether the records name a file of the model's own code."""
+    return any(record.path.endswith(".py") for record in files)
+
+
+def _own_code(said: Mapping[str, object], files: Sequence[FileRecord]) -> bool:
+    """Whether the model is opened by its own code: where only that code opens it, and its
+    code files are among the records. A model only its own code opens, with none of it in
+    the records, is refused with what the person is told; records that name code of a
+    model the library opens itself are refused as code that is not needed."""
+    needed = needs_own_code(said)
+    named = names_code(files)
+    if needed and not named:
+        raise Refused(OWN_CODE)
+    if named and not needed:
+        raise Refused(
+            "The records name a file of code, and the standard library opens this model "
+            "with a class of its own: a model's own code is run only where it needs it."
+        )
+    return needed
+
+
 def _refuse_code(files: Sequence[FileRecord]) -> None:
-    """Refuses records that name a file of code: nothing of a model's own code is ever
-    put where the library could read it."""
+    """Refuses records that name compiled code: nothing compiled is ever put where the
+    library could read it. A model's own code is in Python only (`_own_code`)."""
     for record in files:
-        if record.path.endswith((".py", ".pyc", ".so")):
+        if record.path.endswith((".pyc", ".so")):
             raise Refused(
-                f"The records name {record.path}, a file of code. lobotoroboto never runs, "
-                "or even opens, code from a model's own repository."
+                f"The records name {record.path}, compiled code. LobotoRoboto never opens "
+                "compiled code from a model's repository."
             )
 
 

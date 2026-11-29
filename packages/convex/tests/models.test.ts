@@ -1,5 +1,6 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, onTestFinished as onExit } from "vitest";
 import { api } from "../convex/_generated/api";
+import { TOLD_OF_OWN_CODE } from "../convex/models";
 import { asPerson, asServer, world } from "./world";
 
 const smol = {
@@ -56,6 +57,38 @@ describe("a model, as the records have it", () => {
     expect(second).toBe(first);
     const other = await server.mutation(api.models.begin, { person: "bob", ...smol });
     expect(other).not.toBe(first);
+  });
+
+  it("says once in its history that a model runs its own code, which the person accepted", async () => {
+    const deployment = world();
+    const server = asServer(deployment);
+    const ada = asPerson(deployment, "ada");
+    const { OWN_CODE_ONLY_IN_YOUR_ACCOUNT } = await import("../convex/place");
+    const was = process.env.ENGINE_ON;
+    // Never on a computer's own engine: its code would run on that computer.
+    Reflect.deleteProperty(process.env, "ENGINE_ON");
+    await expect(
+      server.mutation(api.models.begin, { person: "ada", ...smol, runsOwnCode: true }),
+    ).rejects.toThrow(OWN_CODE_ONLY_IN_YOUR_ACCOUNT);
+    process.env.ENGINE_ON = "huggingface";
+    onExit(() => {
+      if (was === undefined) Reflect.deleteProperty(process.env, "ENGINE_ON");
+      else process.env.ENGINE_ON = was;
+    });
+    const own = await server.mutation(api.models.begin, {
+      person: "ada",
+      ...smol,
+      runsOwnCode: true,
+    });
+    await server.mutation(api.models.begin, { person: "ada", ...smol, runsOwnCode: true });
+    const lines = (await ada.query(api.models.one, { model: own })).lines;
+    expect(lines.map((line: { text: string }) => line.text)).toEqual([TOLD_OF_OWN_CODE]);
+    expect(TOLD_OF_OWN_CODE).toContain("on your GPU");
+    // A model the library opens itself says nothing of the kind.
+    const plain = await server.mutation(api.models.begin, { person: "bob", ...smol });
+    expect(
+      (await asPerson(deployment, "bob").query(api.models.one, { model: plain })).lines,
+    ).toEqual([]);
   });
 
   it("holds how many layers it has only where it was told, and never guesses", async () => {

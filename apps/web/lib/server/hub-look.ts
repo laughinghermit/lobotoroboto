@@ -33,6 +33,7 @@ import {
 } from "@lobotoroboto/tools";
 import { ConvexError } from "convex/values";
 import { EngineRefused } from "./engine";
+import KINDS from "./library-kinds.json";
 
 /** The only files of a model that are ever read. The weights are `model.safetensors`, or its parts. */
 export const SMALL = [
@@ -51,6 +52,20 @@ export const SMALL = [
 /** The weights, named as the library names them or as Qwen 3.5's own repositories do. */
 export const WEIGHTS =
   /^(?:model(-\d{5,6}-of-\d{5,6})?\.safetensors|model\.safetensors-\d{5,6}-of-\d{5,6}\.safetensors)$/;
+/**
+ * A model's own code: a file of Python at the top of its repository (`CODE` in hub.py).
+ * Read only for a model that only its own code opens.
+ */
+export const CODE = /^(?:[A-Za-z0-9_][A-Za-z0-9_.-]*\.py)$/;
+/**
+ * A file of weights a model's index names, at the top of its repository, whatever it is
+ * called (`INDEXED` in hub.py), as Apertus 1.5's are.
+ */
+export const INDEXED = /^(?:[A-Za-z0-9_][A-Za-z0-9_.-]*\.safetensors)$/;
+/** A model's index: which file holds each of its tensors. */
+const INDEX = "model.safetensors.index.json";
+/** The largest index that is read: a model of a trillion parameters has one of a few MB. */
+const LARGEST_INDEX = 50 * 1024 * 1024;
 /** A file's hash as the Hub records it. */
 const SHA256 = /^[0-9a-f]{64}$/;
 /** What a model's configuration names when it reads more than text, as the engine reads it. */
@@ -84,10 +99,14 @@ export const SAID = {
     `No model named ${repo} was found on Hugging Face that your sign-in may read. ${PRIVATE_AGAIN}`,
   noSafetensors: "This model's weights are not in safetensors, so it is not opened.",
   noConfiguration: "This model has no configuration file, so it cannot be opened.",
-  /** Said by the engine of a model that only code of its own could open: never by the app,
-   * which cannot know whether the library has a class of its own for it. */
+  /**
+   * What the person is told of a model only its own code opens, and asked to accept, before
+   * that code runs (`OWN_CODE` in families.py).
+   */
   ownCode:
-    "This model needs code from its own repository to run. lobotoroboto never runs such code.",
+    "This model runs its own code: code written by whoever published it, which LobotoRoboto " +
+    "does not review. It would run on your GPU, in your own Hugging Face account, with " +
+    "access to that account. Tell the person, and ask whether they accept.",
   notFound: (repo: string) => `No public model named ${repo} was found on Hugging Face.`,
   noAnswer: (repo: string) => `Hugging Face did not answer for ${repo}. Try again later.`,
   noRevision: (repo: string) => `Hugging Face did not name a revision for ${repo}.`,
@@ -98,16 +117,14 @@ export const SAID = {
   noKind: "This model's configuration does not say what kind of model it is.",
   quantized: (method: string) =>
     `This model's weights are stored quantized (${method}). LobotoRoboto changes weights ` +
-    "stored as bf16, f16 or f32, or quantized as fp8 or mxfp4: a copy of the model in one " +
-    "of those can be opened.",
-  /** A model that also reads images, stored as fp8: its language model is not opened alone. */
-  quantizedWhole:
-    "This model also reads images, and its weights are stored quantized (fp8). LobotoRoboto " +
-    "opens the language model inside such a model alone only where its weights are stored " +
-    "as bf16, f16 or f32.",
-  fourBitExperts:
-    "This model's experts are stored quantized in four bits inside fp8. LobotoRoboto changes " +
-    "weights stored as bf16, f16 or f32, or quantized as fp8 throughout.",
+    "stored as bf16, f16 or f32, or quantized as fp8, mxfp4 or compressed-tensors (packed): " +
+    "a copy of the model in one of those can be opened.",
+  compressedFormat: (format: string) =>
+    `This model's weights are stored as compressed-tensors in the format ${format}. ` +
+    "LobotoRoboto opens compressed-tensors packed in whole numbers (pack-quantized) only.",
+  expertsAs: (experts: string) =>
+    `This model's experts are stored quantized as ${experts} inside fp8. LobotoRoboto opens ` +
+    "experts stored as fp8, or packed in four bits (fp4).",
   fp8Kind: (kind: string) =>
     `This model's weights are stored as fp8 of the kind ${kind}. LobotoRoboto opens fp8 ` +
     "weights of the kind e4m3 only.",
@@ -130,12 +147,12 @@ export function textKind(config: Record<string, unknown>): string | null {
 }
 
 /** The ways of storing quantized that the engine opens (`OPENED` in quantized.py). */
-export const QUANTIZED_OPENED = ["fp8", "mxfp4"];
+export const QUANTIZED_OPENED = ["fp8", "mxfp4", "compressed-tensors"];
 /**
  * Of those, the ways a change is not stored back into: such a model is fine-tuned on its
  * weights stored plainly only (`NOT_STORED_BACK` in quantized.py).
  */
-export const QUANTIZED_NOT_STORED_BACK = ["mxfp4"];
+export const QUANTIZED_NOT_STORED_BACK = ["mxfp4", "compressed-tensors"];
 
 /**
  * Whether a whole model's configuration writes its language model's at the top, with no
@@ -189,8 +206,12 @@ function quantizedWhy(config: Record<string, unknown>): string | null {
   const found = quantization(config);
   if (found === null) return null;
   if (!QUANTIZED_OPENED.includes(found.method)) return SAID.quantized(found.method);
+  if (found.method === "compressed-tensors" && found.said.format !== "pack-quantized") {
+    return SAID.compressedFormat(String(found.said.format ?? "none"));
+  }
   if (QUANTIZED_NOT_STORED_BACK.includes(found.method)) return null;
-  if ((found.said.expert_dtype ?? "fp8") !== "fp8") return SAID.fourBitExperts;
+  const experts = String(found.said.expert_dtype ?? config.expert_dtype ?? "fp8");
+  if (experts !== "fp8" && experts !== "fp4") return SAID.expertsAs(experts);
   const kind = found.said.fmt ?? "e4m3";
   if (kind !== "e4m3") return SAID.fp8Kind(String(kind));
   return null;
@@ -213,15 +234,64 @@ export function familyOf(
   // A model that also reads images or sound: its language model is opened alone where the
   // library has a class that writes text for it, which only the engine can say.
   const inside = textKind(config);
-  if (inside !== null && quantizedAs(config) !== null) return { why: SAID.quantizedWhole };
   if (config.is_encoder_decoder !== true && inside !== null) {
     return { family: inside, alone: true };
   }
   if (isFlat(config)) return { family: kind, alone: true };
+  if (readsWhole(config)) return { family: kind, alone: true };
   if (config.is_encoder_decoder === true || MORE_THAN_TEXT.some((key) => key in config)) {
     return { why: SAID.notOnlyText(kind) };
   }
   return { family: kind };
+}
+
+/**
+ * Whether only a model's own code opens it: its configuration names code of its own
+ * (`auto_map`), and the standard library has no class of its own that opens it, judged as
+ * the engine judges it (`needs_own_code` in families.py), from the library's own tables
+ * (library-kinds.json, held equal to the pinned library's by the engine's tests).
+ */
+export function needsOwnCode(config: Record<string, unknown> | null): boolean {
+  if (config === null || !("auto_map" in config)) return false;
+  if (quantizedWhy(config) !== null) return false;
+  const kind = config.model_type;
+  if (typeof kind !== "string" || kind === "") return false;
+  const inside = textKind(config);
+  const causal = KINDS.causal as Record<string, string>;
+  if (config.is_encoder_decoder !== true && inside !== null) {
+    const writes =
+      inside in causal ||
+      (KINDS.image_text_to_text.includes(kind) && KINDS.base.includes(inside)) ||
+      // Where the library writes text with the whole model, it is opened whole.
+      readsWhole(config);
+    return !writes;
+  }
+  if (config.is_encoder_decoder === true || MORE_THAN_TEXT.some((key) => key in config)) {
+    return false;
+  }
+  const known = causal[kind];
+  if (known === undefined) return true;
+  const named = config.architectures;
+  return Array.isArray(named) && named.length > 0 && !named.includes(known);
+}
+
+/**
+ * Whether a model that also reads images is opened whole and fine-tuned on text, where its
+ * language model's configuration is held apart but names no kind of its own (`reads_whole`
+ * and `opened_whole` in whole.py): the library writes text with the whole model.
+ */
+export function readsWhole(config: Record<string, unknown>): boolean {
+  const kind = config.model_type;
+  const text = config.text_config;
+  return (
+    typeof kind === "string" &&
+    KINDS.image_text_to_text.includes(kind) &&
+    config.is_encoder_decoder !== true &&
+    typeof text === "object" &&
+    text !== null &&
+    !Array.isArray(text) &&
+    "num_hidden_layers" in text
+  );
 }
 
 /** Who may read a model, as the Hub says it. A private model is its owner's, gated or not. */
@@ -246,7 +316,7 @@ export function layersOf(config: Record<string, unknown>): number | null {
   }
   // A model that also reads images says it of its language model, which is what is opened.
   const inside = config.text_config;
-  if (textKind(config) !== null && typeof inside === "object" && inside !== null) {
+  if (OTHER_PARTS.some((key) => key in config) && typeof inside === "object" && inside !== null) {
     return layersOf(inside as Record<string, unknown>);
   }
   return null;
@@ -283,6 +353,37 @@ async function configOnTheHub(
 }
 
 /**
+ * The files of weights a model's index names, read as plain data: nothing where it
+ * cannot be read (`indexed_in` in hub.py). Only its names are kept.
+ */
+async function indexOnTheHub(
+  repo: string,
+  revision: string,
+  size: number,
+  token: string | null,
+): Promise<Set<string>> {
+  if (size > LARGEST_INDEX) return new Set();
+  try {
+    const file = await downloadFile({
+      repo: { type: "model", name: repo },
+      path: INDEX,
+      revision,
+      ...(token === null ? {} : { accessToken: token }),
+    });
+    const said: unknown = file ? JSON.parse(await file.text()) : null;
+    const map =
+      typeof said === "object" && said !== null
+        ? (said as { weight_map?: unknown }).weight_map
+        : null;
+    if (typeof map !== "object" || map === null) return new Set();
+    return new Set(Object.values(map as Record<string, unknown>).map(String));
+  } catch {
+    // The token is never said: not in a sentence, and not in an error.
+    return new Set();
+  }
+}
+
+/**
  * Whether the person's own token is let into a gated model: whether its makers granted
  * them access. The Hub says it by answering a request for one of its files: as it is, or
  * with a refusal (401 or 403). Only the answer's status is read: nothing is fetched.
@@ -314,6 +415,10 @@ export async function lookOnTheHub(repo: string, token: string | null = null): P
   const asWho = token === null ? {} : { accessToken: token };
   let info: Awaited<ReturnType<typeof asked>>;
   const files: Look["files"] = [];
+  // Its code files, read only where only its own code opens it.
+  const code: Look["files"] = [];
+  // Files of weights named otherwise, read only where its index names them.
+  const named: Look["files"] = [];
   let granted = true;
   // To whoever was not let into a gated model, the Hub shows a file's hash as stars.
   let hidden = false;
@@ -327,10 +432,14 @@ export async function lookOnTheHub(repo: string, token: string | null = null): P
       ...asWho,
     })) {
       if (entry.type !== "file") continue;
-      if (!SMALL.includes(entry.path) && !WEIGHTS.test(entry.path)) continue;
+      const isCode = CODE.test(entry.path);
+      const isNamed = !WEIGHTS.test(entry.path) && INDEXED.test(entry.path);
+      if (!SMALL.includes(entry.path) && !WEIGHTS.test(entry.path) && !isCode && !isNamed) {
+        continue;
+      }
       const hash = entry.lfs?.oid ?? null;
       if (hash !== null && !SHA256.test(hash)) hidden = true;
-      files.push({
+      (isCode ? code : isNamed ? named : files).push({
         path: entry.path,
         size: entry.lfs?.size ?? entry.size,
         // The Hub records a sha256 for large files only, and git's own name for every file.
@@ -340,6 +449,11 @@ export async function lookOnTheHub(repo: string, token: string | null = null): P
     }
     if (token !== null && accessOnTheHub(info) === "gated") {
       granted = await letIn(repo, info.sha, token);
+    }
+    const index = files.find((file) => file.path === INDEX);
+    if (named.length > 0 && index !== undefined && granted && !hidden) {
+      const indexed = await indexOnTheHub(repo, info.sha, index.size, token);
+      files.push(...named.filter((file) => indexed.has(file.path)));
     }
   } catch (error) {
     if (error instanceof EngineRefused) throw error;
@@ -361,8 +475,9 @@ export async function lookOnTheHub(repo: string, token: string | null = null): P
   // Without the person's token, whether they are let into a gated model is not known.
   if (gated && token === null) whyNot = SAID.gatedSignIn;
   else if ((gated && !granted) || hidden) whyNot = SAID.notLetIn;
-  else if (!files.some((file) => WEIGHTS.test(file.path))) whyNot = SAID.noSafetensors;
-  else if (!files.some((file) => file.path === "config.json")) whyNot = SAID.noConfiguration;
+  else if (!files.some((file) => file.path.endsWith(".safetensors"))) {
+    whyNot = SAID.noSafetensors;
+  } else if (!files.some((file) => file.path === "config.json")) whyNot = SAID.noConfiguration;
   else {
     const judged = familyOf(config);
     if ("family" in judged) {
@@ -383,6 +498,16 @@ export async function lookOnTheHub(repo: string, token: string | null = null): P
     alone = true;
   }
   if (written !== null && isFlat(written)) alone = true;
+  // A model only its own code opens: its own code opens it whole, and the person is told
+  // before it runs. Its code files are read with it.
+  const judged = written ?? config;
+  const ownCode = whyNot === null && needsOwnCode(judged);
+  if (ownCode) {
+    const kind = judged?.model_type;
+    if (typeof kind === "string") family = kind;
+    alone = false;
+    files.push(...code);
+  }
   const layers = written === null ? null : layersOf(written);
   const license = (info.cardData as { license?: unknown } | undefined)?.license;
   const total = (info.safetensors as { total?: unknown } | undefined)?.total;
@@ -401,6 +526,7 @@ export async function lookOnTheHub(repo: string, token: string | null = null): P
     access,
     layers,
     ...(alone ? { language_model_only: SAID.languageModelOnly } : {}),
+    ...(ownCode ? { runs_own_code: SAID.ownCode } : {}),
   });
 }
 

@@ -10,6 +10,10 @@ dependencies = [
     # it only unpacks the weights into plain numbers (FineGrainedFP8HfQuantizer). The engine
     # never imports it itself.
     "accelerate==1.16.0",
+    # The library opens a model stored as compressed-tensors (Kimi K2.5's experts, packed
+    # in four bits) only where this package is installed, and unpacks it into plain numbers
+    # with it. The engine imports it only in its tests, to pack a tiny model the same way.
+    "compressed-tensors==0.20.1",
     "fastapi==0.165.0",
     "huggingface-hub==2.5.0",
     "numpy==2.5.5",

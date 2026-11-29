@@ -9,6 +9,12 @@ exercise the machinery.
 from __future__ import annotations
 
 import os
+import tempfile
+
+# Where the library keeps a copy of a model's own code once it runs it: in a folder of the
+# tests' own, never in this computer's cache. Set before the library is first imported.
+os.environ["HF_MODULES_CACHE"] = tempfile.mkdtemp(prefix="lobotoroboto-modules-")
+
 import shutil
 from collections.abc import Callable
 from dataclasses import dataclass

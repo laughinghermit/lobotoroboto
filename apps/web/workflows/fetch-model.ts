@@ -23,7 +23,15 @@ import {
 import { personsToken } from "@/lib/server/hub";
 import { untilUp } from "./until-up";
 
-export type FetchModel = { person: string; model: string; repo: string; revision: string };
+export type FetchModel = {
+  person: string;
+  model: string;
+  repo: string;
+  revision: string;
+  // A model only its own code opens, which the person was told of and accepted: the
+  // engine then fetches its code with it, and refuses it otherwise.
+  runsOwnCode?: true;
+};
 
 async function copyAndCheck(job: FetchModel): Promise<"done" | Starting> {
   "use step";
@@ -37,7 +45,11 @@ async function copyAndCheck(job: FetchModel): Promise<"done" | Starting> {
     const result = await callEngineOrStarting(
       { person: job.person, model: job.model },
       "/fetch",
-      { repo: job.repo, revision: job.revision },
+      {
+        repo: job.repo,
+        revision: job.revision,
+        ...(job.runsOwnCode ? { runs_own_code: true } : {}),
+      },
       fetched,
       {
         ...(token === null ? {} : { hubToken: token }),

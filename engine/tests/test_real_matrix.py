@@ -84,13 +84,17 @@ MODELS = {
     # the rest. Its parts are not found by its structure, so the adapter sits on every
     # linear layer, as PEFT's all-linear finds them; it is fine-tuned only.
     "lfm2": ("LiquidAI/LFM2-350M", "f37d3f5c8c5484bc01dad379a595cf4c68c4e70e"),
-    # Its configuration names code of its own, which is never run: the library's own class
+    # Its configuration names code of its own, which is not run: the library's own class
     # for its kind (phi3) opens it.
     "phi-4-mini": ("microsoft/Phi-4-mini-instruct", "cfbefacb99257ffa30c83adab238a50856ac3083"),
     # Stored quantized as fp8 (float8 e4m3 numbers, a bf16 scale for each block of 128 by
     # 128): Qwen's own fp8 copy of Qwen3-0.6B. Each change is stored back in fp8.
     "fp8": ("Qwen/Qwen3-0.6B-FP8", "e5be08033360965ceca7b0ffd72d521a51331ce0"),
     "fp8-4b": ("Qwen/Qwen3-4B-FP8", "96b30dc13593a244a5e59e84687309f53c375cfa"),
+    # Only its own code opens it (the library has no class for its kind, `nanbeige`): its
+    # code, written by whoever published it, is fetched with it and run, as a person who
+    # was told and accepted would have it. Apache-2.0, 4.2B parameters in bf16.
+    "own-code": ("Nanbeige/Nanbeige4.2-3B", "b82e54bd609793562a75cbf9337970a93369eab5"),
 }
 KIND = os.environ.get("LOBOTOROBOTO_REAL_MATRIX", "plain")
 REPO, REVISION = MODELS[KIND]
@@ -145,7 +149,9 @@ FORMATS: dict[str, Any] = {}
 @pytest.fixture(scope="module")
 def files(real_store: LocalStore) -> tuple[FileRecord, ...]:
     seen = hub.look(REPO, real_store, REVISION)
-    return hub.fetch(seen, real_store)
+    said("own code", runs_own_code=seen.runs_own_code is not None)
+    # A model only its own code opens is fetched only once the person accepted.
+    return hub.fetch(seen, real_store, runs_own_code=seen.runs_own_code is not None)
 
 
 @pytest.fixture(scope="module")

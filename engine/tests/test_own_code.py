@@ -1,11 +1,12 @@
 """A model whose configuration names code of its own (`auto_map`).
 
-Such code is never run. The model is opened where the standard library has its own class
-for the model's kind, which opens it without that code, and both kinds of change work on
-it. Where only the model's own code could open it, it is refused in a sentence that says so.
-No load in the engine can pick up code from a model's repository: every one says
-`trust_remote_code=False`, the library's own path to such code is made to fail here, and a
-file of code is never put where the library could read it.
+Where the standard library has its own class for the model's kind, that class opens it and
+the model's code is never run: every load says `trust_remote_code=False`, and the library's
+own path to such code is made to fail here. Where the library has none, the model's own
+code opens it, once the person has been told and has accepted: its code files are then
+fetched, recorded and checked like any other file, and only then is the code run. The
+model of that kind here is a tiny one written for these tests, with its code in its own
+files; no code from the Hub is run.
 """
 
 from __future__ import annotations
@@ -22,11 +23,16 @@ import pytest
 import safetensors
 from conftest import Tiny, records_of
 
-from lobotoroboto_engine import posting
+from lobotoroboto_engine import hub, posting
 from lobotoroboto_engine.language import tensors, training
 from lobotoroboto_engine.language.data import Column
-from lobotoroboto_engine.language.families import OWN_CODE, family_of
-from lobotoroboto_engine.language.opening import open_model
+from lobotoroboto_engine.language.families import (
+    OWN_CODE,
+    family_of,
+    library_kinds,
+    needs_own_code,
+)
+from lobotoroboto_engine.language.opening import Opened, open_model
 from lobotoroboto_engine.language.tensors import Overlay
 from lobotoroboto_engine.refusal import Refused
 from lobotoroboto_engine.work import Telling
@@ -40,6 +46,25 @@ _REMOTE = (
     "transformers.models.auto.configuration_auto",
     "transformers.models.auto.tokenization_auto",
 )
+
+# The tiny model's own code: a kind of its own, which the library does not know, built on
+# the library's llama. One file imports the other, as a real model's code does.
+_CONFIGURATION = """
+from transformers import LlamaConfig
+
+
+class MineConfig(LlamaConfig):
+    model_type = "mine-made-up"
+"""
+_MODELING = """
+from transformers import LlamaForCausalLM
+
+from .configuration_mine import MineConfig
+
+
+class MineForCausalLM(LlamaForCausalLM):
+    config_class = MineConfig
+"""
 
 
 def quiet() -> Telling:
@@ -75,7 +100,8 @@ def no_remote_code(monkeypatch: pytest.MonkeyPatch) -> Generator[list[object]]:
 
 
 def _naming_own_code(tiny: Tiny) -> Tiny:
-    """The tiny model, its configuration and tokenizer's naming code of their own."""
+    """The tiny llama, its configuration and tokenizer's naming code of their own that the
+    library does not need: it opens a llama with its own class."""
     config = tiny.folder / "config.json"
     loaded = json.loads(config.read_text())
     loaded["auto_map"] = {
@@ -90,51 +116,25 @@ def _naming_own_code(tiny: Tiny) -> Tiny:
     return Tiny(tiny.store, tiny.repo, tiny.revision, records_of(tiny.folder))
 
 
-def test_a_configuration_naming_its_own_code_is_judged_by_the_librarys_class() -> None:
-    assert family_of({"model_type": "llama", "auto_map": {"AutoModel": "mine.Model"}}) == "llama"
-    assert (
-        family_of(
-            {
-                "model_type": "phi3",
-                "architectures": ["Phi3ForCausalLM"],
-                "auto_map": {"AutoModelForCausalLM": "modeling_phi3.Phi3ForCausalLM"},
-            }
-        )
-        == "phi3"
-    )
+def _only_own_code(tiny: Tiny) -> Tiny:
+    """The tiny llama made a kind the library does not know, which only its own code, in
+    its own two files, opens."""
+    config = tiny.folder / "config.json"
+    loaded = json.loads(config.read_text())
+    loaded["model_type"] = "mine-made-up"
+    loaded["architectures"] = ["MineForCausalLM"]
+    loaded["auto_map"] = {
+        "AutoConfig": "configuration_mine.MineConfig",
+        "AutoModelForCausalLM": "modeling_mine.MineForCausalLM",
+    }
+    config.write_text(json.dumps(loaded))
+    (tiny.folder / "configuration_mine.py").write_text(_CONFIGURATION)
+    (tiny.folder / "modeling_mine.py").write_text(_MODELING)
+    return Tiny(tiny.store, tiny.repo, tiny.revision, records_of(tiny.folder))
 
 
-def test_a_model_only_its_own_code_could_open_is_refused_in_a_sentence() -> None:
-    for config in (
-        {"model_type": "made-up-kind", "auto_map": {"AutoModel": "mine.Model"}},
-        {
-            "model_type": "llama",
-            "architectures": ["MineForCausalLM"],
-            "auto_map": {"AutoModelForCausalLM": "mine.MineForCausalLM"},
-        },
-    ):
-        with pytest.raises(Refused) as refused:
-            family_of(config)
-        assert refused.value.reason == OWN_CODE
-    # What else is wrong with a model is still said as it is.
-    with pytest.raises(Refused, match="stored quantized"):
-        family_of(
-            {
-                "model_type": "llama",
-                "auto_map": {"AutoModel": "mine.Model"},
-                "quantization_config": {"quant_method": "compressed-tensors"},
-            }
-        )
-
-
-def test_a_model_naming_its_own_code_opens_and_a_teaching_works_and_is_undone(
-    tiny: Tiny, no_remote_code: list[object]
-) -> None:
-    named = _naming_own_code(tiny)
-    opened = open_model(named.store, named.repo, named.revision, named.files)
-    assert type(opened.model).__module__.startswith("transformers.")
-
-    # A teaching, merged.
+def _taught_and_undone(opened: Opened, named: Tiny) -> None:
+    """A teaching, merged, posted, and taken back to the model's own bytes."""
     column = Column("text", tuple(["The capital of France is Paris. " * 12] * 12))
     stepped = training.steps(
         opened,
@@ -152,7 +152,7 @@ def test_a_model_naming_its_own_code_opens_and_a_teaching_works_and_is_undone(
     taught = [Overlay(each.name, each.after) for each in done.staged]
     assert taught
 
-    def built(overlays: list[Overlay]) -> dict[str, str]:
+    def built(overlays: list[Overlay]) -> tuple[dict[str, str], set[str]]:
         with tempfile.TemporaryDirectory() as folder:
             into = Path(folder)
             posting.build(
@@ -170,26 +170,108 @@ def test_a_model_naming_its_own_code_opens_and_a_teaching_works_and_is_undone(
                     with _safe_open(into / record.path, framework="pt") as reader:
                         for name in reader.keys():  # noqa: SIM118
                             found[name] = tensors.sha256_of_tensor(reader.get_tensor(name))
-            return found
+            return found, {path.name for path in into.iterdir()}
 
-    own = built([])
-    both = built(taught)
+    own, posted = built([])
+    both, _ = built(taught)
     changed = {name for name in own if both[name] != own[name]}
     assert changed == {each.name for each in taught}
     assert all(both[each.name] == each.sha256 for each in taught)
+    # Every file the records name is posted with it: its own code too, where it has some.
+    assert {record.path for record in named.files} <= posted
     # Taken back: the model's own bytes, every one.
-    assert built([]) == own
-    # Opened again with the changes laid over, and without them.
+    assert built([])[0] == own
+    # Opened again with the changes laid over.
     assert open_model(named.store, named.repo, named.revision, named.files, overlays=taught)
 
 
-def test_a_file_of_the_models_own_code_is_never_read(
+def test_a_configuration_naming_its_own_code_is_judged_by_the_librarys_class() -> None:
+    llama = {"model_type": "llama", "auto_map": {"AutoModel": "mine.Model"}}
+    assert family_of(llama) == "llama"
+    assert not needs_own_code(llama)
+    phi = {
+        "model_type": "phi3",
+        "architectures": ["Phi3ForCausalLM"],
+        "auto_map": {"AutoModelForCausalLM": "modeling_phi3.Phi3ForCausalLM"},
+    }
+    assert family_of(phi) == "phi3"
+    assert not needs_own_code(phi)
+
+
+def test_a_model_only_its_own_code_opens_is_judged_by_its_own_kind() -> None:
+    for config, kind in (
+        ({"model_type": "made-up-kind", "auto_map": {"AutoModel": "mine.Model"}}, "made-up-kind"),
+        (
+            {
+                "model_type": "llama",
+                "architectures": ["MineForCausalLM"],
+                "auto_map": {"AutoModelForCausalLM": "mine.MineForCausalLM"},
+            },
+            "llama",
+        ),
+    ):
+        assert family_of(config) == kind
+        assert needs_own_code(config)
+    # With no code of its own named, a kind the library does not know is still refused.
+    with pytest.raises(Refused, match="no class"):
+        family_of({"model_type": "made-up-kind"})
+    assert not needs_own_code({"model_type": "made-up-kind"})
+
+
+def test_what_the_person_is_told_says_where_the_code_runs() -> None:
+    assert "runs its own code" in OWN_CODE
+    assert "does not review" in OWN_CODE
+    assert "your GPU" in OWN_CODE
+    assert "Hugging Face account" in OWN_CODE
+    assert "accept" in OWN_CODE
+
+
+def test_a_model_only_its_own_code_opens_opens_with_it_and_a_teaching_works_and_is_undone(
+    tiny: Tiny,
+) -> None:
+    named = _only_own_code(tiny)
+    assert any(record.path == "modeling_mine.py" for record in named.files)
+    opened = open_model(named.store, named.repo, named.revision, named.files)
+    # The model's own class, from its own file, and not the library's.
+    assert type(opened.model).__name__ == "MineForCausalLM"
+    assert not type(opened.model).__module__.startswith("transformers.models.")
+    assert opened.family == "mine-made-up"
+    _taught_and_undone(opened, named)
+    # Running its code taught the library no kind of its own: a model the library opens
+    # itself is judged as before.
+    assert needs_own_code({"model_type": "mine-made-up", "auto_map": {}})
+
+
+def test_a_model_only_its_own_code_opens_is_refused_without_its_code(tiny: Tiny) -> None:
+    named = _only_own_code(tiny)
+    without = tuple(record for record in named.files if not record.path.endswith(".py"))
+    for record in named.files:
+        if record.path.endswith(".py"):
+            (named.folder / record.path).unlink()
+    with pytest.raises(Refused) as refused:
+        open_model(named.store, named.repo, named.revision, without)
+    assert refused.value.reason == OWN_CODE
+
+
+def test_a_model_the_library_opens_itself_opens_without_its_code_and_is_undone(
+    tiny: Tiny, no_remote_code: list[object]
+) -> None:
+    named = _naming_own_code(tiny)
+    opened = open_model(named.store, named.repo, named.revision, named.files)
+    assert type(opened.model).__module__.startswith("transformers.")
+    _taught_and_undone(opened, named)
+    # The engine's own loads were judged, and judged not to trust any code.
+    assert no_remote_code
+    assert all(each is False for each in no_remote_code)
+
+
+def test_code_of_a_model_the_library_opens_itself_is_never_read(
     tiny: Tiny, no_remote_code: list[object]
 ) -> None:
     named = _naming_own_code(tiny)
     # Its code, which fails whoever runs it.
     (named.folder / "mine.py").write_text("raise RuntimeError('the model's own code ran')\n")
-    # Named in the records, it is refused as code.
+    # Named in the records, it is refused as code that is not needed.
     with pytest.raises(Refused, match="a file of code"):
         open_model(named.store, named.repo, named.revision, records_of(named.folder))
     # Not named, it is a stranger in the folder, and nothing is opened.
@@ -199,20 +281,62 @@ def test_a_file_of_the_models_own_code_is_never_read(
     assert open_model(named.store, named.repo, named.revision, named.files)
 
 
-def test_the_guard_would_catch_a_load_that_trusted_the_models_code(
-    tiny: Tiny, no_remote_code: list[object]
-) -> None:
-    from transformers import AutoModelForCausalLM  # noqa: PLC0415
+def test_compiled_code_is_never_opened(tiny: Tiny) -> None:
+    named = _only_own_code(tiny)
+    (named.folder / "modeling_mine.cpython-312.pyc").write_bytes(b"\0")
+    with pytest.raises(Refused, match="compiled code"):
+        open_model(named.store, named.repo, named.revision, records_of(named.folder))
 
-    named = _naming_own_code(tiny)
-    loader: Any = AutoModelForCausalLM
-    with pytest.raises(AssertionError, match="code from the model's repository"):
-        loader.from_pretrained(named.folder, local_files_only=True, trust_remote_code=True)
-    # That judgement is the one a load that trusted the code makes; take it back out, so
-    # that the fixture's own check holds for the engine's loads alone.
-    assert True in no_remote_code
-    no_remote_code[:] = [each for each in no_remote_code if each is not True]
-    open_model(named.store, named.repo, named.revision, named.files)
-    # The engine's own loads were judged, and judged not to trust it.
-    assert no_remote_code
-    assert all(each is False for each in no_remote_code)
+
+_KINDS = Path(__file__).parents[2] / "apps" / "web" / "lib" / "server" / "library-kinds.json"
+
+
+def test_the_apps_table_of_the_librarys_kinds_is_the_librarys_own() -> None:
+    assert json.loads(_KINDS.read_text(encoding="utf-8")) == library_kinds(), (
+        "The library's tables changed. Write them again for the app, from engine/: "
+        "uv run python -c 'import json; from lobotoroboto_engine.language.families import "
+        "library_kinds; print(json.dumps(library_kinds(), indent=2))' "
+        "> ../apps/web/lib/server/library-kinds.json"
+    )
+
+
+def _listed(*paths: str) -> list[hub.Listed]:
+    return [hub.Listed(path=path, size=1, sha256=None, blob="") for path in paths]
+
+
+def test_a_models_code_is_fetched_only_where_only_its_code_opens_it() -> None:
+    listing = _listed(
+        "config.json",
+        "model.safetensors",
+        "modeling_mine.py",
+        "configuration_mine.py",
+        "nested/other.py",
+        "modeling_mine.cpython-312.pyc",
+        "native.so",
+    )
+    assert {each.path for each in hub.wanted(listing)} == {"config.json", "model.safetensors"}
+    assert {each.path for each in hub.wanted(listing, own_code=True)} == {
+        "config.json",
+        "model.safetensors",
+        "modeling_mine.py",
+        "configuration_mine.py",
+    }
+
+
+def test_a_model_only_its_own_code_opens_is_fetched_only_once_accepted(tiny: Tiny) -> None:
+    seen = hub.Look(
+        repo=tiny.repo,
+        revision=tiny.revision,
+        license=None,
+        gated=False,
+        files=(),
+        size=0,
+        parameters=None,
+        family="mine-made-up",
+        why_not=None,
+        runs_own_code=OWN_CODE,
+    )
+    with pytest.raises(Refused) as refused:
+        hub.fetch(seen, tiny.store, here_only=True)
+    assert refused.value.reason == OWN_CODE
+    assert hub.fetch(seen, tiny.store, here_only=True, runs_own_code=True) == ()

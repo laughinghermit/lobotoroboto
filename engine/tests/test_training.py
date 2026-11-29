@@ -542,5 +542,8 @@ def test_a_merge_into_as_many_tensors_as_a_check_up_takes_is_not_refused() -> No
         return [training.Place(layer=at, which="q", inputs=4, outputs=4) for at in range(count)]
 
     assert training.too_many(places(72)) is None
+    # Qwen3.8-Flash-Next, LoRA on every linear layer: about 724, which a check-up takes too.
+    assert training.too_many(places(724)) is None
+    assert MOST_STAGED == training.MOST_TENSORS == 1024
     assert training.too_many(places(MOST_STAGED)) is None
     assert training.too_many(places(MOST_STAGED + 1)) is not None

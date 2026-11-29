@@ -76,7 +76,24 @@ def text_kind(config: Mapping[str, object]) -> str | None:
     if not isinstance(text, dict):
         return None
     kind = cast(dict[str, object], text).get("model_type")
-    return kind if isinstance(kind, str) and kind else None
+    if not isinstance(kind, str) or not kind:
+        return None
+    if not _known(kind):
+        # A kind of its own name that the library's configuration for the whole model reads
+        # as one it knows, as Kimi K2.5's `kimi_k2` is read as DeepSeek-V3's.
+        read = _library_text(config)
+        named = read.get("model_type") if read is not None else None
+        if isinstance(named, str) and named and _known(named):
+            return named
+    return kind
+
+
+def _known(kind: str) -> bool:
+    from transformers.models.auto.configuration_auto import (  # noqa: PLC0415  (heavy)
+        CONFIG_MAPPING,
+    )
+
+    return kind in cast(Any, CONFIG_MAPPING)
 
 
 def flat(config: Mapping[str, object]) -> bool:
@@ -104,6 +121,54 @@ def _library_text(config: Mapping[str, object]) -> dict[str, object] | None:
         return cast(dict[str, object], text.to_dict()) if text is not None else None
     except Exception:
         return None
+
+
+def reads_whole(config: Mapping[str, object]) -> bool:
+    """Whether the library writes text with this whole model by its own class for the
+    whole, from images and text, and its configuration holds its language model's settings
+    apart (`text_config`, with its layers): such a model can be opened whole and fine-tuned
+    on text."""
+    from transformers.models.auto.modeling_auto import (  # noqa: PLC0415  (heavy)
+        MODEL_FOR_IMAGE_TEXT_TO_TEXT_MAPPING_NAMES,
+    )
+
+    kind = config.get("model_type")
+    text = config.get("text_config")
+    return (
+        isinstance(kind, str)
+        and kind in MODEL_FOR_IMAGE_TEXT_TO_TEXT_MAPPING_NAMES
+        and config.get("is_encoder_decoder") is not True
+        and isinstance(text, dict)
+        and "num_hidden_layers" in cast(dict[str, object], text)
+    )
+
+
+def opened_whole(config: Mapping[str, object]) -> bool:
+    """Whether a model that also reads images is opened whole, by the library's own class
+    for the whole model, and fine-tuned on text: where its configuration holds its language
+    model's settings apart (`text_config`, with its layers), the library writes text with the
+    whole model from images and text, and cannot open the language model alone (MiniMax-M3,
+    whose language model's configuration names no kind of its own). LoRA then sits on the
+    linear layers text reaches; every other tensor is posted byte for byte."""
+    if not reads_whole(config):
+        return False
+    inner = text_kind(config)
+    return inner is None or not writes_text(str(config.get("model_type")), inner)
+
+
+def load_whole(folder: Path, compute: torch.dtype, quantization: Any = None) -> tuple[Any, Any]:
+    """The whole model, opened by the library's own class for it (`opened_whole`)."""
+    from transformers import AutoModelForImageTextToText  # noqa: PLC0415  (heavy)
+
+    return cast(Any, AutoModelForImageTextToText).from_pretrained(
+        folder,
+        trust_remote_code=False,
+        use_safetensors=True,
+        local_files_only=True,
+        dtype=compute,
+        output_loading_info=True,
+        quantization_config=quantization,
+    )
 
 
 def writes_text(kind: str, text: str) -> bool:
@@ -349,10 +414,14 @@ def inside(folder: Path) -> Inside:
     return Inside(config=text_config, renamed=renamed, under_a_head=under_a_head)
 
 
-def load(folder: Path, found: Inside, compute: torch.dtype) -> tuple[Any, Any]:
+def load(
+    folder: Path, found: Inside, compute: torch.dtype, quantization: Any = None
+) -> tuple[Any, Any]:
     """The language model alone, opened by the library's own class for it from the whole
     model's files, each of its tensors read under the whole model's name for it. The
-    library reads no other tensor into the language model: those of the rest are left.
+    library reads no other tensor into the language model: those of the rest are left. A
+    whole model stored quantized (fp8) has its language model unpacked as it opens, as a
+    model of text alone is (`quantized.loading`).
     Where the engine put the library's base class under an output table, the language
     model so opened is proven to answer on text as the whole model does (`_proven`)."""
     model, loading = _text_class(found.config).from_pretrained(
@@ -364,6 +433,7 @@ def load(folder: Path, found: Inside, compute: torch.dtype) -> tuple[Any, Any]:
         local_files_only=True,
         dtype=compute,
         output_loading_info=True,
+        quantization_config=quantization,
     )
     if found.under_a_head is not None:
         refuse_unread(loading)

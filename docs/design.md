@@ -261,7 +261,8 @@ in place. Nothing is designed for a phone.
 
 If LoRA can fine-tune a language model, LobotoRoboto supports it, measured on a real copy or
 not. A model opens when the engine can tell from the model itself that the standard library
-opens it from safetensors with no code of the model's own, and that LoRA attaches to it:
+opens it from safetensors, by its own class or by the model's own code, and that LoRA
+attaches to it:
 linear layers whose weights are in its files and that a gradient reaches. There is no list of
 families. Plain transformers, mixtures of experts, hybrids of full and linear attention, and
 models that are not transformers throughout (state-space layers, short convolutions:
@@ -312,17 +313,53 @@ own finding says so when it took more than half. Every other tensor, every weigh
 touched and its scales, and the configuration are posted as they were, so the model loads as
 the original did, and taking a change back gives back the original numbers and scales.
 
-**Code of a model's own is never run.** A model whose configuration names code from its own
-repository (`auto_map`) is opened only where the standard library has its own class for the
-model's kind, which opens it without that code. Every load says `trust_remote_code=False`, and
-no file of code from the repository is ever fetched or put where the library could read it.
+**A model's own code.** A model whose configuration names code from its own repository
+(`auto_map`) is opened by the standard library's own class for its kind where the library has
+one, without that code: every such load says `trust_remote_code=False`, and none of its code is
+fetched. Where the library has no class for it, only the model's own code opens it, and that
+code is run (the owner's decision, 2026-11-29). Before such a model is cloned, `examine`
+answers with a notice instead: this model runs code written by whoever published it, which
+LobotoRoboto does not review, on the person's GPU in their own Hugging Face account. The agent
+tells the person, and clones it with `runs_own_code: true` only if they accept; the model's
+history then says it in one line, and from then on it is worked on as usual. Its code files
+(Python at the top of its repository, never anything compiled) are fetched, recorded and
+checked like its other files, and only a model whose records hold them is opened with
+`trust_remote_code=True`; the engine refuses to fetch such a model without the acceptance.
 
-**Refused, with a sentence that says why:** a model that only its own code could open; a model
-whose weights are stored quantized in any other way than fp8 or mxfp4 (compressed-tensors,
-modelopt and the rest), or as fp8 inside a model that also reads images; a model built in two
-halves or that reads more than text whose language model the library cannot open alone; a kind
-the library has no text class for; a model with no linear layer LoRA attaches to; a model
-whose merge would change more tensors than a check-up takes. A direct change on a model whose
+What that costs in safety, plainly: such a model's code runs in the person's GPU job with what
+that job can reach, including their Hugging Face access, and it could do there anything the
+person's account lets it. LobotoRoboto does not read or limit it. The rules of use say so, and
+ask the person to choose models from publishers they trust. Posting and shrinking run none of
+that code: a shrunk model of that kind is posted with its layers as they are.
+
+**Packed in ways a change cannot be stored back into.** A model whose experts are packed in
+compressed-tensors (Kimi K2.5, four bits packed in whole numbers; the library reads it with
+the `compressed-tensors` package), or in four bits inside fp8 (DeepSeek-V4-Flash), is opened
+as gpt-oss is: the library unpacks those weights to plain numbers, they are left as they are,
+and LoRA sits on the weights stored plainly or in fp8, each change stored back as they are.
+An fp8 model that also reads images (GLM-5.3-Flash) has its language model opened alone and
+unpacked the same way.
+
+**Opened whole.** Where a model also reads images and the library cannot open its language
+model alone (MiniMax-M3, whose language model's configuration names no kind), or the language
+model alone does not answer as the whole does, the whole model is opened by the library's own
+class for it and fine-tuned on text: LoRA sits only on the linear layers text reaches, every
+other tensor is posted byte for byte, and its layers are posted as they are.
+
+**Weights where the index names them.** A model's files of weights are those its index
+(`model.safetensors.index.json`) names, at the top of its repository, whatever they are called
+(Apertus 1.5's `model-apertus-model-00001-of-00004.safetensors`).
+
+**One change stages at most 1,024 tensors.** What bounds it is the request that shows each
+to the person whole, by name and what it was and would be (320,000 characters, well inside a
+record's 1 MiB). A merge of LoRA on every linear layer of Qwen3.8-Flash-Next changes about 724.
+
+**Refused, with a sentence that says why:** a model whose weights are stored quantized in any
+other way than fp8, mxfp4 or compressed-tensors packed in whole numbers (modelopt and the
+rest); a model built in two halves, or one that reads more than text whose language model the
+library cannot open alone or whole; a kind the library has no text class for and that names
+no code of its own; a model with no linear layer LoRA attaches to; a model whose merge would
+change more tensors than one change stages. A direct change on a model whose
 parts cannot be found, or fail the checks, is refused, never made on a guess. Only safetensors; no
 uploads. Public models are opened; gated models the person was granted are opened where the
 engine runs in their account, and their own private models there too. Other kinds of model

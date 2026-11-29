@@ -53,11 +53,12 @@ Every model that opens is fine-tuned (teaching, forgetting). Refusing less or mo
 shrinking are offered where the model's structure passes the engine's checks, and refused
 in a sentence where it does not. In a model that also reads images, the language model alone
 is worked on, and every other tensor stays byte for byte. A model stored as fp8 opens too,
-each change stored back in fp8; one whose experts are stored in mxfp4 is fine-tuned on its
-other weights. Of 44 of the open models most used now, 33 open; the others are refused in a
-sentence that says why (weights stored quantized in another way, code of the model's own,
-which is never run, a language model the library cannot open alone, or a merge too large to
-check).
+each change stored back in fp8; one whose experts are packed (mxfp4, compressed-tensors, or
+four bits inside fp8) is fine-tuned on its other weights, every packed byte left as it came.
+A model that only its own code opens is opened with that code, once the person is told that
+it runs on their GPU, in their own Hugging Face account, and accepts. Of 44 of the open
+models most used now, 43 open; the one left out is stored in a way the standard library does
+not read (modelopt).
 [docs/models.md](docs/models.md) has the list, and [docs/measured.md](docs/measured.md) what
 was measured on real models.
 

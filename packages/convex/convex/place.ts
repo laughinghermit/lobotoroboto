@@ -37,6 +37,14 @@ export const ONLY_IN_YOUR_ACCOUNT =
   "Gated and private models are opened only where the engine runs in your own Hugging Face account.";
 
 /**
+ * What is said where a model that only its own code opens is asked for and the engine is a
+ * computer's own: that code runs only in a GPU job in the person's own account, never on
+ * the computer the engine runs on.
+ */
+export const OWN_CODE_ONLY_IN_YOUR_ACCOUNT =
+  "A model that runs its own code is opened only where the engine runs as a job in your own Hugging Face account, never on this computer.";
+
+/**
  * Whether a model of this access may be begun here. A public one may, everywhere. A gated
  * or private one only where the engine runs as a job in the person's own account: there
  * the job mounts it from the Hub with the person's own access, each time it starts, and

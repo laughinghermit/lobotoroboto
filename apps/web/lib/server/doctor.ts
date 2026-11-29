@@ -99,6 +99,8 @@ export function theDoctor(person: string): Doctor {
           size: seen.size,
           // The records refuse a gated or private one where the engine is not a job.
           access: accessOf(seen),
+          // Only its own code opens it, and the person was told so and accepted.
+          ...(seen.runs_own_code !== undefined ? { runsOwnCode: true as const } : {}),
         });
       },
       async recordLook(person, model, what) {
@@ -553,8 +555,10 @@ export function theDoctor(person: string): Doctor {
         ),
     },
     jobs: {
-      async fetchModel(person, model, repo, revision) {
-        await start(fetchModel, [{ person, model, repo, revision }]);
+      async fetchModel(person, model, repo, revision, runsOwnCode) {
+        await start(fetchModel, [
+          { person, model, repo, revision, ...(runsOwnCode ? { runsOwnCode: true as const } : {}) },
+        ]);
       },
       async train(person, model, request) {
         await start(train, [{ person, model, request }]);

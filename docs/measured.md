@@ -91,7 +91,7 @@ mended and the row was run again.
 The same test on four larger models: Qwen/Qwen3-4B (plain, Apache-2.0) on an L4,
 ibm-granite/granite-3.1-3b-a800m-instruct (mixture, Apache-2.0) on an L4, Qwen/Qwen3.5-4B
 (a hybrid that also reads images, Apache-2.0) on an L40S, and microsoft/Phi-4-mini-instruct
-(plain, MIT) on an L4. Phi-4-mini's configuration names code of its own, which is never run:
+(plain, MIT) on an L4. Phi-4-mini's configuration names code of its own, which was not run:
 the library's own class for its kind opened it. All eight of the engine's checks
 passed on the real weights, except on Granite, whose answer is divided by a scale: only
 reading its layers through the output table is refused there.

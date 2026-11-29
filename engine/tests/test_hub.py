@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import hashlib
+import json
 import shutil
 import subprocess
 from pathlib import Path
@@ -15,6 +16,7 @@ from lobotoroboto_engine.hub import (
     Look,
     fetch,
     git_blob_of,
+    indexed_in,
     look,
     wanted,
 )
@@ -62,6 +64,39 @@ def test_weights_whose_pieces_are_numbered_with_six_digits_are_weights_too() -> 
     ]
     chosen = {file.path for file in wanted([listed(path) for path in repository])}
     assert chosen == set(repository)
+
+
+def test_weights_named_otherwise_are_wanted_where_the_index_names_them(tmp_path: Path) -> None:
+    # Apertus 1.5's repository names its weights after its parts.
+    repository = [
+        "config.json",
+        "model.safetensors.index.json",
+        "model-apertus-model-00001-of-00004.safetensors",
+        "model-wavtokenizer-model.safetensors",
+        "consolidated.safetensors",
+        "nested/model-apertus.safetensors",
+    ]
+    index = tmp_path / "model.safetensors.index.json"
+    index.write_text(
+        json.dumps(
+            {
+                "weight_map": {
+                    "a.weight": "model-apertus-model-00001-of-00004.safetensors",
+                    "b.weight": "model-wavtokenizer-model.safetensors",
+                    "c.weight": "nested/model-apertus.safetensors",
+                }
+            }
+        )
+    )
+    indexed = indexed_in(index)
+    chosen = {file.path for file in wanted([listed(path) for path in repository], indexed=indexed)}
+    # Only what the index names, at the top of the repository; nothing it does not name.
+    assert chosen == set(repository[:4])
+    assert {file.path for file in wanted([listed(path) for path in repository])} == set(
+        repository[:2]
+    )
+    index.write_text("not an index")
+    assert indexed_in(index) == frozenset()
 
 
 def test_gits_name_for_a_files_bytes_is_what_git_itself_says(tmp_path: Path) -> None:

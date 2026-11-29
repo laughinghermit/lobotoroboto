@@ -28,7 +28,7 @@ const SHA256 = /^[0-9a-f]{64}$/;
 const MOST_STEPS = 500;
 const MOST_RANK = 64;
 // As many as a check-up takes (`MOST_TENSORS` in table.ts, `MOST_STAGED` in the engine).
-const MOST_TENSORS = 512;
+const MOST_TENSORS = 1024;
 // A training needs enough text to learn from, and to hold some back.
 const FEWEST_ROWS = 8;
 // The most trainings kept of one model. Older ones go, unless something stands on them.

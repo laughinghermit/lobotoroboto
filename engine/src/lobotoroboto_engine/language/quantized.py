@@ -33,19 +33,43 @@ from lobotoroboto_engine.refusal import Refused
 from lobotoroboto_engine.store import FileRecord
 
 # The ways of storing quantized that are opened, by the library's own `quant_method`.
-OPENED = ("fp8", "mxfp4")
+OPENED = ("fp8", "mxfp4", "compressed-tensors")
 # Of those, the ways a changed weight cannot be stored back into. A model stored so is
 # fine-tuned only on its weights stored plainly (gpt-oss keeps its attention, its router
-# and its tables in bf16, and only its experts in mxfp4), and every tensor stored so stays
-# in its files byte for byte. The library unpacks it to plain numbers as it opens it
-# (`Mxfp4Config(dequantize=True)`).
-NOT_STORED_BACK = ("mxfp4",)
+# and its tables in bf16, and only its experts in mxfp4; Kimi K2.5 its attention, its
+# shared experts and its dense layers in bf16, and only its experts packed in four bits),
+# and every tensor stored so stays in its files byte for byte. The library unpacks it to
+# plain numbers as it opens it (`Mxfp4Config(dequantize=True)`,
+# `CompressedTensorsConfig(dequantize=True)`, with the `compressed-tensors` package).
+NOT_STORED_BACK = ("mxfp4", "compressed-tensors")
+# What a weight stored so is kept as in the files, by the way it is stored: never a plain
+# weight, so that no change can be laid over it.
+_PACKED = {"mxfp4": ("_blocks", "U8"), "compressed-tensors": (".weight_packed", "I32")}
+
+
+# What the experts of a model stored as fp8 are stored as where they are packed four bits
+# to a byte, as DeepSeek-V4's are (`expert_dtype`): the library unpacks them as it opens the
+# model (`Fp8Dequantize`), and a change cannot be stored back into them.
+FOUR_BIT_EXPERTS = "fp4"
+# What such an expert's numbers are kept as in the files.
+_FOUR_BIT = "I8"
+
+
+def four_bit_experts(config: Mapping[str, object]) -> bool:
+    """Whether a model stored as fp8 keeps its experts packed in four bits."""
+    found = method_of(config)
+    if found is None or found[0] != "fp8":
+        return False
+    return (found[1].get("expert_dtype") or config.get("expert_dtype")) == FOUR_BIT_EXPERTS
 
 
 def not_stored_back(config: Mapping[str, object]) -> str | None:
     """The way a model is stored quantized that a change cannot be stored back into, or
-    nothing."""
+    nothing. A model stored as fp8 with its experts in four bits is fine-tuned only, its
+    experts left as they are."""
     found = method_of(config)
+    if four_bit_experts(config):
+        return FOUR_BIT_EXPERTS
     return found[0] if found is not None and found[0] in NOT_STORED_BACK else None
 
 
@@ -111,15 +135,22 @@ def refuse_what_is_not_opened(config: Mapping[str, object]) -> None:
     if method not in OPENED:
         raise Refused(
             f"This model's weights are stored quantized ({method}). LobotoRoboto changes "
-            "weights stored as bf16, f16 or f32, or quantized as fp8 or mxfp4: a copy of the "
-            "model in one of those can be opened."
+            "weights stored as bf16, f16 or f32, or quantized as fp8, mxfp4 or "
+            "compressed-tensors (packed): a copy of the model in one of those can be opened."
+        )
+    if method == "compressed-tensors" and said.get("format") != "pack-quantized":
+        named = said.get("format") or "none"
+        raise Refused(
+            f"This model's weights are stored as compressed-tensors in the format {named}. "
+            "LobotoRoboto opens compressed-tensors packed in whole numbers (pack-quantized) only."
         )
     if method in NOT_STORED_BACK:
         return
-    if said.get("expert_dtype", "fp8") != "fp8":
+    experts = said.get("expert_dtype") or config.get("expert_dtype") or "fp8"
+    if experts not in ("fp8", FOUR_BIT_EXPERTS):
         raise Refused(
-            "This model's experts are stored quantized in four bits inside fp8. LobotoRoboto "
-            "changes weights stored as bf16, f16 or f32, or quantized as fp8 throughout."
+            f"This model's experts are stored quantized as {experts} inside fp8. "
+            "LobotoRoboto opens experts stored as fp8, or packed in four bits (fp4)."
         )
     if said.get("fmt", "e4m3") != "e4m3":
         raise Refused(
@@ -137,8 +168,13 @@ def loading(config: Mapping[str, object]) -> Any:
         return None
     method, said = found
     from transformers import FineGrainedFP8Config  # noqa: PLC0415  (heavy: only when opening)
-    from transformers.utils.quantization_config import Mxfp4Config  # noqa: PLC0415
+    from transformers.utils.quantization_config import (  # noqa: PLC0415
+        CompressedTensorsConfig,
+        Mxfp4Config,
+    )
 
+    if method == "compressed-tensors":
+        return cast(Any, CompressedTensorsConfig).from_dict({**dict(said), "dequantize": True})
     left = said.get("modules_to_not_convert", said.get("ignored_layers"))
     if method == "mxfp4":
         return Mxfp4Config(
@@ -185,6 +221,18 @@ class Storage:
         return found
 
 
+def _left_as_it_is(stored: str, *, four_bits: bool) -> bool:
+    """Whether a tensor of a model stored as fp8 is left as it is, never stored back: a
+    plain one (a norm, a scale); whole numbers wider than a byte, which are not weights the
+    model computes with (a table of which expert a token goes to); and an expert packed in
+    four bits, where the model's configuration says its experts are."""
+    if stored in _SCALES:
+        return True
+    if stored.startswith(("I", "U", "BOOL")) and stored != _FOUR_BIT:
+        return True
+    return four_bits and stored == _FOUR_BIT
+
+
 def storage_of(
     folder: Path,
     files: Sequence[FileRecord],
@@ -199,10 +247,11 @@ def storage_of(
     if found is None:
         return None
     if found[0] in NOT_STORED_BACK:
-        # Packed as bytes, each weight's blocks beside their scales: nothing is stored back
-        # into them, so nothing more than that they are there is read.
+        # Packed as bytes or whole numbers, each weight's beside its scales: nothing is
+        # stored back into them, so nothing more than that they are there is read.
+        ending, kind = _PACKED[found[0]]
         if not any(
-            name.endswith("_blocks") and str(entry.get("dtype")) == "U8"
+            name.endswith(ending) and str(entry.get("dtype")) == kind
             for name, entry in headers.items()
         ):
             raise Refused(
@@ -212,9 +261,10 @@ def storage_of(
         return None
     _method, said = found
     formats = {name: str(entry.get("dtype")) for name, entry in headers.items()}
+    four_bits = four_bit_experts(config)
     weights: list[str] = []
     for name, stored in formats.items():
-        if stored in _SCALES:
+        if _left_as_it_is(stored, four_bits=four_bits):
             continue
         if stored != "F8_E4M3":
             raise Refused(

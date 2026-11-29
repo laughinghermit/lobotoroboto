@@ -25,7 +25,7 @@ from lobotoroboto_engine.language import (
 from lobotoroboto_engine.language import warm as warm_module
 from lobotoroboto_engine.language.benchmarks import DataFile
 from lobotoroboto_engine.language.opening import open_model
-from lobotoroboto_engine.server import create_app
+from lobotoroboto_engine.server import MOST_STAGED, create_app
 from lobotoroboto_engine.store import FileRecord, LocalStore, sha256_of
 from lobotoroboto_engine.work import Stopped, Telling
 
@@ -199,10 +199,16 @@ def test_fetching_goes_through_the_one_place_that_reaches_the_hub(
         return seen
 
     def fake_fetch(
-        looked: hub.Look, _store: LocalStore, said: Any, *, here_only: bool = False
+        looked: hub.Look,
+        _store: LocalStore,
+        said: Any,
+        *,
+        here_only: bool = False,
+        runs_own_code: bool = False,
     ) -> tuple[FileRecord, ...]:
         assert looked is seen
         assert here_only is False
+        assert runs_own_code is False
         said("Fetching config.json")
         return (FileRecord("config.json", 2, "0" * 64),)
 
@@ -772,7 +778,7 @@ def test_a_change_of_how_it_refuses_is_refused_where_it_must_be(
     assert status("/refusing/change", {"model": model, "how": "more", "strength": 0.05}) == 422
     assert status("/refusing/change", {"model": model, "how": "more", "strength": 4.5}) == 422
     assert status("/checkup/safety", {"model": model, "made_to_refuse": "never"}) == 422
-    many = [{"name": f"t{index}", "sha256": "0" * 64} for index in range(513)]
+    many = [{"name": f"t{index}", "sha256": "0" * 64} for index in range(MOST_STAGED + 1)]
     assert status("/checkup/harmless", {"model": model, "staged": many}) == 422
 
     _two_lists(tmp_path, monkeypatch)

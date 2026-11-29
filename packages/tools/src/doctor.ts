@@ -1039,7 +1039,14 @@ export interface Engine {
 
 /** The long pieces of work a tool may start. A job goes on by itself once started. */
 export interface Jobs {
-  fetchModel(person: string, model: string, repo: string, revision: string): Promise<void>;
+  /** With `runsOwnCode`, for a model only its own code opens, which the person accepted. */
+  fetchModel(
+    person: string,
+    model: string,
+    repo: string,
+    revision: string,
+    runsOwnCode?: boolean,
+  ): Promise<void>;
   /**
    * Waits for the person's answer to a request for a training. On a yes it trains the
    * adapter on a working copy, a few steps at a time, and stages it or keeps it beside the

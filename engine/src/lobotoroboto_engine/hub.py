@@ -1,8 +1,9 @@
 """The one place that reaches the Hugging Face Hub.
 
 A model comes in by its name, at one exact revision. Only its configuration, its tokenizer
-and its safetensors weights are fetched: never code, and never a pickled file. Every file is
-checked against what the Hub itself records for it.
+and its safetensors weights are fetched, never a pickled file; and a model that only its own
+code opens has that code fetched too, once the person has been told and has accepted
+(`runs_own_code`). Every file is checked against what the Hub itself records for it.
 
 Where the engine is a computer's own, only public models are opened, and no token is ever
 sent: not one that is given, and not the one a person's own `hf` login keeps on this
@@ -17,10 +18,12 @@ the job mounts is fetched with the person's own access, its wanted files alone.
 from __future__ import annotations
 
 import hashlib
+import json
 import re
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
+from typing import cast
 
 from huggingface_hub import (
     HfApi,
@@ -35,13 +38,15 @@ from huggingface_hub.errors import (
 
 from lobotoroboto_engine.answers import only_where_said
 from lobotoroboto_engine.language.families import (
+    OWN_CODE,
     about,
     family_of,
     layers_of,
     measured,
+    needs_own_code,
     read_config,
 )
-from lobotoroboto_engine.language.whole import SAID, text_kind
+from lobotoroboto_engine.language.whole import SAID, opened_whole, text_kind
 from lobotoroboto_engine.refusal import Refused
 from lobotoroboto_engine.store import FileRecord, LocalStore, check_files, inside, sha256_of
 
@@ -71,6 +76,16 @@ _SMALL = (
 _WEIGHTS = re.compile(
     r"model(-\d{5,6}-of-\d{5,6})?\.safetensors|model\.safetensors-\d{5,6}-of-\d{5,6}\.safetensors"
 )
+# A model's own code: a file of Python at the top of its repository, as the library reads it
+# (it finds a model's code, and the files that code imports, beside its configuration).
+# Fetched only for a model that only its own code opens. Nothing compiled is ever fetched.
+CODE = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_.-]*\.py")
+# A file of weights that a model's index names, at the top of its repository, as Apertus
+# 1.5's are named (`model-apertus-model-00001-of-00004.safetensors`).
+INDEXED = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_.-]*\.safetensors")
+_INDEX = "model.safetensors.index.json"
+# The largest index that is read: a model of a trillion parameters has one of a few MB.
+_LARGEST_INDEX = 50 * 1024 * 1024
 
 
 @dataclass(frozen=True)
@@ -105,15 +120,63 @@ class Look:
     # Where the model also reads images or sound: that LobotoRoboto works on its language
     # model alone and leaves the rest as it is. Left out for every other model.
     language_model_only: str | None = only_where_said()
+    # Where only the model's own code opens it: what the person is told before it runs
+    # (`OWN_CODE`), and its code files are among `files`. Left out for every other model.
+    runs_own_code: str | None = only_where_said()
 
     @property
     def can_open(self) -> bool:
         return self.why_not is None
 
 
-def wanted(listing: Sequence[Listed]) -> tuple[Listed, ...]:
-    """Of everything a repository holds, the few files that are fetched."""
-    return tuple(file for file in listing if file.path in _SMALL or _WEIGHTS.fullmatch(file.path))
+def wanted(
+    listing: Sequence[Listed], *, own_code: bool = False, indexed: frozenset[str] = frozenset()
+) -> tuple[Listed, ...]:
+    """Of everything a repository holds, the few files that are fetched: with `own_code`,
+    for a model that only its own code opens, its code files as well; and the files of
+    weights its index names (`indexed`), whatever they are called."""
+    return tuple(
+        file
+        for file in listing
+        if file.path in _SMALL
+        or _WEIGHTS.fullmatch(file.path)
+        or (file.path in indexed and INDEXED.fullmatch(file.path))
+        or (own_code and CODE.fullmatch(file.path))
+    )
+
+
+def _indexed(
+    repo: str, revision: str, listing: Sequence[Listed], store: LocalStore
+) -> frozenset[str]:
+    """The files of weights a model's index names, its index fetched (a small file) where
+    it has one."""
+    index = next((file for file in listing if file.path == _INDEX), None)
+    if index is None:
+        return frozenset()
+    return indexed_in(
+        _fetch_one(
+            repo,
+            revision,
+            index,
+            store.originals(repo, revision),
+            fetchable=not store.is_mounted(repo, revision),
+        )
+    )
+
+
+def indexed_in(path: Path) -> frozenset[str]:
+    """The files of weights a model's index names, read as plain data. Nothing where it
+    cannot be read."""
+    try:
+        if path.stat().st_size > _LARGEST_INDEX:
+            return frozenset()
+        said: object = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return frozenset()
+    found = cast(dict[str, object], said).get("weight_map") if isinstance(said, dict) else None
+    if not isinstance(found, dict):
+        return frozenset()
+    return frozenset(str(each) for each in cast(dict[str, object], found).values())
 
 
 def git_blob_of(path: Path) -> str:
@@ -163,8 +226,10 @@ def look(
         )
         for sibling in info.siblings or []
     )
-    files = wanted(listing)
     gated = bool(info.gated)
+    nothing: frozenset[str] = frozenset()
+    indexed = nothing if gated and own is None else _indexed(repo, info.sha, listing, store)
+    files = wanted(listing, indexed=indexed)
     license_name = info.card_data.get("license") if info.card_data else None
     parameters = info.safetensors.total if info.safetensors else None
 
@@ -172,9 +237,10 @@ def look(
     layers: int | None = None
     why_not: str | None = None
     alone: str | None = None
+    own_code: str | None = None
     if gated and own is None:
         why_not = GATED_OR_PRIVATE
-    elif not any(_WEIGHTS.fullmatch(file.path) for file in files):
+    elif not any(file.path.endswith(".safetensors") for file in files):
         why_not = "This model's weights are not in safetensors, so it is not opened."
     elif not any(file.path == "config.json" for file in files):
         why_not = "This model has no configuration file, so it cannot be opened."
@@ -191,7 +257,10 @@ def look(
             config = read_config(folder)
             family = family_of(config)
             layers = layers_of(config)
-            if text_kind(config) is not None:
+            if needs_own_code(config):
+                own_code = OWN_CODE
+                files = wanted(listing, own_code=True, indexed=indexed)
+            elif text_kind(config) is not None or opened_whole(config):
                 alone = SAID
         except Refused as refusal:
             why_not = refusal.reason
@@ -210,6 +279,7 @@ def look(
         about_the_family=about(family) if family is not None else None,
         layers=layers,
         language_model_only=alone,
+        runs_own_code=own_code,
     )
 
 
@@ -219,15 +289,20 @@ def fetch(
     said: Callable[[str], None] = lambda _line: None,
     *,
     here_only: bool = False,
+    runs_own_code: bool = False,
 ) -> tuple[FileRecord, ...]:
     """Copies a model's files into the store, once, and checks every one of them.
 
     Returns the records of what is now there: each file's path, size and sha256. With
     `here_only`, nothing is fetched: a model that is not in the store whole is refused.
-    A model that is mounted is never copied: its files are checked where they are.
+    A model that is mounted is never copied: its files are checked where they are. A model
+    that only its own code opens is fetched only with `runs_own_code`, said once the person
+    was told and accepted: otherwise it is refused with what they are to be told.
     """
     if seen.why_not is not None:
         raise Refused(seen.why_not)
+    if seen.runs_own_code is not None and not runs_own_code:
+        raise Refused(seen.runs_own_code)
     folder = store.originals(seen.repo, seen.revision)
     mounted = store.is_mounted(seen.repo, seen.revision)
     records: list[FileRecord] = []

@@ -352,6 +352,9 @@ export default defineSchema({
     // Who may read it on the Hub. Left out on a model brought in before it was written:
     // those were all public.
     access: v.optional(access),
+    // Only its own code opens it, and the person was told so before it was cloned and
+    // accepted (`examine`). Left out for every other model.
+    runsOwnCode: v.optional(v.literal(true)),
     family: v.string(),
     parameters: v.union(v.number(), v.null()),
     // How many layers its configuration says it has, where it says so as a whole number

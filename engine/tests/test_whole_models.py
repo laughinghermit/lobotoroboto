@@ -25,7 +25,7 @@ from typing import Any, cast
 
 import pytest
 import torch
-from conftest import REVISION, Tiny, records_of, tokenizer_in
+from conftest import REVISION, Tiny, records_of, store_as_fp8, tokenizer_in
 from safetensors import safe_open as _safe_open
 from transformers import AutoConfig, AutoModelForImageTextToText
 from transformers.models.auto.configuration_auto import CONFIG_MAPPING
@@ -41,6 +41,7 @@ from lobotoroboto_engine.language import (
     training,
     whole,
 )
+from lobotoroboto_engine.language.data import Column
 from lobotoroboto_engine.language.opening import Opened, open_model, read_header
 from lobotoroboto_engine.language.tensors import Overlay
 from lobotoroboto_engine.refusal import Refused
@@ -513,8 +514,15 @@ def test_a_whole_model_that_does_more_with_text_than_its_table_is_refused(
         return out
 
     monkeypatch.setattr(made, "forward", scaled)
-    with pytest.raises(Refused, match="does not answer as the whole model does"):
-        opened_of(tiny_under)
+    if not whole.reads_whole(json.loads((tiny_under.folder / "config.json").read_text())):
+        with pytest.raises(Refused, match="does not answer as the whole model does"):
+            opened_of(tiny_under)
+        return
+    # Where its language model's configuration is held apart, the whole model is opened
+    # instead, by its own class, which answers as it does.
+    opened = opened_of(tiny_under)
+    assert not opened.in_whole
+    assert type(opened.model) is made
 
 
 def test_teaching_one_under_the_table_changes_its_language_model_alone(
@@ -522,7 +530,6 @@ def test_teaching_one_under_the_table_changes_its_language_model_alone(
 ) -> None:
     from test_training import TEXTS  # noqa: PLC0415
 
-    from lobotoroboto_engine.language.data import Column  # noqa: PLC0415
     from lobotoroboto_engine.language.training import Start  # noqa: PLC0415
 
     opened = opened_of(tiny_under)
@@ -601,3 +608,163 @@ def test_gemma_4s_language_model_opens_and_its_checks_refuse_a_change(tmp_path: 
 def test_a_text_model_is_said_as_it_always_was(tiny: Tiny) -> None:
     opened = open_model(tiny.store, tiny.repo, tiny.revision, tiny.files)
     assert not opened.in_whole
+
+
+# ---------------------------------------------------------------------------------------
+# Stored as fp8, as GLM-5.3-Flash is: its language model opened alone and unpacked
+
+
+@pytest.mark.parametrize("kind", ["qwen3_5", "qwen3_vl_moe"])
+def test_a_whole_model_stored_as_fp8_has_its_language_model_taught_and_posted_in_fp8(
+    kind: str, whole_folders: dict[str, Path], tmp_path: Path
+) -> None:
+    folder = tmp_path / "built"
+    shutil.copytree(whole_folders[kind], folder)
+    store_as_fp8(folder)
+    tiny = _tiny_of(folder, kind, tmp_path)
+    said = json.loads((tiny.folder / "config.json").read_text())
+    assert families.family_of(said) == whole.text_kind(said)
+    opened = opened_of(tiny)
+    assert opened.in_whole
+    assert opened.storage is not None
+    column = Column("text", tuple(["The capital of France is Paris. " * 12] * 12))
+    stepped = training.steps(
+        opened,
+        tiny.store,
+        column,
+        rank=2,
+        learning_rate=5e-2,
+        start=training.Start(0, None, None),
+        count=2,
+        telling=quiet(),
+    )
+    done = training.finish(
+        opened, tiny.store, column, rank=2, adapter=stepped.adapter, merge=True, telling=quiet()
+    )
+    assert done.staged
+    assert any(each.dtype == "F8_E4M3" for each in done.staged)
+    overlays = [Overlay(each.name, each.after) for each in done.staged]
+    rest = _rest(tiny, opened)
+    assert not {each.name for each in overlays} & rest
+    into = tmp_path / "posted"
+    posting.build(
+        tiny.store,
+        repo=tiny.repo,
+        revision=tiny.revision,
+        files=tiny.files,
+        overlays=overlays,
+        into=into,
+        telling=quiet(),
+    )
+    # Every tensor the merge did not change is posted as it came, byte for byte: what reads
+    # images, and every weight of the language model and its scales that no change touched.
+    held = set(read_header(tiny.folder / "model.safetensors"))
+    untouched = held - {each.name for each in overlays}
+    assert rest <= untouched
+    assert _fingerprints(into, untouched) == _fingerprints(tiny.folder, untouched)
+    # Opened again with the merge laid over, and without it: the model's own bytes.
+    assert opened_of(tiny, overlays)
+    undone = opened_of(tiny)
+    assert undone.storage is not None
+
+
+# ---------------------------------------------------------------------------------------
+# Opened whole, where the library cannot read the language model alone (MiniMax-M3)
+
+
+def _minimax_m3(root: Path, *, kind_named: bool) -> Tiny:
+    """A tiny MiniMax-M3, built by the library's own class for the whole model. Its files on
+    the Hub name no kind for its language model's configuration; with `kind_named`, the
+    library's own saving names it, and the language model alone is still not where the
+    library looks for it in the whole model's files."""
+    folder = root / "built"
+    folder.mkdir()
+    tokenizer = tokenizer_in(folder)
+    text = {
+        "vocab_size": len(tokenizer),
+        "hidden_size": 64,
+        "intermediate_size": 96,
+        "num_hidden_layers": 2,
+        "num_attention_heads": 4,
+        "num_key_value_heads": 2,
+        "head_dim": 16,
+        "dense_intermediate_size": 96,
+        "shared_intermediate_size": 32,
+        "num_local_experts": 4,
+        "num_experts_per_tok": 2,
+        "rotary_dim": 8,
+        "max_position_embeddings": 128,
+        "tie_word_embeddings": False,
+        "bos_token_id": None,
+        "eos_token_id": None,
+        "pad_token_id": None,
+    }
+    vision = {"hidden_size": 32, "intermediate_size": 48, "num_attention_heads": 2}
+    config = cast(Any, CONFIG_MAPPING)["minimax_m3_vl"](
+        text_config=text, vision_config={**vision, "num_hidden_layers": 1}
+    )
+    torch.manual_seed(0)
+    model: Any = cast(Any, AutoModelForImageTextToText).from_config(config)
+    model.to(torch.bfloat16)
+    model.save_pretrained(folder, safe_serialization=True)
+    if not kind_named:
+        said = json.loads((folder / "config.json").read_text())
+        said["text_config"].pop("model_type", None)
+        (folder / "config.json").write_text(json.dumps(said, indent=2))
+    return _tiny_of(folder, "minimax_m3_vl", root)
+
+
+@pytest.mark.parametrize("kind_named", [False, True])
+def test_a_whole_model_whose_language_model_is_not_read_alone_is_opened_whole_and_taught(
+    kind_named: bool, tmp_path: Path
+) -> None:
+    tiny = _minimax_m3(tmp_path, kind_named=kind_named)
+    said = json.loads((tiny.folder / "config.json").read_text())
+    assert whole.reads_whole(said)
+    assert families.layers_of(said) == 2
+    opened = opened_of(tiny)
+    assert type(opened.model).__name__ == "MiniMaxM3SparseForConditionalGeneration"
+    assert not opened.in_whole
+    places = {place.weight for place in training.places_of(opened)}
+    held = set(read_header(tiny.folder / "model.safetensors"))
+    # LoRA sits on the language model's linear layers alone: text never reaches the rest.
+    assert places
+    assert places <= held
+    assert not any("vision" in each or "projector" in each for each in places)
+    column = Column("text", tuple(["The capital of France is Paris. " * 12] * 12))
+    stepped = training.steps(
+        opened,
+        tiny.store,
+        column,
+        rank=2,
+        learning_rate=5e-2,
+        start=training.Start(0, None, None),
+        count=2,
+        telling=quiet(),
+    )
+    done = training.finish(
+        opened, tiny.store, column, rank=2, adapter=stepped.adapter, merge=True, telling=quiet()
+    )
+    overlays = [Overlay(each.name, each.after) for each in done.staged]
+    assert overlays
+    assert {each.name for each in overlays} <= places
+    into = tmp_path / "posted"
+    posting.build(
+        tiny.store,
+        repo=tiny.repo,
+        revision=tiny.revision,
+        files=tiny.files,
+        overlays=overlays,
+        into=into,
+        telling=quiet(),
+    )
+    # Every tensor outside the layers LoRA touched is posted as it came, byte for byte.
+    untouched = held - {each.name for each in overlays}
+    assert any("vision" in each for each in untouched)
+    assert _fingerprints(into, untouched) == _fingerprints(tiny.folder, untouched)
+    # Opened again with the merge laid over, it answers as the posted whole model does.
+    working = opened_of(tiny, overlays)
+    ids = _ids(working)
+    with torch.no_grad():
+        expected = working.model(input_ids=ids).logits.float()
+    assert torch.allclose(_whole_logits(into, ids), expected, atol=1e-4)

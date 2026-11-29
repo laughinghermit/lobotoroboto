@@ -226,14 +226,18 @@ def _layout(folder: Path, files: Sequence[FileRecord], held: dict[str, str]) -> 
 
     from lobotoroboto_engine.language import mixture, parts, whole  # noqa: PLC0415
     from lobotoroboto_engine.language.families import family_of  # noqa: PLC0415
+    from lobotoroboto_engine.language.opening import names_code  # noqa: PLC0415
 
-    if _CONFIG not in {record.path for record in files}:
+    # A model its own code opens: its layout is not read here, so that posting runs none of
+    # that code, and its layers are posted as they are.
+    if _CONFIG not in {record.path for record in files} or names_code(files):
         return None
     try:
         said: object = json.loads(inside(folder, _CONFIG).read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return None
-    if not isinstance(said, dict):
+    # A whole model opened whole (`whole.opened_whole`): its layers are posted as they are.
+    if not isinstance(said, dict) or whole.opened_whole(cast(dict[str, object], said)):
         return None
     config_said = cast(dict[str, object], said)
     try:

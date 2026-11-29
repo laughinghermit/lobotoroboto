@@ -569,8 +569,10 @@ function world(model: ModelRecord | null, looked: Look = seen, has: Has = {}) {
       },
     },
     jobs: {
-      async fetchModel(person, id, repo, revision) {
-        asked.push(`jobs.fetchModel ${person} ${id} ${repo}@${revision}`);
+      async fetchModel(person, id, repo, revision, runsOwnCode) {
+        asked.push(
+          `jobs.fetchModel ${person} ${id} ${repo}@${revision}${runsOwnCode ? " with its own code" : ""}`,
+        );
       },
       async train(person, id, request) {
         asked.push(`jobs.train ${person} ${id} ${request}`);
@@ -774,6 +776,40 @@ describe("examine", () => {
       `records.beginModel ada ${SMOL}@${"a".repeat(40)}`,
       `jobs.fetchModel ada model-1 ${SMOL}@${"a".repeat(40)}`,
     ]);
+  });
+
+  it("tells the person first of a model only its own code opens, and clones it once they accept", async () => {
+    const notice =
+      "This model runs its own code: code written by whoever published it, which LobotoRoboto does not review. It would run on your GPU, in your own Hugging Face account, with access to that account. Tell the person, and ask whether they accept.";
+    const own = { ...seen, family: "mine-made-up", runs_own_code: notice };
+    const first = world(null, own);
+    expect(await examine.run(first.doctor, ada, { model: SMOL })).toEqual({
+      model: SMOL,
+      opened: false,
+      access: "public",
+      runs_own_code: notice,
+      next: "Tell the person this, in its words. If they accept, examine it again with `runs_own_code: true`.",
+    });
+    // Nothing was cloned: no record, and no job that could run its code.
+    expect(first.asked).toEqual([`records.model ada ${SMOL}`, `engine.look ${SMOL}`]);
+
+    const accepted = world(null, own);
+    expect(
+      await examine.run(accepted.doctor, ada, { model: SMOL, runs_own_code: true }),
+    ).toMatchObject({ opened: false, state: "fetching" });
+    expect(accepted.asked).toEqual([
+      `records.model ada ${SMOL}`,
+      `engine.look ${SMOL}`,
+      `records.beginModel ada ${SMOL}@${"a".repeat(40)}`,
+      `jobs.fetchModel ada model-1 ${SMOL}@${"a".repeat(40)} with its own code`,
+    ]);
+
+    // A model the library opens itself is never told of, and is cloned at once.
+    const plain = world(null);
+    expect(await examine.run(plain.doctor, ada, { model: SMOL })).not.toHaveProperty(
+      "runs_own_code",
+    );
+    expect(plain.asked.at(-1)).toBe(`jobs.fetchModel ada model-1 ${SMOL}@${"a".repeat(40)}`);
   });
 
   it("says why a model cannot be opened, and starts nothing", async () => {

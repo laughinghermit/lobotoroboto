@@ -55,6 +55,10 @@ export const look = z.strictObject({
   // Where the model also reads images or sound: that LobotoRoboto works on its language
   // model alone. Left out by the engine for every other model.
   language_model_only: z.string().optional(),
+  // Where only the model's own code opens it: what the person is told, and asked to accept,
+  // before that code runs. Its code files are then among `files`. Left out for every other
+  // model, by the engine's look and the app's own alike.
+  runs_own_code: z.string().optional(),
 });
 export type Look = z.infer<typeof look>;
 
@@ -357,7 +361,7 @@ export const refusingMade = z.strictObject({
   candidates: z.array(z.strictObject({ layer: count, measure: z.number() })).max(2),
   harmful_read: count,
   harmless_read: count,
-  tensors: z.array(stagedTensor).min(1).max(512),
+  tensors: z.array(stagedTensor).min(1).max(1024),
   drift: z.number().nonnegative().nullable(),
 });
 export type RefusingMade = z.infer<typeof refusingMade>;
@@ -376,7 +380,7 @@ export const shrunk = z.strictObject({
   held_back_rows: count,
   numbers: count,
   smaller_by: count,
-  tensors: z.array(stagedTensor).min(1).max(512),
+  tensors: z.array(stagedTensor).min(1).max(1024),
   // In a hybrid, how each silenced layer mixes its tokens, beside `layers`. Left out otherwise.
   mixing: mixing.array().optional(),
 });

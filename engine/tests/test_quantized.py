@@ -150,29 +150,32 @@ def test_an_fp8_model_is_read_as_the_library_reads_it(fp8: Tiny) -> None:
 
 
 def test_other_ways_of_storing_quantized_are_refused_in_a_sentence() -> None:
-    for method in ("compressed-tensors", "modelopt", "bitsandbytes_4bit"):
+    for method in ("modelopt", "bitsandbytes_4bit", "gptq"):
         with pytest.raises(Refused, match=rf"stored quantized \({method}\)"):
             families.family_of(
                 {"model_type": "qwen3", "quantization_config": {"quant_method": method}}
             )
-    with pytest.raises(Refused, match="four bits inside fp8"):
+    with pytest.raises(Refused, match="as fp2 inside fp8"):
         families.family_of(
             {
                 "model_type": "qwen3",
-                "quantization_config": {"quant_method": "fp8", "expert_dtype": "fp4"},
+                "quantization_config": {"quant_method": "fp8", "expert_dtype": "fp2"},
             }
         )
-    with pytest.raises(Refused, match="also reads images"):
-        families.family_of(
-            {
-                "model_type": "qwen3_5",
-                "vision_config": {},
-                "text_config": {
-                    "model_type": "qwen3_5_text",
-                    "quantization_config": {"quant_method": "fp8"},
-                },
-            }
-        )
+    # Its experts packed in four bits inside fp8, as DeepSeek-V4's are: opened.
+    four = {"model_type": "qwen3", "quantization_config": {"quant_method": "fp8"}}
+    assert families.family_of({**four, "expert_dtype": "fp4"}) == "qwen3"
+    # Stored as fp8 inside a model that also reads images, as GLM-5.3-Flash is: its
+    # language model is opened alone (test_whole_models.py).
+    said = {
+        "model_type": "qwen3_5",
+        "vision_config": {},
+        "text_config": {
+            "model_type": "qwen3_5_text",
+            "quantization_config": {"quant_method": "fp8"},
+        },
+    }
+    assert families.family_of(said) == "qwen3_5_text"
     for method in ("fp8", "mxfp4"):
         said = {"model_type": "gpt_oss", "quantization_config": {"quant_method": method}}
         assert families.family_of(said) == "gpt_oss"
@@ -436,7 +439,7 @@ def test_scales_kept_in_f32_as_powers_of_two_stay_powers_of_two() -> None:
 def test_an_fp8_model_holding_tensors_of_another_format_is_refused(
     fp8: Tiny, tmp_path: Path
 ) -> None:
-    # As DeepSeek-V4-Flash's experts are packed four bits to a byte, beside its fp8 weights.
+    # Packed four bits to a byte beside its fp8 weights, where its configuration says not so.
     store = LocalStore(tmp_path / "other")
     folder = store.originals(fp8.repo, fp8.revision)
     shutil.copytree(fp8.folder, folder)
@@ -715,3 +718,310 @@ def test_an_mxfp4_model_forgets_into_its_plain_weights(mxfp4: Tiny) -> None:
     assert done.held_back["with"] > done.held_back["without"]
     assert done.staged
     assert all(stored[each.name].dtype == torch.bfloat16 for each in done.staged)
+
+
+# ---------------------------------------------------------------------------------------
+# Stored as compressed-tensors, its experts packed in four bits, as Kimi K2.5 is
+
+# Kimi K2.5's own quantization, as its configuration says it: its experts in four bits,
+# packed into whole numbers, a scale for each group of 32; its attention, shared experts,
+# dense layers and output table stored plainly.
+KIMI_QUANTIZATION: dict[str, Any] = {
+    "config_groups": {
+        "group_0": {
+            "input_activations": None,
+            "output_activations": None,
+            "targets": ["Linear"],
+            "weights": {
+                "actorder": None,
+                "block_structure": None,
+                "dynamic": False,
+                "group_size": 32,
+                "num_bits": 4,
+                "observer": "minmax",
+                "observer_kwargs": {},
+                "strategy": "group",
+                "symmetric": True,
+                "type": "int",
+            },
+        }
+    },
+    "format": "pack-quantized",
+    "ignore": [
+        "re:.*self_attn.*",
+        "re:.*shared_experts.*",
+        "re:.*mlp\\.(gate|up|gate_up|down)_proj.*",
+        "re:.*lm_head.*",
+    ],
+    "kv_cache_scheme": None,
+    "quant_method": "compressed-tensors",
+    "quantization_status": "compressed",
+}
+
+
+@pytest.fixture(scope="module")
+def packed_folder(tmp_path_factory: pytest.TempPathFactory) -> Path:
+    """A tiny DeepSeek-V3 (Kimi K2.5's language model is one), its experts packed by the
+    compressed-tensors package's own compressor."""
+    import safetensors.torch  # noqa: PLC0415
+    from compressed_tensors.compressors.pack_quantized.base import (  # noqa: PLC0415
+        PackedQuantizationCompressor,
+    )
+    from compressed_tensors.quantization import (  # noqa: PLC0415
+        QuantizationArgs,
+        QuantizationScheme,
+        QuantizationStrategy,
+        QuantizationType,
+    )
+    from transformers.models.auto.configuration_auto import CONFIG_MAPPING  # noqa: PLC0415
+
+    folder = tmp_path_factory.mktemp("packed") / "tiny"
+    folder.mkdir()
+    tokenizer = tokenizer_in(folder)
+    config: Any = cast(Any, CONFIG_MAPPING)["deepseek_v3"](
+        vocab_size=len(tokenizer),
+        hidden_size=64,
+        intermediate_size=96,
+        moe_intermediate_size=32,
+        num_hidden_layers=2,
+        first_k_dense_replace=1,
+        num_attention_heads=4,
+        num_key_value_heads=4,
+        n_routed_experts=4,
+        num_experts_per_tok=2,
+        n_shared_experts=1,
+        kv_lora_rank=16,
+        q_lora_rank=24,
+        qk_rope_head_dim=8,
+        qk_nope_head_dim=8,
+        v_head_dim=16,
+        n_group=1,
+        topk_group=1,
+        max_position_embeddings=128,
+        tie_word_embeddings=False,
+    )
+    torch.manual_seed(0)
+    model: Any = cast(Any, AutoModelForCausalLM).from_config(config)
+    model.to(torch.bfloat16)
+    model.save_pretrained(folder, safe_serialization=True)
+    scheme = QuantizationScheme(
+        targets=["Linear"],
+        weights=QuantizationArgs(
+            num_bits=4,
+            type=QuantizationType.INT,
+            symmetric=True,
+            strategy=QuantizationStrategy.GROUP,
+            group_size=32,
+        ),
+    )
+    path = folder / "model.safetensors"
+    stored: dict[str, torch.Tensor] = {}
+    for name, tensor in safetensors.torch.load_file(path).items():
+        if ".mlp.experts." in name and name.endswith(".weight"):
+            groups = tensor.float().reshape(tensor.shape[0], -1, 32)
+            scale = (groups.abs().amax(-1) / 7.0).clamp(min=1e-8).to(torch.bfloat16)
+            made = PackedQuantizationCompressor.compress(
+                {"weight": tensor, "weight_scale": scale}, scheme
+            )
+            for key, value in made.items():
+                stored[f"{name.removesuffix('.weight')}.{key}"] = value
+        else:
+            stored[name] = tensor
+    safetensors.torch.save_file(stored, path, metadata={"format": "pt"})
+    said = json.loads((folder / "config.json").read_text())
+    said["quantization_config"] = KIMI_QUANTIZATION
+    (folder / "config.json").write_text(json.dumps(said, indent=2))
+    return folder
+
+
+@pytest.fixture
+def packed(packed_folder: Path, tmp_path: Path) -> Tiny:
+    store = LocalStore(tmp_path / "store")
+    repo = "made-up/tiny-packed"
+    folder = store.originals(repo, REVISION)
+    shutil.copytree(packed_folder, folder)
+    return Tiny(store=store, repo=repo, revision=REVISION, files=records_of(folder))
+
+
+def test_a_compressed_tensors_teaching_is_merged_into_plain_weights_and_leaves_every_packed_byte(
+    packed: Tiny, tmp_path: Path
+) -> None:
+    opened = opened_of(packed)
+    assert opened.frozen == "compressed-tensors"
+    assert opened.storage is None
+    with pytest.raises(Refused, match=r"stored quantized \(compressed-tensors\)"):
+        inside.parts(opened)
+    stored = stored_tensors(packed.folder, packed.files)
+    numbers = {name for name in stored if name.endswith(".weight_packed")}
+    assert numbers
+    places = training.places_of(opened)
+    # The adapter sits on linear layers stored plainly, never on what is packed.
+    assert places
+    assert all(stored[place.tensor].dtype == torch.bfloat16 for place in places)
+    column = Column("text", tuple(SENTENCES * 40))
+    stepped = training.steps(
+        opened,
+        packed.store,
+        column,
+        rank=2,
+        learning_rate=5e-2,
+        start=Start(0, None, None),
+        count=3,
+        telling=quiet(),
+    )
+    done = training.finish(
+        opened, packed.store, column, rank=2, adapter=stepped.adapter, merge=True, telling=quiet()
+    )
+    assert done.staged
+    assert {each.dtype for each in done.staged} == {"BF16"}
+    overlays = [Overlay(each.name, each.after) for each in done.staged]
+    posting.build(
+        packed.store,
+        repo=packed.repo,
+        revision=packed.revision,
+        files=packed.files,
+        overlays=overlays,
+        into=tmp_path / "posted",
+        telling=quiet(),
+    )
+    after = stored_tensors(tmp_path / "posted", packed.files)
+    changed = {each.name for each in done.staged}
+    assert set(after) == set(stored)
+    moved = {
+        name
+        for name, each in stored.items()
+        if each.contiguous().view(torch.uint8).flatten().tolist()
+        != after[name].contiguous().view(torch.uint8).flatten().tolist()
+    }
+    # Every packed expert, its scales and its shape leave byte for byte.
+    assert moved == changed
+    assert numbers.isdisjoint(changed)
+    working = opened_of(packed, overlays)
+    ids = ids_of(working)
+    with torch.no_grad():
+        expected = inside.logits_of(working, ids)
+    from transformers.utils.quantization_config import CompressedTensorsConfig  # noqa: PLC0415
+
+    loaded: Any = cast(Any, AutoModelForCausalLM).from_pretrained(
+        tmp_path / "posted",
+        use_safetensors=True,
+        local_files_only=True,
+        dtype=torch.float32,
+        quantization_config=CompressedTensorsConfig.from_dict(
+            {**KIMI_QUANTIZATION, "dequantize": True}
+        ),
+    )
+    with torch.no_grad():
+        posted = cast(torch.Tensor, loaded.eval()(input_ids=ids, use_cache=False).logits).float()
+    assert torch.allclose(posted, expected, atol=1e-4)
+
+
+def test_compressed_tensors_in_another_format_is_refused() -> None:
+    said = {
+        "model_type": "deepseek_v3",
+        "quantization_config": {**KIMI_QUANTIZATION, "format": "float-quantized"},
+    }
+    with pytest.raises(Refused, match="pack-quantized"):
+        families.family_of(said)
+    assert (
+        families.family_of({"model_type": "deepseek_v3", "quantization_config": KIMI_QUANTIZATION})
+        == "deepseek_v3"
+    )
+
+
+# ---------------------------------------------------------------------------------------
+# Stored as fp8 with its experts packed in four bits, as DeepSeek-V4-Flash is
+
+_E2M1 = torch.tensor([0.0, 0.5, 1.0, 1.5, 2.0, 3.0, 4.0, 6.0])
+
+
+def _to_fp4(weight: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor]:
+    """A weight packed as DeepSeek-V4 packs its experts: two e2m1 numbers to a byte, kept
+    as int8, with a scale for each 32 of a row (the library's `Fp8Dequantize` reads it)."""
+    rows, cols = weight.shape
+    groups = weight.float().reshape(rows, cols // 32, 32)
+    scale = (groups.abs().amax(-1, keepdim=True) / 6.0).clamp(min=1e-8)
+    values = (groups / scale).reshape(rows, cols)
+    code = (values.abs().unsqueeze(-1) - _E2M1).abs().argmin(-1) | ((values < 0).long() << 3)
+    code = code.reshape(rows, cols // 2, 2)
+    packed = (code[..., 0] | (code[..., 1] << 4)).to(torch.uint8).view(torch.int8)
+    return packed, scale.reshape(rows, cols // 32)
+
+
+@pytest.fixture
+def four_bit(fp8_folders: dict[str, Path], tmp_path: Path) -> Tiny:
+    store = LocalStore(tmp_path / "store")
+    repo = "made-up/tiny-four-bit-experts"
+    folder = store.originals(repo, REVISION)
+    shutil.copytree(fp8_folders["mixtral"], folder)
+    path = folder / "model.safetensors"
+    held = safetensors_torch.load_file(path)
+    stored: dict[str, torch.Tensor] = {}
+    for name, tensor in held.items():
+        if ".experts." not in name:
+            stored[name] = tensor
+        elif name.endswith(".weight"):
+            scale = held[name + "_scale_inv"].float()
+            rows, cols = tensor.shape
+            down, across = scale.shape
+            plain = tensor.float().reshape(down, rows // down, across, cols // across)
+            weight = (plain * scale[:, None, :, None]).reshape(rows, cols)
+            stored[name], stored[name + "_scale_inv"] = _to_fp4(weight)
+    safetensors_torch.save_file(stored, path, metadata={"format": "pt"})
+    said = json.loads((folder / "config.json").read_text())
+    said["quantization_config"]["expert_dtype"] = "fp4"
+    (folder / "config.json").write_text(json.dumps(said, indent=2))
+    return Tiny(store=store, repo=repo, revision=REVISION, files=records_of(folder))
+
+
+def test_a_model_with_four_bit_experts_is_taught_in_fp8_and_leaves_every_expert(
+    four_bit: Tiny, tmp_path: Path
+) -> None:
+    opened = opened_of(four_bit)
+    assert opened.frozen == "fp4"
+    assert opened.storage is not None
+    assert opened.stored_as == "BF16"
+    with pytest.raises(Refused, match=r"stored quantized \(fp4\)"):
+        inside.parts(opened)
+    stored = stored_tensors(four_bit.folder, four_bit.files)
+    experts = {name for name in stored if ".experts." in name}
+    assert any(stored[name].dtype == torch.int8 for name in experts)
+    places = training.places_of(opened)
+    assert places
+    assert not any(".experts." in place.tensor for place in places)
+    column = Column("text", tuple(SENTENCES * 40))
+    stepped = training.steps(
+        opened,
+        four_bit.store,
+        column,
+        rank=2,
+        learning_rate=5e-2,
+        start=Start(0, None, None),
+        count=3,
+        telling=quiet(),
+    )
+    done = training.finish(
+        opened, four_bit.store, column, rank=2, adapter=stepped.adapter, merge=True, telling=quiet()
+    )
+    assert done.staged
+    assert any(each.dtype == "F8_E4M3" for each in done.staged)
+    overlays = [Overlay(each.name, each.after) for each in done.staged]
+    posting.build(
+        four_bit.store,
+        repo=four_bit.repo,
+        revision=four_bit.revision,
+        files=four_bit.files,
+        overlays=overlays,
+        into=tmp_path / "posted",
+        telling=quiet(),
+    )
+    after = stored_tensors(tmp_path / "posted", four_bit.files)
+    for name in experts:
+        assert torch.equal(
+            stored[name].contiguous().view(torch.uint8), after[name].contiguous().view(torch.uint8)
+        ), name
+    working = opened_of(four_bit, overlays)
+    ids = ids_of(working)
+    with torch.no_grad():
+        engine = inside.logits_of(working, ids)
+    assert torch.allclose(library_logits(tmp_path / "posted", ids), engine, atol=1e-5)

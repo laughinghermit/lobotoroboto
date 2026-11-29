@@ -39,11 +39,12 @@ export const REQUEST_LASTS = 60 * 60 * 1000;
 export const USE_WITHIN = 10 * 60 * 1000;
 /**
  * The longest text a request may show. What cannot be shown whole cannot be approved. It
- * has room for the largest change there is: 512 tensors (a change of how a model of 32
- * layers refuses is 65; the engine stages 512 at most), each by its name and by what it was
- * and would be, with what was measured and what a check-up found.
+ * has room for the largest change there is: 1,024 tensors (a change of how a model of 32
+ * layers refuses is 65; the engine stages 1,024 at most), each by its name and by what it was
+ * and would be, with what was measured and what a check-up found. Well inside the most a
+ * record holds (1 MiB).
  */
-export const MOST_SHOWN = 160_000;
+export const MOST_SHOWN = 320_000;
 /**
  * A job that looks at a model says how it goes every few seconds. One that has said
  * nothing for this long is taken to be gone.

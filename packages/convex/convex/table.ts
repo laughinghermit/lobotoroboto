@@ -29,9 +29,10 @@ const DTYPE = /^[A-Za-z0-9_]{1,20}$/;
 // and the engine stages them beside it (engine/src/lobotoroboto_engine/language/quantized.py).
 const SCALES = "_scale_inv";
 // The most tensors one change may touch, as many as the engine stages and a check-up
-// takes (a change of how a model of 32 layers refuses is 65), and the longest text of what
-// was measured.
-export const MOST_TENSORS = 512;
+// takes (a change of how a model of 32 layers refuses is 65; a merge of LoRA on every linear
+// layer of a large hybrid about 724), and the longest text of what was measured. What bounds
+// it is the request that shows each of them whole (`MOST_SHOWN` in yes.ts).
+export const MOST_TENSORS = 1024;
 export const MOST_TEXT = 8_000;
 // What was measured is shown to the person: it stays small enough to be read.
 const LONGEST_WORDS = 300;
