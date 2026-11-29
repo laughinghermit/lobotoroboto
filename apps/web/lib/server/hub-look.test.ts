@@ -5,6 +5,7 @@ import { look } from "@lobotoroboto/tools";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { EngineRefused } from "./engine";
 import {
+  AWAITED,
   CODE,
   familyOf,
   isFlat,
@@ -580,6 +581,14 @@ describe("the app's look and the engine's own", () => {
     expect(
       familyOf({ model_type: "x", quantization_config: { quant_method: "modelopt" } }),
     ).toEqual({ why: SAID.quantized("modelopt") });
+    // A way no published library reads yet says which library would open it.
+    expect(SAID.quantized("modelopt")).toContain("nvidia-modelopt 0.48.0");
+    expect(SAID.quantized("gptq")).not.toContain("published library");
+    const awaited = /^AWAITED = \{\n([\s\S]*?)\n\}/m.exec(quantizedPy)?.[1] ?? "";
+    const pieces = (said: string) => [...said.matchAll(/"([^"]*)"/g)].map((match) => match[1]);
+    expect(pieces(awaited)[0]).toBe("modelopt");
+    expect(pieces(awaited).slice(1).join("")).toBe(AWAITED.modelopt);
+    expect(Object.keys(AWAITED)).toEqual(["modelopt"]);
     // Stored as mxfp4, it is opened, and fine-tuned on its weights stored plainly.
     expect(
       familyOf({ model_type: "gpt_oss", quantization_config: { quant_method: "mxfp4" } }),

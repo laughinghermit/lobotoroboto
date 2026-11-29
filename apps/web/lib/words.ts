@@ -97,6 +97,11 @@ export function clock(at: number, now = Date.now()): string {
   return `${then.toLocaleDateString([], { day: "numeric", month: "long" })}, ${time}`;
 }
 
+/** A day, as a person reads it: "Nov 24". */
+export function day(at: number): string {
+  return new Date(at).toLocaleDateString("en-US", { month: "short", day: "numeric" });
+}
+
 /** A size in bytes, as a person reads it. */
 export function megabytes(bytes: number): string {
   if (bytes >= 1e9) return `${(bytes / 1e9).toFixed(1)} GB`;

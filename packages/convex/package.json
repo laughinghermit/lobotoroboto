@@ -15,6 +15,7 @@
     "./canonical": "./convex/canonical.ts",
     "./cleanUp": "./convex/cleanUp.ts",
     "./words": "./convex/words.ts",
+    "./knows": "./convex/knows.ts",
     "./rulesOfUse": "./convex/rulesOfUse.ts"
   },
   "scripts": {

@@ -1,4 +1,4 @@
-import { plain } from "@lobotoroboto/convex/words";
+import { dataOf, outlineOf, questionsOf } from "@lobotoroboto/convex/knows";
 import type { Audit, GraphEdge, GraphRecord } from "./doctor";
 import { sentenceOf } from "./facts";
 import { kindWord, shortHash } from "./git";
@@ -94,29 +94,10 @@ type DataUse = {
   license: string | null;
 };
 
-/** The data set a commit learned from, forgot, or was shrunk for. */
-function dataOf(change: Change): DataUse | null {
-  if (change.data) return change.data;
-  const settings = change.method?.settings;
-  return settings?.kind === "shrink" ? settings.data : null;
-}
-
 const hubModel = (repo: string, revision?: string) =>
   `https://huggingface.co/${encodeURI(repo)}${revision ? `/tree/${encodeURIComponent(revision)}` : ""}`;
 const hubData = (repo: string, revision?: string) =>
   `https://huggingface.co/datasets/${encodeURI(repo)}${revision ? `/tree/${encodeURIComponent(revision)}` : ""}`;
-
-/** A fact's questions: each of its ways of asking, with what it is about written in. */
-const questionsOf = (fact: Pick<Fact, "subject" | "prompts">) =>
-  fact.prompts.map((way) => way.replace("{}", () => fact.subject).trim());
-
-/** The questions a commit changed or was tested with. */
-function askedBy(change: Change): string[] {
-  return [
-    ...(change.edit ? [change.edit.prompt] : []),
-    ...(change.tested?.tests.map((test) => test.asked) ?? []),
-  ];
-}
 
 /** What a reading of the model says of one fact, in a sentence. */
 function readLine(edge: GraphEdge | undefined, graph: GraphRecord | null): string {
@@ -172,34 +153,18 @@ export function knowledgeBundle(
   const changeTitle = (change: Change, index: number) =>
     `${index + 1}. ${kindWord(change.kind, forgetting(change))}${shortHash(change.hash) ? ` ${shortHash(change.hash)}` : ""}`;
 
-  // The subjects, as the person's list groups them: the same words are the same subject.
-  const groups = new Map<string, Fact[]>();
-  for (const fact of audit.facts) {
-    const key = plain(fact.subject) || fact.subject;
-    groups.set(key, [...(groups.get(key) ?? []), fact]);
-  }
-  const subjectKeys = [...groups.keys()].sort();
+  // The subjects, the commits that changed or tested each, and the data sets: one outline,
+  // which the window's map is made from too (`@lobotoroboto/convex/knows`).
+  const { groups, subjectKeys, moved, dataRepos, subjectTitle, usedBy, revertedBy } = outlineOf(
+    changes,
+    audit.facts,
+  );
   const subjectNames = namesOf(subjectKeys);
   const subjectPath = (key: string) => `subjects/${subjectNames.get(key)}.md`;
-  const subjectTitle = (key: string) => groups.get(key)?.[0]?.subject ?? key;
-
-  // The commits that changed or tested a subject's questions, by the same words.
-  const moved = new Map<string, Change[]>();
-  for (const key of subjectKeys) {
-    const questions = new Set(groups.get(key)?.flatMap(questionsOf).map(plain) ?? []);
-    moved.set(
-      key,
-      changes.filter((change) => askedBy(change).some((asked) => questions.has(plain(asked)))),
-    );
-  }
-
-  // The data sets, by their repository.
-  const dataRepos = [...new Set(changes.flatMap((each) => dataOf(each)?.repo ?? []))].sort();
   const dataNames = namesOf(dataRepos);
   const dataPath = (repo: string) => `data-sets/${dataNames.get(repo)}.md`;
 
   const edges = new Map((graph?.edges ?? []).map((edge) => [edge.fact, edge]));
-  const revertedBy = (change: Change) => changes.find((each) => each.undoes === change.commit);
 
   const files: KnowledgeFile[] = [];
   // A model changed to refuse less says so wherever it is told of, in the sheet's own words.
@@ -258,10 +223,6 @@ export function knowledgeBundle(
       "",
     ].join("\n"),
   });
-
-  function usedBy(repo: string) {
-    return changes.filter((each) => dataOf(each)?.repo === repo);
-  }
 
   // log.md: one entry for each commit, the newest day first, as OKF wants.
   const days = new Map<string, number[]>();

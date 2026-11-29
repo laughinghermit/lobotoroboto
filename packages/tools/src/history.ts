@@ -1,3 +1,4 @@
+import { forgetting, refusingLess } from "@lobotoroboto/convex/knows";
 import { z } from "zod";
 import manifest from "../package.json" with { type: "json" };
 import type { Audit, Caller, CommitKind, Doctor, ModelRecord, TestRecord } from "./doctor";
@@ -49,8 +50,9 @@ const FORGOT = "The model was made to forget the text of a data set.";
 type Change = Audit["changes"][number];
 type Fact = Audit["facts"][number];
 
-/** Whether a commit was a forgetting: a teaching held as one. */
-export const forgetting = (change: Change) => change.taught?.aim === "forget";
+// Whether a commit was a forgetting, and whether it made the model refuse less: said once,
+// with the outline of what a model knows.
+export { forgetting, refusingLess } from "@lobotoroboto/convex/knows";
 
 /** A commit's kind on the sheet: git's word for it, the verb it falls under, and a sentence. */
 export function kindLine(change: Change): string {
@@ -97,10 +99,10 @@ export function howDone(
     const back = laidBack(
       gaugeOf({ kind: kind ?? "edit_fact", tensors: names, layers, ...silenced(undone) }),
     );
-    // "Laid back: layer 4 of 24." as the window's closing line of a revert says it.
+    // "Restored layer 4 of 24." as the window's closing line of a revert says it.
     return {
       way: wayOf("undo"),
-      where: back ? back.slice("Laid back: ".length, -1) : null,
+      where: back ? back.slice("Restored ".length, -1) : null,
       tensors,
     };
   }
@@ -361,15 +363,6 @@ function refusalsOf(checked: string): Refusals {
     return null;
   }
 }
-
-/**
- * Whether a commit made the model refuse less: its own kind, or a merge or a pull that
- * brought one in (for a pull, as the repository's log labelled it).
- */
-export const refusingLess = (change: Change) =>
-  change.kind === "refuse_less" ||
-  ((change.method?.settings.kind === "merge" || change.method?.settings.kind === "pull") &&
-    change.method.settings.refusesLess);
 
 /** The label of a model or a commit made to refuse less, in one sentence, with its counts. */
 export function refusesLessLine(each: Refusals, of: "model" | "commit"): string {

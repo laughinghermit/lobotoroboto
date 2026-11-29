@@ -516,8 +516,6 @@ describe("the window's look", () => {
         // The mark's own four, which stay the light's in the dark.
         "logo-face",
         "logo-ink",
-        "logo-lit",
-        "logo-quiet",
         "mark",
         "marked",
         "note",
@@ -889,6 +887,8 @@ describe("the window's look", () => {
       "check",
       "foldOnPage",
       "foldInHistory",
+      // A row of the map of what a model knows opens its branch when it is pressed.
+      "treeRow",
       "split",
     ];
     // The pins before the events of a model's history are small dots and rings; the dots, the

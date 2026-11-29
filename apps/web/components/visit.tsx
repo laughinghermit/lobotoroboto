@@ -27,22 +27,22 @@ import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "@ui-sdk/react
 import { Timeline, TimelineDescription, TimelineTime, TimelineTitle } from "@ui-sdk/react/timeline";
 import type { FunctionReturnType } from "convex/server";
 import { useRouter } from "next/navigation";
-import { Fragment, type ReactNode, useEffect, useState } from "react";
+import { createContext, Fragment, type ReactNode, useContext, useEffect, useState } from "react";
 import {
   BesideEvent,
   CopiedEvent,
   Failed,
   fromLine,
   Getting,
-  Knows,
   Looked,
   looksOf,
   PostedEvent,
 } from "@/components/events";
-import { GaugeLine, LaidBack, LayersOfModel } from "@/components/gauge";
+import { drawnFor, GaugeLine, LaidBack, LayersOfModel } from "@/components/gauge";
 import { Larger } from "@/components/gpu";
 import { Beat, By, FoldWords, Heading, InHistory, type Kind, Moment } from "@/components/history";
 import { Check, Chevron } from "@/components/icons";
+import { KnowsMap } from "@/components/knows";
 import * as L from "@/components/looks";
 import { Head, Page } from "@/components/page";
 import {
@@ -92,7 +92,7 @@ export function Visit({ listed }: { listed: Listed }) {
   const commits = useQuery(api.commits.mine, { model });
   const checkup = useQuery(api.checkups.latest, { model });
   const agents = useQuery(api.agents.mine);
-  const graph = useQuery(api.graphs.latest, { model });
+  const map = useQuery(api.graphs.map, { model });
   const seen = useQuery(api.insides.mine, { model });
   const posted = useQuery(api.publications.latest, { model });
   const beside = useQuery(api.trainings.beside, { model });
@@ -139,7 +139,7 @@ export function Visit({ listed }: { listed: Listed }) {
     !found &&
     !table &&
     asked.length === 0 &&
-    !graph &&
+    !map &&
     (seen?.length ?? 0) === 0 &&
     !posted &&
     (beside?.length ?? 0) === 0;
@@ -291,9 +291,6 @@ export function Visit({ listed }: { listed: Listed }) {
           },
         ]
       : []),
-    ...(graph && graph.edges.length > 0
-      ? [{ at: graph.readAt, node: <Knows key={`knows-${graph.id}`} graph={graph} /> }]
-      : []),
     ...looksOf(seen ?? []).map((each) => ({
       at: each.at,
       node: <Looked key={`seen-${each.id}`} seen={each} />,
@@ -316,7 +313,10 @@ export function Visit({ listed }: { listed: Listed }) {
     table?.state === "staged" ||
     Boolean(planned);
   const fetching = listed.stands.is === "getting" || listed.stands.is === "failed";
-  const inHistory = entries.length > 0 || hasNow || fetching;
+  const inHistory = entries.length > 0 || hasNow || fetching || Boolean(map);
+  // Where the map of what the model knows stands: before the request of now, while it is
+  // at work or waits; otherwise after everything.
+  const mapBefore = (hasNow ? story?.[0]?.at : undefined) ?? Number.POSITIVE_INFINITY;
 
   return (
     <Page>
@@ -331,42 +331,49 @@ export function Visit({ listed }: { listed: Listed }) {
           // The arrow keys stop at the oldest and at the newest: a history has two ends.
           <InHistory.Provider value>
             <LayersOfModel.Provider value={one?.layers ?? null}>
-              <Timeline
-                className={L.history}
-                feed
-                aria-label="What was asked of this model"
-                loop={false}
-              >
-                {listed.stands.is === "getting" ? (
-                  <Getting line={fromEngine(listed.stands.line)} />
-                ) : null}
-                {listed.stands.is === "failed" ? (
-                  <Failed line={fromEngine(listed.stands.line)} />
-                ) : null}
-                {entries.map((entry) => entry.node)}
-                {ready && one?.work ? <Looking work={one.work} /> : null}
-                {asked.map((each) => (
-                  <Asking key={each.id} id={each.id} answers={answers} />
-                ))}
-                {asked.length === 0 && table?.state === "working" ? (
-                  <Working table={table} />
-                ) : null}
-                {asked.length === 0 && table?.state === "staged" ? (
-                  table.asks ? (
-                    // How its tests went stands under the change itself, above what moved.
-                    <Found
-                      model={model}
-                      table={table}
-                      onAnswers={onAnswers}
-                      tests={<Tested record={table} />}
-                    />
-                  ) : (
-                    <Checking table={table} tests={<Tested record={table} />} />
-                  )
-                ) : null}
-                {planned ? <Planned plan={plan} training={training} method={method} /> : null}
-                <Larger model={model} />
-              </Timeline>
+              <CommitsOfModel.Provider value={commits ?? []}>
+                <Timeline
+                  className={L.history}
+                  feed
+                  aria-label="What was asked of this model"
+                  loop={false}
+                >
+                  {listed.stands.is === "getting" ? (
+                    <Getting line={fromEngine(listed.stands.line)} />
+                  ) : null}
+                  {listed.stands.is === "failed" ? (
+                    <Failed line={fromEngine(listed.stands.line)} />
+                  ) : null}
+                  {/* What the model knows stands at the newest end, where what stands now is
+                      told. While a request is at work or waits, it stands before that request,
+                      so that the request is told in one piece and its question stays last. */}
+                  {entries.filter((entry) => entry.at < mapBefore).map((entry) => entry.node)}
+                  {map ? <KnowsMap map={map} /> : null}
+                  {entries.filter((entry) => entry.at >= mapBefore).map((entry) => entry.node)}
+                  {ready && one?.work ? <Looking work={one.work} /> : null}
+                  {asked.map((each) => (
+                    <Asking key={each.id} id={each.id} answers={answers} />
+                  ))}
+                  {asked.length === 0 && table?.state === "working" ? (
+                    <Working table={table} />
+                  ) : null}
+                  {asked.length === 0 && table?.state === "staged" ? (
+                    table.asks ? (
+                      // How its tests went stands under the change itself, above what moved.
+                      <Found
+                        model={model}
+                        table={table}
+                        onAnswers={onAnswers}
+                        tests={<Tested record={table} />}
+                      />
+                    ) : (
+                      <Checking table={table} tests={<Tested record={table} />} />
+                    )
+                  ) : null}
+                  {planned ? <Planned plan={plan} training={training} method={method} /> : null}
+                  <Larger model={model} />
+                </Timeline>
+              </CommitsOfModel.Provider>
             </LayersOfModel.Provider>
           </InHistory.Provider>
         ) : (
@@ -400,25 +407,12 @@ function lineOf(item: Item, anyway: boolean): ReactNode {
         : (item.why ??
             `You said no to ${askedFor(item.action, item.pull === true)}. Nothing changed.`);
     case "kept":
-      // A commit is told as git tells it, with its kind in a word: a direct edit and a
-      // fine-tuning with LoRA are both commits. One kept after a finding says so.
-      return item.data && !item.edit && !item.method && item.taught?.aim !== "forget" ? (
-        <>
-          {committedOf(item, anyway)}. It learned from <q>{item.data}</q>.
-        </>
-      ) : (
-        `${committedOf(item, anyway)}.`
-      );
+      // A commit is told as a short sentence of what was done, verb first, then the commit
+      // by its hash: a direct edit and a fine-tuning with LoRA are both commits.
+      return <>{committedOf(item, anyway)}.</>;
     case "undone":
-      // And which layers were laid back, in a few words, where the records can say.
-      return (
-        <>
-          {GIT.reverted}
-          {shortHash(item.hash) ? ` in ${shortHash(item.hash)}` : ""}. The model is as it was before
-          that commit.
-          <LaidBack back={item.back} />
-        </>
-      );
+      // What was reverted, and which layers were restored, where the records can say.
+      return <RevertedLine item={item} />;
     default:
       return null;
   }
@@ -441,18 +435,100 @@ function kindOf(item: Kept): CommitKind {
   return item.method?.settings.kind ?? (item.data && !item.edit ? "train" : "edit_fact");
 }
 
-/** "Committed · fact": git's word, and the commit's kind in a word. */
-function committedOf(item: Kept, anyway: boolean): string {
-  const kind = kindWord(kindOf(item), item.taught?.aim === "forget");
+/** What a commit did, as a short sentence, verb first: "Fine-tuned on <data set>". */
+function didOf(item: Kept): ReactNode {
+  const settings = item.method?.settings;
+  const data = item.data ? <q>{item.data}</q> : null;
+  switch (settings?.kind ?? kindOf(item)) {
+    case "train":
+      if (item.taught?.aim === "forget") {
+        return data ? <>Made it forget {data}</> : "Made it forget a text";
+      }
+      return data ? <>Fine-tuned on {data}</> : "Fine-tuned it";
+    case "refuse_less":
+      return "Made it refuse less";
+    case "refuse_more":
+      return "Made it refuse more";
+    case "shrink":
+      return settings?.kind === "shrink"
+        ? `Shrank the model by ${some(settings.layers, "layer", "layers")}`
+        : "Shrank the model";
+    case "merge":
+      return settings?.kind === "merge" ? (
+        <>
+          Merged {GIT.branch} <q>{short(settings.called)}</q>
+        </>
+      ) : (
+        `Merged a ${GIT.branch}`
+      );
+    case "pull":
+      return settings?.kind === "pull" ? (
+        <>
+          Pulled the newer revision of <q>{settings.repo}</q>
+        </>
+      ) : (
+        "Pulled the newer revision"
+      );
+    default:
+      return "Changed one answer";
+  }
+}
+
+/**
+ * A commit in one line: what was done, then "Commit abc1234", and where so, that it was
+ * committed despite what a check found, and that it made the model refuse less.
+ */
+function committedOf(item: Kept, anyway: boolean): ReactNode {
   const hash = shortHash(item.hash);
   // A merge that brought a change made to refuse less says so, wherever it is told of.
   // So does a pull whose repository's log labelled one that came as made to refuse less.
   const settings = item.method?.settings;
   const loose =
     (settings?.kind === "merge" || settings?.kind === "pull") && settings.refusesLess
-      ? ". It refuses less"
+      ? " · it refuses less"
       : "";
-  return `${GIT.committed}${hash ? ` ${hash}` : ""}${anyway ? " after a finding" : ""} · ${kind}${loose}`;
+  return (
+    <>
+      {didOf(item)}. {hash ? `Commit ${hash}` : "A commit"}
+      {anyway ? " · committed despite what a check found" : ""}
+      {loose}
+    </>
+  );
+}
+
+/** What a revert undid, in words a person reads: "the fine-tuning". */
+const UNDID: Record<string, string> = {
+  edit_fact: "the change of one answer",
+  train: "the fine-tuning",
+  refuse_less: "the change to refuse less",
+  refuse_more: "the change to refuse more",
+  shrink: "the shrink",
+  merge: "the merge",
+  pull: "the pull",
+  undo: "the revert",
+};
+
+/** The commits of the model whose page it is, so a revert can name the commit it undid. */
+const CommitsOfModel = createContext<Commit[]>([]);
+
+/**
+ * A revert in one line: what it undid, by that commit's hash, then its own commit, and the
+ * layers it restored where the records can say.
+ */
+function RevertedLine({ item }: { item: Undone }) {
+  const commits = useContext(CommitsOfModel);
+  const self = item.hash ? commits.find((each) => each.hash === item.hash) : undefined;
+  const undid = self?.undoes ? commits.find((each) => each.id === self.undoes) : undefined;
+  const what = (item.back.was ? UNDID[item.back.was] : undefined) ?? "a commit";
+  const its = shortHash(undid?.hash);
+  const hash = shortHash(item.hash);
+  return (
+    <>
+      {GIT.reverted} {what}
+      {its ? ` (Commit ${its})` : ""}.{hash ? ` Commit ${hash}.` : ""}
+      <LaidBack back={item.back} />
+    </>
+  );
 }
 
 /** How many of the safety sample it refused, and of the harmless one it answered, as its check-up wrote them. */
@@ -486,14 +562,14 @@ function Measured({
     return (
       <Collapsible>
         <FoldWords>
-          {some(came.length, "commit", "commits")} of <q>{short(called)}</q> came in,{" "}
-          {some(tensors.length, "tensor", "tensors")} laid over whole
+          Brought in {some(came.length, "commit", "commits")} from <q>{short(called)}</q>, replacing{" "}
+          {some(tensors.length, "tensor", "tensors")} whole
         </FoldWords>
         <CollapsiblePanel className={L.more}>
           <div className={L.lines}>
             {came.map((each) => (
               <p key={`${each.commit}`}>
-                {shortHash(each.hash) ? `${shortHash(each.hash)} ` : ""}
+                {shortHash(each.hash) ? `Commit ${shortHash(each.hash)} · ` : ""}
                 {each.kind === "copy" ? "branch" : kindWord(each.kind as CommitKind)}:{" "}
                 <q>{each.goal}</q>
               </p>
@@ -510,14 +586,14 @@ function Measured({
     return (
       <Collapsible>
         <FoldWords>
-          {some(tensors.length, "tensor", "tensors")} of <q>{repo}</q> came in whole, in{" "}
+          Brought in {some(tensors.length, "tensor", "tensors")} of <q>{repo}</q> whole, in{" "}
           {some(layers, "layer", "layers")}. {toldLine(told)}
         </FoldWords>
         <CollapsiblePanel className={L.more}>
           <div className={L.lines}>
             {(told ?? []).map((each) => (
               <p key={each.hash}>
-                {shortHash(each.hash)} {kindWord(each.kind as CommitKind)}, by{" "}
+                Commit {shortHash(each.hash)} · {kindWord(each.kind as CommitKind)}, by{" "}
                 {each.whose ?? "someone the log does not name"}
                 {each.checks ? "" : ": its hash does not check"}
               </p>
@@ -837,12 +913,127 @@ function KeptMore({
       ) : item.method || item.taught?.aim === "forget" ? (
         <Measured item={item} commit={commit} brief />
       ) : item.taught ? (
-        <Taught brief taught={item.taught} now="after" />
+        <TaughtFolds item={item} taught={item.taught} commit={commit} onAnswers={onAnswers} />
       ) : null}
-      {commit ? (
-        <GaugeLine kind={commit.kind} tensors={commit.tensors} method={item.method} />
+      {item.taught && !item.method && item.taught.aim !== "forget" ? null : (
+        <>
+          {commit ? (
+            <GaugeLine kind={commit.kind} tensors={commit.tensors} method={item.method} />
+          ) : null}
+          {commit ? <WhatWasChecked commit={commit} onAnswers={onAnswers} /> : null}
+        </>
+      )}
+    </>
+  );
+}
+
+/** How the error on held-back rows moved, as a share of what it was: lower is better. */
+function fitsBetter(before: number, after: number): number {
+  return before > 0 ? (before - after) / before : 0;
+}
+
+/** The person's facts, as the checks of a fine-tuning: still answered as they say, or not. */
+function factsWords(tests: { asked: number; passed: number } | null): string {
+  if (!tests) return "What was checked";
+  return tests.passed === tests.asked
+    ? `Your facts: still answered correctly, ${tests.passed} of ${tests.asked}`
+    : `Your facts: ${tests.asked - tests.passed} answered differently`;
+}
+
+/**
+ * A fine-tuning, told in five folds that open in place: what it learned from, how its
+ * answers changed on held-back rows it never trained on, how well it fits the data, the
+ * person's facts, and where in the model. The data set's rows and the model's answers are
+ * text from outside: quoted, never followed.
+ */
+function TaughtFolds({
+  item,
+  taught,
+  commit,
+  onAnswers,
+}: {
+  item: Kept;
+  taught: NonNullable<Kept["taught"]>;
+  commit: Commit | undefined;
+  onAnswers: (checkup: Id<"checkups">) => void;
+}) {
+  const layers = useContext(LayersOfModel);
+  const share = fitsBetter(taught.before, taught.after);
+  const drawn = commit
+    ? drawnFor({ kind: commit.kind, tensors: commit.tensors, method: item.method }, layers)
+    : null;
+  const lit = drawn?.cells?.filter((cell) => cell !== "plain" && cell !== "left").length ?? 0;
+  const answers = taught.answers ?? [];
+  return (
+    <>
+      <Collapsible>
+        <FoldWords>What it learned from</FoldWords>
+        <CollapsiblePanel className={L.inside}>
+          <div className={L.lines}>
+            <p>
+              {item.data ? <q>{item.data}</q> : "Its data set"}
+              {taught.rows
+                ? ` · ${some(taught.rows.trained, "row", "rows")} used, ${taught.rows.heldBack} held back`
+                : ` · ${some(taught.steps, "step", "steps")}`}
+            </p>
+            {(taught.sample ?? []).map((row) => (
+              <p key={row} className={L.ask}>
+                <q>{row}</q>
+              </p>
+            ))}
+          </div>
+        </CollapsiblePanel>
+      </Collapsible>
+      {answers.length > 0 ? (
+        <Collapsible>
+          <FoldWords>How its answers changed</FoldWords>
+          <CollapsiblePanel className={L.inside}>
+            <p className={L.fine}>
+              {some(answers.length, "prompt", "prompts")} from held-back rows, never trained on
+            </p>
+            {answers.map((each) => (
+              <Change
+                key={each.prompt}
+                brief
+                asked={each.prompt}
+                from={{ says: each.before, when: "before" }}
+                to={{ says: each.after, when: "after" }}
+              />
+            ))}
+          </CollapsiblePanel>
+        </Collapsible>
       ) : null}
-      {commit ? <WhatWasChecked commit={commit} onAnswers={onAnswers} /> : null}
+      <Collapsible>
+        <FoldWords>How well it fits the data</FoldWords>
+        <CollapsiblePanel className={L.inside}>
+          <p>
+            Fits {item.data ? <q>{item.data}</q> : "its data set"}{" "}
+            <span className={share >= 0 ? L.valGood : L.valOff}>
+              {Math.round(Math.abs(share) * 100)}% {share >= 0 ? "better" : "worse"}
+            </span>{" "}
+            <small className={L.diffSmall}>
+              · error on held-back rows {taught.before.toFixed(2)} → {taught.after.toFixed(2)}
+            </small>
+          </p>
+        </CollapsiblePanel>
+      </Collapsible>
+      {commit ? <WhatWasChecked commit={commit} onAnswers={onAnswers} words={factsWords} /> : null}
+      {drawn ? (
+        <Collapsible>
+          <FoldWords>Where in the model</FoldWords>
+          <CollapsiblePanel className={L.inside}>
+            <GaugeLine
+              kind={commit?.kind ?? "train"}
+              tensors={commit?.tensors ?? []}
+              method={item.method}
+            />
+            <p className={L.fine}>
+              LoRA on {some(lit, "layer", "layers")} ·{" "}
+              {some(commit?.tensors.length ?? 0, "weight", "weights")} changed
+            </p>
+          </CollapsiblePanel>
+        </Collapsible>
+      ) : null}
     </>
   );
 }
@@ -880,19 +1071,17 @@ function Done({
           from={{ says: item.edit.was, when: "before" }}
           to={{ says: item.edit.target, when: "now" }}
         />
-      ) : item.data ? (
-        <div className={L.lines}>
-          <p>
-            It learned from <q>{item.data}</q>
-            {item.taught ? `, in ${some(item.taught.steps, "step", "steps")}` : ""}.
-          </p>
-          {item.taught ? <Taught taught={item.taught} /> : null}
-        </div>
+      ) : item.taught ? (
+        <TaughtFolds item={item} taught={item.taught} commit={commit} onAnswers={onAnswers} />
       ) : null}
-      {commit ? (
-        <GaugeLine kind={commit.kind} tensors={commit.tensors} method={item.method} />
-      ) : null}
-      {commit ? <WhatWasChecked commit={commit} onAnswers={onAnswers} /> : null}
+      {item.taught && !item.method && item.taught.aim !== "forget" ? null : (
+        <>
+          {commit ? (
+            <GaugeLine kind={commit.kind} tensors={commit.tensors} method={item.method} />
+          ) : null}
+          {commit ? <WhatWasChecked commit={commit} onAnswers={onAnswers} /> : null}
+        </>
+      )}
     </section>
   );
 }

@@ -19,5 +19,5 @@ export function countOf(record: object | null | undefined): Count | null {
 
 /** "12 of 12 tests passed": the end of an earlier change, told in one line. */
 export function testsPassedWords(count: Count): string {
-  return `${count.passed} of ${count.asked} tests passed`;
+  return `${count.passed} of ${count.asked} checks passed`;
 }

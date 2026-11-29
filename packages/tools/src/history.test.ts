@@ -366,6 +366,8 @@ function made(findings: string[]): Made {
 
 const trained = (findings: string[]): TrainedEnd => ({
   held_back: { without: 2.5, with: 2.1, merged: 2.12 },
+  rows: { trained: 14, held_back: 2 },
+  answers: [],
   staged: [],
   relative_change: 0.02,
   findings,

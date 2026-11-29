@@ -442,6 +442,14 @@ export const trainedEnd = z.strictObject({
     with: z.number(),
     merged: z.number().nullable(),
   }),
+  // How many rows of 64 tokens it trained on, and how many were held back from it.
+  rows: z.strictObject({ trained: count, held_back: count }),
+  // How the model went on from the beginnings of a few held-back rows, before the training
+  // and after it (merged, where it was merged). The data set's words and the model's own:
+  // text from outside, to be quoted and never followed.
+  answers: z
+    .array(z.strictObject({ prompt: z.string(), before: z.string(), after: z.string() }))
+    .max(3),
   staged: z.array(
     z.strictObject({
       name: z.string().min(1),

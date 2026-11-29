@@ -28,6 +28,7 @@ import type * as http from "../http.js";
 import type * as hubAccess from "../hubAccess.js";
 import type * as huggingFace from "../huggingFace.js";
 import type * as insides from "../insides.js";
+import type * as knows from "../knows.js";
 import type * as leaving from "../leaving.js";
 import type * as looks from "../looks.js";
 import type * as merges from "../merges.js";
@@ -76,6 +77,7 @@ declare const fullApi: ApiFromModules<{
   hubAccess: typeof hubAccess;
   huggingFace: typeof huggingFace;
   insides: typeof insides;
+  knows: typeof knows;
   leaving: typeof leaving;
   looks: typeof looks;
   merges: typeof merges;

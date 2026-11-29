@@ -346,6 +346,10 @@ export const progress = serverMutation({
   },
 });
 
+// The most answers a training tells before and after, and the longest each is kept.
+const MOST_ANSWERS = 3;
+const MOST_SAID = 300;
+
 /**
  * Says that a training is over, and how. "trained": an adapter was learned, and what was
  * measured on the rows held back comes with it. "failed": it came to nothing.
@@ -366,6 +370,12 @@ export const ended = serverMutation({
     // How the model ran, as the engine said it at the end. Left out by an engine from
     // before it said so.
     ran: v.optional(ran),
+    // For a teaching: how many rows it trained on and held back, and how the model went on
+    // from a few held-back rows before and after. Made plain before it is kept.
+    rows: v.optional(v.object({ trained: v.number(), heldBack: v.number() })),
+    answers: v.optional(
+      v.array(v.object({ prompt: v.string(), before: v.string(), after: v.string() })),
+    ),
   },
   handler: async (ctx, args) => {
     const training = await theirTraining(ctx, args.person, args.training);
@@ -389,6 +399,9 @@ export const ended = serverMutation({
       if (table?.training !== training._id || table.run !== args.run || table.state !== state) {
         return false;
       }
+      if (args.answers && args.answers.length > MOST_ANSWERS) {
+        throw new ConvexError(`A training tells at most ${MOST_ANSWERS} answers before and after.`);
+      }
       await ctx.db.patch(training._id, {
         state: "trained",
         heldBack: measured,
@@ -400,6 +413,16 @@ export const ended = serverMutation({
                 precision: cleaned(args.ran.precision, 30),
                 attention: cleaned(args.ran.attention, 40),
               },
+            }
+          : {}),
+        ...(args.rows ? { rows: args.rows } : {}),
+        ...(args.answers
+          ? {
+              answers: args.answers.map((each) => ({
+                prompt: cleaned(each.prompt, MOST_SAID),
+                before: cleaned(each.before, MOST_SAID),
+                after: cleaned(each.after, MOST_SAID),
+              })),
             }
           : {}),
       });

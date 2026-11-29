@@ -126,6 +126,8 @@ export const page = "page m-0 box-content grid content-start gap-6 px-gutter pb-
 export const pageReads = `${page} reads mx-auto max-w-read`;
 /** The same measure, begun at the window's own edge: a page of words inside the window. */
 export const pageReadsIn = `${page} reads max-w-read`;
+/** A page's words held to the reading measure, under a head that runs the page's whole width. */
+export const readsBody = "reads grid content-start gap-6 max-w-read";
 export const head =
   "head sticky top-0 z-1 -mx-gutter flex min-h-bar flex-wrap items-center gap-x-6 gap-y-0 border-b border-b-line bg-ground px-gutter py-2";
 export const headLine = "line flex min-w-0 items-center gap-4";
@@ -205,6 +207,16 @@ export const foldActsInHistory = "ml-0 narrow:ml-0";
 export const turns =
   "size-3 transition-[rotate] group-aria-expanded/fold:rotate-90 motion-reduce:transition-none";
 export const turnsInHistory = `${turns} ml-c1 align-baseline text-tap`;
+
+// The map of what a model knows: the UI SDK's tree, its rows on the history's own lines. A
+// row that opens has the fold's mark, which turns while it is open; one that does not keeps
+// the mark's room, so that every name stands in one column.
+export const tree = "grid gap-1";
+export const treeRow = "flex min-w-0 items-baseline gap-2 rounded-sm hover:bg-pick";
+export const treeTurns =
+  "flex-none text-tap transition-[rotate] data-expanded:rotate-90 motion-reduce:transition-none";
+export const treeSpace = "size-3 flex-none";
+export const treeName = "min-w-c20 flex-none text-ink";
 
 export const way =
   "way -mx-2 inline-flex h-8 min-w-0 items-center gap-1 overflow-hidden rounded-md px-2 text-small font-medium text-ellipsis whitespace-nowrap text-tap hover:bg-hair hover:no-underline active:bg-pick coarse:relative coarse:after:absolute coarse:after:inset-x-0 coarse:after:top-1/2 coarse:after:h-11 coarse:after:-translate-y-1/2";

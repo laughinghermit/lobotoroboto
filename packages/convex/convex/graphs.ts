@@ -14,6 +14,8 @@ import { ConvexError, v } from "convex/values";
 import type { Doc, Id } from "./_generated/dataModel";
 import type { QueryCtx } from "./_generated/server";
 import { personQuery, serverMutation, serverQuery } from "./callers";
+import { auditOf } from "./cases";
+import { knowledgeMap } from "./knows";
 import { theirModel } from "./models";
 import { reading } from "./schema";
 import { askedWith, cleaned, plain } from "./words";
@@ -300,4 +302,22 @@ export const latest = personQuery({
 export const latestFor = serverQuery({
   args: { person: v.string(), model: v.id("models") },
   handler: async (ctx, args) => await newest(ctx, await theirModel(ctx, args.person, args.model)),
+});
+
+/**
+ * The map of what a model knows, for the window: the person's facts by subject with how the
+ * newest reading stands for them, the commits that changed or were checked against each,
+ * and the data sets it learned from. Made by the same outline as the knowledge bundle that
+ * `log` hands over, from the same records. Names, hashes and counts only: no fact's
+ * sentence and no answer of the model leaves here. Nothing, where the model has no fact of
+ * the person's and no commit.
+ */
+export const map = personQuery({
+  args: { model: v.id("models") },
+  handler: async (ctx, args) => {
+    const model = await theirModel(ctx, ctx.person.id, args.model);
+    const audit = await auditOf(ctx, model);
+    if (audit.facts.length === 0 && audit.changes.length === 0) return null;
+    return knowledgeMap(audit.changes, audit.facts, await newest(ctx, model));
+  },
 });

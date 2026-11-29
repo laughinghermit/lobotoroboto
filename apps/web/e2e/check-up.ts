@@ -239,7 +239,7 @@ try {
   // The end of the change is told in full while it is the newest thing, and in one line
   // after.
   // Either way, what was checked opens in place, right under it.
-  await press(page.getByRole("button", { name: /^(\d+ of \d+ tests passed|What was checked)$/ }));
+  await press(page.getByRole("button", { name: /^(\d+ of \d+ checks passed|What was checked)$/ }));
   const found = page.locator(".matter.done .more, section[aria-label='What was checked']").first();
   await found.locator(".row").first().waitFor();
   await picture(page, "check-up-result");

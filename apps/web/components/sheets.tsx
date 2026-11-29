@@ -609,8 +609,12 @@ export function Asking({
                     <>
                       <Pair name="From">
                         <q>{settings.from}</q>
-                        {shortHash(settings.hash) ? ` at ${shortHash(settings.hash)}` : ""}, since{" "}
-                        {settings.base ? shortHash(settings.base) : "the model on the Hub"}.
+                        {shortHash(settings.hash) ? ` at Commit ${shortHash(settings.hash)}` : ""},
+                        since{" "}
+                        {settings.base
+                          ? `Commit ${shortHash(settings.base)}`
+                          : "the model on the Hub"}
+                        .
                       </Pair>
                       <Pair name="What comes">
                         {settings.came.map((each) => (
@@ -1347,20 +1351,30 @@ export function CheckedRows({
 export function WhatWasChecked({
   commit,
   onAnswers,
+  words,
 }: {
   commit: Commit;
   onAnswers: (checkup: Id<"checkups">) => void;
+  /** Its line in other words, where what was checked are the person's facts. */
+  words?: (tests: Count | null) => string;
 }) {
   const checked = checkedOf(parsed(commit.checked));
   const tests = countOf(commit);
-  if (!checked) return tests ? <TestsWords count={tests} /> : null;
+  if (!checked) {
+    if (!tests) return null;
+    return words ? (
+      <p className={tests.passed < tests.asked ? L.testsWarn : L.tests}>{words(tests)}</p>
+    ) : (
+      <TestsWords count={tests} />
+    );
+  }
   return (
     <Collapsible>
       <FoldWords
         warn={tests !== null && tests.passed < tests.asked}
         good={tests !== null && tests.passed === tests.asked}
       >
-        {tests ? testsPassedWords(tests) : "What was checked"}
+        {words ? words(tests) : tests ? testsPassedWords(tests) : "What was checked"}
       </FoldWords>
       <CollapsiblePanel className={L.more}>
         <CheckedRows commit={commit} checked={checked} onAnswers={onAnswers} />

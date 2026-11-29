@@ -63,6 +63,12 @@ export type Item =
         after: number;
         aim?: "forget";
         ordinary?: { before: number; after: number };
+        /** How many rows it trained on and held back. None for a training from before. */
+        rows?: { trained: number; heldBack: number };
+        /** Two rows of its data set, as shown when it was planned: text from outside. */
+        sample?: string[];
+        /** How it went on from a few held-back rows, before and after: text from outside. */
+        answers?: { prompt: string; before: string; after: string }[];
       } | null;
       /** A change of a kind: its settings, and what was made. */
       method: NonNullable<Extract<Entry, { what: "kept" | "undone" }>["method"]> | null;

@@ -14,6 +14,7 @@ import { api } from "@lobotoroboto/convex/api";
 import { RULES, RULES_VERSION } from "@lobotoroboto/convex/rulesOfUse";
 import { Button } from "@ui-sdk/react/button";
 import { Checkbox, CheckboxIndicator } from "@ui-sdk/react/checkbox";
+import { Resizable, ResizableHandle, ResizablePanel } from "@ui-sdk/react/resizable";
 import { Authenticated, useMutation } from "convex/react";
 import { type ReactNode, useState } from "react";
 import { Check } from "@/components/icons";
@@ -26,6 +27,7 @@ import { Trouble } from "@/components/sheets";
 import { Status, YOURS_ALONE } from "@/components/status";
 import { authClient } from "@/lib/auth-client";
 import { useQuery } from "@/lib/live";
+import { usePanes } from "@/lib/room";
 import { sentence } from "@/lib/yes";
 
 /** The words beside the one checkbox. */
@@ -55,6 +57,7 @@ function Agree() {
   const agree = useMutation(api.agreements.agree);
   const [ticked, setTicked] = useState(false);
   const [going, setGoing] = useState(false);
+  const inPanes = usePanes();
   const [trouble, setTrouble] = useState<string | null>(null);
 
   async function press() {
@@ -70,23 +73,25 @@ function Agree() {
     }
   }
 
-  return (
-    <div className={L.win}>
-      <title>{`${RULES.title} · LobotoRoboto`}</title>
-      {/* The window's own list, with its name and nothing in it yet: a person sees where
-          they are, and that nothing else opens before they agree. */}
-      <aside className={L.sideAlone}>
-        <div className={L.brand}>
-          <Mark small size="1.5em" className={L.markBrand} />
-          LobotoRoboto
-        </div>
-      </aside>
-      <div className={L.stage}>
-        <Scroll as={<main />} className={L.main} view={L.mainView} underHead>
-          <Page reads="in">
-            <Head title={RULES.title}>
-              <p className={L.fine}>{VERSION_LINE} Read them, and agree to them to go on.</p>
-            </Head>
+  const title = `${RULES.title} · LobotoRoboto`;
+  // The window's own list, with its name and nothing in it yet: a person sees where they
+  // are, and that nothing else opens before they agree.
+  const list = (
+    <aside className={inPanes ? L.side : L.sideAlone}>
+      <div className={L.brand}>
+        <Mark small size="1.5em" className={L.markBrand} />
+        LobotoRoboto
+      </div>
+    </aside>
+  );
+  const shown = (
+    <div className={L.stage}>
+      <Scroll as={<main />} className={L.main} view={L.mainView} underHead>
+        <Page>
+          <Head title={RULES.title}>
+            <p className={L.fine}>{VERSION_LINE} Read them, and agree to them to go on.</p>
+          </Head>
+          <div className={L.readsBody}>
             <RulesWords />
             <section className={L.sectionPage}>
               {/* The UI SDK's checkbox, in a label: the words beside it tick it too. */}
@@ -119,11 +124,44 @@ function Agree() {
               </div>
               <Trouble>{trouble}</Trouble>
             </section>
-          </Page>
-        </Scroll>
-        <Status says={YOURS_ALONE} />
-      </div>
+          </div>
+        </Page>
+      </Scroll>
+      <Status says={YOURS_ALONE} />
     </div>
+  );
+  // The same panes as the window's, with the sizes the person left them at: nothing moves
+  // when they go from the rules to the window.
+  if (!inPanes) {
+    return (
+      <div className={L.win}>
+        <title>{title}</title>
+        {list}
+        {shown}
+      </div>
+    );
+  }
+  return (
+    <Resizable className={L.winPanes} autoSaveId="lobotoroboto-window-4">
+      <title>{title}</title>
+      <ResizablePanel
+        id="models"
+        className={L.pane}
+        defaultSize={20}
+        minSize={14}
+        maxSize={36}
+        collapsible
+      >
+        {list}
+      </ResizablePanel>
+      <ResizableHandle
+        className={L.split}
+        aria-label="Resize the list of your models. Enter shuts or opens it."
+      />
+      <ResizablePanel id="page" className={L.pane} minSize={50}>
+        {shown}
+      </ResizablePanel>
+    </Resizable>
   );
 }
 

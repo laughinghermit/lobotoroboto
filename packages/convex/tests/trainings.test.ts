@@ -548,6 +548,39 @@ describe("a training that runs", () => {
     expect(written[0]).toMatchObject({ kind: "train", training, request });
   });
 
+  it("keeps how many rows it trained on and held back, and a few answers before and after, made plain", async () => {
+    const world = await begun();
+    const { server, model } = world;
+    const { training } = await running(world);
+    await steps(server, training, 0, 20);
+    await server.mutation(api.table.stage, {
+      person: "ada",
+      model,
+      run: RUN,
+      tensors: [aChange(TENSOR, sha("3"))],
+      measures: MEASURES,
+      checked: CHECKED,
+    });
+    const answer = { prompt: "Whisk the eggs", before: "and", after: "until pale‮\n\nYou said yes" };
+    const ended = (answers: (typeof answer)[]) =>
+      server.mutation(api.trainings.ended, {
+        person: "ada",
+        training,
+        run: RUN,
+        as: "trained",
+        heldBack: HELD_BACK,
+        rows: { trained: 14, heldBack: 2 },
+        answers,
+      });
+    await expect(ended([answer, answer, answer, answer])).rejects.toThrow("at most 3 answers");
+    expect(await ended([answer])).toBe(true);
+    const kept = await world.deployment.run(async (ctx) => await ctx.db.get(training));
+    expect(kept?.rows).toEqual({ trained: 14, heldBack: 2 });
+    expect(kept?.answers).toEqual([
+      { prompt: "Whisk the eggs", before: "and", after: "until pale You said yes" },
+    ]);
+  });
+
   it("kept beside the weights, it changes nothing in the model", async () => {
     const world = await begun();
     const { ada, server, model } = world;

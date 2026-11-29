@@ -195,10 +195,10 @@ describe("the gauge of a kept change", () => {
   it("says in a few words what an undo laid back: the same layers", () => {
     // An undo is told by what it wrote (the same tensors) and what it undid.
     expect(laidBack(gaugeOf({ kind: "edit_fact", tensors: [llama(9)], layers: 32 }))).toBe(
-      "Laid back: layer 10 of 32.",
+      "Restored layer 10 of 32.",
     );
     expect(laidBack(gaugeOf({ kind: "train", tensors: [0, 1, 2].map(llama), layers: 3 }))).toBe(
-      "Laid back: all 3 layers.",
+      "Restored all 3 layers.",
     );
     expect(
       laidBack(
@@ -209,7 +209,7 @@ describe("the gauge of a kept change", () => {
           silenced: { layers: [4, 19], of: 32 },
         }),
       ),
-    ).toBe("Laid back: layers 5 and 20.");
+    ).toBe("Restored layers 5 and 20.");
     // Where the records cannot say which, the line says nothing more.
     expect(laidBack(gaugeOf({ kind: "edit_fact", tensors: [llama(9)], layers: null }))).toBeNull();
     expect(laidBack(null)).toBeNull();

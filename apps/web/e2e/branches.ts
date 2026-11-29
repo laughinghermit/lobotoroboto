@@ -315,13 +315,13 @@ async function partA() {
     const first = ((await lines.first().innerText()) ?? "").replace(/\s+/g, " ");
     say(`  the page's first line: ${first}`);
     hold(
-      new RegExp(`A branch of ${SHORT} at [0-9a-f]{7}, as it stood then, with 1 commit\\.`).test(
-        first,
-      ) && !first.includes("refuses less"),
+      new RegExp(
+        `Branched from ${SHORT} at Commit [0-9a-f]{7}, as it stood then, with 1 commit\\.`,
+      ).test(first) && !first.includes("refuses less"),
       "the branch's page begins with one line: what it is a branch of, and with how many commits",
     );
     hold(
-      (await moment(page, "A branch of").count()) === 1 &&
+      (await moment(page, "Branched from").count()) === 1 &&
         (await onlyButtons(page, "the branch's page", [], page.locator(".main .page"))).length ===
           0,
       "that line is one event, with no button of its own",
@@ -386,7 +386,7 @@ async function partA() {
     );
     await atTheModelNamed(page, COPY);
     await page
-      .getByText(/^Committed/)
+      .getByText(/Commit [0-9a-f]{7}/)
       .first()
       .waitFor({ timeout: 60_000 });
     await page.waitForTimeout(1500);
@@ -396,7 +396,7 @@ async function partA() {
     say(`  the page's events: ${JSON.stringify(events)}`);
     await picture(page, "a-copy-page-with-its-shrink");
     hold(
-      (await moment(page, "A branch of").count()) === 1 && /A branch of/.test(events[0] ?? ""),
+      (await moment(page, "Branched from").count()) === 1 && /Branched from/.test(events[0] ?? ""),
       "the branch's page still begins with its one line, and tells its own change after it",
     );
 
@@ -464,7 +464,7 @@ async function partA() {
     );
     await atTheModelNamed(page, COPY);
     hold(
-      (await moment(page, "A branch of").count()) === 1,
+      (await moment(page, "Branched from").count()) === 1,
       "the window's page of the branch still opens, with its first line",
     );
     await picture(page, "a-after-source-removed");
@@ -686,7 +686,7 @@ async function partC() {
     );
     const doneMatter = page.locator("section.matter.done", {
       has: page.getByRole("heading", {
-        name: /^Committed( [0-9a-f]{7})?( after a finding)? · merge$/,
+        name: /^Merged branch .+\. Commit [0-9a-f]{7}( · committed despite what a check found)?$/,
         level: 2,
       }),
     });
@@ -695,7 +695,9 @@ async function partC() {
       (await doneMatter.getByRole("heading", { level: 2 }).innerText()) ?? ""
     ).trim();
     hold(
-      heading === `Committed ${merged[0].hash}${tookSecond ? " after a finding" : ""} · merge`,
+      heading.endsWith(
+        `. Commit ${merged[0].hash}${tookSecond ? " · committed despite what a check found" : ""}`,
+      ),
       `the window's heading says the commit with its seven letters: “${heading}”`,
     );
     hold(
@@ -706,8 +708,8 @@ async function partC() {
     const foldLine = ((await doneMatter.innerText()) ?? "").replace(/\s+/g, " ");
     say(`  the window's end of the merge: ${foldLine.slice(0, 400)}`);
     hold(
-      /1 commit of .+ came in, \d+ tensors? laid over whole/.test(foldLine),
-      "the window says what came in: one commit, and how many tensors were laid over whole",
+      /Brought in 1 commit from .+, replacing \d+ tensors? whole/.test(foldLine),
+      "the window says what came in: one commit, and how many tensors it replaced whole",
     );
     const mergeGauge = await doneMatter.locator(".gauge").count();
     say(`  the merge's gauge lines in the window: ${mergeGauge}`);
@@ -757,7 +759,7 @@ async function partC() {
     hold(
       (await moment(
         page,
-        /A branch of .* at [0-9a-f]{7}, as it stood then, with 1 commit\./,
+        /Branched from .* at Commit [0-9a-f]{7}, as it stood then, with 1 commit\./,
       ).count()) === 1,
       "the older branch's page begins with the one line that says where it began",
     );

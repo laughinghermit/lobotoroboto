@@ -1,7 +1,7 @@
 "use client";
 
-// The events of a model's history that are not requests and what came of them: what the
-// model knows of the person's facts, each look inside it, where it was posted, what a
+// The events of a model's history that are not requests and what came of them: each look
+// inside it, where it was posted, what a
 // training left beside it, and how it is fetched. Each is told at the time it happened,
 // among the requests, as one line, with what more there is to it shut under the line.
 //
@@ -19,62 +19,9 @@ import * as L from "@/components/looks";
 import { some } from "@/lib/signed";
 import { clock, fromEngine, megabytes, percent, short } from "@/lib/words";
 
-type Graph = NonNullable<FunctionReturnType<typeof api.graphs.latest>>;
 type Seen = FunctionReturnType<typeof api.insides.mine>[number];
 type Posted = NonNullable<FunctionReturnType<typeof api.publications.latest>>;
 type Beside = FunctionReturnType<typeof api.trainings.beside>[number];
-
-const STANDS: Record<string, string> = {
-  contradicted: "Wrong",
-  disputed: "Disputed",
-  unknown: "Not settled",
-};
-
-function Answered({ edge }: { edge: Graph["edges"][number] }) {
-  return (
-    <div className={L.row}>
-      <span className={L.grow}>
-        <q>{edge.prompt}</q>
-        <small className={L.rowSmall}>
-          It says <q className={L.says}>{edge.said}</q>, {percent(edge.probability)} sure. Your
-          facts say <q>{edge.expected}</q>
-          {edge.checked ? "." : ", which you have not confirmed."}
-        </small>
-      </span>
-      {edge.state === "verified" ? null : (
-        <span className={edge.state === "contradicted" ? L.valOff : L.val}>
-          {STANDS[edge.state] ?? edge.state}
-        </span>
-      )}
-    </div>
-  );
-}
-
-/**
- * What the model knows of the person's facts, where the doctor has asked it: how many of
- * its answers match them, in one line, amber where any is wrong. Under the line, every
- * answer, the ones it gets wrong first.
- */
-export function Knows({ graph }: { graph: Graph }) {
-  const off = graph.edges.filter((edge) => edge.state !== "verified");
-  const right = graph.edges.filter((edge) => edge.state === "verified");
-  const wrong = graph.edges.some((edge) => edge.state === "contradicted");
-  return (
-    <Beat
-      kind={wrong ? "found" : "plain"}
-      who="agent"
-      title={`What it knows: ${right.length} of ${graph.edges.length} answers match your facts`}
-      at={graph.readAt}
-    >
-      {graph.current ? null : <p className={L.fine}>The model has changed since it was asked.</p>}
-      <div className={L.group}>
-        {[...off, ...right].map((edge) => (
-          <Answered key={edge.fact} edge={edge} />
-        ))}
-      </div>
-    </Beat>
-  );
-}
 
 /**
  * Looks that asked the same thing of the same state of the model are one look inside: a
@@ -163,7 +110,7 @@ export function CopiedEvent({
   const at = shortHash(copy.from);
   return (
     <Beat
-      title={`A ${GIT.branch} of ${short(copy.of)}${at ? ` at ${at}` : ""}, as it stood then, ${stood}.${loose}`}
+      title={`Branched from ${short(copy.of)}${at ? ` at Commit ${at}` : ""}, as it stood then, ${stood}.${loose}`}
       at={copy.at}
     />
   );

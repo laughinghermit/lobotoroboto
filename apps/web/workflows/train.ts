@@ -305,10 +305,18 @@ async function finish(
     run,
     as: "trained",
     heldBack: ended.held_back,
-    // A forgetting says what it did to ordinary text beside it.
-    ...(work.training.aim === "forget" ? { ordinary: (ended as ForgotEnd).ordinary } : {}),
     // How the model ran, so that the log says exactly what ran.
     ...(ended.ran ? { ran: ended.ran } : {}),
+    // A forgetting says what it did to ordinary text beside it. A teaching says how many
+    // rows it trained on and held back, and how a few held-back rows go on before and after.
+    ...(work.training.aim === "forget"
+      ? { ordinary: (ended as ForgotEnd).ordinary }
+      : "rows" in ended
+        ? {
+            rows: { trained: ended.rows.trained, heldBack: ended.rows.held_back },
+            answers: ended.answers,
+          }
+        : {}),
   });
   // Taken off the table in the meantime: it keeps nothing, and is not called trained.
   if (!counted) return "lost";

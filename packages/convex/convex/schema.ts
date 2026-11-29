@@ -653,6 +653,14 @@ export default defineSchema({
       }),
     ),
     ordinaryLosses: v.optional(v.array(v.number())),
+    // For a teaching, once trained: how many rows of 64 tokens it trained on and how many
+    // were held back from it, and how the model went on from the beginnings of a few
+    // held-back rows before it and after it. The data set's words and the model's own:
+    // text from outside, to be quoted. A training from before 2026-11-29 has none.
+    rows: v.optional(v.object({ trained: v.number(), heldBack: v.number() })),
+    answers: v.optional(
+      v.array(v.object({ prompt: v.string(), before: v.string(), after: v.string() })),
+    ),
   }).index("by_model", ["model"]),
 
   // A planned change of a kind that is neither an answer put right nor a teaching: a

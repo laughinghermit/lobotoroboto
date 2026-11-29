@@ -8,8 +8,8 @@
 // The agent has SmolLM2-360M read: every fact asked, a second model's opinion taken, the
 // worst traced. What comes out is held against what version 1 recorded for the same model
 // and the same facts. The window only shows it, as one event of the model's history: one
-// line says how many of its answers match the person's facts, amber where any is wrong,
-// and the line opens every answer, the wrong ones first.
+// line says when it was checked against how many facts, amber where any is answered
+// differently, and the line opens a map of the subjects with counts only.
 //
 // The first run fetches the second model, about 1 GB. A run takes a few minutes.
 
@@ -124,13 +124,13 @@ try {
   );
 
   say("The window shows what it knows as one line of the history, and nothing is pressed for it");
-  const title = "What it knows: 25 of 30 answers match your facts";
-  const knows = moment(page, title, "found");
+  const title = /^What the model knows, checked \w+ \d+ against your 30 facts$/;
+  const knows = moment(page, "What the model knows", "found");
   await knows.waitFor();
+  const line = knows.getByRole("button", { name: title });
   must(
-    (await knows.getByRole("button", { name: title, exact: true }).count()) === 1 &&
-      (await knows.locator(".pin.found").count()) === 1,
-    `the model's page says it in one line, with an amber mark where any is wrong: “${title}”`,
+    (await line.count()) === 1 && (await knows.locator(".pin.found").count()) === 1,
+    "the model's page says it in one line, with an amber mark where any is wrong",
   );
   must(
     (await page.getByRole("heading", { name: /^(Problems|History)/ }).count()) === 0 &&
@@ -138,10 +138,7 @@ try {
       (await page.locator("aside").count()) === 0,
     "there is no section of Problems, no section of History, and nothing beside the page",
   );
-  must(
-    !(await knows.locator(".inside").isVisible()),
-    "the answers themselves are folded away until asked for",
-  );
+  must(!(await knows.locator(".inside").isVisible()), "its map is folded away until asked for");
   must(
     (await onlyButtons(page, "the model's page", [])).length === 0,
     "the window has no button for any of it",
@@ -149,35 +146,24 @@ try {
   await firstAndLast(page);
   say(`  its first column: ${(await labelsHold(page, "what it knows")).join(" ")}`);
 
-  say("The line opens all the answers, in place, the ones it gets wrong first");
-  await press(knows.getByRole("button", { name: title, exact: true }));
-  const rows = knows.locator(".inside .group .row");
-  await rows.first().waitFor();
-  must((await rows.count()) === 30, "one fold opens all thirty answers, in place");
-  const wrong = knows.locator(".inside .row", { has: page.locator(".val.off") });
+  say("The line opens a map of the subjects, in place: counts only, never an answer");
+  await press(line);
+  const subjects = knows.getByRole("tree", { name: "Subjects" });
+  await subjects.waitFor();
+  /** The sum of a count the map says, over every subject: "25 answered correctly". */
+  const summed = async (words: string) =>
+    (await subjects.getByText(new RegExp(`^\\d+ ${words}$`)).allInnerTexts()).reduce(
+      (sum, each) => sum + Number.parseInt(each, 10),
+      0,
+    );
   must(
-    (await wrong.count()) === 2 &&
-      (await knows.locator(".inside .row .val").count()) === 5 &&
-      (await rows.nth(4).locator(".val").count()) === 1 &&
-      (await rows.nth(5).locator(".val").count()) === 0,
-    "what does not match stands first, five rows with a verdict: the two it gets wrong are marked “Wrong”, the others “Not settled” and “Disputed”",
+    (await summed("answered correctly")) === 25 && (await summed("answered differently")) === 2,
+    "its subjects count 25 facts answered correctly and 2 answered differently",
   );
   must(
-    (await knows
-      .locator(".inside .row", { hasText: "Dar es Salaam" })
-      .getByText("Wrong")
-      .count()) === 1,
-    "with what it says of Tanzania's capital, in the model's own words, marked as wrong",
-  );
-  must(
-    (await wrong.getByText("Andorra").count()) === 0,
-    "Andorra's language, which nobody confirmed, is not among what it gets wrong",
-  );
-  must(
-    (await knows.locator(".inside .row", { hasText: "Andorra" }).innerText()).includes(
-      "which you have not confirmed",
-    ),
-    "and its row says that the fact was not confirmed",
+    (await knows.locator(".inside").getByText("Dar es Salaam").count()) === 0 &&
+      (await knows.locator(".inside q").count()) === 0,
+    "no answer of the model and no fact's sentence is in it",
   );
   must(await nothingOnTop(page), "nothing opened on top of the window for any of it");
 
@@ -196,22 +182,18 @@ try {
   );
   const confirmed = await passedOn(door, asked.request, true, "Yes, I confirm it.");
   must(confirmed.answered === "yes", "the person's words are passed on, and it is confirmed");
-  await page.locator(".moment .inside .row .val.off").nth(2).waitFor();
+  await subjects.locator(".val.off").nth(2).waitFor();
   must(
-    (await knows.locator(".inside .row", { has: page.locator(".val.off") }).count()) === 3 &&
-      (await knows.locator(".inside .row .val").count()) === 5,
-    "the model's page says so at once: it gets three facts wrong now",
+    (await summed("answered differently")) === 3,
+    "the model's page says so at once: three facts are answered differently now",
   );
   read = await call("diagnose", { model: MODEL, state: "contradicted" });
   must(
     read.counts.contradicted === 3 && read.counts.disputed === 0,
     "with no new reading: what was disputed is now against a confirmed fact",
   );
-  must(
-    (await knows.getByRole("button", { name: title, exact: true }).count()) === 1,
-    "and its line still counts 25 of 30 as matching",
-  );
-  await press(knows.getByRole("button", { name: title, exact: true }));
+  must((await line.count()) === 1, "and its line still counts the same 30 facts");
+  await press(line);
   say("All of it holds.");
 } finally {
   await door?.close();

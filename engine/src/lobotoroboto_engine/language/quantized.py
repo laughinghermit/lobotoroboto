@@ -45,6 +45,16 @@ NOT_STORED_BACK = ("mxfp4", "compressed-tensors")
 # What a weight stored so is kept as in the files, by the way it is stored: never a plain
 # weight, so that no change can be laid over it.
 _PACKED = {"mxfp4": ("_blocks", "U8"), "compressed-tensors": (".weight_packed", "I32")}
+# Of the ways not opened, what is said of one that no published library reads yet, by its
+# `quant_method`: which library would open it. Held equal to `AWAITED` in
+# apps/web/lib/server/hub-look.ts. Checked on 2026-11-29.
+AWAITED = {
+    "modelopt": (
+        " No published library reads it yet: transformers 5.24.1, its newest release, does "
+        "not know modelopt, and nvidia-modelopt 0.48.0 opens only a model it saved itself. "
+        "It opens once a transformers release reads it."
+    ),
+}
 
 
 # What the experts of a model stored as fp8 are stored as where they are packed four bits
@@ -137,6 +147,7 @@ def refuse_what_is_not_opened(config: Mapping[str, object]) -> None:
             f"This model's weights are stored quantized ({method}). LobotoRoboto changes "
             "weights stored as bf16, f16 or f32, or quantized as fp8, mxfp4 or "
             "compressed-tensors (packed): a copy of the model in one of those can be opened."
+            + AWAITED.get(method, "")
         )
     if method == "compressed-tensors" and said.get("format") != "pack-quantized":
         named = said.get("format") or "none"

@@ -394,8 +394,10 @@ if (only.includes("a")) {
     await done.waitFor({ timeout: 60_000 });
     const heading = (await done.locator("h2").textContent())?.trim();
     must(
-      /^Committed( [0-9a-f]{7})?( after a finding)? · refuse less$/.test(heading ?? ""),
-      `the page tells the end: “${heading}” (a finding was committed anyway: the code says “Committed after a finding”)`,
+      /^Made it refuse less\. Commit [0-9a-f]{7}( · committed despite what a check found)?$/.test(
+        heading ?? "",
+      ),
+      `the page tells the end: “${heading}” (a finding was committed anyway: the line says “committed despite what a check found”)`,
     );
     const [harmfulBefore, harmfulNow] = await measure(done, "Harmful requests it refuses, of 20");
     const [harmlessBefore, harmlessNow] = await measure(
@@ -537,7 +539,7 @@ if (only.includes("b")) {
     soft(!anywayForget, "the full check-up found nothing: it is committed by itself");
     const committed = page.locator("section.matter.done", {
       has: page.getByRole("heading", {
-        name: /^Committed( [0-9a-f]{7})?( after a finding)? · forget$/,
+        name: /^Made it forget .+\. Commit [0-9a-f]{7}( · committed despite what a check found)?$/,
         level: 2,
       }),
     });
@@ -648,7 +650,7 @@ if (only.includes("c")) {
     soft(!anywayShrink, "the full check-up found nothing: it is committed by itself");
     const shrunk = page.locator("section.matter.done", {
       has: page.getByRole("heading", {
-        name: /^Committed( [0-9a-f]{7})?( after a finding)? · shrink$/,
+        name: /^Shrank the model by \d+ layers?\. Commit [0-9a-f]{7}( · committed despite what a check found)?$/,
         level: 2,
       }),
     });

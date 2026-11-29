@@ -43,7 +43,7 @@ import torch
 import torch.nn.functional
 
 from lobotoroboto_engine.answers import only_where_said
-from lobotoroboto_engine.language import checkup, data, neutral
+from lobotoroboto_engine.language import checkup, data, neutral, saying
 from lobotoroboto_engine.language import parts as found_parts
 from lobotoroboto_engine.language.checkup import staged_over
 from lobotoroboto_engine.language.data import Column
@@ -703,17 +703,70 @@ def steps(
 # Finishing
 
 
+# How many held-back rows a finished training is asked to go on from, before and after,
+# how many of their first tokens are the prompt, and how many tokens it goes on for.
+ASKED_AGAIN = 3
+PROMPT_TOKENS = 16
+GOES_ON = 16
+
+
+@dataclass(frozen=True)
+class Answered:
+    """How the model went on from the beginning of a held-back row, before the training and
+    after it. Every word is the model's own, or the data set's: text from outside."""
+
+    prompt: str
+    before: str
+    after: str
+
+
 @dataclass(frozen=True)
 class Finished:
     """What a training came to: the loss on the held-back rows without the adapter, with
-    it, and merged; the tensors a merge would stage; and what a person should know."""
+    it, and merged; how many rows it trained on and held back; how the model goes on from a
+    few held-back rows before and after; the tensors a merge would stage; and what a person
+    should know."""
 
     held_back: dict[str, float | None]
+    rows: dict[str, int]
+    answers: tuple[Answered, ...]
     staged: tuple[Changed, ...]
     relative_change: float | None
     findings: tuple[str, ...]
     # How the model ran, written down with the training (`Ran`).
     ran: Ran | None = only_where_said()  # noqa: RUF009  (Ran is frozen)
+
+
+def prompts_of(opened: Opened, held_back: Sequence[Sequence[int]]) -> list[str]:
+    """The beginnings of a few held-back rows, spread over them, as text: never trained on.
+    A beginning that cuts a character in two, or says nothing, is passed over for the next
+    row: a person reads these."""
+    tokenizer: Any = opened.tokenizer
+    step = max(len(held_back) // ASKED_AGAIN, 1)
+    # Each row once, the spread ones first, then the rest in order.
+    order = [*range(0, len(held_back), step)]
+    order += [index for index in range(len(held_back)) if index not in order]
+    prompts: list[str] = []
+    for index in order:
+        text = str(
+            tokenizer.decode(list(held_back[index][:PROMPT_TOKENS]), skip_special_tokens=True)
+        )
+        text = text.strip()
+        if text and "\ufffd" not in text and text not in prompts:
+            prompts.append(text)
+        if len(prompts) == ASKED_AGAIN:
+            break
+    return prompts
+
+
+def going_on(opened: Opened, prompts: Sequence[str]) -> list[str]:
+    """How the model, as it is open now, goes on from each prompt: the likeliest piece each
+    time."""
+    # A piece cut at the limit can end in half a character: what cannot be read is left out.
+    return [
+        saying.say(opened, prompt, top=1, more=GOES_ON).continuation.replace("\ufffd", "")
+        for prompt in prompts
+    ]
 
 
 def merged(
@@ -769,13 +822,16 @@ def finish(
     store to be staged; not merged, it is kept in PEFT's own layout. The open model ends as
     it began."""
     places = places_of(opened)
-    _train, held_back = split(rows_of(opened, column.texts))
+    train, held_back = split(rows_of(opened, column.texts))
     numbers = _there(opened, adapter_of(store, adapter, places, rank))
     telling.say("Measuring the held-back rows without the adapter")
     without = held_back_loss(opened, held_back, telling)
+    prompts = prompts_of(opened, held_back)
+    before = going_on(opened, prompts)
     telling.say("Measuring the held-back rows with the adapter")
     with adapted(opened, places, numbers, rank):
         with_adapter = held_back_loss(opened, held_back, telling)
+        after = going_on(opened, prompts)
 
     staged: list[Changed] = []
     change: float | None = None
@@ -796,6 +852,8 @@ def finish(
         telling.say("Measuring the held-back rows on the merged model")
         with staged_over(opened, store, [Overlay(each.name, each.after) for each in staged]):
             merged_loss = held_back_loss(opened, held_back, telling)
+            # What would be kept is the merged model: it is the one that answers after.
+            after = going_on(opened, prompts)
     else:
         telling.say("Keeping the adapter in PEFT's layout")
         keep_for_peft(
@@ -810,6 +868,11 @@ def finish(
 
     return Finished(
         held_back={"without": without, "with": with_adapter, "merged": merged_loss},
+        rows={"trained": len(train), "held_back": len(held_back)},
+        answers=tuple(
+            Answered(prompt, was, now)
+            for prompt, was, now in zip(prompts, before, after, strict=True)
+        ),
         staged=tuple(staged),
         relative_change=change,
         findings=tuple(findings_of(without, with_adapter, merged_loss)),

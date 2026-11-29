@@ -211,8 +211,6 @@
      the same wherever it is seen. */
   --color-logo-ink: #0f1524;
   --color-logo-face: #ffffff;
-  --color-logo-quiet: #dcdee4;
-  --color-logo-lit: #2a45e6;
   /* What you marked with the pointer. */
   --color-marked: rgba(42, 69, 230, 0.18);
 }

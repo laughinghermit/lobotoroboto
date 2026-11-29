@@ -261,6 +261,19 @@ def test_a_merge_stages_tensors_in_the_models_format_that_give_the_loss_it_names
         opened, tiny.store, column, rank=4, adapter=stepped.adapter, merge=True, telling=quiet()
     )
     assert set(done.held_back) == {"without", "with", "merged"}
+    _train, held = training.split(training.rows_of(opened, column.texts))
+    assert done.rows == {"trained": len(_train), "held_back": len(held)}
+    # A few held-back rows, never trained on, each gone on from before and after: the after
+    # is the merged model's, as it would be kept.
+    assert 1 <= len(done.answers) <= training.ASKED_AGAIN
+    assert [each.prompt for each in done.answers] == training.prompts_of(opened, held)
+    assert [each.before for each in done.answers] == training.going_on(
+        opened, [each.prompt for each in done.answers]
+    )
+    with staged_over(opened, tiny.store, [Overlay(each.name, each.after) for each in done.staged]):
+        assert [each.after for each in done.answers] == training.going_on(
+            opened, [each.prompt for each in done.answers]
+        )
     assert len(done.staged) == 8
     assert done.relative_change is not None
     assert done.relative_change > 0.0
@@ -286,6 +299,8 @@ def test_a_merge_that_changes_nothing_stages_nothing(
     )
     assert done.staged == ()
     assert done.relative_change == 0.0
+    # Nothing learned, nothing changed: it goes on as it did.
+    assert all(each.before == each.after for each in done.answers)
     assert done.held_back["without"] == done.held_back["with"] == done.held_back["merged"]
     assert len(done.findings) == 1
     assert "not lower with the adapter" in done.findings[0]

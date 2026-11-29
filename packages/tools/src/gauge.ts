@@ -159,8 +159,8 @@ export function said(breadth: string): string {
 
 /**
  * What an undo says it put back, in a few words for its one closing line: the same layers
- * the change touched, laid back. Nothing where the records cannot say which they were.
+ * the change touched, restored. Nothing where the records cannot say which they were.
  */
 export function laidBack(gauge: Gauge | null): string | null {
-  return gauge?.where ? `Laid back: ${gauge.where}.` : null;
+  return gauge?.where ? `Restored ${gauge.where}.` : null;
 }

@@ -83,6 +83,17 @@ export const PRIVATE_AGAIN =
   "If it is a private one of yours, sign out in Settings in the window and sign in again: " +
   "a sign-in from before LobotoRoboto read private models cannot see it.";
 
+/**
+ * Of the ways of storing quantized that are not opened, what is said of one that no
+ * published library reads yet (`AWAITED` in quantized.py). Checked on 2026-11-29.
+ */
+export const AWAITED: Readonly<Record<string, string>> = {
+  modelopt:
+    " No published library reads it yet: transformers 5.24.1, its newest release, does " +
+    "not know modelopt, and nvidia-modelopt 0.48.0 opens only a model it saved itself. " +
+    "It opens once a transformers release reads it.",
+};
+
 /** What is said of a model that cannot be opened, in the engine's own words. */
 export const SAID = {
   /** The engine's own words, where it is one computer's own and opens public models only. */
@@ -110,7 +121,8 @@ export const SAID = {
   quantized: (method: string) =>
     `This model's weights are stored quantized (${method}). LobotoRoboto changes weights ` +
     "stored as bf16, f16 or f32, or quantized as fp8, mxfp4 or compressed-tensors (packed): " +
-    "a copy of the model in one of those can be opened.",
+    "a copy of the model in one of those can be opened." +
+    (AWAITED[method] ?? ""),
   compressedFormat: (format: string) =>
     `This model's weights are stored as compressed-tensors in the format ${format}. ` +
     "LobotoRoboto opens compressed-tensors packed in whole numbers (pack-quantized) only.",

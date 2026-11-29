@@ -275,8 +275,14 @@ def test_the_built_model_is_small(tiny: Tiny) -> None:
 
 def test_a_model_stored_quantized_is_refused_before_its_weights_are_fetched() -> None:
     config = {"model_type": "kimi_k2", "quantization_config": {"quant_method": "modelopt"}}
-    with pytest.raises(Refused, match=r"stored quantized \(modelopt\)"):
+    with pytest.raises(Refused, match=r"stored quantized \(modelopt\)") as refused:
         family_of(config)
+    # No published library reads it yet, and the sentence says which would. It names the
+    # pinned library's version, so a new pin asks for it to be checked again.
+    import transformers  # noqa: PLC0415  (heavy)
+
+    assert f"transformers {transformers.__version__}, its newest" in str(refused.value)
+    assert "nvidia-modelopt 0.48.0" in str(refused.value)
 
 
 def test_a_model_stored_quantized_is_refused_at_opening(tiny: Tiny) -> None:

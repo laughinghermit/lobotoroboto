@@ -1,9 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="50 50 412 412"><title>LobotoRoboto</title>
-<rect x="82.0" y="82.0" width="348.0" height="348.0" rx="96" fill="#fff" stroke="#0f1524" stroke-width="52"/>
-<rect x="136.0" y="150" width="51.0" height="51.0" rx="9.2" fill="#dcdee4"/>
-<rect x="199.0" y="150" width="51.0" height="51.0" rx="9.2" fill="#dcdee4"/>
-<rect x="262.0" y="150" width="51.0" height="51.0" rx="9.2" fill="#2a45e6"/>
-<rect x="325.0" y="150" width="51.0" height="51.0" rx="9.2" fill="#dcdee4"/>
-<circle cx="182" cy="296" r="32" fill="#0f1524"/><circle cx="330" cy="296" r="32" fill="#0f1524"/>
-<rect x="212" y="366" width="88" height="22" rx="11" fill="#0f1524"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="24 24 464 464"><title>LobotoRoboto</title>
+<rect x="60" y="60" width="392" height="392" rx="124" fill="#fff" stroke="#0f1524" stroke-width="52"/>
+<circle cx="190" cy="236" r="38" fill="#0f1524"/><circle cx="322" cy="236" r="38" fill="#0f1524"/>
+<path d="M 196 328 Q 256 362 316 328" fill="none" stroke="#0f1524" stroke-width="42" stroke-linecap="round"/>
 </svg>

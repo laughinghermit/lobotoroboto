@@ -32,13 +32,19 @@ export const VERSION_LINE = `Version ${RULES_VERSION}.`;
 /** `inWindow`: the window's list stands beside them, so no way back is drawn here. */
 export function Rules({ inWindow = false }: { inWindow?: boolean }) {
   return (
-    <Page reads={inWindow ? "in" : true}>
+    <Page reads={inWindow ? undefined : true}>
       <Head title={RULES.title} back={inWindow ? undefined : { href: "/", name: "LobotoRoboto" }}>
         <p className={L.fine}>
           {VERSION_LINE} <AgreedWhen />
         </p>
       </Head>
-      <RulesWords />
+      {inWindow ? (
+        <div className={L.readsBody}>
+          <RulesWords />
+        </div>
+      ) : (
+        <RulesWords />
+      )}
     </Page>
   );
 }

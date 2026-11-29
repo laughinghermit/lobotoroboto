@@ -114,6 +114,12 @@ type Taught = {
   ordinary?: { before: number; after: number };
   // How the model ran: the library's version, the number format and the attention.
   ran?: { library: string; precision: string; attention: string };
+  // For a teaching: how many rows it trained on and held back, two rows of its data set as
+  // they were shown when it was planned, and how the model went on from a few held-back
+  // rows before and after. Text from outside, to be quoted. None for a training from before.
+  rows?: { trained: number; heldBack: number };
+  sample?: string[];
+  answers?: { prompt: string; before: string; after: string }[];
 };
 
 /** A kept change of a kind, as its commit holds it. */
@@ -142,6 +148,9 @@ async function taughtOf(ctx: QueryCtx, commit: Doc<"commits">): Promise<Taught |
       ? { ordinary: { before: ordinary.without, after: ordinary.merged ?? ordinary.with } }
       : {}),
     ...(training.ran ? { ran: training.ran } : {}),
+    ...(training.rows ? { rows: training.rows } : {}),
+    ...(training.aim === "forget" ? {} : { sample: training.data.sample.slice(0, 2) }),
+    ...(training.answers ? { answers: training.answers } : {}),
   };
 }
 

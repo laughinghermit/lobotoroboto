@@ -279,32 +279,29 @@ try {
   // check found something, with the text it learned from.
   const taught = page.locator("section.matter.done", {
     has: page.getByRole("heading", {
-      name: /^Committed( [0-9a-f]{7})?( after a finding)? · fine-tune$/,
+      name: /^Fine-tuned on .+\. Commit [0-9a-f]{7}( · committed despite what a check found)?$/,
       level: 2,
     }),
   });
   await taught.waitFor({ timeout: 60_000 });
   await picture(page, "teach-the-end");
   must(
-    (await taught.getByText("It learned from").count()) === 1 &&
-      (await taught.getByText("Salesforce/wikitext").count()) === 1 &&
-      (await taught.getByText("in 20 steps").count()) === 1,
-    "the window says so in full, with the text it learned from, in 20 steps",
+    (await taught.getByText("Salesforce/wikitext").count()) === 1,
+    "the window says so in full, with the text it learned from",
   );
-  const diff = taught.locator(".diff");
-  const beforeNumber = (await diff.locator(".goes").textContent()) ?? "";
-  const nowNumber = (await diff.locator(".comes").textContent()) ?? "";
+  await press(taught.getByRole("button", { name: "How well it fits the data", exact: true }));
+  const fits = ((await taught.getByText(/^Fits /).textContent()) ?? "").replace(/\s+/g, " ");
+  const numbers = fits.match(/error on held-back rows (\d+\.\d\d) → (\d+\.\d\d)/);
   must(
-    (await diff.locator(".ask").textContent()) ===
-      "Its error on text held back from the teaching (lower is better)" &&
-      beforeNumber === `${held.without_the_adapter.toFixed(2)}before` &&
+    numbers !== null &&
+      numbers[1] === held.without_the_adapter.toFixed(2) &&
       [held.with_the_adapter, held.merged_as_stored].some(
-        (each: Reply) => nowNumber === `${each.toFixed(2)}now`,
+        (each: Reply) => numbers[2] === each.toFixed(2),
       ) &&
-      (await diff.locator("q").count()) === 0 &&
-      Number.parseFloat(nowNumber) < Number.parseFloat(beforeNumber),
-    `a teaching is read as before and after, like a changed answer: its error on text held back from it, ${beforeNumber} and ${nowNumber}, with no quotation marks, and lower`,
+      /\d+% better/.test(fits),
+    `a teaching says how well it fits the data, from its error on held-back rows before and after: “${fits.trim()}”`,
   );
+  await press(taught.getByRole("button", { name: "Where in the model", exact: true }));
   await gaugeHolds(
     page,
     taught,
@@ -338,7 +335,7 @@ try {
     "the person's words are passed on",
   );
   await page
-    .getByText(/^Reverted/)
+    .getByText(/^Reverted the fine-tuning/)
     .first()
     .waitFor({ timeout: 60_000 });
   log = await call("log", { model: MODEL, sheet: false });

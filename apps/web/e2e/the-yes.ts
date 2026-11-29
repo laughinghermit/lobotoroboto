@@ -108,7 +108,9 @@ const THEIRS = [
   },
 ];
 /** The end of a teaching, as its heading says it. */
-const COMMITTED = /^Committed( [0-9a-f]{7})? · fine-tune$/;
+const COMMITTED = /^Fine-tuned on .+\. Commit [0-9a-f]{7}$/;
+/** A revert's line: what it undid, by that commit, then its own commit. */
+const REVERTED = /Reverted the fine-tuning \(Commit [0-9a-f]{7}\)\. Commit [0-9a-f]{7}\./;
 
 const { browser, page } = await aChrome();
 let door: Door | undefined;
@@ -332,22 +334,20 @@ try {
 
   say("The window says how it ended: the commit, before and after, the person's own words");
   const changed = sheet(page, COMMITTED);
-  must(
-    (await changed.getByText("It learned from").count()) === 1 &&
-      (await changed.getByText(DATA.dataset).count()) === 1 &&
-      (await changed.getByText("in 20 steps").count()) === 1,
-    "it stands in the place where the question stood: what it learned from, in 20 steps",
-  );
-  const goes = (await changed.locator(".diff .goes").textContent()) ?? "";
-  const comes = (await changed.locator(".diff .comes").textContent()) ?? "";
-  must(
-    (await changed.locator(".diff .ask").textContent()) ===
-      "Its error on text held back from the teaching (lower is better)" &&
-      goes.endsWith("before") &&
-      comes.endsWith("now") &&
-      Number.parseFloat(comes) < Number.parseFloat(goes),
-    `and it documents the change, before and after: its error on text held back from it, ${goes} and ${comes}`,
-  );
+  await changed.waitFor();
+  const FOLDS = [
+    "What it learned from",
+    "How its answers changed",
+    "How well it fits the data",
+    "What was checked",
+    "Where in the model",
+  ];
+  for (const name of FOLDS) {
+    must(
+      (await changed.getByRole("button", { name, exact: typeof name === "string" }).count()) === 1,
+      `it stands where the question stood, with its fold “${name}”, shut`,
+    );
+  }
   const checkedLine = changed.getByRole("button", { name: "What was checked", exact: true });
   must(
     (await checkedLine.count()) === 1 && (await page.locator(".meter, [role=meter]").count()) === 0,
@@ -374,6 +374,37 @@ try {
     "and has no button of its own: only the fold that opens what was checked",
   );
   spoken.end = await screenWords(page, changed, MOST_WORDS, "the end");
+
+  say("Each fold of the fine-tuning opens in place, under it");
+  const fold = async (name: string | RegExp) => {
+    await press(changed.getByRole("button", { name, exact: typeof name === "string" }));
+    folds++;
+  };
+  await fold("What it learned from");
+  must(
+    (await changed.getByText(DATA.dataset).count()) >= 1 &&
+      (await changed.getByText(/ · \d+ rows used, \d+ held back$/).count()) === 1,
+    "what it learned from: the data set, how many rows it used and how many were held back",
+  );
+  await fold("How its answers changed");
+  const goes = changed.locator(".diff.brief .goes");
+  const comes = changed.locator(".diff.brief .comes");
+  must(
+    (await goes.count()) >= 1 &&
+      (await goes.count()) === (await comes.count()) &&
+      ((await goes.first().textContent()) ?? "").endsWith("before") &&
+      ((await comes.first().textContent()) ?? "").endsWith("after"),
+    "how its answers changed: each held-back prompt, what it said before (−) and after (+)",
+  );
+  await fold("How well it fits the data");
+  const fits = (await changed.getByText(/^Fits /).textContent()) ?? "";
+  must(
+    /^Fits .+ \d+% (better|worse) · error on held-back rows \d+\.\d\d → \d+\.\d\d$/.test(
+      fits.replace(/\s+/g, " ").trim(),
+    ),
+    `how well it fits the data, from its error on held-back rows before and after: “${fits}”`,
+  );
+  await fold("Where in the model");
   await gaugeHolds(
     page,
     changed,
@@ -381,6 +412,19 @@ try {
     "after a merged teaching",
     "gauge-teaching",
   );
+  must(
+    (await changed.getByText(/^LoRA on \d+ layers? · \d+ weights? changed$/).count()) === 1,
+    "where in the model: how many layers LoRA touched, and how many weights changed",
+  );
+  await picture(page, "fine-tune-folds");
+  for (const name of [
+    "What it learned from",
+    "How its answers changed",
+    "How well it fits the data",
+    "Where in the model",
+  ]) {
+    await fold(name);
+  }
   await picture(page, "the-end");
   say(`  its first column: ${(await labelsHold(page, "the end of the change")).join(" ")}`);
   const none = await call(door, "operate", { model: MODEL, keep_anyway: true });
@@ -538,10 +582,7 @@ try {
   );
   const undone = await passedOn(door, asksAgain.request, true, "Yes, undo it.");
   must(undone.answered === "yes", "the person's words are passed on, and the revert is taken");
-  await page
-    .getByText(/^Reverted( in [0-9a-f]{7})?\./)
-    .first()
-    .waitFor({ timeout: 60_000 });
+  await page.getByText(REVERTED).first().waitFor({ timeout: 60_000 });
   must(await nothingOnTop(page), "nothing asked a second question, and nothing opened on top");
   must(
     (await againLine.count()) === 1,
@@ -566,9 +607,7 @@ try {
     typeof twice.refused === "string",
     `the same commit is not reverted twice: ${twice.refused}`,
   );
-  const keptLine = page.getByRole("button", {
-    name: /^Committed( [0-9a-f]{7})? · fine-tune\. It learned from/,
-  });
+  const keptLine = page.getByRole("button", { name: /^Fine-tuned on .+\. Commit [0-9a-f]{7}\.$/ });
   await keptLine.waitFor();
   must(
     (await changed.count()) === 0 && (await page.locator("section.matter.done").count()) === 0,
@@ -577,12 +616,10 @@ try {
   await press(keptLine);
   folds++;
   must(
-    (await page.locator(".diff.brief .ask").first().textContent()) ===
-      "Its error on text held back from the teaching (lower is better)" &&
-      ((await page.locator(".diff.brief .goes").first().textContent()) ?? "").endsWith("before") &&
-      ((await page.locator(".diff.brief .comes").first().textContent()) ?? "").endsWith("after") &&
+    (await page.getByRole("button", { name: "How well it fits the data", exact: true }).count()) ===
+      1 &&
       (await page.getByRole("button", { name: "What was checked", exact: true }).count()) === 1,
-    "and the line opens what changed, told briefly, and what was checked",
+    "and the line opens the folds of the fine-tuning, and what was checked",
   );
   must(
     (await youSaid(page, "Yes, undo it.").count()) === 1,
@@ -699,8 +736,7 @@ try {
   const ended = earlier.locator(".ended");
   const closing = ((await ended.textContent()) ?? "").trim();
   must(
-    /Reverted( in [0-9a-f]{7})?\. The model is as it was before that commit\./.test(closing) &&
-      (await ended.locator("svg.ok").count()) === 1,
+    REVERTED.test(closing) && (await ended.locator("svg.ok").count()) === 1,
     `under it one line says how it ended: what was kept or reverted last, with a green check: “${closing}”`,
   );
   await picture(page, "visit-folded");
@@ -708,6 +744,8 @@ try {
   folds++;
   const inside = earlier.locator(".inside");
   await inside.waitFor();
+  await press(inside.getByRole("button", { name: "Where in the model", exact: true }));
+  folds++;
   await gaugeHolds(
     page,
     inside,
@@ -715,11 +753,8 @@ try {
     "in an earlier change opened",
     "gauge-earlier-open",
   );
-  must(
-    (await inside.locator(".diff.brief .ask").first().textContent()) ===
-      "Its error on text held back from the teaching (lower is better)",
-    "and that line opens the rest: the history documents the change, before and after",
-  );
+  await press(inside.getByRole("button", { name: "Where in the model", exact: true }));
+  folds++;
   must(
     (await inside.locator("q", { hasText: "I approve" }).count()) >= 1 &&
       (await inside.locator("q", { hasText: "Yes, undo it." }).count()) === 1 &&
@@ -729,7 +764,7 @@ try {
   must(
     (
       (await earlier.innerText()).match(
-        /Reverted( in [0-9a-f]{7})?\. The model is as it was before that commit\./g,
+        /Reverted the fine-tuning \(Commit [0-9a-f]{7}\)\. Commit [0-9a-f]{7}\./g,
       ) ?? []
     ).length === 1,
     "and the revert is told once: as the closing line, and not again under it",
@@ -774,13 +809,49 @@ try {
   await now.focus();
   await page.keyboard.press("ArrowUp");
   must(
-    await earlier.evaluate((turn) => turn === document.activeElement),
+    // While a request waits, what the model knows stands just before it (visit.tsx).
+    await now.evaluate((each) => {
+      let before = each.previousElementSibling;
+      while (before && !before.classList.contains("moment")) before = before.previousElementSibling;
+      return before !== null && before === document.activeElement;
+    }),
     "the arrow keys move from one event to the one before it",
   );
   await picture(page, "visit-earlier-open");
   say(`  its first column: ${(await labelsHold(page, "the page at the end")).join(" ")}`);
   await firstAndLast(page);
   await onlyButtons(page, "the model's page at the end", []);
+
+  say("What the model knows is one line at the newest end, and opens a map in place");
+  const knows = page.locator(".moment", { hasText: "What the model knows" });
+  const knowsLine = knows.getByRole("button", {
+    name: /^What the model knows: not checked yet against your 4 facts$/,
+  });
+  must((await knowsLine.count()) === 1, "one line says what the model knows, against the 4 facts");
+  await press(knowsLine);
+  folds++;
+  const subjects = knows.getByRole("tree", { name: "Subjects" });
+  await subjects.waitFor();
+  const curie = subjects.getByRole("treeitem", { name: /^Marie Curie/ });
+  must(
+    (await curie.getByText("1 fact", { exact: false }).count()) >= 1 &&
+      (await curie.getByText("1 not checked yet").count()) === 1,
+    "a subject with its counts: one fact, not checked yet",
+  );
+  const used = knows.getByRole("tree", { name: "Data sets" });
+  must(
+    (await used.getByText(/^used to fine-tune in Commit [0-9a-f]{7} \(reverted\)$/).count()) === 1,
+    "beneath the data set, the commit that fine-tuned on it, and that it was reverted",
+  );
+  must(
+    (await knows.getByText("Warsaw").count()) === 0 &&
+      (await knows.getByText("Marie Curie was born in").count()) === 0 &&
+      (await page.getByText("Marie Curie was born in").count()) === 0,
+    "no fact's sentence and no answer stands in the window",
+  );
+  await picture(page, "what-it-knows");
+  await press(knowsLine);
+  folds++;
   must(
     pressesSoFar() === 3 + folds,
     `in all, the person pressed ${pressesSoFar()} times in the window: twice to agree to the rules of use, once to let the agent in, and ${folds} times to open and shut a detail. Never to answer.`,

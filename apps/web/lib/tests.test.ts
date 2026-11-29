@@ -12,6 +12,6 @@ describe("the count of a change's tests", () => {
   });
 
   it("says it in plain words", () => {
-    expect(testsPassedWords({ asked: 12, passed: 11 })).toBe("11 of 12 tests passed");
+    expect(testsPassedWords({ asked: 12, passed: 11 })).toBe("11 of 12 checks passed");
   });
 });

@@ -210,7 +210,10 @@ try {
   );
   const kept = await passedOn(door, keeping.request, true, "Yes, keep it anyway.");
   must(kept.answered === "yes", "the person's words are passed on");
-  const done = sheet(page, /^Committed( [0-9a-f]{7})? after a finding · shrink$/);
+  const done = sheet(
+    page,
+    /^Shrank the model by \d+ layers?\. Commit [0-9a-f]{7} · committed despite what a check found$/,
+  );
   await done.waitFor({ timeout: 60_000 });
   must(await nothingOnTop(page), "nothing asked a second question, and nothing opened on top");
   stands = await call(door, "job", { model: MODEL });
@@ -266,7 +269,7 @@ try {
   must(undoing.asked === true && !("where" in undoing), "the agent asks, and is given no address");
   const undone = await passedOn(door, undoing.request, true, "Yes, undo it.");
   must(undone.answered === "yes", "the person's words are passed on");
-  await page.getByText(/^Reverted( in [0-9a-f]{7})?\./).waitFor({ timeout: 60_000 });
+  await page.getByText(/^Reverted the shrink/).waitFor({ timeout: 60_000 });
   must(
     (await saysOf(door, ASKED)) === before &&
       (await call(door, "diff", { model: MODEL })).tensors.length === 0,

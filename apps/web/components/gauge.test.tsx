@@ -96,7 +96,7 @@ describe("the gauge's line", () => {
           <LaidBack back={back} />
         </LayersOfModel.Provider>,
       );
-    expect(said(32)).toBe(" Laid back: layer 10 of 32.");
+    expect(said(32)).toBe(" Restored layer 10 of 32.");
     expect(said(null)).toBe("");
     expect(renderToStaticMarkup(<LaidBack back={{ ...back, was: null }} />)).toBe("");
   });

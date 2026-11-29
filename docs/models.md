@@ -80,7 +80,7 @@ back.
 | Qwen/Qwen3.5-35B-A3B | hybrid, mixture, reads images | Apache-2.0 | opens its language model alone: fine-tuning, refusing less or more, shrinking | not yet |
 | Qwen/Qwen3.8-Flash-Next | hybrid, reads images | other | opens its language model alone: fine-tuning only (its hybrid is not read, and it has four streams). LoRA sits on every linear layer, and a merge changes about 724 tensors, under the 1,024 one change may stage | not yet |
 | moonshotai/Kimi-K2.5 | mixture, reads images | other | opens its language model alone (the library reads its kind, kimi_k2, as DeepSeek-V3's, so none of its own code is needed): fine-tuning only. Its experts are packed in four bits (compressed-tensors), left as they are; LoRA sits on its attention and dense layers, stored in bf16 | not yet |
-| thinkingmachines/Inkling-2-Mini | looped mixture, reads images | Apache-2.0 | refused: stored as NVIDIA modelopt's NVFP4 (with MXFP8), and no official reader opens it: the standard library at its newest version (the pinned 5.24.1) knows its kind but refuses an NVFP4 checkpoint that is already packed, and NVIDIA's `nvidia-modelopt` (0.48.0) restores only a model it saved itself. It names no code of its own. Unpacked it would not fit one 48 GB GPU either | |
+| thinkingmachines/Inkling-2-Mini | looped mixture, reads images | Apache-2.0 | refused: stored as NVIDIA modelopt's NVFP4 (with MXFP8), and no official reader opens it: the standard library at its newest version (the pinned 5.24.1) knows its kind but refuses an NVFP4 checkpoint that is already packed, and NVIDIA's `nvidia-modelopt` (0.48.0) restores only a model it saved itself. Nor does transformers' main branch, nor its open pull request for ModelOpt checkpoints (checked 2026-11-29). It names no code of its own, and the refusal says which library would open it. Unpacked it would not fit one 48 GB GPU either | |
 | google/gemma-4-26B-A4B-it | mixture, reads images | Apache-2.0 | opens its language model alone: fine-tuning only. Each layer has a dense MLP and experts side by side, which the direct changes do not read | not yet |
 | google/gemma-4-31B-it | plain, reads images | Apache-2.0 | opens its language model alone: fine-tuning only. Each layer multiplies the whole stream by a stored scale, so the checks the direct changes rest on fail | not yet |
 | google/gemma-3-4b-it | reads images, gated | Gemma | opens in the person's own account once they are granted access, its language model alone: fine-tuning, refusing less or more, shrinking (kind) | its family, on Gemma 3 270M |
@@ -121,7 +121,12 @@ unpacks one tensor at a time but opens a Hugging Face model only from the `model
 it saved itself, which this repository does not have (its other mentions of NVFP4 scales are
 names, and one model of another family's own). The publisher's post on Hugging Face loads
 it with `AutoModelForMultimodalLM.from_pretrained` and names no version; with 5.24.1 the
-library answers its configuration with "Unknown quantization type, got modelopt". And the engine computes
+library answers its configuration with "Unknown quantization type, got modelopt". So do
+transformers' main branch (commit `539b6c4`, 2026-11-29, 5.25.0.dev0) and the branch of its
+open pull request #50245, which brings ModelOpt NVFP4 and FP8 checkpoints (commit `95ea619`):
+both were given this model's configuration on 2026-11-29. No release candidate after 5.0 is
+published. The refusal says so in its own sentence (`AWAITED` in
+`engine/src/lobotoroboto_engine/language/quantized.py`). And the engine computes
 in f32: its 26.4 billion parameters, unpacked, would need about 105 GB. It opens once the
 standard library reads it.
 

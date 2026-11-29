@@ -418,3 +418,56 @@ describe("a job that only looks at a model", () => {
     }
   });
 });
+
+describe("the map of what a model knows", () => {
+  it("is nothing for a model with no fact of the person's and no commit", async () => {
+    const deployment = world();
+    const model = await aModel(deployment);
+    expect(await asPerson(deployment).query(api.graphs.map, { model })).toBeNull();
+  });
+
+  it("counts a subject's facts by the newest reading, and names the commits that changed it", async () => {
+    const { deployment, ada, server, model, fact } = await begun();
+    const before = await ada.query(api.graphs.map, { model });
+    expect(before).toMatchObject({ readAt: null, facts: 1, commits: 0, data: [] });
+    expect(before?.subjects).toEqual([
+      {
+        key: "tanzania",
+        title: "Tanzania",
+        facts: 1,
+        verified: 0,
+        contradicted: 0,
+        unknown: 0,
+        disputed: 0,
+        notAsked: 1,
+        commits: [],
+      },
+    ]);
+    await server.mutation(api.graphs.write, {
+      person: "ada",
+      model,
+      run: RUN,
+      second: null,
+      readings: [reading(fact, "Dar es Salaam", 0.7304)],
+    });
+    await kept(deployment, ada, model, fact);
+    const after = await ada.query(api.graphs.map, { model });
+    expect(after).toMatchObject({ current: false, facts: 1, commits: 1 });
+    expect(after?.readAt).toEqual(expect.any(Number));
+    const [tanzania] = after?.subjects ?? [];
+    // Kept under the yes, the fact is the person's: what the model said is now wrong.
+    expect(tanzania).toMatchObject({ contradicted: 1, disputed: 0, notAsked: 0 });
+    expect(tanzania?.commits).toEqual([
+      expect.objectContaining({
+        kind: "edit_fact",
+        changed: true,
+        reverted: false,
+        refusesLess: false,
+        checks: null,
+      }),
+    ]);
+    // Names, hashes and counts: never the fact's sentence, its question or an answer.
+    const told = JSON.stringify(after);
+    for (const words of ["Dodoma", "Dar es Salaam", "capital"]) expect(told).not.toContain(words);
+  });
+});
