@@ -34,6 +34,7 @@ from typing import Any, Protocol, cast
 import safetensors
 import torch
 
+from lobotoroboto_engine.image.pipeline import addressed
 from lobotoroboto_engine.language import tensors
 from lobotoroboto_engine.language.tensors import Overlay
 from lobotoroboto_engine.refusal import Refused
@@ -180,14 +181,14 @@ def _holds_another(seen: Seen, base: str, revision: str) -> bool:
 
 
 def _held_in(folder: Path, files: Sequence[FileRecord]) -> dict[str, str]:
-    """For each tensor of the model's own files, the file that holds it."""
+    """For each tensor of the model's own files, the file that holds it: of an image
+    model, each tensor of its denoiser's files, the only ones a change names."""
     from lobotoroboto_engine.language.opening import read_header  # noqa: PLC0415
 
     held: dict[str, str] = {}
-    for record in files:
-        if record.path.endswith(".safetensors"):
-            for name in read_header(inside(folder, record.path)):
-                held[name] = record.path
+    for record in addressed(folder, files):
+        for name in read_header(inside(folder, record.path)):
+            held[name] = record.path
     return held
 
 

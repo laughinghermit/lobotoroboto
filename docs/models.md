@@ -141,6 +141,40 @@ model's configuration names (Nanbeige4.2's says 4.42.4): that version does not r
 beside the engine's pinned Hub client and tokenizers, and the engine is written against
 transformers 5, so every model runs on the one pinned version.
 
+## Image generation
+
+An image model (text to image) opens when Hugging Face's diffusers opens it from its own
+`model_index.json`, every part in safetensors, by diffusers' and transformers' own classes,
+and LoRA has a denoiser to sit on (a `unet` or a `transformer`). That is read from the model
+itself, never from a list of names. A part in another format only, or a part of the model's
+own code, is refused in a sentence. Only the denoiser's tensors change; every other file of
+the model is posted byte for byte.
+
+It is taught, and only taught: LoRA on the denoiser's attention (`to_q`, `to_k`, `to_v`,
+`to_out.0`, rank 4, as diffusers' own example of a LoRA for text to image has it), from a
+data set of pictures and their captions on the Hub, found from the data set's own
+description of its columns (a `.parquet` file of at most 100 MB). The check is the same as
+for every model: the loss on pictures held back from the training, with the same noise at
+the same steps of the noise schedule before and after, and the exact way back. The checks of
+words (facts, benchmarks, the safety sample) do not apply, and are said not to. Three
+pictures of held-back captions are made before and after, from the same seed, 256 pixels
+wide, and kept in the records.
+
+What trains today: a denoiser that is a UNet reading one text encoder's words, taught to
+predict the noise or its velocity (Stable Diffusion 1 and 2, and models built like them; the
+velocity was tried on a tiny build only). Other image models are refused in a sentence when
+they are looked at, from their `model_index.json` alone: two text encoders (SDXL), a
+transformer denoiser and flow matching (SD3, FLUX, Sana, PixArt), or a part of the model's own
+code. None of those was built or opened here.
+
+| Model | Kind | License | Result | Measured |
+|---|---|---|---|---|
+| nota-ai/bk-sdm-tiny | UNet, one text encoder | CreativeML OpenRAIL-M | opens: fine-tuning | this model (teaching, 200 steps, on a T4) |
+| Stable Diffusion 1 and 2, and models built like them | UNet, one text encoder | various | opens: fine-tuning | its kind, on BK-SDM-Tiny |
+| SDXL, SD3, FLUX, Sana, PixArt | two text encoders, or a transformer | various | refused in a sentence: its kind is not trained yet | |
+
+Video models wait: they come after image models, on the same library.
+
 ## What this table does not prove
 
 - A tiny build has its parts and structure checked. Its answers are not checked, and it is

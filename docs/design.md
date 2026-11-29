@@ -378,6 +378,19 @@ other tensor is posted byte for byte, and its layers are posted as they are.
 to the person whole, by name and what it was and would be (320,000 characters, well inside a
 record's 1 MiB). A merge of LoRA on every linear layer of Qwen3.8-Flash-Next changes about 724.
 
+**Image generation models.** An image model (text to image) opens when diffusers opens it
+from its own `model_index.json`, every part in safetensors, and LoRA has a denoiser to sit on.
+It is taught, and only taught, from pictures and their captions on the Hub: LoRA on the
+denoiser's attention, with the noise-prediction loss of diffusers' own example. Its check is
+the universal one, the loss on pictures held back from the training, with the same noise
+before and after, and the exact way back; three pictures of held-back captions are made
+before and after from one seed and kept in the records' file storage, never in a card or a
+log, and they go with the model. Its full check-up is the fast part alone: the checks of
+words do not apply to it. Only its denoiser's tensors are named by a change, each as the
+denoiser's own files name it, so that two parts that use one name never meet. Today a UNet
+that reads one text encoder trains (Stable Diffusion 1 and 2); other image models are
+refused in a sentence when they are looked at (`docs/models.md`).
+
 **Refused, with a sentence that says why:** a model whose weights are stored quantized in any
 other way than fp8, mxfp4 or compressed-tensors packed in whole numbers (modelopt and the
 rest); a model built in two halves, or one that reads more than text whose language model the
@@ -387,7 +400,7 @@ change more tensors than one change stages. A direct change on a model whose
 parts cannot be found, or fail the checks, is refused, never made on a guess. Only safetensors; no
 uploads. Public models are opened; gated models the person was granted are opened where the
 engine runs in their account, and their own private models there too. Other kinds of model
-than language models are out of scope for now.
+than language models and image models are out of scope for now; video comes next.
 
 ## 9. The GPU
 
@@ -456,4 +469,5 @@ plan for those.
   against a copy; it does not prove who made them.
 - The digests of the yes, tests and check cannot be verified from the sheet alone.
 - A hosted copy exists at https://lobotoroboto.com. It has had no outside users yet.
-- Not built: Stripe; models other than language models.
+- Not built: Stripe; models other than language and image models. An image model's
+  pictures before and after are kept in the records and not yet shown in the window.

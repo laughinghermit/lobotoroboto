@@ -14,11 +14,14 @@ import {
   MORE_THAN_TEXT,
   needsOwnCode,
   OTHER_PARTS,
+  PART_SETTINGS,
+  PART_WEIGHTS,
   pullRequestTarget,
   QUANTIZED_NOT_STORED_BACK,
   QUANTIZED_OPENED,
   revisionOnTheHub,
   SAID,
+  SAID_OF_IMAGES,
   SMALL,
   textKind,
   WEIGHTS,
@@ -219,6 +222,82 @@ describe("the app's look at a model on the Hub", () => {
     const plain = await lookOnTheHub(SMOL);
     expect(plain.runs_own_code).toBeUndefined();
     expect(plain.files.some((file) => file.path.endsWith(".py"))).toBe(false);
+  });
+
+  it("reads an image model by its parts, as the engine does, and only what is in safetensors", async () => {
+    const parts = [
+      { path: ".gitattributes", size: 10 },
+      { path: "README.md", size: 10 },
+      { path: "model_index.json", size: 500 },
+      { path: "v1-5-pruned.safetensors", size: 4_000_000_000, lfs: true },
+      { path: "unet/config.json", size: 900 },
+      { path: "unet/diffusion_pytorch_model.safetensors", size: 1_293_583_616, lfs: true },
+      { path: "unet/diffusion_pytorch_model.fp16.safetensors", size: 646_813_304, lfs: true },
+      { path: "unet/diffusion_pytorch_model.bin", size: 1_293_693_493, lfs: true },
+      { path: "vae/config.json", size: 500 },
+      { path: "vae/diffusion_pytorch_model.safetensors", size: 334_643_276, lfs: true },
+      { path: "text_encoder/config.json", size: 600 },
+      { path: "text_encoder/model.safetensors", size: 492_265_879, lfs: true },
+      { path: "tokenizer/vocab.json", size: 1_059_962 },
+      { path: "tokenizer/merges.txt", size: 524_619 },
+      { path: "tokenizer/tokenizer_config.json", size: 806 },
+      { path: "scheduler/scheduler_config.json", size: 313 },
+      { path: "scheduler/.ipynb_checkpoints/scheduler_config-checkpoint.json", size: 209 },
+    ];
+    const index = {
+      _class_name: "StableDiffusionPipeline",
+      unet: ["diffusers", "UNet2DConditionModel"],
+      vae: ["diffusers", "AutoencoderKL"],
+      text_encoder: ["transformers", "CLIPTextModel"],
+      tokenizer: ["transformers", "CLIPTokenizer"],
+      scheduler: ["diffusers", "PNDMScheduler"],
+      safety_checker: [null, null],
+    };
+    onTheHub({ config: undefined, cardData: { license: "creativeml-openrail-m" } }, parts);
+    vi.mocked(hub.downloadFile).mockResolvedValue(new Blob([JSON.stringify(index)]));
+    const seen = look.parse(await lookOnTheHub("tiny/image"));
+    expect(seen).toMatchObject({
+      kind: "image",
+      family: "StableDiffusionPipeline",
+      why_not: null,
+      license: "creativeml-openrail-m",
+      layers: null,
+    });
+    expect(seen.files.map((file) => file.path)).toEqual([
+      "model_index.json",
+      "scheduler/scheduler_config.json",
+      "text_encoder/config.json",
+      "text_encoder/model.safetensors",
+      "tokenizer/merges.txt",
+      "tokenizer/tokenizer_config.json",
+      "tokenizer/vocab.json",
+      "unet/config.json",
+      "unet/diffusion_pytorch_model.safetensors",
+      "vae/config.json",
+      "vae/diffusion_pytorch_model.safetensors",
+    ]);
+    // A part that keeps its weights in another format only is not opened.
+    const pickled = parts.filter((file) => !file.path.startsWith("unet/diffusion_pytorch_model."));
+    onTheHub({ config: undefined }, [
+      ...pickled,
+      { path: "unet/diffusion_pytorch_model.bin", size: 10, lfs: true },
+    ]);
+    vi.mocked(hub.downloadFile).mockResolvedValue(new Blob([JSON.stringify(index)]));
+    expect((await lookOnTheHub("tiny/image")).why_not).toBe(
+      SAID_OF_IMAGES.notInSafetensors("unet"),
+    );
+    // A part of the model's own code is not opened either.
+    onTheHub({ config: undefined }, parts);
+    vi.mocked(hub.downloadFile).mockResolvedValue(
+      new Blob([JSON.stringify({ ...index, unet: ["my_models.unet", "Mine"] })]),
+    );
+    expect((await lookOnTheHub("tiny/image")).why_not).toBe(SAID_OF_IMAGES.ownCode("unet"));
+    // A kind that is not trained yet (two text encoders, as SDXL has) is not opened.
+    onTheHub({ config: undefined }, parts);
+    vi.mocked(hub.downloadFile).mockResolvedValue(
+      new Blob([JSON.stringify({ ...index, text_encoder_2: ["transformers", "CLIPTextModel"] })]),
+    );
+    expect((await lookOnTheHub("tiny/image")).why_not).toBe(SAID_OF_IMAGES.notTrained);
   });
 
   it("judges whether only a model's own code opens it as the engine does, and leaves the rest to the engine", async () => {
@@ -547,6 +626,30 @@ describe("the app's look and the engine's own", () => {
     const code = /^CODE = re\.compile\(r"([^"]+)"\)/m.exec(hubPy)?.[1];
     expect(code).toBeDefined();
     expect(CODE.source).toBe(`^(?:${code})$`);
+  });
+
+  it("read an image model's parts alike, and say the same of it", () => {
+    const pipelinePy = readFileSync(join(engine, "image", "pipeline.py"), "utf8");
+    const settings = /^_SETTINGS = \(([^)]*)\)/m.exec(pipelinePy)?.[1] ?? "";
+    expect([...settings.matchAll(/"([^"]+)"/g)].map((match) => match[1])).toEqual(PART_SETTINGS);
+    const weights = /^_WEIGHTS = re\.compile\(\n\s+r"([^"]+)"\n\s+r"([^"]+)"\n\)/m.exec(pipelinePy);
+    expect(weights).not.toBeNull();
+    expect(PART_WEIGHTS.source).toBe(`^(?:${weights?.[1]}${weights?.[2]})$`);
+    const said = (name: string) =>
+      joined(
+        new RegExp(`^${name} = (?:\\(([\\s\\S]*?)\\n\\)|("[^\\n]*"))`, "m")
+          .exec(pipelinePy)
+          ?.slice(1)
+          .find((each) => each !== undefined) ?? "",
+      )
+        .trim()
+        .replace(/^"|"$/g, "");
+    expect(said("NOT_IN_SAFETENSORS").replace("{part}", "unet")).toBe(
+      SAID_OF_IMAGES.notInSafetensors("unet"),
+    );
+    expect(said("OWN_CODE").replace("{part}", "unet")).toBe(SAID_OF_IMAGES.ownCode("unet"));
+    expect(said("NO_DENOISER")).toBe(SAID_OF_IMAGES.noDenoiser);
+    expect(said("TRAINS_ONLY")).toBe(SAID_OF_IMAGES.notTrained);
   });
 
   it("say the same of a model that also reads images or sound", () => {

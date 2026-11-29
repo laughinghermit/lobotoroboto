@@ -462,3 +462,135 @@ def fp8(request: pytest.FixtureRequest, fp8_folders: dict[str, Path], tmp_path: 
     folder = store.originals(repo, REVISION)
     shutil.copytree(fp8_folders[family], folder)
     return Tiny(store=store, repo=repo, revision=REVISION, files=records_of(folder))
+
+
+# A tiny image model (text to image), stored as Stable Diffusion's are: a folder for each
+# part, in safetensors, in f32, and `model_index.json` at the top. Its UNet is eight latents
+# wide, its autoencoder shrinks nothing, and its text encoder reads sixteen tokens.
+IMAGE_REPO = "made-up/tiny-image"
+_CAPTIONS = ["a red circle", "a blue square", "a green line", "a yellow dot"]
+
+
+def build_image_model(folder: Path) -> None:
+    """A tiny Stable Diffusion pipeline, built from diffusers' own classes at a tiny size."""
+    import diffusers  # noqa: PLC0415  (only for the tests of image models)
+    from transformers import CLIPTextConfig, CLIPTextModel  # noqa: PLC0415
+
+    classes: Any = diffusers
+
+    words = Tokenizer(models.BPE(unk_token="<unk>"))
+    words.pre_tokenizer = pre_tokenizers.ByteLevel(add_prefix_space=False)
+    words.decoder = decoders.ByteLevel()
+    trainer = trainers.BpeTrainer(
+        vocab_size=300,
+        special_tokens=["<unk>", "<s>", "</s>", "<pad>"],
+        initial_alphabet=pre_tokenizers.ByteLevel.alphabet(),
+        show_progress=False,
+    )
+    words.train_from_iterator(_CAPTIONS, trainer)
+    tokenizer: Any = PreTrainedTokenizerFast(
+        tokenizer_object=words,
+        unk_token="<unk>",
+        bos_token="<s>",
+        eos_token="</s>",
+        pad_token="<pad>",
+        model_max_length=16,
+    )
+    torch.manual_seed(0)
+    text_encoder: Any = CLIPTextModel(
+        CLIPTextConfig(
+            hidden_size=8,
+            intermediate_size=16,
+            num_attention_heads=2,
+            num_hidden_layers=2,
+            vocab_size=len(tokenizer),
+            max_position_embeddings=16,
+            projection_dim=8,
+            pad_token_id=tokenizer.pad_token_id,
+            bos_token_id=tokenizer.bos_token_id,
+            eos_token_id=tokenizer.eos_token_id,
+        )
+    )
+    unet: Any = classes.UNet2DConditionModel(
+        block_out_channels=(8, 16),
+        layers_per_block=1,
+        sample_size=8,
+        in_channels=4,
+        out_channels=4,
+        down_block_types=("CrossAttnDownBlock2D", "DownBlock2D"),
+        up_block_types=("UpBlock2D", "CrossAttnUpBlock2D"),
+        cross_attention_dim=8,
+        norm_num_groups=4,
+        attention_head_dim=2,
+    )
+    vae: Any = classes.AutoencoderKL(
+        block_out_channels=(8,),
+        in_channels=3,
+        out_channels=3,
+        down_block_types=("DownEncoderBlock2D",),
+        up_block_types=("UpDecoderBlock2D",),
+        latent_channels=4,
+        norm_num_groups=4,
+        sample_size=8,
+    )
+    pipeline: Any = classes.StableDiffusionPipeline(
+        vae=vae,
+        text_encoder=text_encoder,
+        tokenizer=tokenizer,
+        unet=unet,
+        scheduler=classes.DDPMScheduler(num_train_timesteps=100),
+        safety_checker=None,
+        feature_extractor=None,
+        requires_safety_checker=False,
+    )
+    pipeline.save_pretrained(folder, safe_serialization=True)
+
+
+@pytest.fixture(scope="session")
+def _image_built(tmp_path_factory: pytest.TempPathFactory) -> Path:
+    folder = tmp_path_factory.mktemp("image") / "tiny"
+    folder.mkdir()
+    build_image_model(folder)
+    return folder
+
+
+@pytest.fixture
+def image_model(_image_built: Path, tmp_path: Path) -> Tiny:
+    """The tiny image model in a fresh store."""
+    store = LocalStore(tmp_path / "store")
+    folder = store.originals(IMAGE_REPO, REVISION)
+    shutil.copytree(_image_built, folder)
+    return Tiny(store=store, repo=IMAGE_REPO, revision=REVISION, files=records_of(folder))
+
+
+def write_pictures(path: Path, count: int, *, described: bool = True) -> Path:
+    """A made-up parquet file of pictures and their captions, as the Hub keeps one: each
+    picture's bytes (a PNG of one colour, 12 by 10) beside its caption, and the data set's
+    description of its columns in the file, which calls the pictures an `Image`."""
+    import io  # noqa: PLC0415
+    import json  # noqa: PLC0415
+
+    import pyarrow.parquet  # noqa: PLC0415
+    from PIL import Image  # noqa: PLC0415
+
+    colours = [(200, 30, 30), (30, 30, 200), (30, 200, 30), (220, 220, 40)]
+    rows: list[dict[str, object]] = []
+    for index in range(count):
+        written = io.BytesIO()
+        Image.new("RGB", (12, 10), colours[index % 4]).save(written, format="PNG")
+        rows.append(
+            {
+                "image": {"bytes": written.getvalue(), "path": f"{index}.png"},
+                "text": _CAPTIONS[index % 4],
+            }
+        )
+    arrow: Any = pyarrow
+    table = arrow.Table.from_pylist(rows)
+    if described:
+        features = {"image": {"_type": "Image"}, "text": {"dtype": "string", "_type": "Value"}}
+        table = table.replace_schema_metadata(
+            {"huggingface": json.dumps({"info": {"features": features}})}
+        )
+    writer: Any = pyarrow.parquet
+    writer.write_table(table, path)
+    return path

@@ -133,7 +133,8 @@ reads this file through `CLAUDE.md`.
   never has to leave their agent. Whatever the window shows can be asked for and answered
   through a tool. The only exceptions are what these rules keep for the person in the
   window (see "The window").
-- It is for language models only, for now: any language model that LoRA can fine-tune and
+- It is for language models and image generation models (text to image, opened by
+  diffusers; the owner's word, 2026-11-29), for now. For language models: any language model that LoRA can fine-tune and
   that the standard library opens from safetensors, by its own class or, where it has none,
   by the model's own code (see "Models and data"), not a list of families. The
   engine finds where a model's layers are, and what writes into its stream, from the model
@@ -142,7 +143,7 @@ reads this file through `CLAUDE.md`.
   attention; a model with no attention at all is refused. Where a model also reads images
   or sound and names its language model apart, that language model alone is opened and
   worked on, every tensor outside it stays byte for byte as it is, and the person is told
-  so. Other kinds of model need the owner's word.
+  so. Video and other kinds of model need the owner's word.
 - The person's agent decides what to change in a model. LobotoRoboto gives it general
   instruments: look at a model's parts, run it on inputs, change named tensors by a small
   set of plain operations, and teach from data. LobotoRoboto always keeps the person's

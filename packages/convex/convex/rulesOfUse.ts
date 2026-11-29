@@ -17,13 +17,13 @@ export type RulesPart = { heading: string; lines: string[] };
  * The version of the rules a person agrees to: the day they last changed what they ask,
  * with ".2", ".3" after it for a second or third change of the same day.
  */
-export const RULES_VERSION = "2026-11-29.2";
+export const RULES_VERSION = "2026-11-29.3";
 
 /**
  * The sha256 of the rules' words, in hex, as they stood when `RULES_VERSION` was last
  * decided. Set by hand: see the test's message.
  */
-export const RULES_FINGERPRINT = "e9286e55aab61344957ebaea78563018f7aed43c09dc9727e1140263716cbfd9";
+export const RULES_FINGERPRINT = "42091adf711b183c0c22736f8bc58cec1aab9e6ef576560e070e0b11fccdc3ea";
 
 export const RULES: { title: string; parts: RulesPart[] } = {
   title: "Rules of use",
@@ -31,7 +31,7 @@ export const RULES: { title: string; parts: RulesPart[] } = {
     {
       heading: "What LobotoRoboto is",
       lines: [
-        "LobotoRoboto is a tool with which your own AI agent changes the weights of an open language model from Hugging Face.",
+        "LobotoRoboto is a tool with which your own AI agent changes the weights of an open language model, or an image generation model, from Hugging Face.",
         "A change is a direct edit of named tensors, or a fine-tuning with LoRA on a data set from Hugging Face. Each change is checked before and after, and committed only under your yes, which you give in your agent: typed, or picked in a form your agent's app shows you.",
         "Every commit can be reverted. A model's log can be exported, and the hash of each commit, chained to the one before it, lets anyone check that log.",
         "LobotoRoboto opens models in safetensors only.",
@@ -95,6 +95,7 @@ export const RULES: { title: string; parts: RulesPart[] } = {
       lines: [
         "You sign in with Hugging Face, and agree there once to what LobotoRoboto may do in your account: reading your private models is part of it. It asks for nothing it does not use.",
         "LobotoRoboto keeps records of your models, their commits and their checks, the words you typed as requests and as your yes, and your facts.",
+        "For an image model, it keeps the few small pictures the model made before and after each teaching, to show you what changed.",
         "It does not keep a model's files: those stay in your own Hugging Face account. What a model answered to the harmful requests of the safety check is shown to you alone.",
         "Your agent reads what LobotoRoboto tells it, and the company that makes your agent receives what it reads, under your agreement with them.",
         "You can remove a model, or delete your account in Settings, at any time. Deleting the account takes away every model with its log and its working copies, every fact, every agent you let in, and the account itself. It cannot be brought back.",

@@ -14,9 +14,15 @@ dependencies = [
     # in four bits) only where this package is installed, and unpacks it into plain numbers
     # with it. The engine imports it only in its tests, to pack a tiny model the same way.
     "compressed-tensors==0.20.1",
+    # An image model (text to image) is opened, trained and run by Hugging Face's own
+    # library for them, as a language model is by transformers (`image/`).
+    "diffusers==0.43.0",
     "fastapi==0.165.0",
     "huggingface-hub==2.5.0",
     "numpy==2.5.5",
+    # The pictures of an image data set are read with it, and an image model's pictures
+    # are written with it. diffusers depends on it too.
+    "pillow==13.0.0",
     "pyarrow==26.0.1",
     "pydantic==2.14.4",
     "safetensors==0.8.0",

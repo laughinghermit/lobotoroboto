@@ -415,6 +415,8 @@ export type TrainingRecord = {
     column: string;
     rows: number;
     sample: string[];
+    /** For an image model: the column of pictures, `column` being their captions'. */
+    image?: string;
   };
   steps: number;
   rank: number;

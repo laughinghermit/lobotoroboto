@@ -278,6 +278,37 @@ which is not written. Three runs: an L4 for about 6.5 minutes, about nine cents 
 needed more of the GPU than there was when it opened the model a second time, which is
 mended).
 
+## An image model: BK-SDM-Tiny
+
+On 2026-11-29, on a T4 (`engine/tests/test_real_image.py`), through the engine's own
+addresses: nota-ai/bk-sdm-tiny (a Stable Diffusion 1 with a smaller UNet, CreativeML
+OpenRAIL-M, at revision `0364108`), taught from Norod78/simpsons-blip-captions (755 pictures
+of The Simpsons with captions written by BLIP, CC BY-NC-SA 4.0). It was looked at and fetched
+by its parts (15 files, 3.3 GB; its `.bin` and `fp16` copies left out). LoRA of rank 4 sat on
+the 72 attention projections of its UNet (431,616 numbers), at diffusers' own learning rate
+of 0.0001, one picture a step at 512 pixels, for 200 steps (661 pictures trained on, 94 held
+back), in about three minutes.
+
+| | Loss on the 94 held-back pictures |
+|---|---|
+| Before | 0.108913 |
+| With the adapter | 0.108565 |
+| Merged into its f32 weights | 0.108565 |
+
+It fits the held-back pictures 0.32% better: a small step, as 200 steps of one picture each
+are, and lower with the same noise at the same four steps of the schedule. The merge changed
+the 72 tensors by 0.08% of their size, and lost nothing of what the adapter gained. The fast
+check-up found nothing and said that the checks of words do not apply. The model as it
+leaves differed from its own files in one file alone (`unet/diffusion_pytorch_model.safetensors`),
+with the change taken back every file was its own again, byte for byte, and the model opened
+again with the commit measured 0.108565 again.
+
+Three held-back captions were drawn before and after, from one seed, 256 pixels wide. Five
+of the six pictures came back black: the model's own safety checker, which runs as it was
+published, judged them unsafe (why, on these captions, was not looked into). The one it let
+through shows that the pictures are made and kept. Which pictures a person sees is the
+model's own checker's to decide, not LobotoRoboto's.
+
 ## Cost
 
 All the jobs on this page, including the failed and repeated runs, cost about $1.50: T4s for
@@ -285,11 +316,14 @@ All the jobs on this page, including the failed and repeated runs, cost about $1
 edits, and measuring them again, cost about $2.85 more. The two models stored as fp8, with
 one run that failed and was mended, cost about $0.25: a T4 for 8 minutes and an L4 for 14.
 The three Qwen-VL runs cost about $0.55: L4s for 12 minutes and an L40S for 13. LFM2-350M cost
-about two cents: a T4 for 2 minutes.
+about two cents: a T4 for 2 minutes. BK-SDM-Tiny cost about six cents: a T4 for 9 minutes.
 
 ## What is not proven here
 
 - These are small models, with one edit and one short teaching each.
+- Of image models, only BK-SDM-Tiny was run, for 200 steps; a transformer denoiser and flow
+  matching are refused training. The product's own tools and the window were not part of the
+  run, and its pictures are kept in the records and not yet shown in the window.
 - Each change was run once. These are single measurements, not averages.
 - The share of 0.3 was chosen on Qwen 3.5 and SmolLM2. Other hybrids than Qwen 3.5 were not
   run.

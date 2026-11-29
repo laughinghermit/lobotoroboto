@@ -42,7 +42,7 @@ export function llmsText(
     "",
     "> Auditable fine-tuning with LoRA for open language models, as git. Your own AI agent teaches a model from a data set on the Hugging Face Hub, makes it forget a text or a specialist for one use, makes it refuse less or more, or shrinks it, and every change is tested against your facts, committed under your yes, and can be reverted.",
     "",
-    `LobotoRoboto is one remote MCP server, at ${base}/api/mcp, used by your own agent (Claude Code first): it serves its tools and its skills, and signs in through the browser. It needs a Hugging Face account and a way to pay there for GPU time. It opens language models in safetensors only, and it speaks git's words: clone, commit, revert, log, diff, branch, tag, merge, push, pull.`,
+    `LobotoRoboto is one remote MCP server, at ${base}/api/mcp, used by your own agent (Claude Code first): it serves its tools and its skills, and signs in through the browser. It needs a Hugging Face account and a way to pay there for GPU time. It opens language models, and image generation models (text to image), in safetensors only, and it speaks git's words: clone, commit, revert, log, diff, branch, tag, merge, push, pull.`,
     "",
     "## Docs",
     "",

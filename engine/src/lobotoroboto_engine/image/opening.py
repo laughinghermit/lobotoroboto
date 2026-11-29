@@ -1,0 +1,216 @@
+"""Opening an image model from the store, as diffusers opens it.
+
+Every file is first checked, byte for byte, against the records, as a language model's
+are, and only the files the records name are shown to the library. The pipeline is opened
+by diffusers' own classes, from safetensors only, and computes in f32. Its denoiser is
+handed on as an open model of its own (`Opened`), so that an adapter is trained, merged,
+staged and measured on it exactly as on a language model: its tensors are the only ones a
+change names, each by its name in the denoiser's own files.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any, cast
+
+import diffusers
+import torch
+from diffusers.pipelines.pipeline_utils import DiffusionPipeline
+from diffusers.utils import logging as diffusers_logging
+
+from lobotoroboto_engine.image import pipeline as pipelines
+from lobotoroboto_engine.image.pipeline import Pipeline
+from lobotoroboto_engine.language import tensors
+from lobotoroboto_engine.language.opening import (
+    Opened,
+    Ran,
+    device_to_use,
+    read_header,
+    read_over,
+    refuse_code,
+    refuse_strangers,
+    stored_format,
+)
+from lobotoroboto_engine.language.tensors import Overlay
+from lobotoroboto_engine.refusal import Refused
+from lobotoroboto_engine.store import FileRecord, LocalStore, check_files
+
+# The engine reports its own progress, as lines. The library's bars stay off.
+diffusers_logging.disable_progress_bar()
+_PIPELINES: Any = DiffusionPipeline
+
+# What is said where the library fails to open an image model.
+NOT_OPENED = "diffusers could not open this image model from its files, so it is not opened."
+
+
+@dataclass(frozen=True)
+class ImageOpened:
+    """An image model that is open: its whole pipeline, and its denoiser as an open model
+    of its own, which is what a change is trained and measured on."""
+
+    pipeline: Any
+    index: Pipeline
+    denoiser: Opened
+    # The pictures' side, in pixels, that the denoiser was made for.
+    resolution: int
+
+
+def open_image_model(
+    store: LocalStore,
+    repo: str,
+    revision: str,
+    files: Sequence[FileRecord],
+    *,
+    overlays: Sequence[Overlay] = (),
+    device: torch.device | None = None,
+) -> ImageOpened:
+    """Opens one revision of an image model from the store, as its history has it: its own
+    files, with the kept tensors of its denoiser laid over."""
+    refuse_code(files)
+    where = device if device is not None else device_to_use()
+    folder = store.originals(repo, revision)
+    if not folder.is_dir():
+        raise Refused(f"{repo} has not been fetched yet.")
+    if store.is_mounted(repo, revision):
+        folder = store.view(repo, revision, files)
+    else:
+        refuse_strangers(folder, files)
+    check_files(folder, files)
+    index = pipelines.index_of(folder)
+    _refuse_own_code(index)
+    slot = index.denoiser.slot
+    weights = pipelines.weight_files(files, index)
+    if not weights:
+        raise Refused(pipelines.NOT_IN_SAFETENSORS.format(part=slot))
+    try:
+        opened: Any = _PIPELINES.from_pretrained(
+            folder, use_safetensors=True, local_files_only=True, dtype=torch.float32
+        )
+    except (Refused, torch.OutOfMemoryError):
+        raise
+    except Exception as error:
+        raise Refused(NOT_OPENED) from error
+    opened.set_progress_bar_config(disable=True)
+    denoiser: Any = getattr(opened, slot, None)
+    if not isinstance(denoiser, torch.nn.Module):
+        raise Refused(pipelines.NO_DENOISER)
+    held = {name for record in weights for name in read_header(folder / record.path)}
+    own = cast(dict[str, torch.Tensor], dict(denoiser.named_parameters()))
+    if set(own) != held:
+        raise Refused(
+            f"The library names this image model's {slot} tensors otherwise than its files "
+            "do, so a change to it could not be kept."
+        )
+    stored_as = stored_format(folder, weights)
+    _lay_over(store, own, overlays, stored_as)
+    try:
+        opened.to(where)
+    except torch.OutOfMemoryError as error:
+        raise Refused(
+            f"{repo} needs more memory than this GPU has. A larger GPU can open it."
+        ) from error
+    for part in opened.components.values():
+        if isinstance(part, torch.nn.Module):
+            part.eval()
+            part.requires_grad_(False)
+    tokenizer: Any = getattr(opened, "tokenizer", None)
+    longest = getattr(tokenizer, "model_max_length", 77)
+    return ImageOpened(
+        pipeline=opened,
+        index=index,
+        denoiser=Opened(
+            repo=repo,
+            revision=revision,
+            family=index.kind,
+            stored_as=stored_as,
+            layers=_blocks(denoiser),
+            parameters=sum(int(tensor.numel()) for tensor in own.values()),
+            longest=longest if isinstance(longest, int) else 77,
+            model=denoiser,
+            tokenizer=tokenizer,
+            overlays=tuple(overlays),
+            device=where,
+            held=frozenset(held),
+            ran=Ran(
+                library=f"diffusers {diffusers.__version__}",
+                precision="float32",
+                attention="the library's own",
+            ),
+        ),
+        resolution=_resolution(opened, denoiser),
+    )
+
+
+def _refuse_own_code(index: Pipeline) -> None:
+    """Refuses a pipeline that names a part of the model's own code."""
+    for part in index.parts:
+        if not pipelines.own_library(part) and not _diffusers_has(part.library):
+            raise Refused(pipelines.OWN_CODE.format(part=part.slot))
+
+
+def _diffusers_has(library: str) -> bool:
+    """Whether a part's library is one of diffusers' own pipelines (as Stable Diffusion's
+    safety checker is): its class is diffusers' own code, not the model's."""
+    import importlib.util  # noqa: PLC0415
+
+    try:
+        return importlib.util.find_spec(f"diffusers.pipelines.{library}") is not None
+    except (ImportError, ValueError):
+        return False
+
+
+def _lay_over(
+    store: LocalStore,
+    own: Mapping[str, torch.Tensor],
+    overlays: Sequence[Overlay],
+    stored_as: str,
+) -> None:
+    """Puts each changed tensor of the denoiser in the place of its own."""
+    seen: set[str] = set()
+    for overlay in overlays:
+        if overlay.name in seen or overlay.name not in own:
+            raise Refused(
+                f"The records name a changed tensor the model does not have: {overlay.name}."
+            )
+        seen.add(overlay.name)
+    fetched = {overlay.name: tensors.fetch(store, overlay.sha256) for overlay in overlays}
+    for name, changed in read_over(store, fetched, stored_as, None).items():
+        target = own[name]
+        if tuple(changed.shape) != tuple(target.shape):
+            raise Refused(f"A changed tensor does not have the shape of {name}.")
+        with torch.no_grad():
+            target.copy_(changed.to(target.dtype))
+
+
+def _blocks(denoiser: Any) -> int:
+    """How many blocks the denoiser has, as its settings say: a UNet's blocks down, in the
+    middle and up, or a transformer's layers."""
+    config = cast(Mapping[str, object], getattr(denoiser, "config", {}))
+    down = config.get("down_block_types")
+    up = config.get("up_block_types")
+    if isinstance(down, list | tuple) and isinstance(up, list | tuple):
+        return len(cast(Sequence[object], down)) + len(cast(Sequence[object], up)) + 1
+    layers = config.get("num_layers")
+    return layers if isinstance(layers, int) else 0
+
+
+def _resolution(opened: Any, denoiser: Any) -> int:
+    """The pictures' side, in pixels, the denoiser was made for: its latents' side times
+    how much the autoencoder shrinks a picture."""
+    config = cast(Mapping[str, object], getattr(denoiser, "config", {}))
+    side = config.get("sample_size")
+    scale = getattr(opened, "vae_scale_factor", 8)
+    if isinstance(side, list | tuple):
+        side = cast(Sequence[object], side)[0]
+    if not isinstance(side, int) or not isinstance(scale, int):
+        raise Refused("This image model does not say the size of the pictures it makes.")
+    return side * scale
+
+
+def folder_of(store: LocalStore, repo: str, revision: str, files: Sequence[FileRecord]) -> Path:
+    """Where an image model's files are read: its folder, or its view where it is mounted."""
+    if store.is_mounted(repo, revision):
+        return store.view(repo, revision, files)
+    return store.originals(repo, revision)

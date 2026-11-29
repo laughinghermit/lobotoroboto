@@ -18,6 +18,7 @@ import safetensors
 import safetensors.torch
 import torch
 
+from lobotoroboto_engine.image.pipeline import addressed
 from lobotoroboto_engine.refusal import Refused
 from lobotoroboto_engine.store import FileRecord, LocalStore
 
@@ -194,10 +195,9 @@ def difference(
 
 
 def original(folder: Path, files: Sequence[FileRecord], name: str) -> torch.Tensor:
-    """A tensor as the model's own files have it, in the format it is stored in."""
-    for record in files:
-        if not record.path.endswith(".safetensors"):
-            continue
+    """A tensor as the model's own files have it, in the format it is stored in: of an
+    image model, as its denoiser's files have it (`pipeline.addressed`)."""
+    for record in addressed(folder, files):
         with _open(folder / record.path, framework="pt") as reader:
             if name in reader.keys():  # noqa: SIM118  (a file of tensors, not a dict)
                 return cast(torch.Tensor, reader.get_tensor(name))
@@ -210,8 +210,8 @@ def originals(
     """Some tensors as the model's own files have them, each file opened once."""
     wanted = set(names)
     found: dict[str, torch.Tensor] = {}
-    for record in files:
-        if not record.path.endswith(".safetensors") or len(found) == len(wanted):
+    for record in addressed(folder, files):
+        if len(found) == len(wanted):
             continue
         with _open(folder / record.path, framework="pt") as reader:
             for name in reader.keys():  # noqa: SIM118  (a file of tensors, not a dict)

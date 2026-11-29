@@ -35,8 +35,10 @@ from huggingface_hub.errors import (
     RepositoryNotFoundError,
     RevisionNotFoundError,
 )
+from huggingface_hub.hf_api import ModelInfo
 
 from lobotoroboto_engine.answers import only_where_said
+from lobotoroboto_engine.image import pipeline as pipelines
 from lobotoroboto_engine.language.families import (
     about,
     family_of,
@@ -122,6 +124,9 @@ class Look:
     # Where only the model's own code opens it: true, and its code files are among `files`.
     # A plain fact, kept in the model's record. Left out for every other model.
     runs_own_code: bool | None = only_where_said()
+    # What kind of model it is, where it is not a language model: "image", for a model that
+    # makes pictures from words (text to image). Left out for a language model.
+    kind: str | None = only_where_said()
 
     @property
     def can_open(self) -> bool:
@@ -188,6 +193,23 @@ def git_blob_of(path: Path) -> str:
     return digest.hexdigest()
 
 
+def _model_info(repo: str, revision: str | None, own: str | None) -> ModelInfo:
+    """What the Hub records of a model, read with the person's own token only where it is
+    handed (a mounted model), and with none anywhere else."""
+    try:
+        return HfApi().model_info(
+            repo, revision=revision, files_metadata=True, token=own if own is not None else False
+        )
+    except GatedRepoError as error:
+        raise Refused(GATED_OR_PRIVATE) from error
+    except RepositoryNotFoundError as error:
+        raise Refused(f"No public model named {repo} was found on Hugging Face.") from error
+    except RevisionNotFoundError as error:
+        raise Refused(f"{repo} has no revision {revision}.") from error
+    except HfHubHTTPError as error:
+        raise Refused(f"Hugging Face did not answer for {repo}. Try again later.") from error
+
+
 def look(
     repo: str, store: LocalStore, revision: str | None = None, token: str | None = None
 ) -> Look:
@@ -201,19 +223,7 @@ def look(
         if token is not None and revision is not None and store.is_mounted(repo, revision)
         else None
     )
-    try:
-        info = HfApi().model_info(
-            repo, revision=revision, files_metadata=True, token=own if own is not None else False
-        )
-    except GatedRepoError as error:
-        raise Refused(GATED_OR_PRIVATE) from error
-    except RepositoryNotFoundError as error:
-        raise Refused(f"No public model named {repo} was found on Hugging Face.") from error
-    except RevisionNotFoundError as error:
-        raise Refused(f"{repo} has no revision {revision}.") from error
-    except HfHubHTTPError as error:
-        raise Refused(f"Hugging Face did not answer for {repo}. Try again later.") from error
-
+    info = _model_info(repo, revision, own)
     if info.sha is None:
         raise Refused(f"Hugging Face did not name a revision for {repo}.")
     listing = tuple(
@@ -226,11 +236,22 @@ def look(
         for sibling in info.siblings or []
     )
     gated = bool(info.gated)
+    license_name = info.card_data.get("license") if info.card_data else None
+    parameters = info.safetensors.total if info.safetensors else None
+    if pipelines.is_image_model(file.path for file in listing):
+        return _look_at_an_image_model(
+            repo,
+            info.sha,
+            listing,
+            store,
+            gated=gated,
+            refused=GATED_OR_PRIVATE if gated and own is None else None,
+            license_name=license_name if isinstance(license_name, str) else None,
+            parameters=parameters,
+        )
     nothing: frozenset[str] = frozenset()
     indexed = nothing if gated and own is None else _indexed(repo, info.sha, listing, store)
     files = wanted(listing, indexed=indexed)
-    license_name = info.card_data.get("license") if info.card_data else None
-    parameters = info.safetensors.total if info.safetensors else None
 
     family: str | None = None
     layers: int | None = None
@@ -279,6 +300,58 @@ def look(
         layers=layers,
         language_model_only=alone,
         runs_own_code=own_code,
+    )
+
+
+# What is said of an image model before its weights are fetched.
+ABOUT_IMAGE_MODELS = (
+    "This is an image model (text to image), opened by diffusers. It is fine-tuned with LoRA "
+    "on its denoiser, from pictures and their captions on the Hub; each training is still "
+    "checked before and after, on pictures held back from it."
+)
+
+
+def _look_at_an_image_model(
+    repo: str,
+    revision: str,
+    listing: Sequence[Listed],
+    store: LocalStore,
+    *,
+    gated: bool,
+    refused: str | None,
+    license_name: str | None,
+    parameters: int | None,
+) -> Look:
+    """What is known of an image model before its weights are fetched: its
+    `model_index.json` is fetched, a small file, and read as plain data."""
+    files: tuple[Listed, ...] = ()
+    kind: str | None = None
+    why_not = refused
+    if why_not is None:
+        index = next(file for file in listing if file.path == pipelines.INDEX)
+        folder = store.originals(repo, revision)
+        _fetch_one(repo, revision, index, folder, fetchable=not store.is_mounted(repo, revision))
+        try:
+            pipeline = pipelines.index_of(folder)
+            pipeline.denoiser  # noqa: B018  (refuses a pipeline with no denoiser)
+            files = pipelines.wanted(listing, pipeline)
+            kind = pipeline.kind
+            why_not = pipelines.not_trained(pipeline)
+        except Refused as refusal:
+            why_not = refusal.reason
+    return Look(
+        repo=repo,
+        revision=revision,
+        license=license_name,
+        gated=gated,
+        files=files,
+        size=sum(file.size for file in files),
+        parameters=parameters,
+        family=kind,
+        why_not=why_not,
+        measured=False,
+        about_the_family=ABOUT_IMAGE_MODELS if why_not is None else None,
+        kind="image",
     )
 
 

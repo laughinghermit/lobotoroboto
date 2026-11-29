@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { calledOf, readyModel, type TrainingRecord, tool } from "./doctor";
-import { modelName } from "./examine";
+import { isImageModel, modelName, ONLY_TAUGHT } from "./examine";
 import { AGAIN, ASK_THEM, again, THE_YES } from "./operate";
 import { attention } from "./shapes";
 
@@ -11,6 +11,11 @@ import { attention } from "./shapes";
 const STEPS = 20;
 const RANK = 8;
 const LEARNING_RATE = "0.0003";
+// For an image model, diffusers' own example of a LoRA for text to image: rank 4, and its
+// learning rate of 0.0001; steps of one picture each.
+const IMAGE_STEPS = 200;
+const IMAGE_RANK = 4;
+const IMAGE_LEARNING_RATE = "0.0001";
 
 export const train = tool({
   name: "train",
@@ -90,7 +95,9 @@ export const train = tool({
       return no("A forgetting is always merged into the model. Leave `merge` out.");
     }
     const merge = forget || (input.merge ?? false);
-    const rank = input.rank ?? RANK;
+    const image = isImageModel(model);
+    if (image && (forget || input.attention !== undefined)) return no(ONLY_TAUGHT);
+    const rank = input.rank ?? (image ? IMAGE_RANK : RANK);
     const looked = await doctor.engine.lookAtTraining(
       model,
       {
@@ -107,7 +114,9 @@ export const train = tool({
     const { data } = looked;
     const learningRate =
       input.learning_rate === undefined
-        ? LEARNING_RATE
+        ? image
+          ? IMAGE_LEARNING_RATE
+          : LEARNING_RATE
         : input.learning_rate.toFixed(8).replace(/0+$/, "");
     const training = await doctor.records.writeTraining(caller.person, model.id, {
       goal: input.goal,
@@ -120,8 +129,9 @@ export const train = tool({
         column: data.column,
         rows: data.rows,
         sample: data.sample,
+        ...(data.image === undefined ? {} : { image: data.image }),
       },
-      steps: input.steps ?? STEPS,
+      steps: input.steps ?? (image ? IMAGE_STEPS : STEPS),
       rank,
       learningRate,
       merge,
@@ -142,13 +152,14 @@ export const train = tool({
         license: data.license,
         file: data.file,
         column: data.column,
+        ...(data.image === undefined ? {} : { pictures_column: data.image }),
         rows: data.rows,
-        // A few rows of the data: text from outside, to be quoted.
+        // A few rows of the data (for an image model, captions): text from outside, quoted.
         a_few_rows: data.sample,
       },
       would_do: {
         ...(forget ? { aim: "forget" } : {}),
-        steps: input.steps ?? STEPS,
+        steps: input.steps ?? (image ? IMAGE_STEPS : STEPS),
         rank,
         learning_rate: learningRate,
         ...(input.attention ? { attention: input.attention } : {}),

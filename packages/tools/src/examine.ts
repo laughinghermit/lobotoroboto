@@ -21,6 +21,22 @@ export const TAKES =
   "It takes fine-tuning with LoRA (teaching, forgetting). Refusing less or more and shrinking " +
   "are offered only where its own checks pass, which they are put to when one is asked.";
 
+/** What an image model (text to image) takes: a teaching, from pictures and captions. */
+export const TAKES_IMAGE =
+  "It is an image model (text to image). It takes fine-tuning with LoRA from pictures and " +
+  "their captions on the Hub (teaching), checked on pictures held back from it.";
+
+/** What is said where an image model is asked for more than a teaching (trainings.ts). */
+export const ONLY_TAUGHT =
+  "This is an image model. Only fine-tuning with LoRA, from pictures and their captions, is " +
+  "done to it: putting one answer right, refusing less or more, forgetting a text and " +
+  "shrinking are for language models.";
+
+/** Whether a model is an image model, from its own files: `model_index.json` at its top. */
+export function isImageModel(model: { files: { path: string }[] }): boolean {
+  return model.files.some((file) => file.path === "model_index.json");
+}
+
 export const examine = tool({
   name: "examine",
   title: "Look at a model",
@@ -140,7 +156,8 @@ export const examine = tool({
         // Where the model also reads images or sound: that only its language model is worked on.
         ...(seen.language_model_only ? { language_model_only: seen.language_model_only } : {}),
         // Which kinds of change it takes: said once, here.
-        takes: TAKES,
+        takes: seen.kind === "image" ? TAKES_IMAGE : TAKES,
+        ...(seen.kind === "image" ? { kind: "image" as const } : {}),
         next: "The model is being fetched. Ask `job` how it stands, then examine it again.",
       };
     }
@@ -158,6 +175,7 @@ export const examine = tool({
     if (input.prompt === undefined) {
       return {
         model: calledOf(model),
+        ...(isImageModel(model) ? { kind: "image" as const } : {}),
         opened: true as const,
         access: model.access ?? "public",
         revision: model.revision,
@@ -167,6 +185,8 @@ export const examine = tool({
       };
     }
 
+    if (isImageModel(model))
+      return { model: calledOf(model), opened: true as const, why: ONLY_TAUGHT };
     const said = await doctor.engine.say(model, input.prompt, { chat: input.chat ?? false });
     await doctor.records.recordLook(caller.person, model.id, said);
     return {

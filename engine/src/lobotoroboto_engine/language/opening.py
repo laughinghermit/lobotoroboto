@@ -159,7 +159,7 @@ def open_model(
     named, the library picks, and a model its own code opens that fails to load is opened
     once more with the library's plain attention (`SAFER`). How it ran is in `ran`.
     """
-    _refuse_code(files)
+    refuse_code(files)
     where = device if device is not None else device_to_use()
     folder = store.originals(repo, revision)
     if not folder.is_dir():
@@ -169,7 +169,7 @@ def open_model(
         # the records name, and nothing else of it.
         folder = store.view(repo, revision, files)
     else:
-        _refuse_strangers(folder, files)
+        refuse_strangers(folder, files)
     check_files(folder, files)
     said = read_config(folder)
     family = family_of(said)
@@ -610,7 +610,7 @@ def _own_code(said: Mapping[str, object], files: Sequence[FileRecord]) -> bool:
     return needed
 
 
-def _refuse_code(files: Sequence[FileRecord]) -> None:
+def refuse_code(files: Sequence[FileRecord]) -> None:
     """Refuses records that name compiled code: nothing compiled is ever put where the
     library could read it. A model's own code is in Python only (`_own_code`)."""
     for record in files:
@@ -621,7 +621,7 @@ def _refuse_code(files: Sequence[FileRecord]) -> None:
             )
 
 
-def _refuse_strangers(folder: Path, files: Sequence[FileRecord]) -> None:
+def refuse_strangers(folder: Path, files: Sequence[FileRecord]) -> None:
     """Refuses a folder that holds a file the records do not name.
 
     What the library might read is then exactly what was checked. Names that start with a

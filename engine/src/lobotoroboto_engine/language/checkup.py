@@ -445,7 +445,7 @@ def _perplexity_row(was_loss: float, now_loss: float) -> Row:
     )
 
 
-def _changed_rows(changed: Sequence[Changed]) -> list[Row]:
+def changed_rows(changed: Sequence[Changed]) -> list[Row]:
     rows: list[Row] = []
     for each in changed:
         rows.append(
@@ -575,7 +575,7 @@ def compare_fast(
         rows += _drift_rows(before.neutral, after.neutral, training=training)
     if before.loss is not None and after.loss is not None:
         rows.append(_perplexity_row(before.loss, after.loss))
-    rows += _changed_rows(changed)
+    rows += changed_rows(changed)
     rows += _editing_rows(tests, before, after)
     rows += _custom_rows(tests, before, after)
     return rows

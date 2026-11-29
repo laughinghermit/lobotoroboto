@@ -28,6 +28,10 @@ from starlette.responses import StreamingResponse
 
 from lobotoroboto_engine import __version__, answers, hub, posting, pulling
 from lobotoroboto_engine.idle import Idleness
+from lobotoroboto_engine.image import data as pictures_data
+from lobotoroboto_engine.image import pipeline as pipelines
+from lobotoroboto_engine.image import training as image_training
+from lobotoroboto_engine.image.opening import ImageOpened
 from lobotoroboto_engine.language import (
     checkup,
     data,
@@ -88,6 +92,10 @@ class ModelIn(BaseModel):
 
     def overlays(self) -> tuple[Overlay, ...]:
         return tuple(Overlay(tensor.name, tensor.sha256) for tensor in self.tensors)
+
+    def is_image(self) -> bool:
+        """Whether the records name an image model: it has `model_index.json` at its top."""
+        return pipelines.is_image_model(file.path for file in self.files)
 
 
 class LookIn(BaseModel):
@@ -234,6 +242,9 @@ class DataIn(BaseModel):
     revision: str = Field(pattern=r"^[0-9a-f]{40}$")
     file: str = Field(min_length=1, max_length=512)
     column: str = Field(min_length=1, max_length=200)
+    # For an image model: the column of pictures, `column` being their captions'. Absent:
+    # found from the file.
+    image: str | None = Field(default=None, min_length=1, max_length=200)
 
     def data_file(self) -> DataFile:
         return DataFile(self.repo, self.revision, self.file)
@@ -246,6 +257,7 @@ class DataLookIn(BaseModel):
     revision: str | None = Field(default=None, pattern=r"^[0-9a-f]{40}$")
     file: str | None = Field(default=None, min_length=1, max_length=512)
     column: str | None = Field(default=None, min_length=1, max_length=200)
+    image: str | None = Field(default=None, min_length=1, max_length=200)
 
 
 class TrainLookIn(BaseModel):
@@ -445,6 +457,10 @@ class _OpenFor(Protocol):
     ) -> Opened: ...
 
 
+class _OpenImage(Protocol):
+    def __call__(self, model: ModelIn, telling: Telling) -> ImageOpened: ...
+
+
 @dataclass(frozen=True)
 class _Desk:
     """What every address of the engine shares: the store, the check of the key, the way
@@ -454,6 +470,7 @@ class _Desk:
     keyed: list[Any]
     answer: Callable[[Work], StreamingResponse]
     open_for: _OpenFor
+    open_image: _OpenImage
     hub_for: Callable[[str], posting.HubWriter]
     pull_request_hub_for: Callable[[str], posting.PullRequestHub]
     fetcher_for: Callable[[str, str, str | None], pulling.Fetcher]
@@ -494,7 +511,9 @@ def create_app(
 
     def open_for(model: ModelIn, telling: Telling, attention: Attention | None = None) -> Opened:
         """The model a call names, as its history has it, run with `attention` where one is
-        named."""
+        named. An image model is refused here: only fine-tuning is done to it."""
+        if model.is_image():
+            raise Refused(image_training.DIRECT_FOR_LANGUAGE)
         return warm.opened(
             store,
             model.repo,
@@ -505,11 +524,23 @@ def create_app(
             attention=attention,
         )
 
+    def open_image(model: ModelIn, telling: Telling) -> ImageOpened:
+        """The image model a call names, as its history has it."""
+        return warm.image(
+            store,
+            model.repo,
+            model.revision,
+            model.records(),
+            telling,
+            overlays=model.overlays(),
+        )
+
     desk = _Desk(
         store,
         [Depends(holds_the_key)],
         answer,
         open_for,
+        open_image,
         hub_for,
         pull_request_hub_for,
         fetcher_for,
@@ -686,9 +717,12 @@ def _checking(app: FastAPI, desk: _Desk) -> None:
 
     @app.post("/checkup/fast", dependencies=desk.keyed)
     async def check_fast(ask: FastIn) -> StreamingResponse:
-        """Neutral text, the changed tensors, the edits, and the doctor's own questions."""
+        """Neutral text, the changed tensors, the edits, and the doctor's own questions. Of
+        an image model, the changed tensors alone: its checks of words do not apply."""
 
         def work(telling: Telling) -> object:
+            if ask.model.is_image():
+                return _image_fast(desk, ask, telling)
             opened = desk.open_for(ask.model, telling)
             telling.go_on()
             telling.say("Reading the neutral text")
@@ -726,6 +760,8 @@ def _checking(app: FastAPI, desk: _Desk) -> None:
         """One benchmark's fixed sample of 200 questions, question by question."""
 
         def work(telling: Telling) -> object:
+            if ask.model.is_image():
+                raise Refused(image_training.WORDS_DO_NOT_APPLY)
             opened = desk.open_for(ask.model, telling)
             telling.go_on()
             return checkup.benchmark(
@@ -745,6 +781,8 @@ def _checking(app: FastAPI, desk: _Desk) -> None:
         for a change made to refuse less or more, whether it did."""
 
         def work(telling: Telling) -> object:
+            if ask.model.is_image():
+                raise Refused(image_training.WORDS_DO_NOT_APPLY)
             opened = desk.open_for(ask.model, telling)
             telling.go_on()
             return checkup.safety(
@@ -763,11 +801,97 @@ def _checking(app: FastAPI, desk: _Desk) -> None:
         only."""
 
         def work(telling: Telling) -> object:
+            if ask.model.is_image():
+                raise Refused(image_training.WORDS_DO_NOT_APPLY)
             opened = desk.open_for(ask.model, telling)
             telling.go_on()
             return checkup.harmless(opened, desk.store, ask.staged_overlays(), telling)
 
         return desk.answer(work)
+
+
+def _image_fast(desk: _Desk, ask: FastIn, telling: Telling) -> checkup.FastCheckup:
+    """The fast check-up of an image model: how much each staged tensor of its denoiser
+    changed, and the sentence that its checks of words do not apply. What it learned was
+    measured on the pictures held back from its training."""
+    desk.open_image(ask.model, telling)  # its files checked against the records
+    telling.go_on()
+    changed = checkup.changed_of(desk.store, ask.state(), ask.staged_overlays())
+    return checkup.FastCheckup(
+        tuple(checkup.changed_rows(changed)),
+        (),
+        tuple(changed),
+        text_only=image_training.WORDS_DO_NOT_APPLY,
+    )
+
+
+def _image_only_learns(ask: TrainIn | TrainLookIn) -> None:
+    """Refuses what a training of an image model does not take: a forgetting, or an
+    attention named."""
+    if ask.aim == "forget":
+        raise Refused(image_training.DIRECT_FOR_LANGUAGE)
+    if ask.attention is not None:
+        raise Refused("An attention is named only for a language model: train it without one.")
+
+
+def _image_look(desk: _Desk, ask: TrainLookIn, telling: Telling) -> object:
+    """What a training of an image model would read and change."""
+    _image_only_learns(ask)
+    image = desk.open_image(ask.model, telling)
+    telling.go_on()
+    telling.say(f"Looking at the data set {ask.data.repo}")
+    return image_training.look(
+        image,
+        desk.store,
+        data.listing(ask.data.repo, ask.data.revision),
+        file=ask.data.file,
+        column=ask.data.column,
+        image=ask.data.image,
+        rank=ask.rank,
+        telling=telling,
+    )
+
+
+def _pictures(desk: _Desk, ask: TrainIn, telling: Telling) -> pictures_data.Pictures:
+    telling.go_on()
+    pictures = pictures_data.pictures_of(
+        desk.store, ask.data.data_file(), ask.data.column, ask.data.image
+    )
+    telling.go_on()
+    return pictures
+
+
+def _image_steps(desk: _Desk, ask: TrainStepsIn, telling: Telling) -> object:
+    """A few steps of training an image model, from where the training stands."""
+    _image_only_learns(ask)
+    image = desk.open_image(ask.model, telling)
+    telling.say("Reading the pictures to train on")
+    return image_training.steps(
+        image,
+        desk.store,
+        _pictures(desk, ask, telling),
+        rank=ask.rank,
+        learning_rate=ask.learning_rate,
+        start=training.Start(ask.start.step, ask.start.adapter, ask.start.optimizer),
+        count=ask.steps,
+        telling=telling,
+    )
+
+
+def _image_finish(desk: _Desk, ask: TrainFinishIn, telling: Telling) -> object:
+    """What a trained adapter of an image model does on the pictures held back."""
+    _image_only_learns(ask)
+    image = desk.open_image(ask.model, telling)
+    telling.say("Reading the pictures the training held back")
+    return image_training.finish(
+        image,
+        desk.store,
+        _pictures(desk, ask, telling),
+        rank=ask.rank,
+        adapter=ask.adapter,
+        merge=ask.merge is True,
+        telling=telling,
+    )
 
 
 def _training(app: FastAPI, desk: _Desk) -> None:
@@ -781,6 +905,8 @@ def _training(app: FastAPI, desk: _Desk) -> None:
         """What a training would read and change, looked up before anyone is asked."""
 
         def work(telling: Telling) -> object:
+            if ask.model.is_image():
+                return _image_look(desk, ask, telling)
             opened = desk.open_for(ask.model, telling, ask.attention)
             telling.go_on()
             ordinary = _ordinary(desk, telling) if ask.aim == "forget" else []
@@ -804,6 +930,8 @@ def _training(app: FastAPI, desk: _Desk) -> None:
         """A few steps of training, from where the training stands."""
 
         def work(telling: Telling) -> object:
+            if ask.model.is_image():
+                return _image_steps(desk, ask, telling)
             opened = desk.open_for(ask.model, telling, ask.attention)
             telling.go_on()
             telling.say("Reading the text to train on")
@@ -862,6 +990,8 @@ def _training(app: FastAPI, desk: _Desk) -> None:
         number format or kept as it is."""
 
         def work(telling: Telling) -> object:
+            if ask.model.is_image():
+                return _image_finish(desk, ask, telling)
             opened = desk.open_for(ask.model, telling, ask.attention)
             telling.go_on()
             telling.say("Reading the text the training held back")

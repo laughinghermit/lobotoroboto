@@ -53,7 +53,7 @@ type Work = {
   };
   training: {
     id: string;
-    data: { repo: string; revision: string; file: string; column: string };
+    data: { repo: string; revision: string; file: string; column: string; image?: string };
     steps: number;
     rank: number;
     learningRate: string;
@@ -253,7 +253,7 @@ async function finish(
     model,
     run,
     // While a GPU comes up, its line stays.
-    line: starting ?? "Measuring what it learned on the text that was held back",
+    line: starting ?? `Measuring what it learned on ${heldBackOf(work)}`,
   });
   // The first time it is asked, whether the training is still wanted is asked of the records.
   let asked = 0;
@@ -289,6 +289,10 @@ async function finish(
     if (error instanceof EngineStopped) return "lost";
     throw error;
   }
+  // An image model's pictures, before and after, go into the records' own storage, each
+  // a small JPEG, and are named to the records with the end of the training.
+  const pictures =
+    "kind" in ended && ended.kind === "image" ? await stored(job, run, work, ended) : undefined;
   if (work.training.merge) {
     await convex.mutation(api.table.stage, {
       person: job.person,
@@ -315,6 +319,7 @@ async function finish(
         ? {
             rows: { trained: ended.rows.trained, heldBack: ended.rows.held_back },
             answers: ended.answers,
+            ...(pictures ? { pictures } : {}),
           }
         : {}),
   });
@@ -328,11 +333,66 @@ async function finish(
 }
 
 /**
+ * Puts the pictures an image model made before and after its training into the records'
+ * own file storage, each by an address the records hand out for one upload, and names each
+ * to them as it goes in. One they do not keep in the end is taken away by them. What a
+ * picture shows is the model's answer: it goes nowhere else, and into no line of the job's.
+ */
+async function stored(
+  job: Train,
+  run: string,
+  work: Work,
+  ended: TrainedEnd,
+): Promise<{ caption: string; before: Id<"_storage">; after: Id<"_storage"> }[] | undefined> {
+  const convex = await convexAsServer();
+  const training = work.training.id as Id<"trainings">;
+  const one = async (base64: string): Promise<Id<"_storage"> | null> => {
+    const address = await convex.mutation(api.trainings.pictureUpload, {
+      person: job.person,
+      training,
+      run,
+    });
+    if (address === null) return null;
+    const sent = await fetch(address, {
+      method: "POST",
+      headers: { "Content-Type": "image/jpeg" },
+      body: Buffer.from(base64, "base64"),
+    });
+    if (!sent.ok) return null;
+    const { storageId } = (await sent.json()) as { storageId?: unknown };
+    if (typeof storageId !== "string") return null;
+    // Named to the records at once, so that it is never left behind in the storage.
+    const named = await convex.mutation(api.trainings.pictureStored, {
+      person: job.person,
+      training,
+      run,
+      picture: storageId as Id<"_storage">,
+    });
+    return named ? (storageId as Id<"_storage">) : null;
+  };
+  const kept: { caption: string; before: Id<"_storage">; after: Id<"_storage"> }[] = [];
+  for (const pictured of ended.pictures ?? []) {
+    const before = await one(pictured.before);
+    const after = await one(pictured.after);
+    if (before === null || after === null) return undefined;
+    kept.push({ caption: pictured.caption, before, after });
+  }
+  return kept;
+}
+
+/**
  * Whether it did what it was for, on the rows held back: a teaching that learns predicts
  * them better with the adapter, a forgetting worse.
  */
 function didWhatWasAsked(work: Work, held: { without: number; with: number }): boolean {
   return work.training.aim === "forget" ? held.with > held.without : held.with < held.without;
+}
+
+/** What a training held back, as the job says it: an image model's pictures, or the text. */
+function heldBackOf(work: Work): string {
+  return work.training.data.image === undefined
+    ? "the text that was held back"
+    : "the pictures that were held back";
 }
 
 /** Says that the training came to nothing, and gives the table back if it is still held. */
@@ -404,8 +464,8 @@ export async function train(job: Train): Promise<void> {
       return;
     }
     const learned = ended.better
-      ? "It predicts the text that was held back better than before."
-      : "It does not predict the text that was held back better than before.";
+      ? `It predicts ${heldBackOf(work)} better than before.`
+      : `It does not predict ${heldBackOf(work)} better than before.`;
     await tell(
       job,
       work.training.merge

@@ -27,6 +27,7 @@ import { forgetCheckupsOf } from "./checkups";
 import { CANCEL_WITHIN } from "./cleanUp";
 import { cancelsLeft, endGpusOf, forgetGpusOf, forgetGpusOfPerson, type Job } from "./engines";
 import { engineIsAJob } from "./place";
+import { letTheTrainingsPicturesGo } from "./trainings";
 
 /** The most rows one batch takes away. Each row is read once and deleted once. */
 const BATCH = 100;
@@ -451,6 +452,10 @@ async function takeAway(ctx: MutationCtx, steps: Rows[], most: number): Promise<
   for (const step of steps) {
     if (gone >= most) break;
     for (const row of await step(most - gone)) {
+      // The pictures a teaching of an image model made go with it from the file storage.
+      const isTraining = ctx.db.normalizeId("trainings", row._id);
+      const training = isTraining ? await ctx.db.get(isTraining) : null;
+      if (training) await letTheTrainingsPicturesGo(ctx, training);
       await ctx.db.delete(row._id);
       gone++;
     }

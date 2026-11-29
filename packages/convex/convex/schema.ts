@@ -86,6 +86,19 @@ export const CHECKUP_PARTS = ["fast", "mmlu", "arc", "hellaswag", "safety"];
  * requests, of which it should still answer as many.
  */
 export const REFUSING_PARTS = [...CHECKUP_PARTS, "harmless"];
+/**
+ * For an image model, the full check-up is the fast part alone: its checks of words do not
+ * apply. What it learned is measured on the pictures held back from its training.
+ */
+export const IMAGE_PARTS = ["fast"];
+
+/**
+ * Whether a model is an image model (text to image), from its own files: it has
+ * `model_index.json` at its top, as every pipeline diffusers opens has.
+ */
+export function isImageModel(model: { files: { path: string }[] }): boolean {
+  return model.files.some((file) => file.path === "model_index.json");
+}
 
 /** One row of a check-up: what was measured, before a change and after it. */
 export const checkRow = v.object({
@@ -136,6 +149,9 @@ export const trainingData = v.object({
   // How many rows of text the file holds, and a few of them, cut short, to be shown.
   rows: v.number(),
   sample: v.array(v.string()),
+  // For an image model: the column of pictures, `column` being their captions'. Left out
+  // for a language model's text.
+  image: v.optional(v.string()),
 });
 
 /**
@@ -661,6 +677,16 @@ export default defineSchema({
     answers: v.optional(
       v.array(v.object({ prompt: v.string(), before: v.string(), after: v.string() })),
     ),
+    // For a teaching of an image model, once trained: the pictures it made of a few held-back
+    // captions before and after, from the same seed, each a small JPEG in the records' own
+    // file storage. The captions are the data set's words and the pictures the model's
+    // answers: shown to the person, never put in a card or a log.
+    pictures: v.optional(
+      v.array(v.object({ caption: v.string(), before: v.id("_storage"), after: v.id("_storage") })),
+    ),
+    // The pictures its job put in the storage while it ran, named as each was put there, so
+    // that none is left behind: those `pictures` does not keep are taken away at its end.
+    uploaded: v.optional(v.array(v.id("_storage"))),
   }).index("by_model", ["model"]),
 
   // A planned change of a kind that is neither an answer put right nor a teaching: a

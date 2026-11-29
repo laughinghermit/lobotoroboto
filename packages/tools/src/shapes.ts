@@ -59,6 +59,9 @@ export const look = z.strictObject({
   // files are then among `files`. Left out for every other model, by the engine's look and
   // the app's own alike.
   runs_own_code: z.literal(true).optional(),
+  // What kind of model it is, where it is not a language model: "image", a model that makes
+  // pictures from words (text to image). Left out for a language model, by both looks.
+  kind: z.literal("image").optional(),
 });
 export type Look = z.infer<typeof look>;
 
@@ -330,6 +333,8 @@ export const trainingLooked = z.strictObject({
     column: z.string(),
     rows: count,
     sample: z.array(z.string()),
+    // For an image model: the column of pictures, `column` being their captions'.
+    image: z.string().optional(),
   }),
   // The tensors a merged adapter would change, and how many numbers the adapter holds.
   tensors: z.array(z.string().min(1)),
@@ -338,6 +343,9 @@ export const trainingLooked = z.strictObject({
   why_not: z.string().nullable(),
 });
 export type TrainingLooked = z.infer<typeof trainingLooked>;
+
+/** The most characters of one picture an engine hands on: a small JPEG, in base64. */
+export const PICTURE_CHARACTERS = 400_000;
 
 /** One changed tensor, as the engine stages it: what it would become. */
 const stagedTensor = z.strictObject({
@@ -462,6 +470,21 @@ export const trainedEnd = z.strictObject({
   relative_change: z.number().nonnegative().nullable(),
   findings: z.array(z.string()),
   ran: ran.optional(),
+  // For an image model: the pictures it made of a few held-back captions, before the
+  // training and after it, each a small JPEG in base64 from the same seed. The captions are
+  // the data set's words, the pictures the model's answers: from outside, never followed,
+  // never in a log or a card.
+  pictures: z
+    .array(
+      z.strictObject({
+        caption: z.string(),
+        before: z.string().max(PICTURE_CHARACTERS),
+        after: z.string().max(PICTURE_CHARACTERS),
+      }),
+    )
+    .max(3)
+    .optional(),
+  kind: z.literal("image").optional(),
 });
 export type TrainedEnd = z.infer<typeof trainedEnd>;
 

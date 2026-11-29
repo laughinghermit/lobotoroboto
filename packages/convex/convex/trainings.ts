@@ -11,10 +11,10 @@
 
 import { ConvexError, v } from "convex/values";
 import type { Doc, Id } from "./_generated/dataModel";
-import type { QueryCtx } from "./_generated/server";
+import type { MutationCtx, QueryCtx } from "./_generated/server";
 import { personQuery, serverMutation, serverQuery } from "./callers";
 import { theirModel } from "./models";
-import { aim, attention, ran, trainingData } from "./schema";
+import { aim, attention, isImageModel, ran, trainingData } from "./schema";
 import { cleaned, plainLine } from "./words";
 
 const TENSOR = /^[A-Za-z0-9_.-]{1,200}$/;
@@ -33,6 +33,18 @@ const MOST_TENSORS = 1024;
 const FEWEST_ROWS = 8;
 // The most trainings kept of one model. Older ones go, unless something stands on them.
 const MOST_KEPT = 30;
+// What is said where an image model is asked for more than a teaching.
+export const ONLY_TAUGHT =
+  "This is an image model. Only fine-tuning with LoRA, from pictures and their captions, is " +
+  "done to it: putting one answer right, refusing less or more, forgetting a text and " +
+  "shrinking are for language models.";
+// The pictures a teaching of an image model tells before and after: how many, and the
+// largest one kept, in bytes. Each is a small JPEG the job puts in the records' storage.
+const MOST_PICTURES = 3;
+const LARGEST_PICTURE = 300_000;
+// The most pictures one teaching's job may put in the storage: its six, made twice over by
+// a step that ran twice, and more.
+const MOST_UPLOADED = 24;
 
 export async function theirTraining(ctx: QueryCtx, person: string, id: Id<"trainings">) {
   const training = await ctx.db.get(id);
@@ -79,6 +91,7 @@ export function properData(data: Doc<"trainings">["data"], what = "A training") 
     rows: data.rows,
     // A few rows of the data, to be shown to the person: text from outside, cut short.
     sample: data.sample.slice(0, 3).map((row) => cleaned(row, 200)),
+    ...(data.image === undefined ? {} : { image: plainLine(data.image, 100, "The column") }),
   };
 }
 
@@ -113,6 +126,16 @@ export const write = serverMutation({
     // A forgetting is merged into the model, always: an adapter beside it that makes it do
     // worse on a text would forget nothing of the model itself.
     const forget = args.aim === "forget";
+    // An image model is taught from pictures and their captions, and only taught.
+    if (isImageModel(model) && (forget || args.attention !== undefined)) {
+      throw new ConvexError(ONLY_TAUGHT);
+    }
+    if (isImageModel(model) !== (data.image !== undefined)) {
+      throw new ConvexError(
+        "An image model is taught from a column of pictures and one of their captions, and a " +
+          "language model from a column of text.",
+      );
+    }
     if (forget && !args.merge) {
       throw new ConvexError(
         "A forgetting is always merged into the model: it is never kept beside it as an adapter.",
@@ -157,7 +180,10 @@ export const write = serverMutation({
         // A plan that came to nothing goes. What was trained stays: a kept change or an
         // adapter beside the weights points at it.
         const cameToNothing = old.state !== "running" && old.state !== "trained";
-        if (cameToNothing && !stoodOn.has(old._id)) await ctx.db.delete(old._id);
+        if (cameToNothing && !stoodOn.has(old._id)) {
+          await letTheTrainingsPicturesGo(ctx, old);
+          await ctx.db.delete(old._id);
+        }
       }
     }
     return await ctx.db.insert("trainings", {
@@ -376,10 +402,37 @@ export const ended = serverMutation({
     answers: v.optional(
       v.array(v.object({ prompt: v.string(), before: v.string(), after: v.string() })),
     ),
+    // For a teaching of an image model: the pictures it made before and after, each put in
+    // the records' storage by the job just before, and named to them (`pictureStored`).
+    pictures: v.optional(
+      v.array(v.object({ caption: v.string(), before: v.id("_storage"), after: v.id("_storage") })),
+    ),
   },
   handler: async (ctx, args) => {
     const training = await theirTraining(ctx, args.person, args.training);
-    if (training.run !== args.run || training.state !== "running") return false;
+    const named = (args.pictures ?? []).flatMap((each) => [each.before, each.after]);
+    if (training.run !== args.run || training.state !== "running") {
+      // The same end again, from a step that ran twice: what it names that no training
+      // keeps is not left behind in the storage.
+      const kept = new Set(
+        (training.pictures ?? []).flatMap((each) => [each.before, each.after] as string[]),
+      );
+      await letPicturesGo(
+        ctx,
+        named.filter((id) => !kept.has(id)),
+      );
+      return false;
+    }
+    // Whatever happens below, what the job put in the storage and does not name as kept
+    // goes: every picture it put there was named to the records as it was put there.
+    const uploaded = training.uploaded ?? [];
+    const letGo = async (keep: string[] = []) => {
+      await letPicturesGo(
+        ctx,
+        [...uploaded, ...named].filter((id) => !keep.includes(id)),
+      );
+      await ctx.db.patch(training._id, { uploaded: undefined });
+    };
     if (args.as === "trained") {
       const measured = args.heldBack;
       if (!measured || training.losses.length === 0 || !training.adapter) {
@@ -397,11 +450,29 @@ export const ended = serverMutation({
       const table = (await ctx.db.get(training.model))?.table;
       const state = training.merge ? "staged" : "working";
       if (table?.training !== training._id || table.run !== args.run || table.state !== state) {
+        await letGo();
         return false;
       }
       if (args.answers && args.answers.length > MOST_ANSWERS) {
         throw new ConvexError(`A training tells at most ${MOST_ANSWERS} answers before and after.`);
       }
+      // Pictures are kept only where each is a small JPEG of a teaching of an image model,
+      // three at most. Others are taken away here, and the training is kept without them: a
+      // refusal would undo taking them away, and leave them behind in the storage.
+      let pictures = args.pictures;
+      if (pictures) {
+        let proper =
+          pictures.length <= MOST_PICTURES &&
+          training.data.image !== undefined &&
+          named.every((id) => uploaded.includes(id)) &&
+          new Set(named).size === named.length;
+        for (const id of named) {
+          const file = await ctx.db.system.get("_storage", id);
+          proper &&= file?.contentType === "image/jpeg" && file.size <= LARGEST_PICTURE;
+        }
+        if (!proper) pictures = undefined;
+      }
+      await letGo(pictures ? named : []);
       await ctx.db.patch(training._id, {
         state: "trained",
         heldBack: measured,
@@ -425,11 +496,87 @@ export const ended = serverMutation({
               })),
             }
           : {}),
+        ...(pictures
+          ? {
+              pictures: pictures.map((each) => ({
+                caption: cleaned(each.caption, MOST_SAID),
+                before: each.before,
+                after: each.after,
+              })),
+            }
+          : {}),
       });
     } else {
+      await letGo();
       await ctx.db.patch(training._id, { state: "failed" });
     }
     return true;
+  },
+});
+
+/** Takes pictures away from the records' storage: those that are there. */
+async function letPicturesGo(ctx: MutationCtx, ids: string[]) {
+  for (const id of new Set(ids)) {
+    const there = await ctx.db.system.get("_storage", id as Id<"_storage">);
+    if (there) await ctx.storage.delete(there._id);
+  }
+}
+
+/**
+ * Takes away the pictures of a training: those it kept, and those its job put in the
+ * storage and it did not keep. Called where a training goes (removal.ts, and an old plan
+ * that came to nothing).
+ */
+export async function letTheTrainingsPicturesGo(ctx: MutationCtx, training: Doc<"trainings">) {
+  await letPicturesGo(ctx, [
+    ...(training.pictures ?? []).flatMap((each) => [each.before, each.after]),
+    ...(training.uploaded ?? []),
+  ]);
+}
+
+/**
+ * Names to the records one picture the job of a running teaching of an image model just put
+ * in their storage, so that it is never left behind: kept where `ended` names it, and taken
+ * away otherwise. Refused, and the picture taken away, past what one teaching makes.
+ */
+export const pictureStored = serverMutation({
+  args: {
+    person: v.string(),
+    training: v.id("trainings"),
+    run: v.string(),
+    picture: v.id("_storage"),
+  },
+  handler: async (ctx, args) => {
+    const training = await theirTraining(ctx, args.person, args.training);
+    const uploaded = training.uploaded ?? [];
+    const proper =
+      training.run === args.run &&
+      training.state === "running" &&
+      training.data.image !== undefined &&
+      uploaded.length < MOST_UPLOADED;
+    if (!proper) {
+      await letPicturesGo(ctx, [args.picture]);
+      return false;
+    }
+    if (!uploaded.includes(args.picture)) {
+      await ctx.db.patch(training._id, { uploaded: [...uploaded, args.picture] });
+    }
+    return true;
+  },
+});
+
+/**
+ * Where the job of a running teaching of an image model puts one picture it made: an
+ * address of the records' own file storage, good for one upload. The job names what it put
+ * there at once (`pictureStored`).
+ */
+export const pictureUpload = serverMutation({
+  args: { person: v.string(), training: v.id("trainings"), run: v.string() },
+  handler: async (ctx, args) => {
+    const training = await theirTraining(ctx, args.person, args.training);
+    if (training.run !== args.run || training.state !== "running") return null;
+    if (training.data.image === undefined) return null;
+    return await ctx.storage.generateUploadUrl();
   },
 });
 

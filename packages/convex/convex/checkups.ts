@@ -22,7 +22,14 @@ import { earlierEditsOf, MOST_EARLIER } from "./cases";
 import { theirModel } from "./models";
 import { keptByATraining, testsAsAsked } from "./plans";
 import { settle } from "./requests";
-import { benchmarkScore, checkRow, ownQuestion, REFUSING_PARTS } from "./schema";
+import {
+  benchmarkScore,
+  checkRow,
+  IMAGE_PARTS,
+  isImageModel,
+  ownQuestion,
+  REFUSING_PARTS,
+} from "./schema";
 import { MOST_TENSORS, MOST_TEXT, proper, sameSet, testedText } from "./table";
 import { cleaned, plainLine } from "./words";
 import { fullPartsOf, overlaysOf } from "./yes";
@@ -188,12 +195,16 @@ export const begin = serverMutation({
       madeBy === "refuse_more" ||
       ((madeBy === "merge" || madeBy === "pull") &&
         (await fullPartsOf(ctx, table)).includes("harmless"));
-    const parts = PARTS.filter(
-      (part) =>
-        part === "fast" ||
-        args.parts.includes(part) ||
-        (part === "harmless" && refusing && args.parts.includes("safety")),
-    );
+    // An image model is checked by the fast part alone: its checks of words do not apply,
+    // and are not asked of it, whatever else was asked.
+    const parts = isImageModel(model)
+      ? IMAGE_PARTS
+      : PARTS.filter(
+          (part) =>
+            part === "fast" ||
+            args.parts.includes(part) ||
+            (part === "harmless" && refusing && args.parts.includes("safety")),
+        );
     if (args.questions.length > MOST_QUESTIONS) {
       return no(`A check-up takes ${MOST_QUESTIONS} questions of the doctor's own at most.`);
     }

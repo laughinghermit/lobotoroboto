@@ -316,11 +316,16 @@ def _shapes(places: Sequence[Place], rank: int) -> dict[str, tuple[int, int]]:
 
 @contextmanager
 def adapted(
-    opened: Opened, places: Sequence[Place], adapter: dict[str, torch.Tensor], rank: int
+    opened: Opened,
+    places: Sequence[Place],
+    adapter: dict[str, torch.Tensor],
+    rank: int,
+    alpha: int | None = None,
 ) -> Generator[None]:
     """While the block lasts, each projection adds what its adapter makes of its input, as
-    PEFT computes it: `B (A x)` times `alpha / rank`. Nothing of the model is changed."""
-    scale = alpha_of(rank) / rank
+    PEFT computes it: `B (A x)` times `alpha / rank`. Nothing of the model is changed.
+    `alpha` is twice the rank unless it is named (an image model's is its rank)."""
+    scale = (alpha_of(rank) if alpha is None else alpha) / rank
 
     def adding(first: torch.Tensor, second: torch.Tensor) -> Callable[..., torch.Tensor]:
         def hook(_module: Any, inputs: Any, out: torch.Tensor) -> torch.Tensor:
@@ -770,11 +775,15 @@ def going_on(opened: Opened, prompts: Sequence[str]) -> list[str]:
 
 
 def merged(
-    opened: Opened, places: Sequence[Place], adapter: dict[str, torch.Tensor], rank: int
+    opened: Opened,
+    places: Sequence[Place],
+    adapter: dict[str, torch.Tensor],
+    rank: int,
+    alpha: int | None = None,
 ) -> list[tuple[str, torch.Tensor, torch.Tensor]]:
     """Each tensor the adapter sits on with the adapter folded in, rounded to the model's
     stored number format, beside what it is now. One that comes out as it was is left out."""
-    scale = alpha_of(rank) / rank
+    scale = (alpha_of(rank) if alpha is None else alpha) / rank
     own = tensors_of(opened)
     found: list[tuple[str, torch.Tensor, torch.Tensor]] = []
     for place in places:
@@ -889,10 +898,13 @@ def keep_for_peft(
     revision: str,
     targets: Sequence[str] = ("q_proj", "v_proj"),
     transposed: bool = False,
+    alpha: int | None = None,
+    task: str | None = "CAUSAL_LM",
 ) -> Path:
     """Keeps an adapter as a folder in PEFT's own layout, so that other tools read it:
     `adapter_model.safetensors`, the very bytes of the kept adapter, and
-    `adapter_config.json`, which says what kind of adapter it is and where it sits.
+    `adapter_config.json`, which says what kind of adapter it is and where it sits. An
+    image model's denoiser is no task of PEFT's (`task` nothing), and its `alpha` is named.
 
     The engine writes the small settings file itself, and does not need PEFT to run. A
     test reads the folder back with PEFT, and so proves that it is one PEFT reads."""
@@ -901,13 +913,13 @@ def keep_for_peft(
     weights = folder / "adapter_model.safetensors"
     if not weights.is_file():
         _kept(weights, source.read_bytes())
-    settings = {
+    settings: dict[str, object] = {
         "peft_type": "LORA",
-        "task_type": "CAUSAL_LM",
+        **({} if task is None else {"task_type": task}),
         "base_model_name_or_path": base,
         "revision": revision,
         "r": rank,
-        "lora_alpha": alpha_of(rank),
+        "lora_alpha": alpha_of(rank) if alpha is None else alpha,
         "lora_dropout": 0.0,
         "target_modules": list(targets),
         "bias": "none",

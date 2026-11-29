@@ -81,6 +81,10 @@ const REST: Section[] = [
         git: "commit",
       },
       {
+        say: "Teach it this style, from owner/images.",
+        does: "For an image model: asks your yes to teach it with LoRA from those pictures.",
+      },
+      {
         say: "Make it a specialist in cooking, with owner/data-set.",
         does: "Teaches it for that one use from the data set, under your yes.",
       },

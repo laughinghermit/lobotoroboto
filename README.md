@@ -62,6 +62,12 @@ not read (modelopt).
 [docs/models.md](docs/models.md) has the list, and [docs/measured.md](docs/measured.md) what
 was measured on real models.
 
+Image generation models (text to image) open too, by Hugging Face's diffusers: a model whose
+denoiser is a UNet that reads one text encoder's words, as Stable Diffusion 1 and 2 are. It
+is taught from pictures and their captions on the Hub with LoRA on its denoiser, and checked
+on pictures held back from its training, with the same yes, commit and revert. Only
+fine-tuning is done to it.
+
 ## What you need
 
 - **A Hugging Face account.** You sign in with it, your models and data come from it, and
@@ -146,7 +152,8 @@ https://lobotoroboto.com and has had no outside users yet. Fine-tuning with LoRA
 real model of each of the three kinds, and every revert restored the weights byte for byte.
 Changing one fact by a direct edit was measured too, and has since been removed: one fact
 alone is now taught from a data set, and old commits of that kind stay in their logs,
-readable and revertible. Paying is not built: for now it is free.
+readable and revertible. An image model was taught on a real GPU too (BK-SDM-Tiny), and
+reverted byte for byte. Paying is not built: for now it is free.
 [docs/measured.md](docs/measured.md) has what was measured on a real model of each kind;
 [docs/design.md](docs/design.md) says what is not proven.
 

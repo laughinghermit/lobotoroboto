@@ -14,7 +14,7 @@ import { sameThing } from "./facts";
 import { madeToRefuseLess, refusesLessBy } from "./methods";
 import { canPost, engineIsAJob } from "./place";
 import { testsOf, tooManyTests } from "./plans";
-import { CHECKUP_PARTS, REFUSING_PARTS } from "./schema";
+import { CHECKUP_PARTS, IMAGE_PARTS, isImageModel, REFUSING_PARTS } from "./schema";
 import {
   BUCKET_MAY_STAY,
   CARD_RECORD,
@@ -383,7 +383,9 @@ export async function checkedUpInFull(ctx: QueryCtx, model: Doc<"models">): Prom
   const checkup = table.checkup ? await ctx.db.get(table.checkup) : null;
   return (
     checkup?.state === "done" &&
-    (await fullPartsOf(ctx, table)).every((part) => checkup.parts.includes(part)) &&
+    (await fullPartsOf(ctx, table, isImageModel(model))).every((part) =>
+      checkup.parts.includes(part),
+    ) &&
     checkup.at === (model.head ?? null) &&
     sameSet(checkup.staged, table.tensors)
   );
@@ -397,7 +399,10 @@ export async function checkedUpInFull(ctx: QueryCtx, model: Doc<"models">): Prom
 export async function fullPartsOf(
   ctx: QueryCtx,
   table: Doc<"models">["table"] | undefined,
+  image = false,
 ): Promise<string[]> {
+  // An image model's checks of words do not apply: its full check-up is the fast part.
+  if (image) return IMAGE_PARTS;
   if (table?.method === undefined) return CHECKUP_PARTS;
   const method = await ctx.db.get(table.method);
   if (method?.settings.kind === "shrink") return CHECKUP_PARTS;

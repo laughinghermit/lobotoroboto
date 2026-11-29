@@ -94,6 +94,115 @@ export const AWAITED: Readonly<Record<string, string>> = {
     "It opens once a transformers release reads it.",
 };
 
+// An image model (text to image) is a pipeline of parts, each in a folder of its own, with
+// `model_index.json` at the top naming each part's library and class (image/pipeline.py).
+export const PIPELINE_INDEX = "model_index.json";
+/** The slots diffusers gives the part that removes noise, which LoRA sits on. */
+export const DENOISERS = ["unet", "transformer"];
+/** A part's files that are read: its settings, its tokenizer's files. */
+export const PART_SETTINGS = [
+  "config.json",
+  "scheduler_config.json",
+  "preprocessor_config.json",
+  "generation_config.json",
+  "tokenizer_config.json",
+  "special_tokens_map.json",
+  "added_tokens.json",
+  "tokenizer.json",
+  "vocab.json",
+  "vocab.txt",
+  "merges.txt",
+  "spiece.model",
+];
+/** A part's weights, whole or in parts, never another variant of them (`.fp16`). */
+export const PART_WEIGHTS =
+  /^(?:(diffusion_pytorch_model|model)(-\d{5}-of-\d{5})?\.safetensors|(diffusion_pytorch_model|model)\.safetensors\.index\.json)$/;
+const OTHER_WEIGHTS = [".bin", ".ckpt", ".pt", ".pth", ".msgpack", ".h5", ".onnx", ".safetensors"];
+const LIBRARY = /^[a-z][a-z0-9_]*$/;
+const LARGEST_PIPELINE_INDEX = 1_000_000;
+
+/** What is said of an image model, in the engine's own words (hub.py, image/pipeline.py). */
+export const SAID_OF_IMAGES = {
+  notInSafetensors: (part: string) =>
+    `This image model's ${part} is not in safetensors, so it is not opened.`,
+  ownCode: (part: string) =>
+    `This image model names code of its own for its ${part}. LobotoRoboto opens an image ` +
+    "model only with diffusers' and transformers' own classes for now.",
+  noDenoiser:
+    "This image model has no denoiser where diffusers keeps one (unet or transformer), so " +
+    "LoRA has nowhere to sit.",
+  unreadable: `This image model's ${PIPELINE_INDEX} cannot be read.`,
+  noPipeline: `This image model's ${PIPELINE_INDEX} names no pipeline.`,
+  notTrained:
+    "LobotoRoboto trains, for now, image models whose denoiser is a UNet that reads one text " +
+    "encoder's words and is taught to predict the noise (as Stable Diffusion 1 and 2 are). " +
+    "This one is not of that kind, so it is not opened.",
+  notAFolder: `This image model's ${PIPELINE_INDEX} names a part that is not a plain folder.`,
+};
+
+/**
+ * The parts `model_index.json` names, each a slot (its folder): read as plain data, as the
+ * engine reads it (`read_index`). A sentence where it cannot be opened.
+ */
+export function partsOf(
+  said: unknown,
+): { kind: string; parts: string[]; notTrained: string | null } | { why: string } {
+  if (typeof said !== "object" || said === null || Array.isArray(said)) {
+    return { why: SAID_OF_IMAGES.unreadable };
+  }
+  const named = said as Record<string, unknown>;
+  const parts: string[] = [];
+  for (const [slot, value] of Object.entries(named)) {
+    if (slot.startsWith("_") || !Array.isArray(value)) continue;
+    if (value.length !== 2 || value[0] === null || value[1] === null) continue;
+    const [library, cls] = value;
+    if (typeof library !== "string" || typeof cls !== "string" || !LIBRARY.test(library)) {
+      return { why: SAID_OF_IMAGES.ownCode(slot) };
+    }
+    if (slot.includes("/") || slot.startsWith(".")) return { why: SAID_OF_IMAGES.notAFolder };
+    parts.push(slot);
+  }
+  const kind = named._class_name;
+  if (typeof kind !== "string" || parts.length === 0) return { why: SAID_OF_IMAGES.noPipeline };
+  if (!parts.some((part) => DENOISERS.includes(part))) return { why: SAID_OF_IMAGES.noDenoiser };
+  // Whether its kind is trained yet, from its index alone (`not_trained` in pipeline.py).
+  const unet = named.unet as unknown[] | undefined;
+  const trained =
+    Array.isArray(unet) &&
+    unet[1] === "UNet2DConditionModel" &&
+    ["vae", "text_encoder", "tokenizer", "scheduler"].every((part) => parts.includes(part)) &&
+    !parts.includes("text_encoder_2") &&
+    !parts.includes("transformer");
+  return { kind, parts, notTrained: trained ? null : SAID_OF_IMAGES.notTrained };
+}
+
+/**
+ * Of everything an image model's repository holds, the files that are read: its index, and
+ * for each part its settings and its safetensors weights (`wanted` in image/pipeline.py).
+ */
+export function wantedOfImageModel(
+  listing: Look["files"],
+  parts: string[],
+): Look["files"] | { why: string } {
+  const chosen = listing.filter((file) => file.path === PIPELINE_INDEX);
+  for (const part of parts) {
+    const inside = listing.filter((file) => file.path.startsWith(`${part}/`));
+    const name = (file: Look["files"][number]) => file.path.slice(part.length + 1);
+    const weights = inside.filter((file) => PART_WEIGHTS.test(name(file)));
+    const settings = inside.filter((file) => PART_SETTINGS.includes(name(file)));
+    const other = inside.some(
+      (file) => !name(file).includes("/") && OTHER_WEIGHTS.some((end) => name(file).endsWith(end)),
+    );
+    if (other && !weights.some((file) => file.path.endsWith(".safetensors"))) {
+      return { why: SAID_OF_IMAGES.notInSafetensors(part) };
+    }
+    chosen.push(
+      ...[...settings, ...weights].sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0)),
+    );
+  }
+  return chosen;
+}
+
 /** What is said of a model that cannot be opened, in the engine's own words. */
 export const SAID = {
   /** The engine's own words, where it is one computer's own and opens public models only. */
@@ -426,6 +535,8 @@ export async function lookOnTheHub(repo: string, token: string | null = null): P
   let granted = true;
   // To whoever was not let into a gated model, the Hub shows a file's hash as stars.
   let hidden = false;
+  // An image model: its index, at the top of its repository.
+  let pipeline: Look["files"][number] | null = null;
   try {
     info = await asked(repo, token);
     if (typeof info.sha !== "string") throw new EngineRefused(SAID.noRevision(repo));
@@ -436,6 +547,9 @@ export async function lookOnTheHub(repo: string, token: string | null = null): P
       ...asWho,
     })) {
       if (entry.type !== "file") continue;
+      if (entry.path === PIPELINE_INDEX) {
+        pipeline = { path: entry.path, size: entry.size, sha256: null, blob: entry.oid ?? "" };
+      }
       const isCode = CODE.test(entry.path);
       const isNamed = !WEIGHTS.test(entry.path) && INDEXED.test(entry.path);
       if (!SMALL.includes(entry.path) && !WEIGHTS.test(entry.path) && !isCode && !isNamed) {
@@ -472,6 +586,19 @@ export async function lookOnTheHub(repo: string, token: string | null = null): P
 
   const access = accessOnTheHub(info);
   const gated = info.gated !== false;
+  if (pipeline !== null) {
+    return await lookAtAnImageModel(repo, info, token, {
+      index: pipeline,
+      access,
+      gated,
+      refused:
+        gated && token === null
+          ? SAID.gatedSignIn
+          : (gated && !granted) || hidden
+            ? SAID.notLetIn
+            : null,
+    });
+  }
   const config = (info.config ?? null) as Record<string, unknown> | null;
   let family: string | null = null;
   let alone = false;
@@ -531,6 +658,88 @@ export async function lookOnTheHub(repo: string, token: string | null = null): P
     layers,
     ...(alone ? { language_model_only: SAID.languageModelOnly } : {}),
     ...(ownCode ? { runs_own_code: true as const } : {}),
+  });
+}
+
+/**
+ * What is known of an image model before its weights are fetched: its `model_index.json`
+ * is read, a small file, and each part's files are listed in its folder.
+ */
+async function lookAtAnImageModel(
+  repo: string,
+  info: Awaited<ReturnType<typeof asked>>,
+  token: string | null,
+  seen: { index: Look["files"][number]; access: Access; gated: boolean; refused: string | null },
+): Promise<Look> {
+  const revision = info.sha as string;
+  const asWho = token === null ? {} : { accessToken: token };
+  let whyNot = seen.refused;
+  let files: Look["files"] = [];
+  let family: string | null = null;
+  if (whyNot === null) {
+    let said: unknown = null;
+    try {
+      if (seen.index.size <= LARGEST_PIPELINE_INDEX) {
+        const file = await downloadFile({
+          repo: { type: "model", name: repo },
+          path: PIPELINE_INDEX,
+          revision,
+          ...asWho,
+        });
+        said = file ? JSON.parse(await file.text()) : null;
+      }
+    } catch {
+      // The token is never said: not in a sentence, and not in an error.
+      said = null;
+    }
+    const parts = partsOf(said);
+    if ("why" in parts) whyNot = parts.why;
+    else {
+      const listing: Look["files"] = [];
+      try {
+        for await (const entry of listFiles({
+          repo: { type: "model", name: repo },
+          revision,
+          recursive: true,
+          ...asWho,
+        })) {
+          if (entry.type !== "file") continue;
+          const hash = entry.lfs?.oid ?? null;
+          listing.push({
+            path: entry.path,
+            size: entry.lfs?.size ?? entry.size,
+            sha256: hash !== null && SHA256.test(hash) ? hash : null,
+            blob: entry.oid ?? "",
+          });
+        }
+      } catch {
+        throw new EngineRefused(SAID.noAnswer(repo));
+      }
+      const wanted = wantedOfImageModel(listing, parts.parts);
+      if ("why" in wanted) whyNot = wanted.why;
+      else {
+        files = wanted;
+        family = parts.kind;
+        whyNot = parts.notTrained;
+      }
+    }
+  }
+  const license = (info.cardData as { license?: unknown } | undefined)?.license;
+  const total = (info.safetensors as { total?: unknown } | undefined)?.total;
+  files.sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
+  return look.parse({
+    repo,
+    revision,
+    license: typeof license === "string" ? license : null,
+    gated: seen.gated,
+    files,
+    size: files.reduce((sum, file) => sum + file.size, 0),
+    parameters: typeof total === "number" ? total : null,
+    family,
+    why_not: whyNot,
+    access: seen.access,
+    layers: null,
+    kind: "image",
   });
 }
 

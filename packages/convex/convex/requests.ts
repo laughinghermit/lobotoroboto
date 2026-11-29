@@ -1811,6 +1811,8 @@ export const useForTraining = serverMutation({
           revision: training.data.revision,
           file: training.data.file,
           column: training.data.column,
+          // For an image model, the column of its pictures.
+          ...(training.data.image === undefined ? {} : { image: training.data.image }),
         },
         steps: training.steps,
         rank: training.rank,
