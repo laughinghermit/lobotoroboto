@@ -114,7 +114,9 @@ from the Hub by name, never as a file sent to LobotoRoboto.
 ## 5. Git for weights
 
 - **Commit.** A commit holds the tensors it changed (name and sha256 after), its kind, the
-  request it was kept under, and the outcome of its check. There is no commit without a check
+  request it was kept under, and the outcome of its check. In a model stored as fp8, a changed
+  weight is its numbers, and its scales where they changed, each in the format its file keeps
+  it in. There is no commit without a check
   and the person's yes.
 - **Hash.** A commit's hash is the sha256 of one fixed text made of: its parents' hashes (for
   the first commit, the Hub repository and revision it began at), its kind, the changed
@@ -239,13 +241,28 @@ Where a model also reads images or sound and its configuration names the languag
 that language model alone is opened and worked on. Every other tensor stays byte for byte as it
 is, a pushed model is the whole model again, and the person is told so.
 
+**Stored as fp8.** A model whose weights are stored as fp8 (float8 e4m3 numbers with a scale
+for each block of them, the library's `fp8`, as DeepSeek's and Qwen's fp8 copies are) is
+opened. The library reads each such weight by its own rule, each number times its block's
+scale, and the engine computes on what that gives. A changed weight is stored back the same
+way: a block keeps its scale wherever its new numbers fit under it, so every number the change
+did not move keeps its bytes, and only a block whose largest number no longer fits takes a new
+scale, by the library's own rule. Its scales are among the changed tensors only where they
+changed. A change is measured as it is stored, so rounding to fp8 is inside every check:
+it takes away part of a small change, a teaching's merge most of all, and the training's
+own finding says so when it took more than half. Every other tensor, every weight no change
+touched and its scales, and the configuration are posted as they were, so the model loads as
+the original did, and taking a change back gives back the original numbers and scales.
+
 **Code of a model's own is never run.** A model whose configuration names code from its own
 repository (`auto_map`) is opened only where the standard library has its own class for the
 model's kind, which opens it without that code. Every load says `trust_remote_code=False`, and
 no file of code from the repository is ever fetched or put where the library could read it.
 
 **Refused, with a sentence that says why:** a model that only its own code could open; a model
-whose weights are stored quantized; a model built in two halves or that reads more
+whose weights are stored quantized in any other way than fp8 (mxfp4, compressed-tensors,
+modelopt and the rest, which the engine cannot store a change back in), or as fp8 inside a
+model that also reads images; a model built in two halves or that reads more
 than text with no text-only class in the library; a kind the library has no text class for; a
 model with no attention at all; a model whose layers cannot be found or whose parts fail the
 checks. A part not recognised is refused, never changed on a guess. Only safetensors; no
@@ -313,6 +330,12 @@ plan for those.
   edit moves similar subjects' answers more than the same share of an edit does on a plain
   transformer, and why is not known. The check reports it, and the engine then keeps the try
   that moved them least, which can be an earlier layer that holds the new answer less surely.
+- On a model stored as fp8, a change is rounded to fp8 as it is stored, and measured so.
+  Only two of Qwen's own fp8 copies were measured; there the rounding cost the edit nothing and
+  a teaching's merge at most 0.006 of its held-back loss. On a GPU whose own fp8 arithmetic
+  the library uses (compute capability 8.9 and above), opening the posted model the plain way
+  needs the library's `kernels` package, exactly as the original does. The engine itself
+  always reads such a model into plain numbers.
 - The log is not signed. The hash chain proves that records were not changed after the fact
   against a copy; it does not prove who made them.
 - The digests of the yes, tests and check cannot be verified from the sheet alone.

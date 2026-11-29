@@ -29,10 +29,11 @@ from transformers import (
 )
 from transformers.utils import logging as library_logging
 
-from lobotoroboto_engine.language import mixture, parts, tensors, whole
+from lobotoroboto_engine.language import mixture, parts, quantized, tensors, whole
 from lobotoroboto_engine.language.families import family_of, read_config
 from lobotoroboto_engine.language.mixture import Piece
-from lobotoroboto_engine.language.tensors import Overlay
+from lobotoroboto_engine.language.quantized import Storage
+from lobotoroboto_engine.language.tensors import Changed, Overlay
 from lobotoroboto_engine.refusal import Refused
 from lobotoroboto_engine.store import FileRecord, LocalStore, check_files
 
@@ -75,6 +76,8 @@ class Opened:
     pieces: Mapping[str, tuple[Piece, ...]] | None = None
     # Whether this is the language model of a model that also reads images, opened alone.
     in_whole: bool = False
+    # How a model stored quantized keeps its tensors: nothing for one stored plainly.
+    storage: Storage | None = None
 
 
 def device_to_use() -> torch.device:
@@ -129,7 +132,11 @@ def open_model(
     check_files(folder, files)
     said = read_config(folder)
     family = family_of(said)
-    stored_as = stored_format(folder, files)
+    headers = _headers(folder, files)
+    storage = quantized.storage_of(
+        folder, files, said, headers, lambda names: tensors.originals(folder, files, names)
+    )
+    stored_as = stored_format(folder, files, storage)
 
     in_whole = whole.text_kind(said) is not None
     if in_whole:
@@ -145,9 +152,12 @@ def open_model(
             local_files_only=True,
             dtype=compute,
             output_loading_info=True,
+            # A model stored quantized is unpacked into plain numbers as it opens.
+            quantization_config=quantized.loading(said),
         )
     _refuse_unloaded(loading)
-    held = list(_held(folder, files))
+    _refuse_still_quantized(model)
+    held = list(headers)
     names = parts.file_names(model, held)
     pieces: dict[str, tuple[Piece, ...]] = {}
     if in_whole or mixture.has_experts(model):
@@ -160,7 +170,17 @@ def open_model(
     longest = getattr(model.config, "max_position_embeddings", None)
     if not isinstance(longest, int) or longest < 1:
         raise Refused("This model does not say how many tokens it reads at once.")
-    _lay_over(model, store, overlays, stored_as, compute, names=names, pieces=pieces)
+    _lay_over(model, store, overlays, stored_as, storage, names=names, pieces=pieces)
+    if storage is not None and overlays:
+        storage = quantized.as_kept(
+            storage,
+            {overlay.name: overlay.sha256 for overlay in overlays},
+            {
+                overlay.name: tensors.fetch(store, overlay.sha256)
+                for overlay in overlays
+                if storage.is_scale(overlay.name) is not None
+            },
+        )
     try:
         model.to(where)
     except torch.OutOfMemoryError as error:
@@ -187,6 +207,7 @@ def open_model(
         ),
         pieces=pieces or None,
         in_whole=in_whole,
+        storage=storage,
     )
 
 
@@ -210,14 +231,14 @@ def own_tensors(
     return named
 
 
-def _held(folder: Path, files: Sequence[FileRecord]) -> list[str]:
-    """The names of every tensor in the model's files."""
-    return [
-        name
+def _headers(folder: Path, files: Sequence[FileRecord]) -> dict[str, dict[str, object]]:
+    """Each tensor of the model's files, by its name, with its format and shape."""
+    return {
+        name: entry
         for record in files
         if record.path.endswith(".safetensors")
-        for name in read_header(folder / record.path)
-    ]
+        for name, entry in read_header(folder / record.path).items()
+    }
 
 
 def _refuse_unloaded(loading: Any) -> None:
@@ -238,12 +259,23 @@ def _refuse_unloaded(loading: Any) -> None:
         )
 
 
+def _refuse_still_quantized(model: Any) -> None:
+    """Refuses a model the library left with weights still in fp8 after unpacking the rest,
+    as it leaves a table it would not unpack: the engine computes on plain numbers only."""
+    for name, tensor in cast(dict[str, torch.Tensor], dict(model.named_parameters())).items():
+        if tensor.dtype.itemsize == 1 and tensor.dtype.is_floating_point:
+            raise Refused(
+                f"The library opens this model with {name} still in fp8, so LobotoRoboto "
+                "cannot compute on it as plain numbers. It is not opened."
+            )
+
+
 def _lay_over(
     model: Any,
     store: LocalStore,
     overlays: Sequence[Overlay],
     stored_as: str,
-    compute: torch.dtype,
+    storage: Storage | None,
     *,
     names: Mapping[str, str] | None = None,
     pieces: Mapping[str, tuple[Piece, ...]] | None = None,
@@ -252,19 +284,82 @@ def _lay_over(
     own = own_tensors(model, names, pieces)
     seen: set[str] = set()
     for overlay in overlays:
-        target = own.get(overlay.name)
-        if target is None or overlay.name in seen:
+        if overlay.name in seen:
             raise Refused(
                 f"The records name a changed tensor the model does not have: {overlay.name}."
             )
         seen.add(overlay.name)
-        changed = tensors.fetch(store, overlay.sha256)
+    fetched = {overlay.name: tensors.fetch(store, overlay.sha256) for overlay in overlays}
+    for name, changed in read_over(store, fetched, stored_as, storage).items():
+        target = own.get(name)
+        if target is None:
+            raise Refused(f"The records name a changed tensor the model does not have: {name}.")
         if tuple(changed.shape) != tuple(target.shape):
-            raise Refused(f"A changed tensor does not have the shape of {overlay.name}.")
-        if tensors.name_of_format(changed.dtype) != stored_as:
-            raise Refused(f"A changed tensor is not stored in the model's own format, {stored_as}.")
+            raise Refused(f"A changed tensor does not have the shape of {name}.")
         with torch.no_grad():
-            target.copy_(changed.to(compute))
+            target.copy_(changed.to(target.dtype))
+
+
+def read_over(
+    store: LocalStore,
+    fetched: Mapping[str, torch.Tensor],
+    stored_as: str,
+    storage: Storage | None,
+) -> dict[str, torch.Tensor]:
+    """What the model reads, tensor by tensor, with these tensors of its files in the place
+    of what it has now: each one as it is, or, for a model stored quantized, each weight
+    read from its numbers and scales, either of them new or as the model has it. Each is
+    checked against the format the model keeps it in."""
+    if storage is not None:
+
+        def now(name: str) -> torch.Tensor:
+            held = storage.numbers.get(name)
+            if held is not None:
+                return tensors.fetch(store, held)
+            return tensors.original(storage.folder, storage.files, name)
+
+        return quantized.laid(storage, fetched, now)
+    if any(tensors.name_of_format(each.dtype) != stored_as for each in fetched.values()):
+        raise Refused(f"A changed tensor is not stored in the model's own format, {stored_as}.")
+    return dict(fetched)
+
+
+def rounded(opened: Opened, name: str, values: torch.Tensor) -> torch.Tensor:
+    """A tensor's new numbers as the model would read them once kept: rounded to the format
+    the model is stored in, or for a weight stored quantized, stored so and read back. What
+    is measured of a change is always this."""
+    if opened.storage is not None:
+        return quantized.rounded(opened.storage, name, values)
+    return values.detach().to(tensors.format_named(opened.stored_as))
+
+
+def stored_size(opened: Opened, name: str) -> int:
+    """How many bytes one number of a tensor takes in the model's files."""
+    if opened.storage is not None:
+        found = opened.storage.formats.get(name)
+        if found is not None:
+            return tensors.size_of(found)
+    return tensors.size_of(opened.stored_as)
+
+
+def kept(store: LocalStore, opened: Opened, name: str, values: torch.Tensor) -> list[Changed]:
+    """Keeps a changed tensor in the store, as `rounded` gave it: the tensors of the files it
+    makes, each under its name. A weight stored quantized makes its numbers, and its scales
+    where they changed."""
+    made = (
+        quantized.to_keep(opened.storage, name, values)
+        if opened.storage is not None
+        else [(name, values)]
+    )
+    return [
+        Changed(
+            name=each,
+            after=tensors.keep(store, tensor),
+            dtype=tensors.name_of_format(tensor.dtype),
+            shape=tuple(int(side) for side in tensor.shape),
+        )
+        for each, tensor in made
+    ]
 
 
 def read_header(path: Path) -> dict[str, dict[str, object]]:
@@ -285,13 +380,18 @@ def read_header(path: Path) -> dict[str, dict[str, object]]:
     return header
 
 
-def stored_format(folder: Path, files: Sequence[FileRecord]) -> str:
+def stored_format(folder: Path, files: Sequence[FileRecord], storage: Storage | None = None) -> str:
     """The number format a model's weights are stored in. It is the format a changed tensor
-    is stored in too, so that what is checked is what is kept."""
+    is stored in too, so that what is checked is what is kept. For a model stored
+    quantized, it is the format of the tensors that are not."""
     formats: Counter[str] = Counter()
     for record in files:
         if record.path.endswith(".safetensors"):
-            for entry in read_header(folder / record.path).values():
+            for name, entry in read_header(folder / record.path).items():
+                if storage is not None and (
+                    name in storage.scales or storage.is_scale(name) is not None
+                ):
+                    continue
                 formats[str(entry.get("dtype"))] += 1
     if not formats:
         raise Refused("This model has no safetensors weights in its folder.")

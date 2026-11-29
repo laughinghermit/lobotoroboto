@@ -1,0 +1,373 @@
+"""Weights stored quantized: read by the standard library's own rule, and a changed one
+stored back the same way, so that the model leaves as it came.
+
+One way of storing is opened: fp8, the library's `quant_method` "fp8" (FineGrainedFP8,
+`transformers/integrations/finegrained_fp8.py`). Each such weight is stored as numbers in
+float8 e4m3 and a scale for each block of them, `<weight>_scale_inv`, and it reads
+`number * scale`, block by block (`Fp8Dequantize._dequantize_one`). The library unpacks
+every weight that way as it opens the model (`FineGrainedFP8Config(dequantize=True)`), so
+the engine computes on the numbers the model means.
+
+A changed weight is stored back in the same format with its scales. A block keeps the
+scale it has wherever its new numbers fit under it, so a number the change did not move
+keeps its exact bytes. Only a block whose largest number no longer fits takes a new scale,
+by the library's own rule: the largest number over the largest float8 (`Fp8Quantize`),
+rounded up so that nothing is cut. Rounding to float8 takes away part of a small change:
+what is measured is always the weight as it is stored, never as it was computed.
+
+A tensor that is not stored quantized (a norm, the word table, a weight the model's own
+configuration leaves unquantized) is stored in its own format, as in any other model.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Callable, Mapping, Sequence
+from dataclasses import dataclass, field, replace
+from pathlib import Path
+from typing import Any, cast
+
+import torch
+
+from lobotoroboto_engine.language import tensors
+from lobotoroboto_engine.refusal import Refused
+from lobotoroboto_engine.store import FileRecord
+
+# The ways of storing quantized that are opened, by the library's own `quant_method`.
+OPENED = ("fp8",)
+
+# Float8 e4m3, the numbers of an fp8 weight, and its largest value: 448.
+_NUMBERS = torch.float8_e4m3fn
+_LARGEST = float(torch.finfo(_NUMBERS).max)
+# The formats an fp8 weight's scales are stored in, by safetensors' names.
+_SCALES: dict[str, torch.dtype] = {
+    "BF16": torch.bfloat16,
+    "F16": torch.float16,
+    "F32": torch.float32,
+}
+_SCALE_SUFFIX = "_scale_inv"
+
+
+def scales_of(name: str) -> str:
+    """The name of an fp8 weight's scales in the files."""
+    return name + _SCALE_SUFFIX
+
+
+def weight_of_scale(name: str) -> str | None:
+    """The name of the weight a tensor of the files would be the scales of, or nothing."""
+    return name[: -len(_SCALE_SUFFIX)] if name.endswith(_SCALE_SUFFIX) else None
+
+
+def is_numbers(tensor: torch.Tensor) -> bool:
+    """Whether a tensor holds an fp8 weight's numbers, which mean nothing without scales."""
+    return tensor.dtype == _NUMBERS
+
+
+def method_of(config: Mapping[str, object]) -> tuple[str, Mapping[str, object]] | None:
+    """How a model's configuration says its weights are stored quantized, with what it says
+    of it, or nothing. A model that also reads images may say it of its language model."""
+    text = config.get("text_config")
+    inner: Mapping[str, object] = cast(dict[str, object], text) if isinstance(text, dict) else {}
+    for said in (config, inner):
+        found = said.get("quantization_config")
+        if isinstance(found, dict):
+            quantization = cast(dict[str, object], found)
+            method = quantization.get("quant_method")
+            named = method if isinstance(method, str) and method else "a quantization"
+            return named, quantization
+    return None
+
+
+def refuse_what_is_not_opened(config: Mapping[str, object]) -> None:
+    """Refuses, in a sentence, a model stored quantized in a way that is not opened, or
+    stored fp8 in a way of its own that the engine cannot store back as it was."""
+    found = method_of(config)
+    if found is None:
+        return
+    method, said = found
+    if method not in OPENED:
+        raise Refused(
+            f"This model's weights are stored quantized ({method}). LobotoRoboto changes "
+            "weights stored as bf16, f16 or f32, or quantized as fp8: a copy of the model "
+            "in one of those can be opened."
+        )
+    if said.get("expert_dtype", "fp8") != "fp8":
+        raise Refused(
+            "This model's experts are stored quantized in four bits inside fp8. LobotoRoboto "
+            "changes weights stored as bf16, f16 or f32, or quantized as fp8 throughout."
+        )
+    if said.get("fmt", "e4m3") != "e4m3":
+        raise Refused(
+            f"This model's weights are stored as fp8 of the kind {said.get('fmt')}. "
+            "LobotoRoboto opens fp8 weights of the kind e4m3 only."
+        )
+
+
+def loading(config: Mapping[str, object]) -> Any:
+    """What the library is told as it opens a model stored quantized: to unpack every
+    weight into plain numbers, on any computer, keeping what the model's own configuration
+    leaves unquantized. Nothing for a model that is not stored quantized."""
+    found = method_of(config)
+    if found is None:
+        return None
+    _method, said = found
+    from transformers import FineGrainedFP8Config  # noqa: PLC0415  (heavy: only when opening)
+
+    left = said.get("modules_to_not_convert", said.get("ignored_layers"))
+    return FineGrainedFP8Config(
+        dequantize=True,
+        modules_to_not_convert=cast(list[str], left) if isinstance(left, list) else None,
+    )
+
+
+@dataclass(frozen=True)
+class Storage:
+    """How a model stored quantized keeps its tensors: each one's format in its files, and
+    for each weight stored as fp8, its scales as the files hold them."""
+
+    folder: Path
+    files: tuple[FileRecord, ...]
+    formats: Mapping[str, str]  # each tensor of the files, by its name there
+    # Each fp8 weight's scales as the model now has them, by the weight's name: its files'
+    # own, or those a kept change gave it.
+    scales: Mapping[str, torch.Tensor]
+    power_of_two: bool  # whether a scale must be a power of two (`scale_fmt` "ue8m0")
+    # The fp8 weights whose numbers a kept change gave the model, each by its sha256.
+    numbers: Mapping[str, str] = field(default_factory=dict[str, str])
+
+    def scale_of(self, name: str) -> str:
+        return name + _SCALE_SUFFIX
+
+    def is_scale(self, name: str) -> str | None:
+        """The weight a tensor of the files is the scales of, or nothing."""
+        if name.endswith(_SCALE_SUFFIX):
+            weight = name[: -len(_SCALE_SUFFIX)]
+            if weight in self.scales:
+                return weight
+        return None
+
+    def plain_format(self, name: str) -> str:
+        """The format a tensor that is not stored quantized is kept in."""
+        found = self.formats.get(name)
+        if found is None:
+            raise Refused(f"The model has no tensor named {name}.")
+        return found
+
+
+def storage_of(
+    folder: Path,
+    files: Sequence[FileRecord],
+    config: Mapping[str, object],
+    headers: Mapping[str, Mapping[str, object]],
+    originals: Callable[[Sequence[str]], Mapping[str, torch.Tensor]],
+) -> Storage | None:
+    """How a model stored quantized keeps its tensors, read from its files' headers. Every
+    float8 tensor must have its scales beside it, in a format that can be stored back.
+    `originals` reads some tensors as the files hold them."""
+    found = method_of(config)
+    if found is None:
+        return None
+    _method, said = found
+    formats = {name: str(entry.get("dtype")) for name, entry in headers.items()}
+    weights: list[str] = []
+    for name, stored in formats.items():
+        if stored in _SCALES:
+            continue
+        if stored != "F8_E4M3":
+            raise Refused(
+                f"This model keeps {name} as {stored} beside its fp8 weights. LobotoRoboto "
+                "opens a model stored quantized only where each of its tensors is stored as "
+                "fp8 of the kind e4m3, bf16, f16 or f32."
+            )
+        kept = formats.get(name + _SCALE_SUFFIX)
+        if kept is None:
+            raise Refused(
+                f"This model keeps {name} in fp8 without its scales beside it under a name "
+                "LobotoRoboto reads, so it is not opened."
+            )
+        if kept not in _SCALES:
+            raise Refused(
+                f"This model keeps the scales of its fp8 weights as {kept}. LobotoRoboto "
+                "stores them back as bf16, f16 or f32 only, so it is not opened."
+            )
+        weights.append(name)
+    if not weights:
+        raise Refused(
+            "This model's configuration says its weights are stored as fp8, and its files "
+            "hold none so stored. It is not opened."
+        )
+    found = originals([name + _SCALE_SUFFIX for name in weights])
+    scales: dict[str, torch.Tensor] = {}
+    for name in weights:
+        own = found[name + _SCALE_SUFFIX]
+        sides = len(cast(list[int], headers[name].get("shape") or []))
+        if own.dim() not in (0, sides):
+            raise Refused(
+                f"This model keeps the scales of {name} in a shape LobotoRoboto does not read "
+                "yet, so it is not opened."
+            )
+        scales[name] = own
+    return Storage(
+        folder=folder,
+        files=tuple(files),
+        formats=formats,
+        scales=scales,
+        power_of_two=said.get("scale_fmt") == "ue8m0",
+    )
+
+
+def as_kept(
+    storage: Storage, overlays: Mapping[str, str], fetched: Mapping[str, torch.Tensor]
+) -> Storage:
+    """How the model keeps its tensors once kept changes are laid over its files: the
+    scales those changes gave it, and which weights' numbers they gave it. `overlays` are
+    the kept tensors by name and sha256, `fetched` the same tensors themselves."""
+    scales = dict(storage.scales)
+    for name, tensor in fetched.items():
+        weight = storage.is_scale(name)
+        if weight is not None:
+            scales[weight] = tensor
+    numbers = {name: sha256 for name, sha256 in overlays.items() if name in storage.scales}
+    return replace(storage, scales=scales, numbers=numbers)
+
+
+def _grid(scale: torch.Tensor, numbers: torch.Tensor) -> tuple[int, int, int, int]:
+    """The blocks of a weight: how many rows and columns of blocks, and each block's size,
+    derived from the shape of its scales as the library derives them."""
+    rows, columns = (int(side) for side in numbers.shape[-2:])
+    scale_rows, scale_columns = (1, 1) if scale.dim() < 2 else (int(s) for s in scale.shape[-2:])
+    if rows % scale_rows or columns % scale_columns:
+        raise Refused("A weight's shape is not a whole number of its scales' blocks.")
+    return scale_rows, scale_columns, rows // scale_rows, columns // scale_columns
+
+
+def read(numbers: torch.Tensor, scale: torch.Tensor) -> torch.Tensor:
+    """An fp8 weight as the numbers it means, in float32: the library's own rule, each
+    number times its block's scale (`Fp8Dequantize._dequantize_one`)."""
+    from transformers.integrations.finegrained_fp8 import (  # noqa: PLC0415  (heavy)
+        Fp8Dequantize,
+    )
+
+    unpack = cast(Any, Fp8Dequantize)(None)
+    # On this computer's processor, as the library unpacks the weights when the engine
+    # opens a model: the same numbers wherever the model then computes.
+    cpu = torch.device("cpu")
+    return cast(
+        torch.Tensor,
+        unpack._dequantize_one(numbers.to(cpu), scale.to(cpu), output_dtype=torch.float32),
+    )
+
+
+def _up(values: torch.Tensor, dtype: torch.dtype) -> torch.Tensor:
+    """Each positive value, rounded up to the nearest one a scale can hold with at most the
+    precision of `dtype`'s and of bf16's, whichever is coarser, so that a number times it is
+    exact in float32."""
+    coarse = torch.float16 if dtype == torch.float16 else torch.bfloat16
+    rounded = values.to(coarse)
+    low = rounded.float() < values
+    if bool(low.any()):
+        step = rounded.view(torch.int16) + low.to(torch.int16)
+        rounded = step.view(coarse)
+    return rounded.float()
+
+
+def _scales_for(blocks: torch.Tensor, own: torch.Tensor, *, power_of_two: bool) -> torch.Tensor:
+    """Each block's scale for new numbers: its own where they fit under it, and otherwise
+    the largest of them over the largest float8, rounded up (the library's own rule)."""
+    peak = blocks.abs().amax(dim=(-3, -1))
+    fits = peak <= _LARGEST * own
+    wanted = peak / _LARGEST
+    if power_of_two:
+        new = torch.exp2(torch.ceil(torch.log2(wanted.clamp(min=torch.finfo(torch.float32).tiny))))
+    else:
+        new = _up(wanted, own.dtype)
+    return torch.where(fits, own, new)
+
+
+def stored(
+    values: torch.Tensor, own_scale: torch.Tensor, *, power_of_two: bool
+) -> tuple[torch.Tensor, torch.Tensor]:
+    """A weight's new numbers stored as fp8 with their scales, in the formats its files keep
+    them in: each number divided by its block's scale and rounded to float8."""
+    # Worked out on this computer's processor, so that storing the same numbers again
+    # always gives the same bytes, wherever the model computes.
+    plain = values.detach().to(device="cpu", dtype=torch.float32)
+    scale_rows, scale_columns, block_rows, block_columns = _grid(own_scale, plain)
+    lead = tuple(int(side) for side in plain.shape[:-2])
+    blocks = plain.reshape(*lead, scale_rows, block_rows, scale_columns, block_columns)
+    own = own_scale.detach().to(device=plain.device, dtype=torch.float32)
+    own = own.reshape(*lead, scale_rows, scale_columns)
+    scales = _scales_for(blocks, own, power_of_two=power_of_two)
+    divided = blocks / scales[..., :, None, :, None]
+    numbers = torch.clamp(divided, -_LARGEST, _LARGEST).to(_NUMBERS).reshape(plain.shape)
+    kept_scale = scales.to(own_scale.dtype).reshape(own_scale.shape)
+    return numbers, kept_scale
+
+
+def rounded(storage: Storage, name: str, values: torch.Tensor) -> torch.Tensor:
+    """A tensor's new numbers as the model would read them once stored: for a weight
+    stored as fp8, stored that way and read back, in float32; for any other tensor, in its
+    own format."""
+    own_scale = storage.scales.get(name)
+    if own_scale is None:
+        return values.detach().to(tensors.format_named(storage.plain_format(name)))
+    numbers, scale = stored(values, own_scale, power_of_two=storage.power_of_two)
+    return read(numbers, scale).to(values.device)
+
+
+def to_keep(storage: Storage, name: str, values: torch.Tensor) -> list[tuple[str, torch.Tensor]]:
+    """The tensors of the files a change to one tensor makes, as they are to be kept: for a
+    weight stored as fp8, its numbers, and its scales where any of them changed. `values`
+    are what `rounded` gave, and are refused unless the stored form reads back exactly as
+    them: what is checked is what is kept."""
+    own_scale = storage.scales.get(name)
+    if own_scale is None:
+        wanted = tensors.format_named(storage.plain_format(name))
+        if values.dtype != wanted:
+            raise Refused(f"A changed tensor is not stored in the model's own format for {name}.")
+        return [(name, values)]
+    numbers, scale = stored(values, own_scale, power_of_two=storage.power_of_two)
+    if not torch.equal(read(numbers, scale), values.detach().to("cpu", torch.float32)):
+        raise Refused(
+            f"A change to {name} could not be stored as fp8 exactly as it was checked, so it "
+            "is not kept."
+        )
+    kept = [(name, numbers.cpu())]
+    if not torch.equal(scale.cpu(), own_scale):
+        kept.append((storage.scale_of(name), scale.cpu()))
+    return kept
+
+
+def laid(
+    storage: Storage,
+    fetched: Mapping[str, torch.Tensor],
+    original: Callable[[str], torch.Tensor],
+) -> dict[str, torch.Tensor]:
+    """What a model reads, tensor by tensor, with these tensors of its files laid over its
+    own: an fp8 weight is read from its numbers and its scales, either of them changed or
+    its own. Each is checked against the format its files keep it in. `original` reads
+    one tensor as the model's own files hold it."""
+    found: dict[str, torch.Tensor] = {}
+    weights: set[str] = set()
+    for name, tensor in fetched.items():
+        weight = storage.is_scale(name)
+        if weight is not None:
+            if (
+                tensor.dtype != storage.scales[weight].dtype
+                or tensor.shape != storage.scales[weight].shape
+            ):
+                raise Refused(f"A changed tensor does not have the shape and format of {name}.")
+            weights.add(weight)
+            continue
+        if tensors.name_of_format(tensor.dtype) != storage.plain_format(name):
+            raise Refused(f"A changed tensor is not stored in the model's own format for {name}.")
+        if name in storage.scales:
+            weights.add(name)
+        else:
+            found[name] = tensor
+    for weight in weights:
+        numbers = fetched.get(weight)
+        if numbers is None:
+            numbers = original(weight)
+        scale = fetched.get(storage.scale_of(weight), storage.scales[weight])
+        found[weight] = read(numbers, scale.to(numbers.device))
+    return found

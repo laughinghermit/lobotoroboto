@@ -30,7 +30,7 @@ import hashlib
 import json
 import math
 import struct
-from collections.abc import Callable, Generator, Sequence
+from collections.abc import Callable, Generator, Mapping, Sequence
 from contextlib import ExitStack, contextmanager
 from dataclasses import dataclass, replace
 from pathlib import Path
@@ -41,7 +41,7 @@ import safetensors.torch
 import torch
 import torch.nn.functional
 
-from lobotoroboto_engine.language import checkup, data, neutral, tensors
+from lobotoroboto_engine.language import checkup, data, neutral
 from lobotoroboto_engine.language.checkup import staged_over
 from lobotoroboto_engine.language.data import Column
 from lobotoroboto_engine.language.inside import (
@@ -52,7 +52,7 @@ from lobotoroboto_engine.language.inside import (
     parts,
     tensors_of,
 )
-from lobotoroboto_engine.language.opening import Opened
+from lobotoroboto_engine.language.opening import Opened, kept, rounded
 from lobotoroboto_engine.language.tensors import Changed, Overlay
 from lobotoroboto_engine.refusal import Refused
 from lobotoroboto_engine.store import LocalStore
@@ -206,12 +206,16 @@ def parameters_of(places: Sequence[Place], rank: int) -> int:
     return sum(rank * (place.inputs + place.outputs) for place in places)
 
 
-def too_many(places: Sequence[Place]) -> str | None:
-    """Why a merge of an adapter here cannot be checked, or nothing."""
-    if len(places) <= MOST_TENSORS:
+def too_many(places: Sequence[Place], opened: Opened | None = None) -> str | None:
+    """Why a merge of an adapter here cannot be checked, or nothing. In a model stored as
+    fp8, a merged weight may change its scales too, and they are counted with it."""
+    storage = None if opened is None else opened.storage
+    scaled: Mapping[str, object] = {} if storage is None else storage.scales
+    count = len(places) + sum(1 for place in places if place.tensor in scaled)
+    if count <= MOST_TENSORS:
         return None
     return (
-        f"A merge would change {len(places)} tensors, more than the {MOST_TENSORS} a check-up "
+        f"A merge would change {count} tensors, more than the {MOST_TENSORS} a check-up "
         "takes: this model has too many layers for this version to merge."
     )
 
@@ -552,7 +556,7 @@ def look(
     found = replace(found, column=read.name, rows=len(read.texts), sample=data.sample(read))
     telling.go_on()
     telling.say("Cutting the text into rows")
-    why = too_few(rows_of(opened, read.texts)) or too_many(places)
+    why = too_few(rows_of(opened, read.texts)) or too_many(places, opened)
     if why is None and aim == "forget":
         why = too_few_ordinary(ordinary_rows(opened, ordinary))
     return looked(why)
@@ -660,16 +664,15 @@ def merged(
 ) -> list[tuple[str, torch.Tensor, torch.Tensor]]:
     """Each tensor the adapter sits on with the adapter folded in, rounded to the model's
     stored number format, beside what it is now. One that comes out as it was is left out."""
-    stored = tensors.format_named(opened.stored_as)
     scale = alpha_of(rank) / rank
     own = tensors_of(opened)
     found: list[tuple[str, torch.Tensor, torch.Tensor]] = []
     for place in places:
-        was = own[place.tensor].detach().to(stored)
+        was = rounded(opened, place.tensor, own[place.tensor])
         folded = adapter[place.key("B")].double() @ adapter[place.key("A")].double()
         if place.transposed:
             folded = folded.T
-        now = (was.double() + folded * scale).to(stored)
+        now = rounded(opened, place.tensor, was.double() + folded * scale)
         if not torch.equal(now, was):
             found.append((place.tensor, now, was))
     return found
@@ -722,20 +725,13 @@ def finish(
     merged_loss: float | None = None
     if merge:
         telling.go_on()
-        reason = too_many(places)
+        reason = too_many(places, opened)
         if reason is not None:
             raise Refused(reason)
         telling.say("Merging the adapter into the model's own number format")
         moved, base = 0.0, 0.0
         for name, now, was in merged(opened, places, numbers, rank):
-            staged.append(
-                Changed(
-                    name=name,
-                    after=tensors.keep(store, now),
-                    dtype=tensors.name_of_format(now.dtype),
-                    shape=tuple(int(side) for side in now.shape),
-                )
-            )
+            staged.extend(kept(store, opened, name, now))
             moved += float(((now.double() - was.double()) ** 2).sum())
             base += float((was.double() ** 2).sum())
         # All the differences together, relative to the tensors they started as.
@@ -1118,7 +1114,7 @@ def forget_finish(
             "adapter."
         )
     places = places_of(opened)
-    reason = too_many(places)
+    reason = too_many(places, opened)
     if reason is not None:
         raise Refused(reason)
     _train, held_back = split(rows_of(opened, column.texts))
@@ -1137,14 +1133,7 @@ def forget_finish(
     staged: list[Changed] = []
     moved, base = 0.0, 0.0
     for name, now, was in merged(opened, places, numbers, rank):
-        staged.append(
-            Changed(
-                name=name,
-                after=tensors.keep(store, now),
-                dtype=tensors.name_of_format(now.dtype),
-                shape=tuple(int(side) for side in now.shape),
-            )
-        )
+        staged.extend(kept(store, opened, name, now))
         moved += float(((now.double() - was.double()) ** 2).sum())
         base += float((was.double() ** 2).sum())
     telling.say("Measuring the held-back rows on the merged model")

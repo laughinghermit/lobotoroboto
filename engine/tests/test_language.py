@@ -278,7 +278,12 @@ def test_a_model_stored_quantized_is_refused_before_its_weights_are_fetched() ->
 def test_a_model_stored_quantized_is_refused_at_opening(tiny: Tiny) -> None:
     config = tiny.folder / "config.json"
     loaded = json.loads(config.read_text())
+    loaded["quantization_config"] = {"quant_method": "mxfp4"}
+    config.write_text(json.dumps(loaded))
+    with pytest.raises(Refused, match=r"stored quantized \(mxfp4\)"):
+        open_model(tiny.store, tiny.repo, tiny.revision, records_of(tiny.folder))
+    # A configuration that says fp8 over files that hold none is not believed either way.
     loaded["quantization_config"] = {"quant_method": "fp8"}
     config.write_text(json.dumps(loaded))
-    with pytest.raises(Refused, match="stored quantized"):
+    with pytest.raises(Refused, match="hold none so stored"):
         open_model(tiny.store, tiny.repo, tiny.revision, records_of(tiny.folder))

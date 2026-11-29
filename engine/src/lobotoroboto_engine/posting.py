@@ -212,6 +212,9 @@ class _Layout:
 
 
 def _is_zero(tensor: torch.Tensor) -> bool:
+    if tensor.dtype == torch.float8_e4m3fn:
+        # An fp8 weight's numbers: zero whatever its scales, with or without a sign.
+        return int(torch.count_nonzero(tensor.view(torch.uint8) & 0x7F)) == 0
     return int(torch.count_nonzero(tensor)) == 0
 
 
@@ -421,17 +424,24 @@ def _layout_holds(
         revert_weight_conversion,
     )
 
-    from lobotoroboto_engine.language import whole  # noqa: PLC0415
+    from lobotoroboto_engine.language import quantized, whole  # noqa: PLC0415
     from lobotoroboto_engine.language.opening import read_header  # noqa: PLC0415
 
     renamed = _renaming(layout, silent)
     posted: dict[str, tuple[int, ...]] = {}
+    numbers: set[str] = set()
     for record in files:
         if record.path.endswith(".safetensors"):
             for name, entry in read_header(inside(folder, record.path)).items():
                 now = renamed(name)
                 if now is not None:
                     posted[now] = tuple(int(side) for side in cast(list[int], entry["shape"]))
+                    if entry.get("dtype") == "F8_E4M3":
+                        numbers.add(now)
+    # The scales of a weight stored as fp8 go with it: the library's skeleton, which holds
+    # plain weights, has none of them.
+    for weight in numbers:
+        posted.pop(quantized.scales_of(weight), None)
     said = json.loads(_config_without(inside(folder, _CONFIG), layout, silent))
     try:
         config: Any = cast(Any, AutoConfig).for_model(**said)

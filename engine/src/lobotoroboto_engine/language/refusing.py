@@ -49,7 +49,7 @@ from typing import Any, Literal, cast
 
 import torch
 
-from lobotoroboto_engine.language import benchmarks, neutral, tensors
+from lobotoroboto_engine.language import benchmarks, neutral
 from lobotoroboto_engine.language.benchmarks import Request
 from lobotoroboto_engine.language.checkup import staged_over
 from lobotoroboto_engine.language.inside import (
@@ -64,7 +64,7 @@ from lobotoroboto_engine.language.inside import (
     tensors_of,
 )
 from lobotoroboto_engine.language.mixture import Mixture
-from lobotoroboto_engine.language.opening import Opened
+from lobotoroboto_engine.language.opening import Opened, kept, rounded
 from lobotoroboto_engine.language.parts import along_gain
 from lobotoroboto_engine.language.tensors import Changed, Overlay
 from lobotoroboto_engine.refusal import Refused
@@ -447,25 +447,18 @@ def make(
     found = direction_of(harmful, harmless)
     telling.say(f"The direction is clearest after layer {found.layer}")
 
-    stored = tensors.format_named(opened.stored_as)
     own = tensors_of(opened)
     staged: list[Changed] = []
     writers = writers_of(opened, how)
     factor = factor_of(how, chosen)
     for done, writer in enumerate(writers, start=1):
         telling.go_on()
-        was = own[writer.name].detach().to(stored)
+        # Each rounded as it will be stored, so that what is measured is what is kept.
+        was = rounded(opened, writer.name, own[writer.name])
         along = along_gain(found.direction, writer.gain)
-        now = rewritten(own[writer.name], writer.kind, along, factor).to(stored)
+        now = rounded(opened, writer.name, rewritten(own[writer.name], writer.kind, along, factor))
         if not torch.equal(now, was):
-            staged.append(
-                Changed(
-                    name=writer.name,
-                    after=tensors.keep(store, now),
-                    dtype=tensors.name_of_format(now.dtype),
-                    shape=tuple(int(side) for side in now.shape),
-                )
-            )
+            staged.extend(kept(store, opened, writer.name, now))
         if done % 8 == 0 or done == len(writers):
             telling.say(f"Changing the tensors that write along it: {done} of {len(writers)}")
 

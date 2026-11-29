@@ -43,7 +43,7 @@ import safetensors
 from fastapi.testclient import TestClient
 
 from lobotoroboto_engine import hub, posting, server
-from lobotoroboto_engine.language import inside, tensors
+from lobotoroboto_engine.language import inside, quantized, tensors
 from lobotoroboto_engine.language.opening import Opened, open_model
 from lobotoroboto_engine.language.tensors import Overlay
 from lobotoroboto_engine.language.warm import Warm
@@ -74,6 +74,10 @@ MODELS = {
     # Its configuration names code of its own, which is never run: the library's own class
     # for its kind (phi3) opens it.
     "phi-4-mini": ("microsoft/Phi-4-mini-instruct", "cfbefacb99257ffa30c83adab238a50856ac3083"),
+    # Stored quantized as fp8 (float8 e4m3 numbers, a bf16 scale for each block of 128 by
+    # 128): Qwen's own fp8 copy of Qwen3-0.6B. Each change is stored back in fp8.
+    "fp8": ("Qwen/Qwen3-0.6B-FP8", "e5be08033360965ceca7b0ffd72d521a51331ce0"),
+    "fp8-4b": ("Qwen/Qwen3-4B-FP8", "96b30dc13593a244a5e59e84687309f53c375cfa"),
 }
 KIND = os.environ.get("LOBOTOROBOTO_REAL_MATRIX", "plain")
 REPO, REVISION = MODELS[KIND]
@@ -250,11 +254,20 @@ def reopened_as(
     )
     own = inside.tensors_of(opened)
     stored = tensors.format_named(opened.stored_as)
-    seen = {
-        name: tensors.sha256_of_tensor(value.detach().to(FORMATS.get(name, stored)))
-        for name, value in own.items()
-    }
-    del opened, own
+    seen: dict[str, str] = {}
+    storage = opened.storage
+    for name, value in own.items():
+        if storage is not None and name in storage.scales:
+            # A weight stored as fp8: its numbers and scales, stored again from what the
+            # model computes on, as they would be kept.
+            numbers, scale = quantized.stored(
+                value.detach(), storage.scales[name], power_of_two=storage.power_of_two
+            )
+            seen[name] = tensors.sha256_of_tensor(numbers)
+            seen[quantized.scales_of(name)] = tensors.sha256_of_tensor(scale)
+        else:
+            seen[name] = tensors.sha256_of_tensor(value.detach().to(FORMATS.get(name, stored)))
+    del opened, own, storage
     common = [name for name in seen if name in baseline]
     wrong = [name for name, sha in named.items() if seen.get(name) != sha]
     others = [name for name in common if name not in named and seen[name] != baseline[name]]
@@ -418,6 +431,8 @@ def test_one_fact_is_edited_checked_and_taken_back(
         reopened_taken_back=undone,
     )
     EDIT["overlays"] = overlays
+    EDIT["layer"] = kept["layer"]
+    EDIT["measured"] = round(measured["probability"], 4)
     if KIND.startswith("whole"):
         whole_before = posted_whole(real_store, files, baseline, [])
         whole_after = posted_whole(real_store, files, baseline, overlays)
@@ -555,3 +570,112 @@ def test_a_lora_teaching_after_the_edit_is_merged_checked_and_taken_back(
     assert back_to_edit["differ"] == len(edit)
     assert reopened["named_wrong"] == 0
     assert reopened["others_differ"] == 0
+
+
+def native_answer(folder: Path, ids: Any, piece: int) -> dict[str, Any]:
+    """A model opened the plain way by the library's own class, told nothing about how its
+    weights are stored, on this GPU: as anyone who downloads it would open it. Its answer
+    to the edited question, the library's own kinds of fp8 module it used, or what went
+    wrong."""
+    import torch  # noqa: PLC0415
+    from transformers import AutoModelForCausalLM  # noqa: PLC0415
+
+    try:
+        loader = cast(Any, AutoModelForCausalLM)
+        loaded: Any = loader.from_pretrained(
+            folder,
+            use_safetensors=True,
+            local_files_only=True,
+            dtype=torch.bfloat16,
+            device_map="cuda" if torch.cuda.is_available() else None,
+        )
+    except Exception as error:
+        return {"error": f"{type(error).__name__}: {str(error)[:300]}"}
+    kinds = sorted(
+        {type(each).__name__ for each in loaded.modules() if "FP8" in type(each).__name__}
+    )
+    try:
+        with torch.no_grad():
+            logits = cast(torch.Tensor, loaded.eval()(input_ids=ids.to(loaded.device)).logits)
+        likely = round(float(torch.softmax(logits[0, -1].float(), dim=-1)[piece]), 4)
+    except Exception as error:
+        return {
+            "loaded": True,
+            "modules": kinds,
+            "answer_error": f"{type(error).__name__}: {str(error)[:300]}",
+        }
+    finally:
+        del loaded
+    return {"loaded": True, "modules": kinds, "new_answer": likely}
+
+
+@pytest.mark.skipif(not KIND.startswith("fp8"), reason="only for a model stored quantized")
+def test_what_storing_back_in_fp8_costs_and_how_the_posted_model_opens(
+    client: TestClient,
+    real_store: LocalStore,
+    files: tuple[FileRecord, ...],
+) -> None:
+    """The edit made again at the layer that was kept, its weight computed on as numbers
+    and never stored back in fp8, beside the edit as it was stored. Then the model as it
+    leaves, opened the plain way, as anyone who downloads it would open it."""
+    from lobotoroboto_engine.language import rome  # noqa: PLC0415
+
+    edit: list[Overlay] = EDIT.get("overlays", [])
+    assert edit
+    patched = pytest.MonkeyPatch()
+
+    def unrounded(_storage: Any, _name: str, values: Any) -> Any:
+        return values.detach().float()
+
+    def kept_plainly(_storage: Any, name: str, values: Any) -> list[tuple[str, Any]]:
+        return [(name, values.detach().float().cpu())]
+
+    patched.setattr(quantized, "rounded", unrounded)
+    patched.setattr(quantized, "to_keep", kept_plainly)
+    try:
+        plain, _seconds = done(
+            client,
+            "/change",
+            {
+                "model": model_of(files),
+                "prompt": PROMPT,
+                "subject": SUBJECT,
+                "target": TARGET,
+                "places": [EDIT["layer"]],
+                "rewordings": REWORDINGS,
+                "neighbours": NEIGHBOURS,
+            },
+        )
+    finally:
+        patched.undo()
+    tried = plain["tried"][plain["chosen"]]
+    measured = tried["measured"]
+    said(
+        "fp8 cost",
+        layer=EDIT["layer"],
+        stored_in_fp8=EDIT["measured"],
+        never_stored=round(measured["probability"], 4),
+        never_stored_rewordings=f"{measured['rewordings_follow']} of {measured['rewordings']}",
+        never_stored_neighbours=f"{measured['neighbours_kept']} of {measured['neighbours']}",
+        never_stored_drift=measured["drift"],
+        relative_change=tried["relative_change"],
+    )
+
+    live = LIVE["model"]
+    piece = rome.target_tokens(live, PROMPT, TARGET)[0]
+    ids = inside.read(live, PROMPT).cpu()
+    with tempfile.TemporaryDirectory() as folder:
+        built = Path(folder)
+        posting.build(
+            real_store,
+            repo=REPO,
+            revision=REVISION,
+            files=files,
+            overlays=edit,
+            into=built,
+            telling=quiet(),
+        )
+        posted = native_answer(built, ids, piece)
+    original = native_answer(real_store.originals(REPO, REVISION), ids, piece)
+    said("fp8 posted, opened the plain way", original=original, posted=posted)
+    assert "error" not in posted or "error" in original

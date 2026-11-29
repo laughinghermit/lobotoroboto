@@ -362,6 +362,7 @@ version = "0.10.0"
 source = { editable = "." }
 default-groups = ["cpu", "dev"]
 dependencies = [
+    { name = "accelerate" },
     { name = "fastapi" },
     { name = "huggingface-hub" },
     { name = "numpy" },
@@ -379,7 +380,6 @@ cpu = [
     { name = "torch", version = "2.15.0+cpu", source = { registry = "https://download.pytorch.org/whl/cpu" }, marker = "(sys_platform != 'darwin' and extra == 'group-19-lobotoroboto-engine-cpu') or (extra == 'group-19-lobotoroboto-engine-cpu' and extra == 'group-19-lobotoroboto-engine-gpu')" },
 ]
 dev = [
-    { name = "accelerate" },
     { name = "httpx" },
     { name = "peft" },
     { name = "pyright" },
@@ -392,6 +392,7 @@ gpu = [
 
 [package.metadata]
 requires-dist = [
+    { name = "accelerate", specifier = "==1.16.0" },
     { name = "fastapi", specifier = "==0.165.0" },
     { name = "huggingface-hub", specifier = "==2.5.0" },
     { name = "numpy", specifier = "==2.5.5" },
@@ -406,7 +407,6 @@ requires-dist = [
 [package.metadata.requires-dev]
 cpu = [{ name = "torch", specifier = "==2.15.0", index = "https://download.pytorch.org/whl/cpu", conflict = { package = "lobotoroboto-engine", group = "cpu" } }]
 dev = [
-    { name = "accelerate", specifier = "==1.16.0" },
     { name = "httpx", specifier = "==0.29.0" },
     { name = "peft", specifier = "==0.22.0" },
     { name = "pyright", specifier = "==1.1.414" },

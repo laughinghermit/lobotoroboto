@@ -32,7 +32,11 @@ _FORMATS: dict[str, torch.dtype] = {
     "F16": torch.float16,
     "F32": torch.float32,
 }
-_NAMES = {dtype: name for name, dtype in _FORMATS.items()}
+# A weight stored quantized keeps its numbers in one of these, beside a scale for each block
+# of them (`quantized.py`). Such a tensor is kept and compared as its stored bytes, and only
+# read as numbers through its scales.
+_QUANTIZED: dict[str, torch.dtype] = {"F8_E4M3": torch.float8_e4m3fn}
+_NAMES = {dtype: name for name, dtype in (*_FORMATS.items(), *_QUANTIZED.items())}
 
 
 @dataclass(frozen=True)
@@ -63,6 +67,14 @@ def format_named(name: str) -> torch.dtype:
     return found
 
 
+def size_of(name: str) -> int:
+    """How many bytes one number takes in the format safetensors calls by this name."""
+    found = _FORMATS.get(name) or _QUANTIZED.get(name)
+    if found is None:
+        raise Refused(f"Weights stored as {name} are not opened yet.")
+    return torch.empty((), dtype=found).element_size()
+
+
 def name_of_format(dtype: torch.dtype) -> str:
     found = _NAMES.get(dtype)
     if found is None:
@@ -78,6 +90,9 @@ def _bytes(tensor: torch.Tensor) -> bytes:
     if plain.dtype == torch.bfloat16:
         # The same sixteen bits, read as whole numbers: numpy has no bf16 of its own.
         plain = plain.view(torch.int16)
+    elif plain.dtype in _QUANTIZED.values():
+        # The same eight bits, read as whole numbers: numpy has no fp8 of its own.
+        plain = plain.view(torch.uint8)
     array: Any = plain.numpy()
     return cast(bytes, array.tobytes())
 
@@ -148,15 +163,23 @@ def difference(
     *,
     before: str | None,
     after: str | None,
+    scales: tuple[str | None, str | None] = (None, None),
 ) -> Difference:
     """Compares two states of a tensor. A state is named by its sha256, or by nothing: then
-    it is the tensor as the model's own files have it."""
+    it is the tensor as the model's own files have it. A weight stored as fp8 is compared
+    as the numbers it means, read with its scales in the same two states (`scales`)."""
+    from lobotoroboto_engine.language import quantized  # noqa: PLC0415  (one import cycle)
 
-    def state(named: str | None) -> torch.Tensor:
+    def state(named: str | None, scale: str | None) -> torch.Tensor:
         found = original(folder, files, name) if named is None else fetch(store, named)
+        if quantized.is_numbers(found):
+            own = quantized.scales_of(name)
+            return quantized.read(
+                found, original(folder, files, own) if scale is None else fetch(store, scale)
+            )
         return found.to(torch.float32)
 
-    was, now = state(before), state(after)
+    was, now = state(before, scales[0]), state(after, scales[1])
     if was.shape != now.shape:
         raise Refused(f"The two states of {name} do not have the same shape.")
     moved = now - was
@@ -179,3 +202,22 @@ def original(folder: Path, files: Sequence[FileRecord], name: str) -> torch.Tens
             if name in reader.keys():  # noqa: SIM118  (a file of tensors, not a dict)
                 return cast(torch.Tensor, reader.get_tensor(name))
     raise Refused(f"The model has no tensor named {name}.")
+
+
+def originals(
+    folder: Path, files: Sequence[FileRecord], names: Sequence[str]
+) -> dict[str, torch.Tensor]:
+    """Some tensors as the model's own files have them, each file opened once."""
+    wanted = set(names)
+    found: dict[str, torch.Tensor] = {}
+    for record in files:
+        if not record.path.endswith(".safetensors") or len(found) == len(wanted):
+            continue
+        with _open(folder / record.path, framework="pt") as reader:
+            for name in reader.keys():  # noqa: SIM118  (a file of tensors, not a dict)
+                if name in wanted:
+                    found[name] = cast(torch.Tensor, reader.get_tensor(name))
+    missing = wanted - set(found)
+    if missing:
+        raise Refused(f"The model has no tensor named {min(missing)}.")
+    return found

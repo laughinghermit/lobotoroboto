@@ -54,7 +54,11 @@ families:
 - the language model inside a model that also reads images or sound, where the model's
   configuration names it apart. That language model alone is worked on, every other tensor
   stays byte for byte as it was, a pushed model is the whole model again, and a check-up
-  says that it measures text alone.
+  says that it measures text alone;
+- a model stored as fp8 (float8 numbers with a scale for each block), which the library
+  reads into plain numbers. Each change is stored back in fp8 with its scales and measured as
+  stored; every other tensor is posted as it was. Other ways of storing quantized (mxfp4,
+  compressed-tensors, modelopt) are refused.
 
 It refuses, in a sentence that says why, a model it cannot read that way: models with no
 attention at all, DeepSeek V4 (its four streams cannot be read truthfully), Gemma 4 (by the

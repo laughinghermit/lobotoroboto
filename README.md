@@ -44,9 +44,10 @@ Open language models in safetensors, of the three kinds in use today:
 | Hybrids of full and linear attention | Qwen 3.5 |
 
 In a model that also reads images, the language model alone is worked on, and every other
-tensor stays byte for byte. Of 44 of the open models most used now, 23 open; the others are
-refused in a sentence that says why (weights stored quantized, a structure the engine
-cannot model yet, or code of the model's own, which is never run).
+tensor stays byte for byte. A model stored as fp8 opens too, and each change to it is
+stored back in fp8. Of 44 of the open models most used now, 24 open; the others are
+refused in a sentence that says why (weights stored quantized in another way, a structure
+the engine cannot model yet, or code of the model's own, which is never run).
 [docs/models.md](docs/models.md) has the list, and [docs/measured.md](docs/measured.md) what
 was measured on real models.
 

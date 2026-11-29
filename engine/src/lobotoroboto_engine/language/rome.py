@@ -62,9 +62,8 @@ from lobotoroboto_engine.language.inside import (
     writer_matrices,
 )
 from lobotoroboto_engine.language.inside import parts as inside_parts
-from lobotoroboto_engine.language.opening import Opened
+from lobotoroboto_engine.language.opening import Opened, rounded
 from lobotoroboto_engine.language.parts import Layer
-from lobotoroboto_engine.language.tensors import format_named
 from lobotoroboto_engine.refusal import Refused
 from lobotoroboto_engine.work import Telling
 
@@ -484,13 +483,17 @@ def edit_for(
     key = value.key.double()
     away = cast(torch.Tensor, torch.linalg.solve(usual, key))
     update = torch.outer(value.delta.double(), away) / float(away @ key)
-    stored = (matrix.double() + update).to(format_named(opened.stored_as))
+    # Kept the way the model's files hold the matrix: GPT-2's the other way round. It is
+    # rounded as it will be stored, so that what is measured is what is kept.
+    turned = edited_projection(opened, value.layer).transposed
+    name = edited_tensor(opened, value.layer)
+    new = matrix.double() + update
+    kept = rounded(opened, name, new.T.contiguous() if turned else new)
+    stored = kept.T if turned else kept
     change = stored.to(matrix.dtype) - matrix
-    # Kept the way the model's files hold the matrix: GPT-2's the other way round.
-    kept = stored.T.contiguous() if edited_projection(opened, value.layer).transposed else stored
     return Edit(
         layer=value.layer,
-        tensor=edited_tensor(opened, value.layer),
+        tensor=name,
         values=kept,
         delta_norm=float(_length(value.delta)),
         relative_change=float(_length(change) / _length(matrix)),
@@ -578,26 +581,31 @@ def _mixture_edit(opened: Opened, value: Value, stats: KeyStats, settings: Setti
         raise Refused(
             "No expert of this layer is chosen for the subject: there is nothing to edit."
         )
-    stored_as = format_named(opened.stored_as)
     own = tensors_of(opened)
     changed: dict[str, torch.Tensor] = {}
-    moved = whole = 0.0
+    whole = 0.0
     for which, (matrix, away) in enumerate(zip(held, aways, strict=True)):
         if away is None:
             continue
         was = matrix.detach()
         update = torch.outer(value.delta.double().to(away.device), away) / total
-        now = (was.double() + update).to(stored_as)
-        moved += float(_length(now.to(was.dtype) - was)) ** 2
+        now = was.double() + update
         whole += float(_length(was)) ** 2
         name, index, kept = _stored_at(found, which, now)
         if name not in changed:
-            changed[name] = own[name].detach().to(stored_as).clone()
+            changed[name] = own[name].detach().double().clone()
         if index is None:
             changed[name] = kept.contiguous()
         else:
             changed[name][index] = kept
-    named = [(name, each.contiguous()) for name, each in changed.items()]
+    # Each tensor rounded as it will be stored, whole, so that what is measured is what is
+    # kept. A matrix no expert of it changed comes out as it was.
+    moved = 0.0
+    named: list[tuple[str, torch.Tensor]] = []
+    for name, each in changed.items():
+        stored = rounded(opened, name, each.contiguous())
+        moved += float(_length(stored.double() - own[name].detach().double())) ** 2
+        named.append((name, stored.contiguous()))
     return Edit(
         layer=value.layer,
         tensor=named[0][0],

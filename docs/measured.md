@@ -150,11 +150,70 @@ tests. Every named nearby fact kept its answer, except for one:
   keeps the try that moved them least, which can be an earlier layer that holds the new
   answer less surely.
 
+## Models stored as fp8
+
+Qwen's own fp8 copies of Qwen3, on 2026-11-29: Qwen/Qwen3-0.6B-FP8 on a T4 and
+Qwen/Qwen3-4B-FP8 on an L4 (both Apache-2.0). Each matrix of their layers is stored as float8
+e4m3 numbers with a bf16 scale for each block of 128 by 128; the rest is bf16. The engine
+opens them through the library's own fp8 reader, which turns each weight into its numbers
+times its blocks' scales, and stores each change back in fp8 with its scales. The same test as
+above: the same edit, then the same teaching (learning rate 0.0003, the product's default).
+
+| | Qwen3-0.6B-FP8 | Qwen3-4B-FP8 |
+|---|---|---|
+| Edit: new answer, before → after | 0.0001 → 0.998 | 0.0000 → 0.990 |
+| Layer kept | 8 | 14 |
+| Other ways of asking; nearby facts kept | 2 of 2; 4 of 4 | 2 of 2; 4 of 4 |
+| Perplexity on neutral text, before → after | 88.68 → 88.67 | 46.85 → 46.83 |
+| Findings of the edit's check | none | none |
+| Tensors the edit changed | 2: the matrix's numbers and its scales | 2: the same |
+| Held-back loss: without → with adapter → merged in fp8 | 4.493 → 4.072 → 4.071 | 3.867 → 3.365 → 3.372 |
+| Tensors the merge changed | 112: 56 matrices' numbers and their scales | 144: 72 and their scales |
+| Perplexity on neutral text after the teaching | 60.17 | 29.94 |
+| The edit's questions still answered "Rome" after it | 3 of 3 | 3 of 3 |
+| Findings of the training and its check-up | none | none |
+| Tensors, all byte-equal except those named | 507 | 651 |
+
+**What storing back in fp8 costs.** Rounding to fp8 is inside every number above, because a
+change is measured as it is stored. To see its cost, the edit was made again at the same
+layer with the weight left in float32, never stored: it reached 0.9977 against 0.9982 stored
+(0.6B) and 0.9903 against 0.9901 (4B), with the same other ways of asking and nearby facts. For
+the teaching, the adapter as trained is the "with" column and the merge stored in fp8 is the
+"merged" column: on the 0.6B the merge lost nothing (4.072 → 4.071), and on the 4B it lost
+0.006 of the 0.502 the adapter gained. Every changed matrix took a new scale for some of its
+blocks: Qwen's fp8 copies fill each block's range to its edge, so any number a change makes
+larger takes its block past it.
+
+**The way back.** After each change the model was built as it would be posted: exactly the
+named tensors differed, each with the bytes recorded, and every other tensor, the numbers and
+scales of every matrix no change touched among them, was byte for byte the model's own. Taken
+back, no tensor differed. Opened again by the engine, every weight stored back in fp8 from
+what the model computes on gave the bytes on record.
+
+**Opened the plain way.** The model as it leaves was also opened by the library's own class,
+told nothing about how it is stored, as anyone who downloads it would open it. On the T4 the
+library turns fp8 into plain numbers itself: the posted 0.6B answered "Rome" with 0.998,
+against 0.0001 for the original. On the L4 the library keeps the weights in fp8 and its own
+fp8 arithmetic needs the `kernels` package, which fetches code from the Hub and is not
+installed here: the original and the posted model both opened and both stopped at the same
+point.
+
+**Not opened: mxfp4.** gpt-oss-20b keeps its experts as fp4 numbers (eight sizes, with a sign)
+with a power-of-two scale for each 32. The library has no way of its own to store a change
+back in it (its reader's reverse does nothing, and its writer is code fetched from the Hub). On
+one of gpt-oss-20b's real expert matrices, a change stored back in fp4 the same way kept 0.81
+of itself and added rounding noise 0.8 times its own size at a relative change of 0.1, and
+0.68 with noise 5 times its size at 0.01; the edits above change their matrix by 0.04 to
+0.06. In fp8 the same is 0.99 kept with noise 0.23 times its size at 0.1. The engine also
+computes in float32, so gpt-oss-20b would need about 84 GB of a GPU, more than an L40S's 48,
+and no smaller real model is stored in mxfp4. It stays refused.
+
 ## Cost
 
 All the jobs on this page, including the failed and repeated runs, cost about $1.50: T4s for
 39 minutes, L4s for 68 minutes, and an L40S for 11 minutes. Finding and mending the hybrids'
-edits, and measuring them again, cost about $2.85 more.
+edits, and measuring them again, cost about $2.85 more. The two models stored as fp8, with
+one run that failed and was mended, cost about $0.25: a T4 for 8 minutes and an L4 for 14.
 
 ## What is not proven here
 
@@ -165,3 +224,5 @@ edits, and measuring them again, cost about $2.85 more.
 - The product's own tools, run with a signed-in person, were not part of these runs.
 - The default learning rate rests on four models and one data set.
 - Models that also hear sound were not run.
+- Of models stored as fp8, only two of Qwen's own plain copies were run. A mixture stored as
+  fp8, with its experts' scales, was run only tiny (`engine/tests/test_quantized.py`).

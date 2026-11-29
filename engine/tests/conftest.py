@@ -388,3 +388,71 @@ def fetched_from(path: Path) -> Callable[[LocalStore, object], Path]:
         return path
 
     return fetched
+
+
+# Tiny models stored in fp8 as Qwen's own fp8 copies are (Qwen/Qwen3-0.6B-FP8): a plain
+# llama, and a Mixtral whose experts' matrices are kept apart in its files.
+QUANTIZED = ("llama", "mixtral")
+FP8_BLOCK = 32
+
+
+def store_as_fp8(folder: Path) -> None:
+    """Stores a tiny model's matrices as fp8: each matrix of its layers, but its norms and
+    routers, as float8 e4m3 numbers with a bf16 scale for each block of 32 by 32, made by
+    the library's own quantizer (`Fp8Quantize`), and its configuration saying so."""
+    import json  # noqa: PLC0415
+
+    import safetensors.torch  # noqa: PLC0415
+    from transformers import FineGrainedFP8Config  # noqa: PLC0415
+    from transformers.integrations.finegrained_fp8 import Fp8Quantize  # noqa: PLC0415
+
+    class _Asked:
+        quantization_config = FineGrainedFP8Config(weight_block_size=(FP8_BLOCK, FP8_BLOCK))
+
+    # The library's own quantizer, as it stores a model in fp8.
+    quantize: Any = Fp8Quantize(_Asked())
+    path = folder / "model.safetensors"
+    plain = safetensors.torch.load_file(path)
+    stored: dict[str, torch.Tensor] = {}
+    for name, tensor in plain.items():
+        matrix = ".layers." in name and name.endswith(".weight") and tensor.dim() == 2
+        if matrix and "norm" not in name and not name.endswith(".gate.weight"):
+            for each, made in quantize._quantize_one(name, tensor).items():
+                stored[each] = made.to(torch.bfloat16) if each.endswith("_scale_inv") else made
+        else:
+            stored[name] = tensor
+    safetensors.torch.save_file(stored, path, metadata={"format": "pt"})
+    config = json.loads((folder / "config.json").read_text())
+    config["quantization_config"] = {
+        "activation_scheme": "dynamic",
+        "fmt": "e4m3",
+        "quant_method": "fp8",
+        "weight_block_size": [FP8_BLOCK, FP8_BLOCK],
+    }
+    (folder / "config.json").write_text(json.dumps(config, indent=2))
+
+
+@pytest.fixture(scope="session")
+def fp8_folders(tmp_path_factory: pytest.TempPathFactory) -> dict[str, Path]:
+    built: dict[str, Path] = {}
+    for family in QUANTIZED:
+        folder = tmp_path_factory.mktemp("fp8") / family
+        folder.mkdir()
+        if family == "llama":
+            _build(folder)
+        else:
+            build_mixture(folder, family)
+        store_as_fp8(folder)
+        built[family] = folder
+    return built
+
+
+@pytest.fixture(params=QUANTIZED)
+def fp8(request: pytest.FixtureRequest, fp8_folders: dict[str, Path], tmp_path: Path) -> Tiny:
+    """A tiny model stored in fp8, in a fresh store."""
+    family = cast(str, request.param)
+    store = LocalStore(tmp_path / "store")
+    repo = f"made-up/tiny-{family}-fp8"
+    folder = store.originals(repo, REVISION)
+    shutil.copytree(fp8_folders[family], folder)
+    return Tiny(store=store, repo=repo, revision=REVISION, files=records_of(folder))

@@ -26,7 +26,7 @@ import safetensors.torch
 import torch
 
 from lobotoroboto_engine.answers import only_where_said
-from lobotoroboto_engine.language import checking, neutral, rome, tensors
+from lobotoroboto_engine.language import checking, neutral, opening, rome
 from lobotoroboto_engine.language.inside import (
     logits_of,
     mixture_at,
@@ -307,14 +307,11 @@ def make(
         )
     best = edits[chosen]
     telling.say(f"Keeping the try at layer {best.layer} on the working copy")
+    # A weight stored quantized is kept as its numbers, and its scales where they changed.
     kept = [
-        Changed(
-            name=name,
-            after=tensors.keep(store, values),
-            dtype=tensors.name_of_format(values.dtype),
-            shape=tuple(int(side) for side in values.shape),
-        )
+        each
         for name, values in ((best.tensor, best.values), *best.others)
+        for each in opening.kept(store, opened, name, values)
     ]
     return Made(
         chosen=chosen,
@@ -323,5 +320,7 @@ def make(
         key_tokens=stats[best.layer].tokens,
         findings=checking.findings_of(tried[chosen].measured),
         held=holding,
-        tensors=tuple(kept) if mixture_at(opened, best.layer) is not None else None,
+        tensors=tuple(kept)
+        if mixture_at(opened, best.layer) is not None or len(kept) > 1
+        else None,
     )

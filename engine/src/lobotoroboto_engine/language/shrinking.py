@@ -30,11 +30,11 @@ from typing import Any
 import torch
 
 from lobotoroboto_engine.answers import only_where_said
-from lobotoroboto_engine.language import tensors, training
+from lobotoroboto_engine.language import training
 from lobotoroboto_engine.language.checkup import staged_over
 from lobotoroboto_engine.language.data import Column
 from lobotoroboto_engine.language.inside import hooked, module, needs, parts, tensors_of
-from lobotoroboto_engine.language.opening import Opened
+from lobotoroboto_engine.language.opening import Opened, kept, rounded, stored_size
 from lobotoroboto_engine.language.tensors import Changed, Overlay
 from lobotoroboto_engine.refusal import Refused
 from lobotoroboto_engine.store import LocalStore
@@ -203,34 +203,27 @@ def make(
     chosen = choose(opened, rows, count, telling, silent=silent)
     layers = sorted(each.layer for each in chosen)
 
-    stored = tensors.format_named(opened.stored_as)
     own = tensors_of(opened)
     names = [name for layer in layers for name in writers_of(opened, layer)]
     staged: list[Changed] = []
     numbers = 0
     for done, name in enumerate(names, start=1):
         telling.go_on()
-        was = own[name].detach().to(stored)
-        now = torch.zeros_like(was)
+        was = rounded(opened, name, own[name])
+        now = rounded(opened, name, torch.zeros_like(was))
         numbers += int(was.numel())
         if not torch.equal(now, was):
-            staged.append(
-                Changed(
-                    name=name,
-                    after=tensors.keep(store, now),
-                    dtype=tensors.name_of_format(now.dtype),
-                    shape=tuple(int(side) for side in now.shape),
-                )
-            )
+            staged.extend(kept(store, opened, name, now))
         telling.say(f"Silencing the tensors: {done} of {len(names)}")
 
     telling.say("Measuring the held-back rows with the layers silenced")
     with staged_over(opened, store, [Overlay(each.name, each.after) for each in staged]):
         after = training.held_back_loss(opened, held_back, telling)
-    size = torch.empty((), dtype=stored).element_size()
     prefixes = tuple(f"{parts(opened).layer_list}{layer}." for layer in layers)
     smaller_by = sum(
-        int(tensor.numel()) * size for name, tensor in own.items() if name.startswith(prefixes)
+        int(tensor.numel()) * stored_size(opened, name)
+        for name, tensor in own.items()
+        if name.startswith(prefixes)
     )
     return Shrunk(
         layers=tuple(layers),

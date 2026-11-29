@@ -6,6 +6,10 @@ readme = "README.md"
 license = "Apache-2.0"
 requires-python = ">=3.12,<3.15"
 dependencies = [
+    # The library opens a model stored as fp8 only where accelerate is installed, even when
+    # it only unpacks the weights into plain numbers (FineGrainedFP8HfQuantizer). The engine
+    # never imports it itself.
+    "accelerate==1.16.0",
     "fastapi==0.165.0",
     "huggingface-hub==2.5.0",
     "numpy==2.5.5",
@@ -41,9 +45,8 @@ explicit = true
 cpu = ["torch==2.15.0"]
 gpu = ["torch==2.15.0"]
 dev = [
-    # peft only proves, in one test, that an adapter's folder is one it reads. It needs
-    # accelerate. The engine itself runs without either.
-    "accelerate==1.16.0",
+    # peft only proves, in one test, that an adapter's folder is one it reads. The engine
+    # itself runs without it.
     "httpx==0.29.0",
     "peft==0.22.0",
     "pyright==1.1.414",

@@ -33,6 +33,7 @@ from lobotoroboto_engine.language import (
     checkup,
     data,
     graph,
+    quantized,
     refusing,
     shrinking,
     tensors,
@@ -635,8 +636,15 @@ def _looking(app: FastAPI, desk: _Desk) -> None:
             folder = desk.store.originals(ask.model.repo, ask.model.revision)
             records = ask.model.records()
             found: list[tensors.Difference] = []
+            # A weight stored as fp8 is read with its scales: in their two states where the
+            # same change named them, and otherwise as the model now has them.
+            named = {tensor.name: tensor for tensor in ask.tensors}
+            now = {tensor.name: tensor.sha256 for tensor in ask.model.tensors}
             for tensor in ask.tensors:
                 telling.go_on()
+                scales = quantized.scales_of(tensor.name)
+                scale = named.get(scales)
+                held = now.get(scales)
                 found.append(
                     tensors.difference(
                         desk.store,
@@ -645,6 +653,7 @@ def _looking(app: FastAPI, desk: _Desk) -> None:
                         tensor.name,
                         before=tensor.before,
                         after=tensor.after,
+                        scales=(held, held) if scale is None else (scale.before, scale.after),
                     )
                 )
             return {"tensors": found}

@@ -25,6 +25,9 @@ export { sameSet };
 
 const TENSOR = /^[A-Za-z0-9_.-]{1,200}$/;
 const DTYPE = /^[A-Za-z0-9_]{1,20}$/;
+// The scales of a weight stored as fp8 go with it: a change to the weight may change them,
+// and the engine stages them beside it (engine/src/lobotoroboto_engine/language/quantized.py).
+const SCALES = "_scale_inv";
 // The most tensors one change may touch, as many as the engine stages and a check-up
 // takes (a change of how a model of 32 layers refuses is 65), and the longest text of what
 // was measured.
@@ -248,6 +251,14 @@ export const stage = serverMutation({
     }
     const kept = asKept(model);
     const names = new Set<string>();
+    const allowed = (name: string) => (method ? mayChange(method, name) : named?.includes(name));
+    const changing = new Set(args.tensors.map((tensor) => tensor.name));
+    // A weight's fp8 scales may change only beside the weight itself, where it may change.
+    const scalesOfAllowed = (name: string) => {
+      if (!name.endsWith(SCALES)) return false;
+      const weight = name.slice(0, -SCALES.length);
+      return changing.has(weight) && allowed(weight) === true;
+    };
     const tensors = args.tensors.map((tensor) => {
       if (!TENSOR.test(tensor.name) || names.has(tensor.name)) {
         throw new ConvexError("Each changed tensor is named, once.");
@@ -263,7 +274,7 @@ export const stage = serverMutation({
       ) {
         throw new ConvexError(`The record of ${tensor.name} has no proper type and shape.`);
       }
-      if (method ? !mayChange(method, tensor.name) : !named?.includes(tensor.name)) {
+      if (!allowed(tensor.name) && !scalesOfAllowed(tensor.name)) {
         throw new ConvexError(`The plan does not name ${tensor.name}. It is not staged.`);
       }
       // What the tensor was is not the job's to say. It is what the model's history has,

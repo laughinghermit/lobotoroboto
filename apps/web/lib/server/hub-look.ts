@@ -98,7 +98,19 @@ export const SAID = {
   noKind: "This model's configuration does not say what kind of model it is.",
   quantized: (method: string) =>
     `This model's weights are stored quantized (${method}). LobotoRoboto changes weights ` +
-    "stored as bf16, f16 or f32 only: a copy of the model in one of those can be opened.",
+    "stored as bf16, f16 or f32, or quantized as fp8: a copy of the model in one of those " +
+    "can be opened.",
+  /** A model that also reads images, stored as fp8: its language model is not opened alone. */
+  quantizedWhole:
+    "This model also reads images, and its weights are stored quantized (fp8). LobotoRoboto " +
+    "opens the language model inside such a model alone only where its weights are stored " +
+    "as bf16, f16 or f32.",
+  fourBitExperts:
+    "This model's experts are stored quantized in four bits inside fp8. LobotoRoboto changes " +
+    "weights stored as bf16, f16 or f32, or quantized as fp8 throughout.",
+  fp8Kind: (kind: string) =>
+    `This model's weights are stored as fp8 of the kind ${kind}. LobotoRoboto opens fp8 ` +
+    "weights of the kind e4m3 only.",
   notOnlyText: (kind: string) =>
     `This model (${kind}) is not one that only writes text: it reads more than text or is ` +
     "built in two halves. LobotoRoboto opens language models that write text.",
@@ -117,19 +129,49 @@ export function textKind(config: Record<string, unknown>): string | null {
   return typeof kind === "string" && kind !== "" ? kind : null;
 }
 
+/** The ways of storing quantized that the engine opens (`OPENED` in quantized.py). */
+export const QUANTIZED_OPENED = ["fp8"];
+
 /**
- * How a model's configuration says its weights are stored quantized, or nothing
- * (`quantized_as` in families.py).
+ * How a model's configuration says its weights are stored quantized, with what it says of
+ * it, or nothing (`method_of` in quantized.py).
  */
-export function quantizedAs(config: Record<string, unknown>): string | null {
+function quantization(
+  config: Record<string, unknown>,
+): { method: string; said: Record<string, unknown> } | null {
   const text = config.text_config;
   for (const said of [config, typeof text === "object" && text !== null ? text : {}]) {
     const found = (said as Record<string, unknown>).quantization_config;
     if (typeof found === "object" && found !== null && !Array.isArray(found)) {
       const method = (found as Record<string, unknown>).quant_method;
-      return typeof method === "string" && method !== "" ? method : "a quantization";
+      return {
+        method: typeof method === "string" && method !== "" ? method : "a quantization",
+        said: found as Record<string, unknown>,
+      };
     }
   }
+  return null;
+}
+
+/**
+ * How a model's configuration says its weights are stored quantized, or nothing
+ * (`quantized_as` in families.py).
+ */
+export function quantizedAs(config: Record<string, unknown>): string | null {
+  return quantization(config)?.method ?? null;
+}
+
+/**
+ * Why a model stored quantized is not opened, or nothing where it is: one stored as fp8 is
+ * (`refuse_what_is_not_opened` in quantized.py).
+ */
+function quantizedWhy(config: Record<string, unknown>): string | null {
+  const found = quantization(config);
+  if (found === null) return null;
+  if (!QUANTIZED_OPENED.includes(found.method)) return SAID.quantized(found.method);
+  if ((found.said.expert_dtype ?? "fp8") !== "fp8") return SAID.fourBitExperts;
+  const kind = found.said.fmt ?? "e4m3";
+  if (kind !== "e4m3") return SAID.fp8Kind(String(kind));
   return null;
 }
 
@@ -143,13 +185,14 @@ export function familyOf(
   config: Record<string, unknown> | null,
 ): { family: string | null; alone?: true } | { why: string } {
   if (config === null) return { family: null };
-  const quantized = quantizedAs(config);
-  if (quantized !== null) return { why: SAID.quantized(quantized) };
+  const quantized = quantizedWhy(config);
+  if (quantized !== null) return { why: quantized };
   const kind = config.model_type;
   if (typeof kind !== "string" || kind === "") return { why: SAID.noKind };
   // A model that also reads images or sound: its language model is opened alone where the
   // library has a class that writes text for it, which only the engine can say.
   const inside = textKind(config);
+  if (inside !== null && quantizedAs(config) !== null) return { why: SAID.quantizedWhole };
   if (config.is_encoder_decoder !== true && inside !== null) {
     return { family: inside, alone: true };
   }

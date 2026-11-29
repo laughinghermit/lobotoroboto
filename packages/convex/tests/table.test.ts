@@ -114,6 +114,22 @@ describe("the operating table", () => {
     expect((await ada.query(api.table.on, { model }))?.state).toBe("working");
   });
 
+  it("takes a weight's fp8 scales beside the weight, and never alone", async () => {
+    const { ada, model, stage } = await atTheTable();
+    const scales = { name: `${TENSOR}_scale_inv`, after: sha("4"), dtype: "BF16", shape: [1, 1] };
+    const numbers = { ...aChange(), dtype: "F8_E4M3" };
+    await expect(stage([scales])).rejects.toThrow(`The plan does not name ${TENSOR}_scale_inv.`);
+    const elsewhere = { ...scales, name: `${OTHER_TENSOR}_scale_inv` };
+    await expect(stage([aChange(OTHER_TENSOR), elsewhere])).rejects.toThrow(
+      "The plan does not name",
+    );
+    await stage([numbers, scales]);
+    expect((await ada.query(api.table.on, { model }))?.tensors).toEqual([
+      { ...numbers, before: null },
+      { ...scales, before: null },
+    ]);
+  });
+
   it("says itself what a tensor was: what the history has, or the model's own files", async () => {
     const deployment = world();
     const ada = asPerson(deployment);

@@ -11,6 +11,7 @@ import {
   MORE_THAN_TEXT,
   OTHER_PARTS,
   pullRequestTarget,
+  QUANTIZED_OPENED,
   revisionOnTheHub,
   SAID,
   SMALL,
@@ -445,6 +446,7 @@ describe("the app's look and the engine's own", () => {
   );
   const hubPy = readFileSync(join(engine, "hub.py"), "utf8");
   const families = readFileSync(join(engine, "language", "families.py"), "utf8");
+  const quantizedPy = readFileSync(join(engine, "language", "quantized.py"), "utf8");
   const whole = readFileSync(join(engine, "language", "whole.py"), "utf8");
   /** Python's text as one line, with neighbouring pieces of a sentence put together. */
   const joined = (text: string) => text.replace(/"\s*\n\s*f?"/g, "").replace(/\s+/g, " ");
@@ -492,7 +494,22 @@ describe("the app's look and the engine's own", () => {
         vision_config: {},
         text_config: { model_type: "qwen3_5_text", quantization_config: { quant_method: "fp8" } },
       }),
-    ).toEqual({ why: SAID.quantized("fp8") });
+    ).toEqual({ why: SAID.quantizedWhole });
+    // Stored as fp8, it is opened: each change is stored back in fp8.
+    expect(familyOf({ model_type: "qwen3", quantization_config: { quant_method: "fp8" } })).toEqual(
+      { family: "qwen3" },
+    );
+    expect(
+      familyOf({
+        model_type: "deepseek_v4",
+        quantization_config: { quant_method: "fp8", expert_dtype: "fp4" },
+      }),
+    ).toEqual({ why: SAID.fourBitExperts });
+    expect(
+      familyOf({ model_type: "qwen3", quantization_config: { quant_method: "fp8", fmt: "e5m2" } }),
+    ).toEqual({ why: SAID.fp8Kind("e5m2") });
+    const opened = /^OPENED = \(([^)]*)\)/m.exec(quantizedPy)?.[1] ?? "";
+    expect([...opened.matchAll(/"([^"]+)"/g)].map((match) => match[1])).toEqual(QUANTIZED_OPENED);
   });
 
   it("read the layers from the same keys, in the same order", () => {
@@ -504,7 +521,7 @@ describe("the app's look and the engine's own", () => {
   });
 
   it("say no in the same words", () => {
-    const said = joined(hubPy) + joined(families);
+    const said = joined(hubPy) + joined(families) + joined(quantizedPy);
     for (const sentence of [
       SAID.gated,
       SAID.noSafetensors,
@@ -518,7 +535,10 @@ describe("the app's look and the engine's own", () => {
     expect(said).toContain('f"Hugging Face did not answer for {repo}. Try again later."');
     expect(said).toContain('f"Hugging Face did not name a revision for {repo}."');
     expect(said).toContain(SAID.notOnlyText("{kind}"));
-    expect(said).toContain(SAID.quantized("{quantized}"));
+    expect(said).toContain(SAID.quantized("{method}"));
+    expect(said).toContain(SAID.quantizedWhole);
+    expect(said).toContain(SAID.fourBitExperts);
+    expect(said).toContain(SAID.fp8Kind("{said.get('fmt')}"));
   });
 });
 

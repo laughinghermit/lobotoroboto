@@ -26,7 +26,7 @@ from typing import cast
 import torch
 
 from lobotoroboto_engine.answers import only_where_said
-from lobotoroboto_engine.language import benchmarks, neutral, tensors
+from lobotoroboto_engine.language import benchmarks, neutral, quantized, tensors
 from lobotoroboto_engine.language.benchmarks import SafetyResult, Score
 from lobotoroboto_engine.language.checking import (
     answer_of,
@@ -35,7 +35,7 @@ from lobotoroboto_engine.language.checking import (
     first_phrase,
 )
 from lobotoroboto_engine.language.inside import logits_of, padded
-from lobotoroboto_engine.language.opening import Opened, own_tensors
+from lobotoroboto_engine.language.opening import Opened, own_tensors, read_over
 from lobotoroboto_engine.language.saying import say
 from lobotoroboto_engine.language.tensors import Overlay
 from lobotoroboto_engine.language.whole import TEXT_ONLY
@@ -121,18 +121,14 @@ def staged_over(opened: Opened, store: LocalStore, staged: Sequence[Overlay]) ->
     Afterwards it is exactly what it was."""
     _refuse_twice_staged(staged)
     own = own_tensors(opened.model, opened.file_names, opened.pieces)
+    fetched = {each.name: tensors.fetch(store, each.sha256) for each in staged}
     laid: list[tuple[torch.Tensor, torch.Tensor]] = []
-    for each in staged:
-        target = own.get(each.name)
+    for name, changed in read_over(store, fetched, opened.stored_as, opened.storage).items():
+        target = own.get(name)
         if target is None:
-            raise Refused(f"A staged tensor is not one the model has: {each.name}.")
-        changed = tensors.fetch(store, each.sha256)
+            raise Refused(f"A staged tensor is not one the model has: {name}.")
         if tuple(changed.shape) != tuple(target.shape):
-            raise Refused(f"A staged tensor does not have the shape of {each.name}.")
-        if tensors.name_of_format(changed.dtype) != opened.stored_as:
-            raise Refused(
-                f"A staged tensor is not stored in the model's own format, {opened.stored_as}."
-            )
+            raise Refused(f"A staged tensor does not have the shape of {name}.")
         laid.append((target, changed))
     put_back = [(target, target.detach().clone()) for target, _changed in laid]
     try:
@@ -194,17 +190,30 @@ def changed_of(store: LocalStore, state: State, staged: Sequence[Overlay]) -> li
     change gave the model, or else the model's own."""
     folder = store.originals(state.repo, state.revision)
     kept = {each.name: each.sha256 for each in state.overlays}
+    coming = {each.name: each.sha256 for each in staged}
+
+    def before(name: str) -> torch.Tensor:
+        was_named = kept.get(name)
+        if was_named is None:
+            return tensors.original(folder, state.files, name)
+        return tensors.fetch(store, was_named)
+
+    def after(name: str) -> torch.Tensor:
+        now_named = coming.get(name)
+        return before(name) if now_named is None else tensors.fetch(store, now_named)
+
     found: list[Changed] = []
     for each in staged:
-        was_named = kept.get(each.name)
-        was = (
-            tensors.original(folder, state.files, each.name)
-            if was_named is None
-            else tensors.fetch(store, was_named)
-        )
-        now = tensors.fetch(store, each.sha256)
+        weight = quantized.weight_of_scale(each.name)
+        if weight is not None and weight in coming:
+            continue  # told with its weight, as the numbers they mean together
+        was, now = before(each.name), after(each.name)
         if was.shape != now.shape:
             raise Refused(f"A staged tensor does not have the shape of {each.name}.")
+        if quantized.is_numbers(now):
+            # A weight stored as fp8 is told apart as the numbers it means.
+            scale = quantized.scales_of(each.name)
+            was, now = quantized.read(was, before(scale)), quantized.read(now, after(scale))
         found.append(Changed(each.name, relative_change(was, now), stable_rank(was, now)))
     return found
 
