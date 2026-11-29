@@ -144,6 +144,12 @@ from the Hub by name, never as a file sent to LobotoRoboto.
   and compare the changed tensors with the model's own files. The digests of the yes, tests
   and check can be checked against LobotoRoboto's records only. The sheet is not signed. How
   to check it: [the-audit-sheet.md](the-audit-sheet.md).
+- **Knowledge graph** (`log` with `as: "knowledge"`). The same records as a bundle of the
+  Open Knowledge Format: a page for each subject of the person's facts (each fact whole, what
+  the model answers now), for each commit and for each data set, linked to one another, with
+  `index.md` and `log.md`. It is derived, never a second source of truth, and it holds the
+  person's facts, so it goes on no card and into no pull request:
+  [knowledge.md](knowledge.md).
 - **Branch and tag.** A branch can begin at any point of a log the records can rebuild. A tag
   names a point of the log.
 - **Merge.** Lays another branch's changed tensors over this one, whole, and only where no

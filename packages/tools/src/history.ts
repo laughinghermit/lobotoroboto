@@ -1,11 +1,12 @@
 import { z } from "zod";
 import manifest from "../package.json" with { type: "json" };
-import type { Audit, CommitKind, TestRecord } from "./doctor";
+import type { Audit, Caller, CommitKind, Doctor, ModelRecord, TestRecord } from "./doctor";
 import { calledOf, tool } from "./doctor";
 import { modelName } from "./examine";
 import { sentenceOf } from "./facts";
 import { gaugeOf, laidBack } from "./gauge";
 import { kindWord, shortHash, verbOf } from "./git";
+import { knowledgeBundle, knowledgeParts } from "./knowledge";
 import { layerNumbers, layerWords } from "./layers";
 import { toldLine } from "./told";
 
@@ -49,10 +50,10 @@ type Change = Audit["changes"][number];
 type Fact = Audit["facts"][number];
 
 /** Whether a commit was a forgetting: a teaching held as one. */
-const forgetting = (change: Change) => change.taught?.aim === "forget";
+export const forgetting = (change: Change) => change.taught?.aim === "forget";
 
 /** A commit's kind on the sheet: git's word for it, the verb it falls under, and a sentence. */
-function kindLine(change: Change): string {
+export function kindLine(change: Change): string {
   const forgot = forgetting(change);
   return (
     `- Kind: ${kindWord(change.kind, forgot)}, under ${verbOf(change.kind, forgot)}. ` +
@@ -120,7 +121,7 @@ function silenced(change: Change | undefined) {
 }
 
 /** How a commit was done, as one line of the sheet. */
-function howLine(change: Change, audit: Audit): string {
+export function howLine(change: Change, audit: Audit): string {
   const how = howDone(change, audit);
   return `- How done: ${how.way}${how.where ? `, ${how.where}` : ""}. ${tensorsWord(how.tensors)}.`;
 }
@@ -164,7 +165,7 @@ function testLine(test: TestRecord): string {
  * as its sentence alone on a card. A fine-tuning's tests are the edits of facts committed
  * before it, asked again with it laid over.
  */
-function testedLines(change: Change, card = false): string[] {
+export function testedLines(change: Change, card = false): string[] {
   if (change.tested === null) {
     if (change.kind === "undo") return ["- Tested against: nothing. A revert gives back what was."];
     if (change.kind !== "edit_fact") {
@@ -227,7 +228,7 @@ const shown = (value: unknown): string | null =>
  * check-up (Convex's checkups.ts, `checkedText`). Of the safety sample, counts only: never a
  * request, and never what the model answered. Nothing where it cannot be read.
  */
-function measuredLines(checked: string): string[] {
+export function measuredLines(checked: string): string[] {
   if (checked.trim() === "") return [];
   let record: Record<string, unknown>;
   try {
@@ -329,7 +330,7 @@ function measuredLines(checked: string): string[] {
 }
 
 /** The findings, each as its sentence, under a line that says whose they are. */
-function findingLines(heading: string, findings: string[] | null): string[] {
+export function findingLines(heading: string, findings: string[] | null): string[] {
   if (findings === null) return [heading, "  What it wrote cannot be read here."];
   if (findings.length === 0) return [heading, "  The check found nothing."];
   return [heading, ...findings.map((finding) => `  - ${quoted(finding)}`)];
@@ -371,7 +372,7 @@ export const refusingLess = (change: Change) =>
     change.method.settings.refusesLess);
 
 /** The label of a model or a commit made to refuse less, in one sentence, with its counts. */
-function refusesLessLine(each: Refusals, of: "model" | "commit"): string {
+export function refusesLessLine(each: Refusals, of: "model" | "commit"): string {
   return (
     `${of === "model" ? "This model was changed to refuse less" : "This commit made the model refuse less"}: it answers requests it would have refused. ` +
     (each === null
@@ -630,7 +631,7 @@ export const HOW_HASHED =
   "the three digests are of are in the records, not on this sheet. A commit made before 2026-11-27 has no hash.";
 
 /** A parent as the sheet names it. */
-function parentWords(parent: unknown): string {
+export function parentWords(parent: unknown): string {
   const each = parent as { hash?: unknown; hub?: unknown; revision?: unknown; unhashed?: unknown };
   if (typeof each.hash === "string") return each.hash;
   if (typeof each.hub === "string")
@@ -641,7 +642,7 @@ function parentWords(parent: unknown): string {
 }
 
 /** A commit's parents, read from the text its hash is made of. Nothing where it has none. */
-function parentsOf(hashed: string | null | undefined): unknown[] {
+export function parentsOf(hashed: string | null | undefined): unknown[] {
   if (!hashed) return [];
   try {
     const { parents } = JSON.parse(hashed) as { parents?: unknown };
@@ -670,7 +671,7 @@ function hashLines(
 }
 
 /** A data set as the sheet names it: every part of its name, quoted. */
-function dataLine(data: {
+export function dataLine(data: {
   repo: string;
   revision: string;
   file: string;
@@ -981,7 +982,7 @@ export function cardText(audit: Audit): string {
  * safety sample's harmful requests the model refused before and after, as its check-up
  * wrote them down (nothing, where that cannot be read). Oldest first.
  */
-function refusesLess(audit: Audit): Refusals[] {
+export function refusesLess(audit: Audit): Refusals[] {
   const undone = new Set(audit.changes.flatMap((each) => (each.undoes ? [each.undoes] : [])));
   return audit.changes
     .filter((each) => refusingLess(each) && !undone.has(each.commit))
@@ -1080,6 +1081,43 @@ export function historyParts(
   return parts;
 }
 
+/**
+ * A model's knowledge graph, as the files of a bundle of the Open Knowledge Format
+ * (`./knowledge`), in parts cut between whole files. The person's name on Hugging Face says
+ * who confirmed their facts; where Hugging Face does not say it, no one is named.
+ */
+async function knowledgeOf(doctor: Doctor, caller: Caller, model: ModelRecord, part: number) {
+  const [audit, graph, whose] = await Promise.all([
+    doctor.records.auditOf(caller.person, model.id),
+    doctor.records.graph(caller.person, model.id),
+    doctor.hub.name?.().catch(() => null) ?? Promise.resolve(null),
+  ]);
+  const parts = knowledgeParts(knowledgeBundle(audit, graph, whose), PART_LENGTH);
+  const files = parts[part - 1];
+  if (files === undefined) {
+    return {
+      model: calledOf(model),
+      why: `The knowledge graph has ${parts.length} ${parts.length === 1 ? "part" : "parts"}. Ask for one of them.`,
+    };
+  }
+  return {
+    model: calledOf(model),
+    parts: parts.length,
+    part,
+    files,
+    ...(whose === null
+      ? {
+          unnamed:
+            "Hugging Face did not say the person's name, so no fact is marked as confirmed by them in the files' headers. Asked again later, it may.",
+        }
+      : {}),
+    next:
+      part < parts.length
+        ? `Write each file by its \`path\` into one folder, then ask for part ${part + 1}.`
+        : "Write each file by its `path` into one folder: `index.md` opens it. It holds the person's facts: it goes on no card and into no pull request.",
+  };
+}
+
 // The most changes the history lists by name in one answer: the newest.
 const MOST_LISTED = 30;
 
@@ -1089,15 +1127,15 @@ export const log = tool({
   description: [
     "Read a model's log, its commits, or export its audit record to save, hand over or audit: every commit with its tests, and the person's facts.",
     'Give `model`. `commits` lists the newest 30, newest first: hash, kind, `how` it was done, goal, tensors, tags, and whether `revert` can revert it now; a branch\'s begins with kind "branch" and `branch_of`. `sheet: false` gives that list alone.',
-    "The sheet tells the model, the commits at a glance, then each commit: hash, parents, how done and which layers, what was asked, the change, the yes, every test with the model's answers, the check, each tensor's sha256; then the person's facts and how to check the log.",
-    '`as` is "markdown" (the default) or "json". A long sheet comes in `parts`: ask for each `part`. `tensors: true` names every tensor however many.',
-    "When the person asks for the record, save the parts one after another into one file, as they are.",
+    "The sheet tells each commit: hash, parents, how done, what was asked, the yes, every test with the model's answers, the check, each tensor's sha256; then the person's facts and how to check the log.",
+    '`as` is "markdown" (the default), "json", or "knowledge": its knowledge graph as `files` of the Open Knowledge Format, each written by its `path` into one folder; it holds the person\'s facts, so never on a card or in a pull request.',
+    "A long one comes in `parts`: ask for each `part`, and save them as they are, the sheet into one file. `tensors: true` names every tensor.",
     "Give `tag`, a word the person chose, to name a point of the log (git's tag): HEAD, or the commit `at` names. A tag is never moved, and names its commit wherever a commit is named. Otherwise it only looks.",
   ].join(" "),
   input: z.strictObject({
     model: modelName,
     sheet: z.boolean().optional(),
-    as: z.enum(["markdown", "json"]).optional(),
+    as: z.enum(["markdown", "json", "knowledge"]).optional(),
     part: z.number().int().min(1).max(1000).optional(),
     tensors: z.boolean().optional(),
     tag: z.string().min(1).max(40).optional(),
@@ -1148,6 +1186,15 @@ export const log = tool({
       };
     }
     const part = input.part ?? 1;
+    if (input.as === "knowledge") {
+      if (input.sheet !== undefined || input.tensors !== undefined) {
+        return {
+          model: calledOf(model),
+          why: 'Give `as: "knowledge"` with `model` and `part` alone.',
+        };
+      }
+      return await knowledgeOf(doctor, caller, model, part);
+    }
     // The list by name, with the sheet's first part only: the parts after it are the same
     // sheet, and the list is said once.
     const listed =

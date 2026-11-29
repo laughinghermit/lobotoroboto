@@ -1098,7 +1098,7 @@ export type Doctor = {
   jobs: Jobs;
   gpus: Gpus;
   /** The Hub, as far as a tool looks at it. */
-  hub: { find(query: string): Promise<HubFound[]> };
+  hub: { find(query: string): Promise<HubFound[]>; name?(): Promise<string> };
   /** The address of a place in the window, for the person to open. */
   window(path: string): string;
   /** The real clock, when left out. */

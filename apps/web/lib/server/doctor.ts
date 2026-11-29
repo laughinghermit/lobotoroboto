@@ -593,7 +593,14 @@ export function theDoctor(person: string): Doctor {
         return await stopGpu(person, shown.engine);
       },
     },
-    hub: { find: (query) => find(query, person) },
+    hub: {
+      find: (query) => find(query, person),
+      // The person's name on Hugging Face, as Hugging Face says it to their own sign-in.
+      name: async () => {
+        const convex = await convexAsServer();
+        return await nameOf((await convex.action(api.huggingFace.tokenFor, { person })).token);
+      },
+    },
     // The window is always opened at its one address.
     window: (path) => new URL(path, need("NEXT_PUBLIC_SITE_URL")).toString(),
   };

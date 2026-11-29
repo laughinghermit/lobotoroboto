@@ -160,6 +160,7 @@ readable and revertible. Paying is not built: for now it is free.
 - [Connecting your agent](docs/connecting-your-agent.md): the MCP server, its skills, the sign-in
 - [The window](docs/the-window.md)
 - [The audit sheet](docs/the-audit-sheet.md): what `log` hands over and how to check it
+- [The knowledge graph](docs/knowledge.md): what a model knows, as a bundle of the Open Knowledge Format
 - [The checks](docs/checks.md)
 - [Working on one model as a team](docs/working-as-a-team.md)
 - [Running your own copy in the cloud](docs/your-own-copy-in-the-cloud.md)

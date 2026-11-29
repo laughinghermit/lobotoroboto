@@ -179,6 +179,11 @@ const REST: Section[] = [
         git: "log",
       },
       {
+        say: "Give me what it knows as a knowledge graph.",
+        does: "Saves a folder of linked pages: your subjects, its commits, its data sets.",
+        git: "log",
+      },
+      {
         say: "How do I check the sheet?",
         does: "Hash each commit's text with sha256: it must be its hash, chained to its parent.",
       },
