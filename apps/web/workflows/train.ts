@@ -343,7 +343,7 @@ async function stored(
   run: string,
   work: Work,
   ended: TrainedEnd,
-): Promise<{ caption: string; before: Id<"_storage">; after: Id<"_storage"> }[] | undefined> {
+): Promise<Pictures | undefined> {
   const convex = await convexAsServer();
   const training = work.training.id as Id<"trainings">;
   const one = async (base64: string): Promise<Id<"_storage"> | null> => {
@@ -370,15 +370,26 @@ async function stored(
     });
     return named ? (storageId as Id<"_storage">) : null;
   };
-  const kept: { caption: string; before: Id<"_storage">; after: Id<"_storage"> }[] = [];
+  // A picture the model's own safety checker withheld comes as nothing: nothing of it is
+  // stored, and the records keep `null` for that side.
+  const side = async (base64: string): Promise<Id<"_storage"> | null | undefined> =>
+    base64 === "" ? null : ((await one(base64)) ?? undefined);
+  const kept: Pictures = [];
   for (const pictured of ended.pictures ?? []) {
-    const before = await one(pictured.before);
-    const after = await one(pictured.after);
-    if (before === null || after === null) return undefined;
+    const before = await side(pictured.before);
+    const after = await side(pictured.after);
+    if (before === undefined || after === undefined) return undefined;
     kept.push({ caption: pictured.caption, before, after });
   }
   return kept;
 }
+
+/** The pictures of a teaching as the records keep them: `null` for a side withheld. */
+type Pictures = {
+  caption: string;
+  before: Id<"_storage"> | null;
+  after: Id<"_storage"> | null;
+}[];
 
 /**
  * Whether it did what it was for, on the rows held back: a teaching that learns predicts

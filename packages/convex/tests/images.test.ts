@@ -271,4 +271,67 @@ describe("an image model", () => {
     expect(written?.pictures).toBeUndefined();
     expect(await files(deployment)).toBe(0);
   });
+
+  it("keeps null for a picture the model's own safety checker withheld, and tells the pictures to the person alone", async () => {
+    vi.useFakeTimers();
+    const deployment = world();
+    const ada = asPerson(deployment);
+    const server = asServer(deployment);
+    const model = await anImageModel(deployment);
+    const training = await trainedAndStaged(deployment, model);
+    const pictures = [
+      { caption: "a cat", before: await aPicture(deployment, training), after: null },
+      { caption: "a dog", before: null, after: await aPicture(deployment, training) },
+    ];
+    expect(
+      await server.mutation(api.trainings.ended, {
+        person: "ada",
+        training,
+        run: RUN,
+        as: "trained",
+        heldBack: { without: 0.12, with: 0.1, merged: 0.1 },
+        rows: { trained: 660, heldBack: 94 },
+        answers: [],
+        pictures,
+      }),
+    ).toBe(true);
+    const written = await deployment.run(async (ctx) => await ctx.db.get(training));
+    expect(written?.pictures).toEqual(pictures);
+    expect(await files(deployment)).toBe(2);
+
+    await taken(deployment, model, "check-0001");
+    const handed = await server.mutation(api.checkups.begin, {
+      person: "ada",
+      model,
+      run: "check-0001",
+      parts: ["fast"],
+      questions: [],
+    });
+    if (!handed.ok) throw new Error(handed.why);
+    const part = { person: "ada", checkup: handed.checkup, run: "check-0001" };
+    await server.mutation(api.checkups.add, { ...part, rows: [aRow("drift", 0.01)] });
+    expect(await server.mutation(api.checkups.finish, part)).toMatchObject({ kept: true });
+    await server.mutation(api.models.worked, { person: "ada", model, run: "check-0001" });
+
+    // The person's own page has each picture by its address, and null where it was withheld.
+    const keptOf = (brief: { loose: { log: { what: string }[] } | null }) =>
+      brief.loose?.log.find((entry) => entry.what === "kept") as
+        | { taught: { pictures?: unknown } | null }
+        | undefined;
+    const mine = keptOf(await ada.query(api.cases.mine, { model }));
+    expect(mine?.taught?.pictures).toEqual([
+      { caption: "a cat", before: expect.any(String), after: null },
+      { caption: "a dog", before: null, after: expect.any(String) },
+    ]);
+    // The agent's tools are told no picture.
+    const told = keptOf(await server.query(api.cases.briefFor, { person: "ada", model }));
+    expect(told?.taught).toBeTruthy();
+    expect(told?.taught?.pictures).toBeUndefined();
+
+    // Removed, the model takes the pictures that were stored with it.
+    const request = await server.mutation(api.requests.askRemoveModelFor, { person: "ada", model });
+    expect((await yes(ada, request)).approved).toBe(true);
+    await deployment.finishAllScheduledFunctions(vi.runAllTimers);
+    expect(await files(deployment)).toBe(0);
+  });
 });

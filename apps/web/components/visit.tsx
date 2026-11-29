@@ -941,6 +941,18 @@ function factsWords(tests: { asked: number; passed: number } | null): string {
 }
 
 /**
+ * One picture an image model made, from the records' storage: only shown, never pressed or
+ * opened. Where the model's own safety checker withheld it, the same square says so.
+ */
+function Pictured({ address }: { address: string | null }) {
+  if (address === null) {
+    return <span className={L.pictureWithheld}>Withheld by the model's safety filter</span>;
+  }
+  // biome-ignore lint/performance/noImgElement: a small JPEG of the records' own, shown as it is kept; no optimizer stands between
+  return <img className={L.picture} src={address} alt="" />;
+}
+
+/**
  * A fine-tuning, told in five folds that open in place: what it learned from, how its
  * answers changed on held-back rows it never trained on, how well it fits the data, the
  * person's facts, and where in the model. The data set's rows and the model's answers are
@@ -964,6 +976,7 @@ function TaughtFolds({
     : null;
   const lit = drawn?.cells?.filter((cell) => cell !== "plain" && cell !== "left").length ?? 0;
   const answers = taught.answers ?? [];
+  const pictures = taught.pictures ?? [];
   return (
     <>
       <Collapsible>
@@ -984,7 +997,31 @@ function TaughtFolds({
           </div>
         </CollapsiblePanel>
       </Collapsible>
-      {answers.length > 0 ? (
+      {pictures.length > 0 ? (
+        <Collapsible>
+          <FoldWords>How its pictures changed</FoldWords>
+          <CollapsiblePanel className={L.inside}>
+            <p className={L.fine}>
+              {some(pictures.length, "caption", "captions")} from held-back pictures, never trained
+              on · one seed before and after
+            </p>
+            <div className={L.pictures}>
+              <span className={L.picturesHead}>before</span>
+              <span className={L.picturesHead}>after</span>
+              <span />
+              {pictures.map((each) => (
+                <Fragment key={each.caption}>
+                  <Pictured address={each.before} />
+                  <Pictured address={each.after} />
+                  <p className={L.ask}>
+                    <q>{each.caption}</q>
+                  </p>
+                </Fragment>
+              ))}
+            </div>
+          </CollapsiblePanel>
+        </Collapsible>
+      ) : answers.length > 0 ? (
         <Collapsible>
           <FoldWords>How its answers changed</FoldWords>
           <CollapsiblePanel className={L.inside}>

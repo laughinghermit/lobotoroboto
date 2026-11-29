@@ -12,8 +12,10 @@ own agent, and come to the window to read what was done. A model's page is one t
 each thing you asked for and each thing your agent did is one line with a mark before it,
 oldest first, and what more there is to a line is folded under it. Your own words are
 lines of it, your yes and your no among them. A change shows what the model answered
-before and after, and how its tests went in one line. A question waits there as words, and
-is answered in your agent. The foot of the page says that the window is read-only and,
+before and after, and how its tests went in one line; a teaching of an image model shows,
+under "How its pictures changed", the pictures it made of a few held-back captions before
+and after from one seed, and says where its own safety filter withheld one. A question
+waits there as words, and is answered in your agent. The foot of the page says that the window is read-only and,
 while a GPU works on the model, where it runs and what it costs.
 
 What is pressed in the window is little, and is only what your own rules keep with you:

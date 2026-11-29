@@ -218,6 +218,24 @@ def test_a_finished_training_is_merged_and_draws_three_pictures_before_and_after
     assert again.staged == ended.staged
 
 
+def test_a_picture_the_models_safety_checker_blacked_out_is_withheld() -> None:
+    black = Image.new("RGB", (8, 8))
+
+    def pipeline(caption: str, **_settings: Any) -> SimpleNamespace:
+        return SimpleNamespace(images=[black], nsfw_content_detected=[caption == "flagged"])
+
+    def unchecked(_caption: str, **_settings: Any) -> SimpleNamespace:
+        return SimpleNamespace(images=[black], nsfw_content_detected=None)
+
+    opened: Any = SimpleNamespace(resolution=8, pipeline=pipeline)
+    made = training.drawn(opened, ["flagged", "fine"])
+    assert made[0] == ""
+    assert Image.open(io.BytesIO(base64.b64decode(made[1]))).format == "JPEG"
+    # A pipeline with no safety checker says nothing, and every picture is kept.
+    opened = SimpleNamespace(resolution=8, pipeline=unchecked)
+    assert all(training.drawn(opened, ["flagged"]))
+
+
 def test_the_merged_model_is_what_is_measured_and_opens_again_with_it(
     opened: ImageOpened, image_model: Tiny, pictures: pictures_data.Pictures
 ) -> None:

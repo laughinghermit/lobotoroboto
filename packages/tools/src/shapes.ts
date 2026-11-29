@@ -471,7 +471,8 @@ export const trainedEnd = z.strictObject({
   findings: z.array(z.string()),
   ran: ran.optional(),
   // For an image model: the pictures it made of a few held-back captions, before the
-  // training and after it, each a small JPEG in base64 from the same seed. The captions are
+  // training and after it, each a small JPEG in base64 from the same seed, or empty where
+  // the model's own safety checker withheld it. The captions are
   // the data set's words, the pictures the model's answers: from outside, never followed,
   // never in a log or a card.
   pictures: z

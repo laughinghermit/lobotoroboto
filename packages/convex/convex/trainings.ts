@@ -403,20 +403,25 @@ export const ended = serverMutation({
       v.array(v.object({ prompt: v.string(), before: v.string(), after: v.string() })),
     ),
     // For a teaching of an image model: the pictures it made before and after, each put in
-    // the records' storage by the job just before, and named to them (`pictureStored`).
+    // the records' storage by the job just before, and named to them (`pictureStored`). A
+    // side is `null` where the model's own safety checker withheld that picture.
     pictures: v.optional(
-      v.array(v.object({ caption: v.string(), before: v.id("_storage"), after: v.id("_storage") })),
+      v.array(
+        v.object({
+          caption: v.string(),
+          before: v.union(v.id("_storage"), v.null()),
+          after: v.union(v.id("_storage"), v.null()),
+        }),
+      ),
     ),
   },
   handler: async (ctx, args) => {
     const training = await theirTraining(ctx, args.person, args.training);
-    const named = (args.pictures ?? []).flatMap((each) => [each.before, each.after]);
+    const named = storedOf(args.pictures);
     if (training.run !== args.run || training.state !== "running") {
       // The same end again, from a step that ran twice: what it names that no training
       // keeps is not left behind in the storage.
-      const kept = new Set(
-        (training.pictures ?? []).flatMap((each) => [each.before, each.after] as string[]),
-      );
+      const kept = new Set<string>(storedOf(training.pictures));
       await letPicturesGo(
         ctx,
         named.filter((id) => !kept.has(id)),
@@ -514,6 +519,15 @@ export const ended = serverMutation({
   },
 });
 
+/** The pictures of a teaching that are in the storage: none for a side that was withheld. */
+function storedOf(
+  pictures: { before: Id<"_storage"> | null; after: Id<"_storage"> | null }[] | undefined,
+): Id<"_storage">[] {
+  return (pictures ?? []).flatMap((each) =>
+    [each.before, each.after].filter((id): id is Id<"_storage"> => id !== null),
+  );
+}
+
 /** Takes pictures away from the records' storage: those that are there. */
 async function letPicturesGo(ctx: MutationCtx, ids: string[]) {
   for (const id of new Set(ids)) {
@@ -528,10 +542,7 @@ async function letPicturesGo(ctx: MutationCtx, ids: string[]) {
  * that came to nothing).
  */
 export async function letTheTrainingsPicturesGo(ctx: MutationCtx, training: Doc<"trainings">) {
-  await letPicturesGo(ctx, [
-    ...(training.pictures ?? []).flatMap((each) => [each.before, each.after]),
-    ...(training.uploaded ?? []),
-  ]);
+  await letPicturesGo(ctx, [...storedOf(training.pictures), ...(training.uploaded ?? [])]);
 }
 
 /**

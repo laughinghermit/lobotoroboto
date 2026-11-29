@@ -904,6 +904,9 @@ describe("the window's look", () => {
       "code",
       "codeSigned",
       "gauge",
+      // A picture an image model made, and the square of one withheld, on the fine line.
+      "picture",
+      "pictureWithheld",
     ];
     // The fine line over a row, the line of a model's history, and the page's first line,
     // which stays in view and covers what moves under it.
@@ -1085,6 +1088,8 @@ describe("the classes of the window", () => {
     const ALLOWED = [
       "grid-cols-[1ch_minmax(0,auto)_minmax(0,1fr)]",
       "grid-cols-[6rem_1fr]",
+      // An image model's pictures before and after, two squares of one size, and the caption.
+      "grid-cols-[7rem_7rem_minmax(0,1fr)]",
       "content-['−']",
       "content-['+']",
       "bg-[CanvasText]",

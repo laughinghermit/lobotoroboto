@@ -69,6 +69,11 @@ export type Item =
         sample?: string[];
         /** How it went on from a few held-back rows, before and after: text from outside. */
         answers?: { prompt: string; before: string; after: string }[];
+        /**
+         * An image model's pictures of a few held-back captions, before and after, by their
+         * addresses in the records' storage: `null` where its safety checker withheld one.
+         */
+        pictures?: { caption: string; before: string | null; after: string | null }[];
       } | null;
       /** A change of a kind: its settings, and what was made. */
       method: NonNullable<Extract<Entry, { what: "kept" | "undone" }>["method"]> | null;

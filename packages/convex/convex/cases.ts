@@ -120,6 +120,11 @@ type Taught = {
   rows?: { trained: number; heldBack: number };
   sample?: string[];
   answers?: { prompt: string; before: string; after: string }[];
+  // For a teaching of an image model, told to the person only: the pictures it made of a
+  // few held-back captions before and after, each by an address in the records' storage,
+  // or `null` where the model's own safety checker withheld it. Never in a tool's answer,
+  // a log or a card.
+  pictures?: { caption: string; before: string | null; after: string | null }[];
 };
 
 /** A kept change of a kind, as its commit holds it. */
@@ -130,8 +135,15 @@ function methodOf(commit: Doc<"commits">): Pick<Method, "settings" | "made"> | n
   return commit.method ? { settings: commit.method.settings, made: commit.method.made } : null;
 }
 
-/** The measures of the teaching a kept change merged into the model, where there are any. */
-async function taughtOf(ctx: QueryCtx, commit: Doc<"commits">): Promise<Taught | null> {
+/**
+ * The measures of the teaching a kept change merged into the model, where there are any.
+ * `pictured` only where the person themselves reads it: an image model's pictures with it.
+ */
+async function taughtOf(
+  ctx: QueryCtx,
+  commit: Doc<"commits">,
+  pictured = false,
+): Promise<Taught | null> {
   const training = commit.training ? await ctx.db.get(commit.training) : null;
   const held = training?.heldBack;
   if (!training || !held) return null;
@@ -151,7 +163,30 @@ async function taughtOf(ctx: QueryCtx, commit: Doc<"commits">): Promise<Taught |
     ...(training.rows ? { rows: training.rows } : {}),
     ...(training.aim === "forget" ? {} : { sample: training.data.sample.slice(0, 2) }),
     ...(training.answers ? { answers: training.answers } : {}),
+    ...(pictured && training.pictures
+      ? { pictures: await picturesOf(ctx, training.pictures) }
+      : {}),
   };
+}
+
+/**
+ * A teaching's pictures by their addresses in the storage, `null` for a side withheld. A
+ * caption whose stored picture is no longer there is left out, never told as withheld.
+ */
+async function picturesOf(
+  ctx: QueryCtx,
+  pictures: NonNullable<Doc<"trainings">["pictures"]>,
+): Promise<NonNullable<Taught["pictures"]>> {
+  const told = [];
+  for (const each of pictures) {
+    const before = each.before === null ? null : await ctx.storage.getUrl(each.before);
+    const after = each.after === null ? null : await ctx.storage.getUrl(each.after);
+    if ((each.before !== null && before === null) || (each.after !== null && after === null)) {
+      continue;
+    }
+    told.push({ caption: each.caption, before, after });
+  }
+  return told;
 }
 
 /** How many things of each kind happened in a case. */
@@ -165,6 +200,7 @@ async function recordOf(
   ctx: QueryCtx,
   found: Doc<"cases">,
   most: number,
+  pictured: boolean,
 ): Promise<{ index: Index; log: Entry[] }> {
   const model = found.model;
   const from = found._creationTime;
@@ -176,7 +212,7 @@ async function recordOf(
     .order("asc")
     .take(1);
   const until = next?._creationTime ?? found.closedAt ?? Number.MAX_SAFE_INTEGER;
-  return await recordBetween(ctx, model, from, until, most);
+  return await recordBetween(ctx, model, from, until, most, pictured);
 }
 
 /**
@@ -189,6 +225,8 @@ async function recordBetween(
   from: number,
   until: number,
   most: number,
+  // Only where the person themselves reads it: an image model's pictures with the record.
+  pictured: boolean,
 ): Promise<{ index: Index; log: Entry[] }> {
   // The newest of each kind that was written down while the case was open.
   const lines = await ctx.db
@@ -321,7 +359,7 @@ async function recordBetween(
       tensors: commit.changes.map((change) => change.name),
       edit: plan ? { prompt: plan.prompt, was: plan.now.answer, target: plan.target } : null,
       data: commit.data?.repo ?? null,
-      taught: await taughtOf(ctx, commit),
+      taught: await taughtOf(ctx, commit, pictured),
       method: methodOf(undone ?? commit),
       ...(undone ? { was: undone.kind } : {}),
     });
@@ -340,7 +378,7 @@ async function recordBetween(
   return { index, log: entries.sort((one, other) => one.at - other.at).slice(-most) };
 }
 
-async function briefOf(ctx: QueryCtx, model: Doc<"models">, most: number) {
+async function briefOf(ctx: QueryCtx, model: Doc<"models">, most: number, pictured: boolean) {
   const cases = await ctx.db
     .query("cases")
     .withIndex("by_model", (q) => q.eq("model", model._id))
@@ -351,7 +389,9 @@ async function briefOf(ctx: QueryCtx, model: Doc<"models">, most: number) {
     // What happened to a model for which no case was ever opened, made as a case's record
     // is made. A doctor may work without opening one, and the person asks for changes
     // themselves: what was asked, answered and kept is told all the same.
-    loose: newest ? null : await recordBetween(ctx, model._id, 0, Number.MAX_SAFE_INTEGER, most),
+    loose: newest
+      ? null
+      : await recordBetween(ctx, model._id, 0, Number.MAX_SAFE_INTEGER, most, pictured),
     // The case being worked on, or the last one that was. Nothing, if there never was one.
     case: newest
       ? {
@@ -359,7 +399,7 @@ async function briefOf(ctx: QueryCtx, model: Doc<"models">, most: number) {
           complaint: newest.complaint,
           openedAt: newest._creationTime,
           open: newest.closedAt === undefined,
-          ...(await recordOf(ctx, newest, most)),
+          ...(await recordOf(ctx, newest, most, pictured)),
         }
       : null,
     earlier: cases.slice(1).map((each) => ({
@@ -397,14 +437,14 @@ export const openFor = serverMutation({
 export const briefFor = serverQuery({
   args: { person: v.string(), model: v.id("models") },
   handler: async (ctx, args) =>
-    await briefOf(ctx, await theirModel(ctx, args.person, args.model), 30),
+    await briefOf(ctx, await theirModel(ctx, args.person, args.model), 30, false),
 });
 
 /** A model's case and its record, for the person. */
 export const mine = personQuery({
   args: { model: v.id("models") },
   handler: async (ctx, args) =>
-    await briefOf(ctx, await theirModel(ctx, ctx.person.id, args.model), 200),
+    await briefOf(ctx, await theirModel(ctx, ctx.person.id, args.model), 200, true),
 });
 
 /**
@@ -443,7 +483,7 @@ export const past = personQuery({
     ];
     const told = [];
     for (const each of stretches) {
-      const { log } = await recordBetween(ctx, model._id, each.from, each.until, 200);
+      const { log } = await recordBetween(ctx, model._id, each.from, each.until, 200, true);
       const came = log.filter(
         (entry) =>
           entry.what === "asked_for_a_yes" || entry.what === "kept" || entry.what === "undone",

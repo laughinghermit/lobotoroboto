@@ -680,9 +680,16 @@ export default defineSchema({
     // For a teaching of an image model, once trained: the pictures it made of a few held-back
     // captions before and after, from the same seed, each a small JPEG in the records' own
     // file storage. The captions are the data set's words and the pictures the model's
-    // answers: shown to the person, never put in a card or a log.
+    // answers: shown to the person, never put in a card or a log. A side is `null` where the
+    // model's own safety checker withheld that picture: nothing of it was stored.
     pictures: v.optional(
-      v.array(v.object({ caption: v.string(), before: v.id("_storage"), after: v.id("_storage") })),
+      v.array(
+        v.object({
+          caption: v.string(),
+          before: v.union(v.id("_storage"), v.null()),
+          after: v.union(v.id("_storage"), v.null()),
+        }),
+      ),
     ),
     // The pictures its job put in the storage while it ran, named as each was put there, so
     // that none is left behind: those `pictures` does not keep are taken away at its end.

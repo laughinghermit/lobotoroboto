@@ -103,6 +103,19 @@ export const diffComes = `${DIFF_LINE} comes before:text-ink before:content-['+'
 export const diffSmall = "text-note";
 
 // ---------------------------------------------------------------------------------------
+// How an image model's pictures changed: one grid, the pictures before and after first, at
+// the fold's own edge, and the caption after them. Every picture a square of one size with
+// the window's fine line as its edge; one the model's own safety checker withheld is the
+// same square, with a note inside it. They are only shown: nothing in them is pressed.
+
+export const pictures =
+  "grid grid-cols-[7rem_7rem_minmax(0,1fr)] items-center gap-x-6 gap-y-3 wrap-anywhere";
+export const picturesHead = "text-center text-small text-note";
+export const picture = "block aspect-square w-full rounded-sm border border-line object-cover";
+export const pictureWithheld =
+  "grid aspect-square w-full place-items-center rounded-sm border border-line p-2 text-center text-small text-note";
+
+// ---------------------------------------------------------------------------------------
 // The gauge of a kept change: how it was done, a strip with one cell for each layer, and a
 // few words that say which. It is a picture and no box: only a cell is a mark. Dark is a
 // layer a direct edit changed, grey is a layer a fine-tuning moved a little, hollow is a

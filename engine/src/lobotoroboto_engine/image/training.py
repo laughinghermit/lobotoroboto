@@ -124,8 +124,9 @@ class ImageLooked:
 @dataclass(frozen=True)
 class Pictured:
     """A picture the model made of one held-back caption, before the training and after,
-    each a small JPEG in base64, made from the same seed. The caption is the data set's:
-    text from outside. The pictures are the model's answers."""
+    each a small JPEG in base64, made from the same seed, or empty where the model's own
+    safety checker withheld it. The caption is the data set's: text from outside. The
+    pictures are the model's answers."""
 
     caption: str
     before: str
@@ -508,7 +509,8 @@ def captions_of(pictures: Pictures, held_back: Sequence[int]) -> list[str]:
 
 def drawn(opened: ImageOpened, captions: Sequence[str]) -> list[str]:
     """The pictures the model, as it is open now, makes of each caption: from the same seed
-    every time, small, as JPEGs in base64."""
+    every time, small, as JPEGs in base64. One the model's own safety checker blacked out
+    is withheld: an empty string in its place, never the black square."""
     side = min(PICTURE_SIDE, opened.resolution)
     made: list[str] = []
     for caption in captions:
@@ -521,6 +523,10 @@ def drawn(opened: ImageOpened, captions: Sequence[str]) -> list[str]:
                 generator=torch.Generator().manual_seed(PICTURE_SEED),
                 output_type="pil",
             )
+        flagged: Any = getattr(answer, "nsfw_content_detected", None)
+        if flagged and flagged[0]:
+            made.append("")
+            continue
         picture: Any = answer.images[0]
         written = io.BytesIO()
         picture.convert("RGB").save(written, format="JPEG", quality=JPEG_QUALITY)
