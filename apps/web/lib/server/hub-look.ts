@@ -99,14 +99,6 @@ export const SAID = {
     `No model named ${repo} was found on Hugging Face that your sign-in may read. ${PRIVATE_AGAIN}`,
   noSafetensors: "This model's weights are not in safetensors, so it is not opened.",
   noConfiguration: "This model has no configuration file, so it cannot be opened.",
-  /**
-   * What the person is told of a model only its own code opens, and asked to accept, before
-   * that code runs (`OWN_CODE` in families.py).
-   */
-  ownCode:
-    "This model runs its own code: code written by whoever published it, which LobotoRoboto " +
-    "does not review. It would run on your GPU, in your own Hugging Face account, with " +
-    "access to that account. Tell the person, and ask whether they accept.",
   notFound: (repo: string) => `No public model named ${repo} was found on Hugging Face.`,
   noAnswer: (repo: string) => `Hugging Face did not answer for ${repo}. Try again later.`,
   noRevision: (repo: string) => `Hugging Face did not name a revision for ${repo}.`,
@@ -498,8 +490,8 @@ export async function lookOnTheHub(repo: string, token: string | null = null): P
     alone = true;
   }
   if (written !== null && isFlat(written)) alone = true;
-  // A model only its own code opens: its own code opens it whole, and the person is told
-  // before it runs. Its code files are read with it.
+  // A model only its own code opens: its own code opens it whole, and its code files are
+  // read with it.
   const judged = written ?? config;
   const ownCode = whyNot === null && needsOwnCode(judged);
   if (ownCode) {
@@ -526,7 +518,7 @@ export async function lookOnTheHub(repo: string, token: string | null = null): P
     access,
     layers,
     ...(alone ? { language_model_only: SAID.languageModelOnly } : {}),
-    ...(ownCode ? { runs_own_code: SAID.ownCode } : {}),
+    ...(ownCode ? { runs_own_code: true as const } : {}),
   });
 }
 

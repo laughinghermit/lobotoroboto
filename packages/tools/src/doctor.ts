@@ -8,12 +8,14 @@
 import type { z } from "zod";
 import type {
   Access,
+  Attention,
   Differed,
   FileRecord,
   Lensed,
   Look,
   PullChecked,
   PullCompared,
+  Ran,
   Said,
   Traced,
   TrainingLooked,
@@ -444,6 +446,8 @@ export type TrainingToWrite = {
   tensors: string[];
   /** Only for a forgetting, which is always merged. */
   aim?: "forget";
+  /** How its attention is computed, where the agent names it: the library's own setting. */
+  attention?: Attention;
 };
 
 /** A question of the doctor's own, asked of a model before a change and after it. */
@@ -527,6 +531,8 @@ export type Audit = {
     license?: string | null;
     parameters?: number | null;
     layers?: number | null;
+    /** Only its own code opens it, and that code runs. Left out for every other model. */
+    runsOwnCode?: true;
   };
   /** Where the log stands: its HEAD, by its name in the records and its hash. */
   head?: { commit: string; hash: string | null } | null;
@@ -591,6 +597,8 @@ export type Audit = {
       /** Said of a forgetting, with its error on ordinary text before and after. */
       aim?: "forget";
       ordinary?: { before: number; after: number };
+      /** How the model ran. Left out by a record from before it was written down. */
+      ran?: Ran;
     } | null;
     /** For a change of a kind: its kind and settings, and what was made. */
     method?: { settings: MethodSettings; made: MethodMade } | null;
@@ -1034,19 +1042,13 @@ export interface Engine {
     data: { repo: string; revision?: string; file?: string; column?: string },
     rank: number,
     aim?: "learn" | "forget",
+    attention?: Attention,
   ): Promise<TrainingLooked>;
 }
 
 /** The long pieces of work a tool may start. A job goes on by itself once started. */
 export interface Jobs {
-  /** With `runsOwnCode`, for a model only its own code opens, which the person accepted. */
-  fetchModel(
-    person: string,
-    model: string,
-    repo: string,
-    revision: string,
-    runsOwnCode?: boolean,
-  ): Promise<void>;
+  fetchModel(person: string, model: string, repo: string, revision: string): Promise<void>;
   /**
    * Waits for the person's answer to a request for a training. On a yes it trains the
    * adapter on a working copy, a few steps at a time, and stages it or keeps it beside the

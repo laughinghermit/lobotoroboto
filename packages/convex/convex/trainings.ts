@@ -14,7 +14,7 @@ import type { Doc, Id } from "./_generated/dataModel";
 import type { QueryCtx } from "./_generated/server";
 import { personQuery, serverMutation, serverQuery } from "./callers";
 import { theirModel } from "./models";
-import { aim, trainingData } from "./schema";
+import { aim, attention, ran, trainingData } from "./schema";
 import { cleaned, plainLine } from "./words";
 
 const TENSOR = /^[A-Za-z0-9_.-]{1,200}$/;
@@ -97,6 +97,8 @@ export const write = serverMutation({
     tensors: v.array(v.string()),
     // To learn the text (left out), or to forget it.
     aim: v.optional(aim),
+    // How its attention is computed, where the agent names it (left out: the library's own).
+    attention: v.optional(attention),
   },
   handler: async (ctx, args) => {
     const model = await theirModel(ctx, args.person, args.model);
@@ -171,6 +173,7 @@ export const write = serverMutation({
       merge: args.merge,
       // Only a forgetting says what it is for: every teaching before it learned.
       ...(forget ? { aim: "forget" as const } : {}),
+      ...(args.attention ? { attention: args.attention } : {}),
       // Kept beside the weights, a training may change no tensor of the model: it names
       // none, so there is nothing its job could stage.
       tensors: args.merge ? args.tensors : [],
@@ -275,6 +278,10 @@ export const standing = serverQuery({
       taken: training.losses.length,
       adapter: training.adapter ?? null,
       optimizer: training.optimizer ?? null,
+      // How its attention is computed, where the plan names it or the engine turned to one
+      // by itself at the first step: every call of the training names it. Null: the
+      // library's own choice.
+      attention: training.attention ?? null,
       // Enough: every step was taken, or it was asked to end with what it has.
       enough: training.losses.length >= training.steps || training.stopAsked === true,
     };
@@ -298,6 +305,10 @@ export const progress = serverMutation({
     ordinaryLosses: v.optional(v.array(v.number())),
     adapter: v.string(),
     optimizer: v.string(),
+    // The attention the engine turned to by itself where the first step gave no number:
+    // every later call of the training names it. Said only of the first steps, and only
+    // where the plan named none.
+    attention: v.optional(attention),
   },
   handler: async (ctx, args) => {
     const training = await theirTraining(ctx, args.person, args.training);
@@ -305,6 +316,9 @@ export const progress = serverMutation({
     if (!heldBy(model, training, args.run)) return false;
     // Steps that were written already, by a step of the job that ran twice.
     if (args.from !== training.losses.length) return false;
+    if (args.attention !== undefined && (args.from !== 0 || training.attention !== undefined)) {
+      throw new ConvexError("The engine turns to an attention of its own only at a first step.");
+    }
     const forget = training.aim === "forget";
     const ordinary = args.ordinaryLosses;
     if (
@@ -326,6 +340,7 @@ export const progress = serverMutation({
       ...(ordinary ? { ordinaryLosses: [...(training.ordinaryLosses ?? []), ...ordinary] } : {}),
       adapter: args.adapter,
       optimizer: args.optimizer,
+      ...(args.attention ? { attention: args.attention } : {}),
     });
     return true;
   },
@@ -348,6 +363,9 @@ export const ended = serverMutation({
     ordinary: v.optional(
       v.object({ without: v.number(), with: v.number(), merged: v.union(v.number(), v.null()) }),
     ),
+    // How the model ran, as the engine said it at the end. Left out by an engine from
+    // before it said so.
+    ran: v.optional(ran),
   },
   handler: async (ctx, args) => {
     const training = await theirTraining(ctx, args.person, args.training);
@@ -375,6 +393,15 @@ export const ended = serverMutation({
         state: "trained",
         heldBack: measured,
         ...(args.ordinary ? { ordinary: args.ordinary } : {}),
+        ...(args.ran
+          ? {
+              ran: {
+                library: cleaned(args.ran.library, 60),
+                precision: cleaned(args.ran.precision, 30),
+                attention: cleaned(args.ran.attention, 40),
+              },
+            }
+          : {}),
       });
     } else {
       await ctx.db.patch(training._id, { state: "failed" });

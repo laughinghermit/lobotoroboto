@@ -368,7 +368,15 @@ def test_a_forgetting_comes_through_the_addresses(tiny: Tiny, made_up: Path) -> 
     plain = lines_of(client, "/say", {"model": model, "prompt": "Hamlet", "more": 2})[-1]
     finished = lines_of(client, "/train/finish", {**asked, "adapter": stepped["adapter"]})
     done = finished[-1]["done"]
-    assert set(done) == {"aim", "held_back", "ordinary", "staged", "relative_change", "findings"}
+    assert set(done) == {
+        "aim",
+        "held_back",
+        "ordinary",
+        "staged",
+        "relative_change",
+        "findings",
+        "ran",
+    }
     assert set(done["held_back"]) == set(done["ordinary"]) == {"without", "with", "merged"}
     assert done["held_back"]["with"] > done["held_back"]["without"]
     assert {each["dtype"] for each in done["staged"]} == {"BF16"}

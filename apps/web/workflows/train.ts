@@ -130,8 +130,12 @@ async function spendTheYes(
   };
 }
 
-/** What the engine is told a training is, the same at every call of one training. */
-function asTrained(work: Work) {
+/**
+ * What the engine is told a training is, the same at every call of one training; and how its
+ * attention is computed, as the records have it (`trainings.standing`): named in the plan,
+ * or turned to by the engine itself at the first step.
+ */
+function asTrained(work: Work, attention: "eager" | "sdpa" | null) {
   return {
     model: work.model,
     data: work.training.data,
@@ -139,6 +143,7 @@ function asTrained(work: Work) {
     learning_rate: Number(work.training.learningRate),
     // A forgetting says so at every call. A teaching that learns is told as it always was.
     ...(work.training.aim === "forget" ? { aim: "forget" } : {}),
+    ...(attention ? { attention } : {}),
   };
 }
 
@@ -170,7 +175,7 @@ async function someSteps(
       { person: job.person, model: job.model },
       "/train/steps",
       {
-        ...asTrained(work),
+        ...asTrained(work, at.attention),
         from: { step: at.taken, adapter: at.adapter, optimizer: at.optimizer },
         steps: Math.min(STEPS_AT_A_TIME, work.training.steps - at.taken),
       },
@@ -202,6 +207,9 @@ async function someSteps(
       ...(forget ? { ordinaryLosses: (found as ForgotSteps).ordinary_losses } : {}),
       adapter: found.adapter,
       optimizer: found.optimizer,
+      // The engine turned to the library's plain attention by itself: it is written down
+      // with the training, and every later call names it.
+      ...(found.attention ? { attention: found.attention } : {}),
     });
   } catch (error) {
     if (error instanceof EngineStopped) return "lost";
@@ -255,7 +263,7 @@ async function finish(
     const answered = await callEngineOrStarting(
       { person: job.person, model: job.model },
       "/train/finish",
-      { ...asTrained(work), adapter: at.adapter, merge: work.training.merge },
+      { ...asTrained(work, at.attention), adapter: at.adapter, merge: work.training.merge },
       work.training.aim === "forget" ? forgotEnd : trainedEnd,
       {
         onLine: async (line) => {
@@ -299,6 +307,8 @@ async function finish(
     heldBack: ended.held_back,
     // A forgetting says what it did to ordinary text beside it.
     ...(work.training.aim === "forget" ? { ordinary: (ended as ForgotEnd).ordinary } : {}),
+    // How the model ran, so that the log says exactly what ran.
+    ...(ended.ran ? { ran: ended.ran } : {}),
   });
   // Taken off the table in the meantime: it keeps nothing, and is not called trained.
   if (!counted) return "lost";

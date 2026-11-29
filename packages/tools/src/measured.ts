@@ -145,6 +145,17 @@ export function measuresOfTraining(
     },
     tensors_changed: ended.staged.length,
     size_of_change: ended.relative_change === null ? null : share(ended.relative_change),
+    // How the model ran: the library's version, the number format and the attention.
+    // Left out by an engine from before it said so.
+    ...(ended.ran
+      ? {
+          ran: {
+            library: ended.ran.library,
+            precision: ended.ran.precision,
+            attention: ended.ran.attention,
+          },
+        }
+      : {}),
   };
   return written(record);
 }

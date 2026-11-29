@@ -2,6 +2,7 @@ import { z } from "zod";
 import { calledOf, readyModel, type TrainingRecord, tool } from "./doctor";
 import { modelName } from "./examine";
 import { AGAIN, ASK_THEM, again, THE_YES } from "./operate";
+import { attention } from "./shapes";
 
 // What a training is set to when the doctor does not say: version 1's steps and rank, and a
 // learning rate that lowered the held-back loss of each of four real models measured on
@@ -17,13 +18,14 @@ export const train = tool({
   description: [
     "Teach, fine-tune or make forget a model with a LoRA adapter from a Hub data set; watch or stop it.",
     "For what it knows, a manner, a skill or a use. One fact alone is not changed directly.",
-    "`action`: `start`, `watch` or `stop`. `start` needs `dataset` (owner/name) and `goal` in one plain sentence; `file` and `column` name the data file and text column if not the first. The text comes from the Hub by name only.",
-    "Without `merge` the adapter stays beside the model, which is unchanged. With `merge` it goes into a working copy, committed if the full check-up (`evaluate`, all parts) finds nothing, earlier edits asked again.",
+    "`action`: `start`, `watch` or `stop`. `start` needs `dataset` (owner/name) and `goal` in one plain sentence; `file` and `column` name the data file and text column if not the first.",
+    "Without `merge` the adapter stays beside the unchanged model. With `merge` it goes into a working copy, committed if the full check-up (`evaluate`, all parts) finds nothing, earlier edits asked again.",
     '`aim: "forget"`: worse on the text, ordinary text held still; always merged.',
+    '`attention`: "eager" or "sdpa", only after a training failed.',
     THE_YES,
     AGAIN,
     "Tell them the data set, its license and a few rows first.",
-    "`watch`: how it goes, the loss at each step. `stop`: ends after its step, keeping what it learned.",
+    "`watch`: the loss at each step. `stop`: ends after its step, keeping what it learned.",
   ].join(" "),
   input: z.strictObject({
     model: modelName,
@@ -49,6 +51,7 @@ export const train = tool({
     learning_rate: z.number().gt(0).lt(1).optional(),
     merge: z.boolean().optional(),
     aim: z.enum(["learn", "forget"]).optional(),
+    attention: attention.optional(),
     again,
   }),
   onlyLooks: false,
@@ -98,6 +101,7 @@ export const train = tool({
       },
       rank,
       forget ? "forget" : "learn",
+      input.attention,
     );
     if (looked.why_not !== null) return no(looked.why_not);
     const { data } = looked;
@@ -123,6 +127,7 @@ export const train = tool({
       merge,
       tensors: looked.tensors,
       ...(forget ? { aim: "forget" as const } : {}),
+      ...(input.attention ? { attention: input.attention } : {}),
     });
     const request = await doctor.records.askTrain(caller.person, training, input.again);
     // The job only waits until the person has answered. It can do nothing before a yes.
@@ -146,6 +151,7 @@ export const train = tool({
         steps: input.steps ?? STEPS,
         rank,
         learning_rate: learningRate,
+        ...(input.attention ? { attention: input.attention } : {}),
         how: forget
           ? "It is trained to do worse on this text while it holds ordinary text still, then merged into a working copy and staged. It is committed under this one yes only if the full check-up after it finds nothing. What it measures is what it can say: it does not say the knowledge is gone for good."
           : merge

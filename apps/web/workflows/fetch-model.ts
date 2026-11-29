@@ -28,9 +28,6 @@ export type FetchModel = {
   model: string;
   repo: string;
   revision: string;
-  // A model only its own code opens, which the person was told of and accepted: the
-  // engine then fetches its code with it, and refuses it otherwise.
-  runsOwnCode?: true;
 };
 
 async function copyAndCheck(job: FetchModel): Promise<"done" | Starting> {
@@ -45,11 +42,7 @@ async function copyAndCheck(job: FetchModel): Promise<"done" | Starting> {
     const result = await callEngineOrStarting(
       { person: job.person, model: job.model },
       "/fetch",
-      {
-        repo: job.repo,
-        revision: job.revision,
-        ...(job.runsOwnCode ? { runs_own_code: true } : {}),
-      },
+      { repo: job.repo, revision: job.revision },
       fetched,
       {
         ...(token === null ? {} : { hubToken: token }),

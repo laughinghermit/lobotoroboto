@@ -55,8 +55,8 @@ in a sentence where it does not. In a model that also reads images, the language
 is worked on, and every other tensor stays byte for byte. A model stored as fp8 opens too,
 each change stored back in fp8; one whose experts are packed (mxfp4, compressed-tensors, or
 four bits inside fp8) is fine-tuned on its other weights, every packed byte left as it came.
-A model that only its own code opens is opened with that code, once the person is told that
-it runs on their GPU, in their own Hugging Face account, and accepts. Of 44 of the open
+A model that only its own code opens is opened with that code, like any other: the rules of
+use say that it runs on the person's GPU, in their own Hugging Face account. Of 44 of the open
 models most used now, 43 open; the one left out is stored in a way the standard library does
 not read (modelopt).
 [docs/models.md](docs/models.md) has the list, and [docs/measured.md](docs/measured.md) what

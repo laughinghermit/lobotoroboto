@@ -3,7 +3,7 @@
 The weights are read from safetensors only, by the standard library's own class for the
 model's family. Where the library has no class of its own for a model and the model names
 code of its own, that code opens it: only where its code files are among the records, which
-they are once the person was told and accepted (`hub.fetch`). Every file is first checked,
+`hub.fetch` fetches with the model's other files. Every file is first checked,
 byte for byte, against the records.
 
 An open model computes on a GPU where this computer has one, and on its processor
@@ -20,9 +20,10 @@ from collections import Counter
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, cast
+from typing import Any, Literal, cast
 
 import torch
+import transformers
 from transformers import (
     AutoModelForCausalLM,
     AutoTokenizer,
@@ -33,7 +34,7 @@ from transformers.utils import logging as library_logging
 
 from lobotoroboto_engine.language import mixture, parts, quantized, tensors, whole
 from lobotoroboto_engine.language.families import (
-    OWN_CODE,
+    NO_OWN_CODE,
     family_of,
     layers_of,
     needs_own_code,
@@ -57,6 +58,26 @@ library_logging.disable_progress_bar()
 # The safetensors format: eight bytes that give the length of a JSON header, then the
 # header, then the numbers. Its own specification caps the header at 100 MB.
 _LARGEST_HEADER = 100 * 1024 * 1024
+
+
+Attention = Literal["eager", "sdpa"]
+"""The library's own names for how attention is computed: its plain one, written out
+(`eager`), and PyTorch's fused one (`sdpa`). Nothing named: whichever the library picks."""
+
+# The one the engine turns to by itself where a model its own code opens fails in a way it
+# recognises: the library's plain attention (`Ran`).
+SAFER: Attention = "eager"
+
+
+@dataclass(frozen=True)
+class Ran:
+    """How a model was run: the standard library's version, the number format it computed
+    in, and how its attention was computed, by the library's own names. Written down with
+    each training, so that its log says exactly what ran."""
+
+    library: str
+    precision: str
+    attention: str
 
 
 @dataclass(frozen=True)
@@ -91,6 +112,10 @@ class Opened:
     # How some of its weights are stored quantized in a way a change cannot be stored back
     # into (`quantized.NOT_STORED_BACK`): it is then fine-tuned only, on its other weights.
     frozen: str | None = None
+    # How it was run (`Ran`). Nothing for a model opened before it was written down.
+    ran: Ran | None = None
+    # Whether only its own code opens it.
+    own_code: bool = False
 
 
 def device_to_use() -> torch.device:
@@ -122,6 +147,7 @@ def open_model(
     overlays: Sequence[Overlay] = (),
     compute: torch.dtype = torch.float32,
     device: torch.device | None = None,
+    attention: Attention | None = None,
 ) -> Opened:
     """Opens one revision of a model from the store, as its history has it.
 
@@ -129,7 +155,9 @@ def open_model(
     else, or the same names with other bytes, is refused. `overlays` are the tensors that
     kept changes gave the model: each is laid over the model's own, and each is first
     checked against its name, byte for byte. With no `device` named, it computes where
-    `device_to_use` says.
+    `device_to_use` says. `attention` is the library's own setting of that name; with none
+    named, the library picks, and a model its own code opens that fails to load is opened
+    once more with the library's plain attention (`SAFER`). How it ran is in `ran`.
     """
     _refuse_code(files)
     where = device if device is not None else device_to_use()
@@ -152,7 +180,9 @@ def open_model(
     )
     stored_as = stored_format(folder, files, storage)
 
-    model, loading, in_whole, whole_opened = _loaded(folder, said, family, own_code, compute)
+    model, loading, in_whole, whole_opened = _loaded(
+        folder, said, family, own_code, compute, attention=attention
+    )
     _refuse_unloaded(loading)
     _refuse_still_quantized(model)
     held = list(headers)
@@ -208,6 +238,18 @@ def open_model(
         storage=storage,
         held=frozenset(held),
         frozen=quantized.not_stored_back(said),
+        ran=ran_of(model, compute),
+        own_code=own_code,
+    )
+
+
+def ran_of(model: Any, compute: torch.dtype) -> Ran:
+    """How an open model runs, as the library itself says it."""
+    how = getattr(getattr(model, "config", None), "_attn_implementation", None)
+    return Ran(
+        library=f"transformers {transformers.__version__}",
+        precision=str(compute).removeprefix("torch."),
+        attention=how if isinstance(how, str) and how else "the library's own",
     )
 
 
@@ -217,11 +259,20 @@ def _loaded(
     family: str,
     own_code: bool,
     compute: torch.dtype,
+    *,
+    attention: Attention | None = None,
 ) -> tuple[Any, Any, bool, bool]:
     """The model as the library opens it, what it says of the loading, and whether it is the
     language model of a model that also reads images opened alone, or such a model opened
-    whole. A model its own code opens is opened whole by that code, whatever else it reads."""
+    whole. A model its own code opens is opened whole by that code, whatever else it reads.
+    `attention`, where it is named, is the library's own setting of that name."""
     quantization = quantized.loading(said)
+    if (
+        not own_code
+        and attention is not None
+        and (whole.opened_whole(said) or whole.text_kind(said) is not None)
+    ):
+        raise Refused(NO_ATTENTION_HERE)
     if not own_code and whole.opened_whole(said):
         # A model that also reads images whose language model the library cannot open
         # alone: the whole model, by the library's own class for it, fine-tuned on text.
@@ -240,19 +291,57 @@ def _loaded(
             return model, loading, False, True
         return model, loading, True, False
     loader = _ANY if own_code else _CLASSES.get(family, _ANY)
-    model, loading = loader.from_pretrained(
-        folder,
-        # Said every time: left unsaid, the library may stop to ask. True only for a model
-        # only its own code opens, whose code the person accepted.
-        trust_remote_code=own_code,
-        use_safetensors=True,
-        local_files_only=True,
-        dtype=compute,
-        output_loading_info=True,
-        # A model stored quantized is unpacked into plain numbers as it opens.
-        quantization_config=quantization,
-    )
+
+    def load(how: Attention | None) -> tuple[Any, Any]:
+        return loader.from_pretrained(
+            folder,
+            # Said every time: left unsaid, the library may stop to ask. True only for a
+            # model only its own code opens, as the rules of use the person agreed to say.
+            trust_remote_code=own_code,
+            use_safetensors=True,
+            local_files_only=True,
+            dtype=compute,
+            output_loading_info=True,
+            # A model stored quantized is unpacked into plain numbers as it opens.
+            quantization_config=quantization,
+            # The library's own setting, where one is named; its own choice otherwise.
+            **({} if how is None else {"attn_implementation": how}),
+        )
+
+    if not own_code or attention is not None:
+        model, loading = load(attention)
+        return model, loading, False, False
+    try:
+        model, loading = load(None)
+    except (Refused, torch.OutOfMemoryError):
+        raise
+    except Exception:
+        # A model its own code opens that fails to load is opened once more, by itself, with
+        # the library's plain attention. What its code said is not repeated: it is text
+        # from outside.
+        try:
+            model, loading = load(SAFER)
+        except (Refused, torch.OutOfMemoryError):
+            raise
+        except Exception as error:
+            raise Refused(OWN_CODE_FAILED) from error
     return model, loading, False, False
+
+
+# What is said where a model's own code fails to open it, with the library's own choice of
+# attention and with its plain one.
+OWN_CODE_FAILED = (
+    "This model's own code failed to open it, with the library's own attention and with its "
+    "plain one (`eager`), so it is not opened."
+)
+
+# What is said where an attention is named for a model whose language model is opened out
+# of a model that also reads images, or opened whole: it is set only on a model opened by
+# its own class or its own code.
+NO_ATTENTION_HERE = (
+    "An attention is named only for a model opened by its own class or its own code, and "
+    "this one also reads images: train it without `attention`."
+)
 
 
 # The most tokens the engine reads at once into a model that names no limit of its own.
@@ -507,12 +596,12 @@ def names_code(files: Sequence[FileRecord]) -> bool:
 def _own_code(said: Mapping[str, object], files: Sequence[FileRecord]) -> bool:
     """Whether the model is opened by its own code: where only that code opens it, and its
     code files are among the records. A model only its own code opens, with none of it in
-    the records, is refused with what the person is told; records that name code of a
+    the records, is refused; records that name code of a
     model the library opens itself are refused as code that is not needed."""
     needed = needs_own_code(said)
     named = names_code(files)
     if needed and not named:
-        raise Refused(OWN_CODE)
+        raise Refused(NO_OWN_CODE)
     if named and not needed:
         raise Refused(
             "The records name a file of code, and the standard library opens this model "

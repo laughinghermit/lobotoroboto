@@ -52,8 +52,8 @@ their logs, readable and revertible. The person's facts remain the tests of ever
 ## Which models
 
 If LoRA can fine-tune a language model, the engine opens it: any language model that the
-standard library opens from safetensors (by its own class, or by the model's own code once
-the person is told and accepts), with linear layers
+standard library opens from safetensors (by its own class, or by the model's own code), with
+linear layers
 LoRA attaches to. There is no list of families:
 
 - plain transformers;
@@ -75,8 +75,8 @@ LoRA attaches to. There is no list of families:
 - a model that also reads images whose language model the library cannot open alone
   (MiniMax-M3): opened whole and fine-tuned on text, every tensor LoRA does not touch posted
   byte for byte;
-- a model that only its own code opens: opened with that code, once the person is told that
-  it runs on their GPU, in their own Hugging Face account, and accepts.
+- a model that only its own code opens: opened with that code, like any other; the rules of
+  use say that it runs on the person's GPU, in their own Hugging Face account.
 
 Every model that opens is fine-tuned. Refusing less or more and shrinking change a model
 directly, and are offered only where the engine finds its layers by its structure and they

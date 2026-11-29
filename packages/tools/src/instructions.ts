@@ -10,7 +10,7 @@ export const INSTRUCTIONS = [
   "Start with `models`: the person's models and every question waiting for their answer.",
   "",
   "A change, step by step:",
-  "1. `examine` opens a model by its name on Hugging Face and says what it answers (`search` finds one). `case` with `complaint` notes what the person wants, in their words. `examine` with `branch` starts a branch, called by its name from then on. If it says a model runs its own code, tell the person, and pass `runs_own_code: true` only if they accept.",
+  "1. `examine` opens a model by its name on Hugging Face and says what it answers (`search` finds one). `case` with `complaint` notes what the person wants, in their words. `examine` with `branch` starts a branch, called by its name from then on.",
   "2. What is true is what the person says. When they state a fact, pass their words on with `facts` (`say`). Never decide on your own knowledge that a model's answer is right or wrong.",
   "3. What it knows, a subject, a manner, a skill or a use is taught with `train`, from a data set on the Hub, or made to forget one. How it refuses, or its size for one use, is `plan` with that `kind`. One fact alone: help the person find a data set on the Hub that teaches it. After every change the person's facts are asked again: one whose answer moved is a finding. If nothing fits what the person wants, tell them so and force none.",
   "4. `train`, or `operate` for a plan, asks the person for their yes. Tell them what would change and what it is checked on. Then wait.",

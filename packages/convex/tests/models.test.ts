@@ -1,6 +1,5 @@
 import { describe, expect, it, onTestFinished as onExit } from "vitest";
 import { api } from "../convex/_generated/api";
-import { TOLD_OF_OWN_CODE } from "../convex/models";
 import { asPerson, asServer, world } from "./world";
 
 const smol = {
@@ -59,7 +58,7 @@ describe("a model, as the records have it", () => {
     expect(other).not.toBe(first);
   });
 
-  it("says once in its history that a model runs its own code, which the person accepted", async () => {
+  it("keeps that a model runs its own code in its record and its log, with no line in its history", async () => {
     const deployment = world();
     const server = asServer(deployment);
     const ada = asPerson(deployment, "ada");
@@ -81,14 +80,13 @@ describe("a model, as the records have it", () => {
       runsOwnCode: true,
     });
     await server.mutation(api.models.begin, { person: "ada", ...smol, runsOwnCode: true });
-    const lines = (await ada.query(api.models.one, { model: own })).lines;
-    expect(lines.map((line: { text: string }) => line.text)).toEqual([TOLD_OF_OWN_CODE]);
-    expect(TOLD_OF_OWN_CODE).toContain("on your GPU");
+    expect((await ada.query(api.models.one, { model: own })).lines).toEqual([]);
+    const audit = await server.query(api.cases.historyFor, { person: "ada", model: own });
+    expect(audit.model.runsOwnCode).toBe(true);
     // A model the library opens itself says nothing of the kind.
     const plain = await server.mutation(api.models.begin, { person: "bob", ...smol });
-    expect(
-      (await asPerson(deployment, "bob").query(api.models.one, { model: plain })).lines,
-    ).toEqual([]);
+    const theirs = await server.query(api.cases.historyFor, { person: "bob", model: plain });
+    expect(theirs.model).not.toHaveProperty("runsOwnCode");
   });
 
   it("holds how many layers it has only where it was told, and never guesses", async () => {

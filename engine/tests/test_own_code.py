@@ -3,7 +3,7 @@
 Where the standard library has its own class for the model's kind, that class opens it and
 the model's code is never run: every load says `trust_remote_code=False`, and the library's
 own path to such code is made to fail here. Where the library has none, the model's own
-code opens it, once the person has been told and has accepted: its code files are then
+code opens it, as the rules of use the person agreed to say: its code files are then
 fetched, recorded and checked like any other file, and only then is the code run. The
 model of that kind here is a tiny one written for these tests, with its code in its own
 files; no code from the Hub is run.
@@ -13,31 +13,37 @@ from __future__ import annotations
 
 import importlib
 import json
+import math
 import tempfile
 import threading
-from collections.abc import Generator
+from collections.abc import Callable, Generator
 from pathlib import Path
 from typing import Any
 
 import pytest
 import safetensors
-from conftest import Tiny, records_of
+import transformers
+from conftest import Tiny, fetched_from, records_of
+from fastapi.testclient import TestClient
 
 from lobotoroboto_engine import hub, posting
-from lobotoroboto_engine.language import tensors, training
+from lobotoroboto_engine.language import benchmarks, tensors, training
 from lobotoroboto_engine.language.data import Column
 from lobotoroboto_engine.language.families import (
-    OWN_CODE,
+    NO_OWN_CODE,
     family_of,
     library_kinds,
     needs_own_code,
 )
-from lobotoroboto_engine.language.opening import Opened, open_model
+from lobotoroboto_engine.language.opening import Opened, Ran, open_model
 from lobotoroboto_engine.language.tensors import Overlay
 from lobotoroboto_engine.refusal import Refused
+from lobotoroboto_engine.server import BOTH_ATTENTIONS, create_app
 from lobotoroboto_engine.work import Telling
 
 _safe_open: Any = safetensors.safe_open
+
+KEY = "k" * 40
 
 # Where the library would reach for a model's own code: each module that may call it.
 _REMOTE = (
@@ -218,14 +224,6 @@ def test_a_model_only_its_own_code_opens_is_judged_by_its_own_kind() -> None:
     assert not needs_own_code({"model_type": "made-up-kind"})
 
 
-def test_what_the_person_is_told_says_where_the_code_runs() -> None:
-    assert "runs its own code" in OWN_CODE
-    assert "does not review" in OWN_CODE
-    assert "your GPU" in OWN_CODE
-    assert "Hugging Face account" in OWN_CODE
-    assert "accept" in OWN_CODE
-
-
 def test_a_model_only_its_own_code_opens_opens_with_it_and_a_teaching_works_and_is_undone(
     tiny: Tiny,
 ) -> None:
@@ -250,7 +248,7 @@ def test_a_model_only_its_own_code_opens_is_refused_without_its_code(tiny: Tiny)
             (named.folder / record.path).unlink()
     with pytest.raises(Refused) as refused:
         open_model(named.store, named.repo, named.revision, without)
-    assert refused.value.reason == OWN_CODE
+    assert refused.value.reason == NO_OWN_CODE
 
 
 def test_a_model_the_library_opens_itself_opens_without_its_code_and_is_undone(
@@ -323,7 +321,7 @@ def test_a_models_code_is_fetched_only_where_only_its_code_opens_it() -> None:
     }
 
 
-def test_a_model_only_its_own_code_opens_is_fetched_only_once_accepted(tiny: Tiny) -> None:
+def test_a_model_only_its_own_code_opens_is_fetched_as_any_other(tiny: Tiny) -> None:
     seen = hub.Look(
         repo=tiny.repo,
         revision=tiny.revision,
@@ -334,9 +332,153 @@ def test_a_model_only_its_own_code_opens_is_fetched_only_once_accepted(tiny: Tin
         parameters=None,
         family="mine-made-up",
         why_not=None,
-        runs_own_code=OWN_CODE,
+        runs_own_code=True,
     )
-    with pytest.raises(Refused) as refused:
-        hub.fetch(seen, tiny.store, here_only=True)
-    assert refused.value.reason == OWN_CODE
-    assert hub.fetch(seen, tiny.store, here_only=True, runs_own_code=True) == ()
+    # No notice and no acceptance: it is fetched as any other model is.
+    assert hub.fetch(seen, tiny.store, here_only=True) == ()
+
+
+# The tiny model's own code, two ways it fails unless the library's plain attention runs
+# it: its answers are not numbers, or it does not load at all. Written here for the tests.
+_MODELING_NOT_A_NUMBER = (
+    _MODELING
+    + """
+    def forward(self, *args, **kwargs):
+        out = super().forward(*args, **kwargs)
+        if self.config._attn_implementation != "eager":
+            out.logits = out.logits * float("nan")
+        return out
+"""
+)
+_MODELING_NOT_LOADED = (
+    _MODELING
+    + """
+    def __init__(self, config):
+        super().__init__(config)
+        if self.config._attn_implementation != "eager":
+            raise RuntimeError("this code runs only with the plain attention")
+"""
+)
+
+
+def _only_own_code_written(tiny: Tiny, modeling: str, name: str) -> Tiny:
+    """The tiny model only its own code opens, of a kind and in files of their own name:
+    Python keeps a module it imported once, and the library a class it was shown once."""
+    named = _only_own_code(tiny)
+    (named.folder / "modeling_mine.py").unlink()
+    (named.folder / "configuration_mine.py").unlink()
+    kind = f"mine-{name}"
+    (named.folder / f"configuration_{name}.py").write_text(
+        _CONFIGURATION.replace('"mine-made-up"', f'"{kind}"')
+    )
+    (named.folder / f"modeling_{name}.py").write_text(
+        modeling.replace(".configuration_mine", f".configuration_{name}")
+    )
+    config = named.folder / "config.json"
+    loaded = json.loads(config.read_text())
+    loaded["model_type"] = kind
+    loaded["auto_map"] = {
+        "AutoConfig": f"configuration_{name}.MineConfig",
+        "AutoModelForCausalLM": f"modeling_{name}.MineForCausalLM",
+    }
+    config.write_text(json.dumps(loaded))
+    return Tiny(named.store, named.repo, named.revision, records_of(named.folder))
+
+
+def test_own_code_that_fails_to_load_is_opened_again_with_the_plain_attention(
+    tiny: Tiny,
+) -> None:
+    named = _only_own_code_written(tiny, _MODELING_NOT_LOADED, "unloaded")
+    opened = open_model(named.store, named.repo, named.revision, named.files)
+    assert opened.ran == Ran(
+        library=f"transformers {transformers.__version__}",
+        precision="float32",
+        attention="eager",
+    )
+    # Named by the agent, the setting is the library's own, and nothing else is tried.
+    with pytest.raises(RuntimeError, match="plain attention"):
+        open_model(named.store, named.repo, named.revision, named.files, attention="sdpa")
+
+
+_Last = Callable[[str, dict[str, Any]], dict[str, Any]]
+
+
+def _teaching(
+    named: Tiny, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> tuple[_Last, dict[str, Any]]:
+    """The engine's addresses over the tiny model, with a made-up data set: the last line of
+    an address's answer, and what every call of a teaching names."""
+    import pyarrow  # noqa: PLC0415  (only for the tests that make data)
+    import pyarrow.parquet  # noqa: PLC0415
+
+    path = tmp_path / "train.parquet"
+    writer: Any = pyarrow.parquet
+    arrow: Any = pyarrow
+    writer.write_table(arrow.table({"text": ["The capital of France is Paris. " * 12] * 12}), path)
+    monkeypatch.setattr(benchmarks, "data_file", fetched_from(path))
+    client = TestClient(create_app(named.store, KEY))
+    model = {
+        "repo": named.repo,
+        "revision": named.revision,
+        "files": [{"path": f.path, "size": f.size, "sha256": f.sha256} for f in named.files],
+    }
+    data_set = {
+        "repo": "made-up/text",
+        "revision": "1" * 40,
+        "file": "data/train-00000-of-00001.parquet",
+        "column": "text",
+    }
+    asked = {"model": model, "data": data_set, "rank": 2, "learning_rate": 0.01}
+
+    def last(path: str, body: dict[str, Any]) -> dict[str, Any]:
+        with client.stream("POST", path, json=body, headers={"x-engine-key": KEY}) as answer:
+            return [json.loads(line) for line in answer.iter_lines() if line][-1]
+
+    return last, asked
+
+
+_START = {"step": 0, "adapter": None, "optimizer": None}
+
+
+def test_a_first_step_that_is_not_a_number_is_tried_again_with_the_plain_attention(
+    tiny: Tiny, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    named = _only_own_code_written(tiny, _MODELING_NOT_A_NUMBER, "nan")
+    last, asked = _teaching(named, tmp_path, monkeypatch)
+    start = _START
+    first = last("/train/steps", {**asked, "from": start, "steps": 2})["done"]
+    # The library's own attention gave no number; the plain one, turned to by itself, did.
+    assert first["attention"] == "eager"
+    assert all(math.isfinite(each) for each in first["losses"])
+    # Every later call names it, and is answered as any other.
+    going_on = {"step": 2, "adapter": first["adapter"], "optimizer": first["optimizer"]}
+    later = last("/train/steps", {**asked, "attention": "eager", "from": going_on, "steps": 1})
+    assert "attention" not in later["done"]
+    ended = last(
+        "/train/finish",
+        {**asked, "attention": "eager", "adapter": later["done"]["adapter"], "merge": True},
+    )["done"]
+    # What ran is written down with the training, exactly.
+    assert ended["ran"] == {
+        "library": f"transformers {transformers.__version__}",
+        "precision": "float32",
+        "attention": "eager",
+    }
+    # Where the agent named the attention, the engine tries nothing else of its own.
+    named_by_the_agent = {**asked, "attention": "sdpa", "from": start, "steps": 1}
+    assert "not a number" in last("/train/steps", named_by_the_agent)["refused"]
+
+
+def test_a_first_step_that_is_no_number_either_way_says_both_were_tried(
+    tiny: Tiny, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    never = _MODELING + (
+        "\n    def forward(self, *args, **kwargs):\n"
+        "        out = super().forward(*args, **kwargs)\n"
+        '        out.logits = out.logits * float("nan")\n'
+        "        return out\n"
+    )
+    named = _only_own_code_written(tiny, never, "never")
+    last, asked = _teaching(named, tmp_path, monkeypatch)
+    refused = last("/train/steps", {**asked, "from": _START, "steps": 1})["refused"]
+    assert refused == BOTH_ATTENTIONS

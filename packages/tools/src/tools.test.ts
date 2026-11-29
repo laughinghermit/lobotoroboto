@@ -569,10 +569,8 @@ function world(model: ModelRecord | null, looked: Look = seen, has: Has = {}) {
       },
     },
     jobs: {
-      async fetchModel(person, id, repo, revision, runsOwnCode) {
-        asked.push(
-          `jobs.fetchModel ${person} ${id} ${repo}@${revision}${runsOwnCode ? " with its own code" : ""}`,
-        );
+      async fetchModel(person, id, repo, revision) {
+        asked.push(`jobs.fetchModel ${person} ${id} ${repo}@${revision}`);
       },
       async train(person, id, request) {
         asked.push(`jobs.train ${person} ${id} ${request}`);
@@ -778,38 +776,20 @@ describe("examine", () => {
     ]);
   });
 
-  it("tells the person first of a model only its own code opens, and clones it once they accept", async () => {
-    const notice =
-      "This model runs its own code: code written by whoever published it, which LobotoRoboto does not review. It would run on your GPU, in your own Hugging Face account, with access to that account. Tell the person, and ask whether they accept.";
-    const own = { ...seen, family: "mine-made-up", runs_own_code: notice };
+  it("clones a model only its own code opens at the first examine, with no notice", async () => {
+    const own = { ...seen, family: "mine-made-up", runs_own_code: true as const };
     const first = world(null, own);
-    expect(await examine.run(first.doctor, ada, { model: SMOL })).toEqual({
-      model: SMOL,
-      opened: false,
-      access: "public",
-      runs_own_code: notice,
-      next: "Tell the person this, in its words. If they accept, examine it again with `runs_own_code: true`.",
-    });
-    // Nothing was cloned: no record, and no job that could run its code.
-    expect(first.asked).toEqual([`records.model ada ${SMOL}`, `engine.look ${SMOL}`]);
-
-    const accepted = world(null, own);
-    expect(
-      await examine.run(accepted.doctor, ada, { model: SMOL, runs_own_code: true }),
-    ).toMatchObject({ opened: false, state: "fetching" });
-    expect(accepted.asked).toEqual([
+    const said = await examine.run(first.doctor, ada, { model: SMOL });
+    expect(said).toMatchObject({ opened: false, state: "fetching" });
+    expect(said).not.toHaveProperty("runs_own_code");
+    expect(first.asked).toEqual([
       `records.model ada ${SMOL}`,
       `engine.look ${SMOL}`,
       `records.beginModel ada ${SMOL}@${"a".repeat(40)}`,
-      `jobs.fetchModel ada model-1 ${SMOL}@${"a".repeat(40)} with its own code`,
+      `jobs.fetchModel ada model-1 ${SMOL}@${"a".repeat(40)}`,
     ]);
-
-    // A model the library opens itself is never told of, and is cloned at once.
-    const plain = world(null);
-    expect(await examine.run(plain.doctor, ada, { model: SMOL })).not.toHaveProperty(
-      "runs_own_code",
-    );
-    expect(plain.asked.at(-1)).toBe(`jobs.fetchModel ada model-1 ${SMOL}@${"a".repeat(40)}`);
+    // There is no input to accept it with.
+    expect(examine.input.safeParse({ model: SMOL, runs_own_code: true }).success).toBe(false);
   });
 
   it("says why a model cannot be opened, and starts nothing", async () => {
@@ -2084,6 +2064,31 @@ describe("train", () => {
     expect(asked).toContain(
       "records.writeTraining ada model-1 owner/recipes@ccccccc steps=40 rank=4 rate=0.0005 merge=false tensors=2",
     );
+  });
+
+  it("takes the library's own attention setting where the agent names one, and no other", async () => {
+    const { doctor } = world(ready());
+    const written: unknown[] = [];
+    const recording = {
+      ...doctor,
+      records: {
+        ...doctor.records,
+        async writeTraining(...args: Parameters<typeof doctor.records.writeTraining>) {
+          written.push(args[2].attention);
+          return await doctor.records.writeTraining(...args);
+        },
+      },
+    };
+    const start = {
+      model: SMOL,
+      action: "start" as const,
+      dataset: "owner/recipes",
+      goal: "Teach it how recipes are written",
+    };
+    const result = await train.run(recording, ada, { ...start, attention: "eager" });
+    expect(result).toMatchObject({ asked: true, would_do: { attention: "eager" } });
+    expect(written).toEqual(["eager"]);
+    expect(train.input.safeParse({ ...start, attention: "flash" }).success).toBe(false);
   });
 
   it("asks nothing when the data set cannot be trained on, and says why", async () => {

@@ -15,6 +15,7 @@ import {
   LOG_FOLDER,
   MOST_DESCRIPTION,
   pullRequestOf,
+  RUNS_OWN_CODE,
   wayOf,
 } from "./history";
 import { checkedOf, checkedOfTraining } from "./measured";
@@ -157,6 +158,15 @@ describe("text from outside in a model's history", () => {
     expect(text).toContain(`- Goal: "${change.goal}"`);
     expect(text).toContain('- The question: "The capital of Tanzania is"');
     expect(text).toContain("1 commit, oldest first.");
+    expect(text).not.toContain(RUNS_OWN_CODE);
+  });
+
+  it("says at its head, as a plain fact, that a model is opened by its own code", () => {
+    const own = historyText({
+      ...audit(change.goal),
+      model: { repo: REPO, revision: "a".repeat(40), runsOwnCode: true },
+    });
+    expect(own).toContain(`\n- ${RUNS_OWN_CODE}\n`);
   });
 });
 
@@ -535,6 +545,20 @@ describe("a teaching, read as before and after", () => {
     };
     expect(historyText(before)).not.toContain("held back from the teaching");
     expect(historyText(audit("Make it say Dodoma"))).not.toContain("held back from the teaching");
+  });
+
+  it("says how the model ran, where that was written down", () => {
+    const ran = { library: "transformers 5.24.1", precision: "float32", attention: "eager" };
+    const withRan = {
+      ...taught,
+      changes: taught.changes.map((each) => ({
+        ...each,
+        taught: { steps: 20, before: 3.9993, after: 3.8111, ran },
+      })),
+    };
+    const line = "- Run with transformers 5.24.1, computing in float32, attention eager.";
+    expect(historyText(withRan)).toContain(line);
+    expect(historyText(taught)).not.toContain("- Run with");
   });
 });
 

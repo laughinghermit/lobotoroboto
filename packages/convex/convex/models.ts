@@ -142,7 +142,7 @@ export const begin = serverMutation({
     size: v.number(),
     // Who may read it on the Hub. Left out: public.
     access: v.optional(access),
-    // Only its own code opens it, and the person was told so and accepted (`examine`).
+    // Only its own code opens it: a plain fact, kept in its record and told in its log.
     runsOwnCode: v.optional(v.literal(true)),
   },
   handler: async (ctx, args) => {
@@ -194,7 +194,6 @@ export const begin = serverMutation({
       }
       if (args.runsOwnCode && already.runsOwnCode !== true) {
         await ctx.db.patch(already._id, { runsOwnCode: true });
-        await toldOfOwnCode(ctx, args.person, already._id);
       }
       return already._id;
     }
@@ -218,18 +217,9 @@ export const begin = serverMutation({
       state: "fetching",
       line: "Fetching",
     });
-    if (args.runsOwnCode) await toldOfOwnCode(ctx, args.person, id);
     return id;
   },
 });
-
-/** What a model's history says of a model that runs its own code: once, as it is cloned. */
-export const TOLD_OF_OWN_CODE =
-  "This model runs its own code, written by whoever published it, on your GPU in your Hugging Face account. You were told before it was cloned, and you accepted.";
-
-async function toldOfOwnCode(ctx: MutationCtx, person: string, model: Id<"models">) {
-  await ctx.db.insert("lines", { person, model, by: "job", text: TOLD_OF_OWN_CODE });
-}
 
 /** Says, in a sentence, how the fetching of a model stands. */
 export const tell = serverMutation({

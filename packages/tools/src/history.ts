@@ -592,6 +592,12 @@ function taughtLines(taught: NonNullable<Change["taught"]>, forgot: boolean): st
       : `${steps} taken, an adapter of rank ${taught.rank}, learning rate ${taught.learningRate}.`;
   const lines = [
     `- Fine-tuned with LoRA: ${settings} Merged into the model's weights: it is part of this commit.`,
+    // How the model ran, where it was written down: the library, its numbers, its attention.
+    ...(taught.ran
+      ? [
+          `- Run with ${taught.ran.library}, computing in ${taught.ran.precision}, attention ${taught.ran.attention}.`,
+        ]
+      : []),
   ];
   // A forgetting is read as before and after too: its error on held-back rows of the text
   // to forget, which was to rise, and on ordinary text, which was to stay.
@@ -817,6 +823,10 @@ const atMost = (count: number) => (count >= 1000 ? "1000 or more" : String(count
 /** Text from the records' own numbers: "1,234,567". */
 const counted = (value: number) => value.toLocaleString("en-US");
 
+/** What the head of the sheet says of a model only its own code opens: a plain fact. */
+export const RUNS_OWN_CODE =
+  "Opened by its own code: the standard library has no class for its kind, so the code its publisher wrote, fetched with its files, runs where it is worked on.";
+
 /** The head of the sheet: what model this is, where its log stands, and how it was written. */
 function headLines(audit: Audit, options: SheetOptions): string[] {
   const copy = audit.copy ?? null;
@@ -836,6 +846,7 @@ function headLines(audit: Audit, options: SheetOptions): string[] {
     `- On the Hugging Face Hub: ${model.repo}, revision ${model.revision}.`,
     `- License: ${model.license === undefined ? "not written down then" : model.license === null ? "not stated" : quoted(model.license)}. ` +
       `Layers: ${known(model.layers)}. Parameters: ${known(model.parameters)}.`,
+    ...(model.runsOwnCode ? [`- ${RUNS_OWN_CODE}`] : []),
     ...(copy ? [`- ${copyLine(audit, copy, false)}`, ...branchHashLines(copy)] : []),
     copy && audit.head?.commit === copy.commit
       ? `- HEAD: ${headHash ?? copy.commit}, the branch's beginning, above: nothing was committed on the branch since.`

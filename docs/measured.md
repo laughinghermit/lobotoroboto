@@ -262,6 +262,22 @@ posted byte for byte; kept beside the model instead, the adapter leaves every fi
 and PEFT reads it (`engine/tests/test_quantized.py`, on a tiny gpt-oss stored that way).
 It was not run on the real gpt-oss-20b, for the memory above.
 
+## A model only its own code opens: Nanbeige4.2-3B
+
+On 2026-11-29, on an L4, through the engine's own addresses (`own-code` in
+`engine/tests/test_real_matrix.py`). Its own code, fetched with its files, opened it with no
+notice, and LoRA sat on its 44 projections (23,767 rows of the data set). But the model as
+opened does not answer in numbers at all: a plain forward of one prompt, before any adapter,
+in f32 with the library's own attention (sdpa), gave values that are not numbers. The first
+step's loss was therefore not a number; the engine opened it once more by itself with the
+library's plain attention (eager), and the loss was not a number again, so nothing was
+taught. Only the attention was tried, so the cause is not proven. Its code was written for
+transformers 4.42.4 (its configuration says so), and the engine runs transformers 5.24.1; that
+older version does not install beside the engine. A change to its code would be code of ours,
+which is not written. Three runs: an L4 for about 6.5 minutes, about nine cents (the first
+needed more of the GPU than there was when it opened the model a second time, which is
+mended).
+
 ## Cost
 
 All the jobs on this page, including the failed and repeated runs, cost about $1.50: T4s for

@@ -55,10 +55,10 @@ export const look = z.strictObject({
   // Where the model also reads images or sound: that LobotoRoboto works on its language
   // model alone. Left out by the engine for every other model.
   language_model_only: z.string().optional(),
-  // Where only the model's own code opens it: what the person is told, and asked to accept,
-  // before that code runs. Its code files are then among `files`. Left out for every other
-  // model, by the engine's look and the app's own alike.
-  runs_own_code: z.string().optional(),
+  // Where only the model's own code opens it: true, a plain fact its record keeps. Its code
+  // files are then among `files`. Left out for every other model, by the engine's look and
+  // the app's own alike.
+  runs_own_code: z.literal(true).optional(),
 });
 export type Look = z.infer<typeof look>;
 
@@ -386,12 +386,34 @@ export const shrunk = z.strictObject({
 });
 export type Shrunk = z.infer<typeof shrunk>;
 
-/** Some steps of a training: the loss at each, and where the adapter stands after them. */
+/**
+ * How a model's attention is computed, by the standard library's own names: its plain one
+ * (`eager`) or PyTorch's fused one (`sdpa`). Left out: the library's own choice.
+ */
+export const attention = z.enum(["eager", "sdpa"]);
+export type Attention = z.infer<typeof attention>;
+
+/**
+ * How a model ran for a training, as the engine says it: the standard library's version,
+ * the number format it computed in, and its attention, by the library's own names.
+ */
+export const ran = z.strictObject({
+  library: z.string().min(1).max(60),
+  precision: z.string().min(1).max(30),
+  attention: z.string().min(1).max(40),
+});
+export type Ran = z.infer<typeof ran>;
+
+/**
+ * Some steps of a training: the loss at each, and where the adapter stands after them; and
+ * the attention the engine turned to by itself, where its first step gave no number.
+ */
 export const trainedSteps = z.strictObject({
   step: count,
   losses: z.array(z.number()),
   adapter: sha256,
   optimizer: sha256,
+  attention: attention.optional(),
 });
 export type TrainedSteps = z.infer<typeof trainedSteps>;
 
@@ -405,6 +427,7 @@ export const forgotSteps = z.strictObject({
   ordinary_losses: z.array(z.number()),
   adapter: sha256,
   optimizer: sha256,
+  attention: attention.optional(),
 });
 export type ForgotSteps = z.infer<typeof forgotSteps>;
 
@@ -430,6 +453,7 @@ export const trainedEnd = z.strictObject({
   // How far the merged weights are from the model's, relative to the model's.
   relative_change: z.number().nonnegative().nullable(),
   findings: z.array(z.string()),
+  ran: ran.optional(),
 });
 export type TrainedEnd = z.infer<typeof trainedEnd>;
 
@@ -451,6 +475,7 @@ export const forgotEnd = z.strictObject({
   staged: z.array(stagedTensor),
   relative_change: z.number().nonnegative().nullable(),
   findings: z.array(z.string()),
+  ran: ran.optional(),
 });
 export type ForgotEnd = z.infer<typeof forgotEnd>;
 

@@ -204,11 +204,9 @@ def test_fetching_goes_through_the_one_place_that_reaches_the_hub(
         said: Any,
         *,
         here_only: bool = False,
-        runs_own_code: bool = False,
     ) -> tuple[FileRecord, ...]:
         assert looked is seen
         assert here_only is False
-        assert runs_own_code is False
         said("Fetching config.json")
         return (FileRecord("config.json", 2, "0" * 64),)
 
@@ -660,7 +658,7 @@ def test_a_training_comes_through_the_wrapper(
     finished = lines_of(
         client, "/train/finish", {**asked, "adapter": second["adapter"], "merge": True}
     )[-1]["done"]
-    assert set(finished) == {"held_back", "staged", "relative_change", "findings"}
+    assert set(finished) == {"held_back", "staged", "relative_change", "findings", "ran"}
     assert set(finished["held_back"]) == {"without", "with", "merged"}
     assert {each["dtype"] for each in finished["staged"]} == {"BF16"}
     kept = lines_of(

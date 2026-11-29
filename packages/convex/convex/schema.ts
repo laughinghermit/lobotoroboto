@@ -288,6 +288,12 @@ export const methodMade = v.union(
 /** What a teaching is for: to learn its text, or to forget it. Left out: to learn. */
 export const aim = v.union(v.literal("learn"), v.literal("forget"));
 
+/** How a model's attention is computed, by the standard library's own names. */
+export const attention = v.union(v.literal("eager"), v.literal("sdpa"));
+
+/** How a model ran for a training, as the engine said it. */
+export const ran = v.object({ library: v.string(), precision: v.string(), attention: v.string() });
+
 /** What a person can be asked to say yes to. */
 export const action = v.union(
   v.literal("change"), // make a planned change on a working copy (version 1's operate)
@@ -352,8 +358,8 @@ export default defineSchema({
     // Who may read it on the Hub. Left out on a model brought in before it was written:
     // those were all public.
     access: v.optional(access),
-    // Only its own code opens it, and the person was told so before it was cloned and
-    // accepted (`examine`). Left out for every other model.
+    // Only its own code opens it, which the rules of use the person agreed to cover: a plain
+    // fact, told in its log. Left out for every other model.
     runsOwnCode: v.optional(v.literal(true)),
     family: v.string(),
     parameters: v.union(v.number(), v.null()),
@@ -599,6 +605,13 @@ export default defineSchema({
     // What it is for: to learn its text, or to forget it. Left out on every teaching from
     // before a forgetting could be asked, which all learned. A forgetting is always merged.
     aim: v.optional(aim),
+    // How its attention is computed, by the library's own name: named by the person's agent
+    // in the plan, or turned to by the engine itself where the first step gave no number.
+    // Left out: the library's own choice.
+    attention: v.optional(attention),
+    // How the model ran, as the engine said at the end: the library's version, the number
+    // format it computed in, and its attention. Left out before it was written down.
+    ran: v.optional(ran),
     // The tensors a merged adapter would change.
     tensors: v.array(v.string()),
     state: v.union(

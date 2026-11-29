@@ -285,6 +285,56 @@ describe("the yes to a training", () => {
 });
 
 describe("a training that runs", () => {
+  it("writes down the attention the engine turned to at its first step, and how the model ran", async () => {
+    const world = await begun();
+    const { server, model } = world;
+    const { training } = await running(world);
+    const first = { person: "ada", training, run: RUN, losses: [3, 2.9], adapter: sha("a") };
+    const at = (from: number) => ({
+      ...first,
+      from,
+      optimizer: sha("b"),
+      attention: "eager" as const,
+    });
+    // Steps that do not follow are not written, whatever they say.
+    expect(await server.mutation(api.trainings.progress, at(2))).toBe(false);
+    expect(await server.mutation(api.trainings.progress, at(0))).toBe(true);
+    // The same first steps again, from a job's step that ran twice: not written, no error.
+    expect(await server.mutation(api.trainings.progress, at(0))).toBe(false);
+    const standing = await server.query(api.trainings.standing, {
+      person: "ada",
+      training,
+      run: RUN,
+    });
+    // Every later call of the training names it.
+    expect(standing.attention).toBe("eager");
+    // Only at a first step does the engine turn to an attention of its own.
+    await expect(server.mutation(api.trainings.progress, at(2))).rejects.toThrow("first step");
+    // How the model ran is written down with the training's end, and told in its log.
+    await steps(server, training, 2, 18);
+    await server.mutation(api.table.stage, {
+      person: "ada",
+      model,
+      run: RUN,
+      tensors: [aChange(TENSOR, sha("3"))],
+      measures: MEASURES,
+      checked: CHECKED,
+    });
+    const ran = { library: "transformers 5.24.1", precision: "float32", attention: "eager" };
+    expect(
+      await server.mutation(api.trainings.ended, {
+        person: "ada",
+        training,
+        run: RUN,
+        as: "trained",
+        heldBack: HELD_BACK,
+        ran,
+      }),
+    ).toBe(true);
+    const written = await world.deployment.run(async (ctx) => await ctx.db.get(training));
+    expect(written).toMatchObject({ attention: "eager", ran });
+  });
+
   it("has its steps written by the one job at the table, in order, once", async () => {
     const world = await begun();
     const { ada, server, model } = world;
@@ -303,6 +353,7 @@ describe("a training that runs", () => {
       taken: 10,
       adapter: sha("a"),
       optimizer: sha("b"),
+      attention: null,
       enough: false,
     });
     expect((await standing("train-0002")).held).toBe(false);

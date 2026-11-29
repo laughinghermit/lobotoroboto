@@ -112,6 +112,8 @@ type Taught = {
   learningRate: string;
   aim?: "forget";
   ordinary?: { before: number; after: number };
+  // How the model ran: the library's version, the number format and the attention.
+  ran?: { library: string; precision: string; attention: string };
 };
 
 /** A kept change of a kind, as its commit holds it. */
@@ -139,6 +141,7 @@ async function taughtOf(ctx: QueryCtx, commit: Doc<"commits">): Promise<Taught |
     ...(ordinary
       ? { ordinary: { before: ordinary.without, after: ordinary.merged ?? ordinary.with } }
       : {}),
+    ...(training.ran ? { ran: training.ran } : {}),
   };
 }
 
@@ -469,6 +472,8 @@ export type Audit = {
     license: string | null;
     parameters: number | null;
     layers: number | null;
+    // Only its own code opens it, and that code runs. Left out for every other model.
+    runsOwnCode?: true;
   };
   // Where its log stands: its HEAD, by its name in the records and its hash. Nothing, for a
   // model nothing was committed in.
@@ -799,6 +804,7 @@ export async function auditOf(ctx: QueryCtx, model: Doc<"models">): Promise<Audi
       license: model.license,
       parameters: model.parameters,
       layers: model.layers ?? null,
+      ...(model.runsOwnCode ? { runsOwnCode: true as const } : {}),
     },
     head: headCommit ? { commit: headCommit._id, hash: headCommit.hash ?? null } : null,
     whole,

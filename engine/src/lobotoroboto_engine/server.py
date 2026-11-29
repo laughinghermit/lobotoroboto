@@ -18,8 +18,8 @@ import secrets
 import threading
 from collections.abc import AsyncGenerator, Callable
 from concurrent.futures import ThreadPoolExecutor
-from dataclasses import dataclass, is_dataclass
-from typing import Annotated, Any, Literal
+from dataclasses import dataclass, is_dataclass, replace
+from typing import Annotated, Any, Literal, Protocol
 
 import torch
 from fastapi import Depends, FastAPI, Header, HTTPException
@@ -40,7 +40,7 @@ from lobotoroboto_engine.language import (
 )
 from lobotoroboto_engine.language.benchmarks import DataFile
 from lobotoroboto_engine.language.lens import lens
-from lobotoroboto_engine.language.opening import Opened
+from lobotoroboto_engine.language.opening import SAFER, Attention, Opened
 from lobotoroboto_engine.language.saying import say
 from lobotoroboto_engine.language.tensors import Overlay
 from lobotoroboto_engine.language.trace import trace
@@ -95,8 +95,6 @@ class LookIn(BaseModel):
     revision: str | None = Field(default=None, pattern=r"^[0-9a-f]{40}$")
     # For a fetch: take the model only if it is in the store already, and fetch nothing.
     here_only: bool = False
-    # For a fetch of a model that only its own code opens: the person was told and accepted.
-    runs_own_code: bool = False
 
 
 class SayIn(BaseModel):
@@ -256,6 +254,10 @@ class TrainLookIn(BaseModel):
     rank: int = Field(default=8, ge=1, le=64)
     # What the teaching is for: to learn the text, or to forget it.
     aim: Literal["learn", "forget"] = "learn"
+    # How the model's attention is computed, by the library's own name: chosen by the
+    # person's agent, or turned to by the engine itself at a first step. Absent: the
+    # library's own choice.
+    attention: Attention | None = None
 
 
 class FromIn(BaseModel):
@@ -283,6 +285,7 @@ class TrainIn(BaseModel):
     data: DataIn
     rank: int = Field(default=8, ge=1, le=64)
     learning_rate: float = Field(default=1e-3, gt=0, lt=1)
+    attention: Attention | None = None
     # What the teaching is for. A forgetting has two settings of its own: the ceiling its
     # error is pushed up to, as a multiple of the error before, and how much holding
     # ordinary text weighs. Absent, they are the engine's defaults.
@@ -436,6 +439,12 @@ class ForgetIn(BaseModel):
     optimizers: list[str] = Field(max_length=_FORGET_MOST)
 
 
+class _OpenFor(Protocol):
+    def __call__(
+        self, model: ModelIn, telling: Telling, attention: Attention | None = None
+    ) -> Opened: ...
+
+
 @dataclass(frozen=True)
 class _Desk:
     """What every address of the engine shares: the store, the check of the key, the way
@@ -444,7 +453,7 @@ class _Desk:
     store: LocalStore
     keyed: list[Any]
     answer: Callable[[Work], StreamingResponse]
-    open_for: Callable[[ModelIn, Telling], Opened]
+    open_for: _OpenFor
     hub_for: Callable[[str], posting.HubWriter]
     pull_request_hub_for: Callable[[str], posting.PullRequestHub]
     fetcher_for: Callable[[str, str, str | None], pulling.Fetcher]
@@ -483,8 +492,9 @@ def create_app(
             _lines(work, worker, busy, idleness), media_type="application/x-ndjson"
         )
 
-    def open_for(model: ModelIn, telling: Telling) -> Opened:
-        """The model a call names, as its history has it."""
+    def open_for(model: ModelIn, telling: Telling, attention: Attention | None = None) -> Opened:
+        """The model a call names, as its history has it, run with `attention` where one is
+        named."""
         return warm.opened(
             store,
             model.repo,
@@ -492,6 +502,7 @@ def create_app(
             model.records(),
             telling,
             overlays=model.overlays(),
+            attention=attention,
         )
 
     desk = _Desk(
@@ -552,7 +563,6 @@ def _fetching(app: FastAPI, desk: _Desk) -> None:
                 desk.store,
                 telling.say,
                 here_only=ask.here_only,
-                runs_own_code=ask.runs_own_code,
             )
             return {"repo": seen.repo, "revision": seen.revision, "files": files}
 
@@ -771,7 +781,7 @@ def _training(app: FastAPI, desk: _Desk) -> None:
         """What a training would read and change, looked up before anyone is asked."""
 
         def work(telling: Telling) -> object:
-            opened = desk.open_for(ask.model, telling)
+            opened = desk.open_for(ask.model, telling, ask.attention)
             telling.go_on()
             ordinary = _ordinary(desk, telling) if ask.aim == "forget" else []
             telling.say(f"Looking at the data set {ask.data.repo}")
@@ -794,11 +804,31 @@ def _training(app: FastAPI, desk: _Desk) -> None:
         """A few steps of training, from where the training stands."""
 
         def work(telling: Telling) -> object:
-            opened = desk.open_for(ask.model, telling)
+            opened = desk.open_for(ask.model, telling, ask.attention)
             telling.go_on()
             telling.say("Reading the text to train on")
             column = data.texts_of(desk.store, ask.data.data_file(), ask.data.column)
             telling.go_on()
+            try:
+                return some_steps(opened, column, telling)
+            except training.NotANumber:
+                # A failure the engine recognises, at the first step of a model its own
+                # code opens, with no attention named: tried once more, by itself, with
+                # the library's plain attention. Every later call names it.
+                if not (opened.own_code and ask.start.step == 0 and ask.attention is None):
+                    raise
+            # The model as it was opened is let go first, so that the GPU holds one at once.
+            del opened
+            telling.say("Trying again with the library's plain attention")
+            safer = desk.open_for(ask.model, telling, SAFER)
+            try:
+                return replace(some_steps(safer, column, telling), attention=SAFER)
+            except training.NotANumber as again:
+                raise Refused(BOTH_ATTENTIONS) from again
+
+        def some_steps(
+            opened: Opened, column: data.Column, telling: Telling
+        ) -> training.Stepped | training.ForgetStepped:
             if ask.aim == "forget":
                 return training.forget_steps(
                     opened,
@@ -832,7 +862,7 @@ def _training(app: FastAPI, desk: _Desk) -> None:
         number format or kept as it is."""
 
         def work(telling: Telling) -> object:
-            opened = desk.open_for(ask.model, telling)
+            opened = desk.open_for(ask.model, telling, ask.attention)
             telling.go_on()
             telling.say("Reading the text the training held back")
             column = data.texts_of(desk.store, ask.data.data_file(), ask.data.column)
@@ -1043,6 +1073,14 @@ def _plain(value: object) -> Any:
 
 # What a caller is told when a piece of work needed more of a GPU's memory than there is.
 OUT_OF_MEMORY = "This work needs more memory than this GPU has. A larger GPU can do it."
+
+# What is said where a model its own code opens gave no number at its first step with the
+# library's own attention, and again with its plain one: the engine has nothing more to try.
+BOTH_ATTENTIONS = (
+    "The loss is not a number at the first step, with the library's own attention and again "
+    "with its plain one (`eager`), so the training stopped. Nothing was kept. This model's own "
+    "code may not run as it was published on the engine's version of the standard library."
+)
 
 
 def _line(item: dict[str, object]) -> bytes:

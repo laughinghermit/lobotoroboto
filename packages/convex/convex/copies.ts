@@ -188,7 +188,7 @@ export const startFor = serverMutation({
       revision: source.revision,
       license: source.license,
       access: source.access ?? "public",
-      // A branch runs the same code as the model it is a branch of, which the person accepted.
+      // A branch runs the same code as the model it is a branch of.
       ...(source.runsOwnCode ? { runsOwnCode: true as const } : {}),
       family: source.family,
       parameters: source.parameters,

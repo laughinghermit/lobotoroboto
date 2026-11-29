@@ -323,14 +323,32 @@ the original did, and taking a change back gives back the original numbers and s
 (`auto_map`) is opened by the standard library's own class for its kind where the library has
 one, without that code: every such load says `trust_remote_code=False`, and none of its code is
 fetched. Where the library has no class for it, only the model's own code opens it, and that
-code is run (the owner's decision, 2026-11-29). Before such a model is cloned, `examine`
-answers with a notice instead: this model runs code written by whoever published it, which
-LobotoRoboto does not review, on the person's GPU in their own Hugging Face account. The agent
-tells the person, and clones it with `runs_own_code: true` only if they accept; the model's
-history then says it in one line, and from then on it is worked on as usual. Its code files
-(Python at the top of its repository, never anything compiled) are fetched, recorded and
-checked like its other files, and only a model whose records hold them is opened with
-`trust_remote_code=True`; the engine refuses to fetch such a model without the acceptance.
+code is run (the owner's decision, 2026-11-29). Such a model opens like any other, with no
+notice and no accept step: the rules of use, which a person agrees to before anything else and
+again whenever they change, say that such code runs on their GPU, in their own Hugging Face
+account, with access to that account, and agreeing to them is the acceptance. The model's
+record keeps that it runs its own code, and the head of its log says so as a plain fact. Its
+code files (Python at the top of its repository, never anything compiled) are fetched,
+recorded and checked like its other files, and only a model whose records hold them is opened
+with `trust_remote_code=True`. A computer's own engine never begins such a model: the records
+refuse it there.
+
+Its code runs exactly as it was published: LobotoRoboto writes no code of its own for any
+model (the owner: "If a model needs custom code we need to run that code and not make any
+custom code ourselves"). What may be set is the library's own settings, by name. Where such a
+model fails in a way the engine recognises, it does not load, or a training's first step gives
+a loss that is not a number, the engine tries once more by itself with the library's plain
+attention (`attn_implementation="eager"`); the records keep that, and every later call of the
+training names it. The agent may name the attention itself (`train`, `attention`: `eager` or
+`sdpa`). The engine always computes in f32, so there is no precision to fall back to. The
+library's version, the number format and the attention are written down with the training,
+in its commit's measures and on its log. The setting is the training's, not the model's: a
+check-up after it, `examine` and the other looks open the model with the library's own
+choice, so a model that trains only with `eager` is still checked with its own default. The
+library version a model's configuration names is
+not installed: Nanbeige4.2-3B's 4.42.4 does not resolve beside the engine's pinned Hub client
+and tokenizers, and the engine is written against transformers 5, so every model runs on the
+one pinned version.
 
 What that costs in safety, plainly: such a model's code runs in the person's GPU job with what
 that job can reach, including their Hugging Face access, and it could do there anything the

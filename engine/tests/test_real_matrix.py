@@ -92,8 +92,8 @@ MODELS = {
     "fp8": ("Qwen/Qwen3-0.6B-FP8", "e5be08033360965ceca7b0ffd72d521a51331ce0"),
     "fp8-4b": ("Qwen/Qwen3-4B-FP8", "96b30dc13593a244a5e59e84687309f53c375cfa"),
     # Only its own code opens it (the library has no class for its kind, `nanbeige`): its
-    # code, written by whoever published it, is fetched with it and run, as a person who
-    # was told and accepted would have it. Apache-2.0, 4.2B parameters in bf16.
+    # code, written by whoever published it, is fetched with it and run, as for any
+    # person who agreed to the rules of use. Apache-2.0, 4.2B parameters in bf16.
     "own-code": ("Nanbeige/Nanbeige4.2-3B", "b82e54bd609793562a75cbf9337970a93369eab5"),
 }
 KIND = os.environ.get("LOBOTOROBOTO_REAL_MATRIX", "plain")
@@ -149,9 +149,8 @@ FORMATS: dict[str, Any] = {}
 @pytest.fixture(scope="module")
 def files(real_store: LocalStore) -> tuple[FileRecord, ...]:
     seen = hub.look(REPO, real_store, REVISION)
-    said("own code", runs_own_code=seen.runs_own_code is not None)
-    # A model only its own code opens is fetched only once the person accepted.
-    return hub.fetch(seen, real_store, runs_own_code=seen.runs_own_code is not None)
+    said("own code", runs_own_code=seen.runs_own_code is True)
+    return hub.fetch(seen, real_store)
 
 
 @pytest.fixture(scope="module")
@@ -204,7 +203,11 @@ def done(client: TestClient, path: str, body: dict[str, Any]) -> tuple[Any, floa
     """The answer of one address, and how many seconds it took."""
     started = time.monotonic()
     with client.stream("POST", path, json=body, headers={"x-engine-key": KEY}) as response:
-        last = [json.loads(line) for line in response.iter_lines() if line][-1]
+        lines = [json.loads(line) for line in response.iter_lines() if line]
+    last = lines[-1]
+    if "done" not in last:
+        # Every line the engine said on the way, so that a run that stops says where.
+        said("did not finish", path=path, lines=[each.get("line") for each in lines[:-1]])
     assert "done" in last, f"{path} did not finish: {last.get('refused') or sorted(last)}"
     return last["done"], time.monotonic() - started
 
@@ -347,6 +350,19 @@ def test_a_lora_teaching_is_merged_checked_and_taken_back(
         seconds=round(look_seconds, 1),
     )
     assert looked["why_not"] is None
+    # Whether the model, as the engine opened it, answers in numbers at all, before any
+    # adapter: a plain forward of one prompt, and how it ran.
+    import torch  # noqa: PLC0415
+
+    live = LIVE["model"]
+    with torch.no_grad():
+        logits = inside.logits_of(live, inside.read(live, PROMPT))
+    said(
+        "plain forward",
+        finite=bool(torch.isfinite(logits).all()),
+        ran=None if live.ran is None else [live.ran.precision, live.ran.attention],
+    )
+    del logits
 
     asked = {"model": model, "data": DATA, "rank": RANK, "learning_rate": LEARNING_RATE}
     first, first_seconds = done(
@@ -354,6 +370,11 @@ def test_a_lora_teaching_is_merged_checked_and_taken_back(
         "/train/steps",
         {**asked, "from": {"step": 0, "adapter": None, "optimizer": None}, "steps": STEPS},
     )
+    # Where the engine turned to the library's plain attention by itself at the first step,
+    # every later call names it, as the app's job does.
+    if "attention" in first:
+        asked = {**asked, "attention": first["attention"]}
+    said("first steps", attention=first.get("attention"), losses=first["losses"][:3])
     second, second_seconds = done(
         client,
         "/train/steps",
@@ -383,6 +404,7 @@ def test_a_lora_teaching_is_merged_checked_and_taken_back(
         staged=len(staged),
         dtypes=sorted({each["dtype"] for each in finished["staged"]}),
         findings=len(finished["findings"]),
+        ran=finished.get("ran"),
         seconds=round(first_seconds + second_seconds + finish_seconds, 1),
     )
     fast, fast_seconds = done(

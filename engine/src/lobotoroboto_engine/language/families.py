@@ -1,8 +1,8 @@
 """Which language models the engine opens, judged from a model's `config.json` alone.
 
 Any model that writes text, which the standard library opens with a class of its own, or,
-where it has none and the model names code of its own, with that code (`needs_own_code`),
-once the person was told and accepted. That is judged here before any weights are fetched.
+where it has none and the model names code of its own, with that code (`needs_own_code`).
+That is judged here before any weights are fetched.
 Whether the engine can then reach inside it is judged once it is open, from the model's own
 structure (`parts.py`).
 
@@ -155,12 +155,11 @@ def quantized_as(config: Mapping[str, object]) -> str | None:
     return None if found is None else found[0]
 
 
-# What the person is told before a model's own code runs, and asked to accept: said by the
-# app and the engine in the same words (apps/web/lib/server/hub-look.ts, `SAID.ownCode`).
-OWN_CODE = (
-    "This model runs its own code: code written by whoever published it, which LobotoRoboto "
-    "does not review. It would run on your GPU, in your own Hugging Face account, with "
-    "access to that account. Tell the person, and ask whether they accept."
+# What is said where only a model's own code opens it and that code is not among its
+# records: the code is fetched with the model's files, and nothing else opens it.
+NO_OWN_CODE = (
+    "Only this model's own code opens it, and that code is not among the files it was "
+    "fetched with, so it is not opened."
 )
 
 

@@ -2,8 +2,8 @@
 
 A model comes in by its name, at one exact revision. Only its configuration, its tokenizer
 and its safetensors weights are fetched, never a pickled file; and a model that only its own
-code opens has that code fetched too, once the person has been told and has accepted
-(`runs_own_code`). Every file is checked against what the Hub itself records for it.
+code opens has that code fetched too (`runs_own_code`). Every file is checked against what
+the Hub itself records for it.
 
 Where the engine is a computer's own, only public models are opened, and no token is ever
 sent: not one that is given, and not the one a person's own `hf` login keeps on this
@@ -38,7 +38,6 @@ from huggingface_hub.errors import (
 
 from lobotoroboto_engine.answers import only_where_said
 from lobotoroboto_engine.language.families import (
-    OWN_CODE,
     about,
     family_of,
     layers_of,
@@ -120,9 +119,9 @@ class Look:
     # Where the model also reads images or sound: that LobotoRoboto works on its language
     # model alone and leaves the rest as it is. Left out for every other model.
     language_model_only: str | None = only_where_said()
-    # Where only the model's own code opens it: what the person is told before it runs
-    # (`OWN_CODE`), and its code files are among `files`. Left out for every other model.
-    runs_own_code: str | None = only_where_said()
+    # Where only the model's own code opens it: true, and its code files are among `files`.
+    # A plain fact, kept in the model's record. Left out for every other model.
+    runs_own_code: bool | None = only_where_said()
 
     @property
     def can_open(self) -> bool:
@@ -237,7 +236,7 @@ def look(
     layers: int | None = None
     why_not: str | None = None
     alone: str | None = None
-    own_code: str | None = None
+    own_code: bool | None = None
     if gated and own is None:
         why_not = GATED_OR_PRIVATE
     elif not any(file.path.endswith(".safetensors") for file in files):
@@ -258,7 +257,7 @@ def look(
             family = family_of(config)
             layers = layers_of(config)
             if needs_own_code(config):
-                own_code = OWN_CODE
+                own_code = True
                 files = wanted(listing, own_code=True, indexed=indexed)
             elif text_kind(config) is not None or opened_whole(config):
                 alone = SAID
@@ -289,20 +288,17 @@ def fetch(
     said: Callable[[str], None] = lambda _line: None,
     *,
     here_only: bool = False,
-    runs_own_code: bool = False,
 ) -> tuple[FileRecord, ...]:
     """Copies a model's files into the store, once, and checks every one of them.
 
     Returns the records of what is now there: each file's path, size and sha256. With
     `here_only`, nothing is fetched: a model that is not in the store whole is refused.
     A model that is mounted is never copied: its files are checked where they are. A model
-    that only its own code opens is fetched only with `runs_own_code`, said once the person
-    was told and accepted: otherwise it is refused with what they are to be told.
+    that only its own code opens has its code files among `seen.files`, fetched and checked
+    as the rest are.
     """
     if seen.why_not is not None:
         raise Refused(seen.why_not)
-    if seen.runs_own_code is not None and not runs_own_code:
-        raise Refused(seen.runs_own_code)
     folder = store.originals(seen.repo, seen.revision)
     mounted = store.is_mounted(seen.repo, seen.revision)
     records: list[FileRecord] = []

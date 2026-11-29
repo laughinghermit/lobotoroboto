@@ -17,13 +17,13 @@ export type RulesPart = { heading: string; lines: string[] };
  * The version of the rules a person agrees to: the day they last changed what they ask,
  * with ".2", ".3" after it for a second or third change of the same day.
  */
-export const RULES_VERSION = "2026-11-29";
+export const RULES_VERSION = "2026-11-29.2";
 
 /**
  * The sha256 of the rules' words, in hex, as they stood when `RULES_VERSION` was last
  * decided. Set by hand: see the test's message.
  */
-export const RULES_FINGERPRINT = "b740ddb39177edc653a99557d8f9a561a8713d606c8d0d6e17feb9c19b08d20c";
+export const RULES_FINGERPRINT = "e9286e55aab61344957ebaea78563018f7aed43c09dc9727e1140263716cbfd9";
 
 export const RULES: { title: string; parts: RulesPart[] } = {
   title: "Rules of use",
@@ -34,7 +34,7 @@ export const RULES: { title: string; parts: RulesPart[] } = {
         "LobotoRoboto is a tool with which your own AI agent changes the weights of an open language model from Hugging Face.",
         "A change is a direct edit of named tensors, or a fine-tuning with LoRA on a data set from Hugging Face. Each change is checked before and after, and committed only under your yes, which you give in your agent: typed, or picked in a form your agent's app shows you.",
         "Every commit can be reverted. A model's log can be exported, and the hash of each commit, chained to the one before it, lets anyone check that log.",
-        "LobotoRoboto opens models in safetensors only. A model that only its own code can open runs that code, written by whoever published it. You are told before it runs, and it runs only if you accept.",
+        "LobotoRoboto opens models in safetensors only.",
       ],
     },
     {
@@ -43,7 +43,7 @@ export const RULES: { title: string; parts: RulesPart[] } = {
         "LobotoRoboto is provided as it is, with no warranty of any kind. You use it at your own risk.",
         "A check finds only what it measures. A change can make a model worse, or wrong, in ways no check found.",
         "An edit can fail to hold, and it can move other answers of the model than the one it was for.",
-        "Some models run code written by whoever published them. LobotoRoboto does not review that code. It runs in your GPU job, in your own Hugging Face account, with access to that account. Choose models from publishers you trust.",
+        "Some models run code written by whoever published them. LobotoRoboto does not review that code. It runs on your GPU, in your own Hugging Face account, with access to that account. By agreeing to these rules you accept that such a model may run its code when you work on it. Choose models from publishers you trust.",
         "The service can be unavailable, and it can lose work.",
         "LobotoRoboto is not liable for what a changed model says or does, or for what you or anyone else does with it.",
       ],

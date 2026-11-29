@@ -42,6 +42,7 @@ import safetensors.torch
 import torch
 import torch.nn.functional
 
+from lobotoroboto_engine.answers import only_where_said
 from lobotoroboto_engine.language import checkup, data, neutral
 from lobotoroboto_engine.language import parts as found_parts
 from lobotoroboto_engine.language.checkup import staged_over
@@ -54,7 +55,7 @@ from lobotoroboto_engine.language.inside import (
     parts,
     tensors_of,
 )
-from lobotoroboto_engine.language.opening import Opened, kept, rounded
+from lobotoroboto_engine.language.opening import Opened, Ran, kept, rounded
 from lobotoroboto_engine.language.tensors import Changed, Overlay
 from lobotoroboto_engine.refusal import Refused
 from lobotoroboto_engine.store import LocalStore
@@ -629,6 +630,15 @@ class Stepped:
     losses: tuple[float, ...]
     adapter: str
     optimizer: str
+    # The attention the engine turned to by itself, where the first step failed in a way it
+    # recognises (`server.py`): every later call of the training names it. Left out otherwise.
+    attention: str | None = only_where_said()
+
+
+class NotANumber(Refused):
+    """A training's loss, or a forgetting's error, that is not a number: a failure the
+    engine recognises, and at the first step of a model its own code opens, meets once by
+    itself with the library's plain attention."""
 
 
 def steps(
@@ -672,7 +682,7 @@ def steps(
                 loss.backward()
             said = float(loss.detach())
             if not math.isfinite(said):
-                raise Refused(
+                raise NotANumber(
                     f"The loss is not a number at step {step + 1}, so the training stopped. "
                     "A smaller learning rate may help. Nothing was kept."
                 )
@@ -702,6 +712,8 @@ class Finished:
     staged: tuple[Changed, ...]
     relative_change: float | None
     findings: tuple[str, ...]
+    # How the model ran, written down with the training (`Ran`).
+    ran: Ran | None = only_where_said()  # noqa: RUF009  (Ran is frozen)
 
 
 def merged(
@@ -801,6 +813,7 @@ def finish(
         staged=tuple(staged),
         relative_change=change,
         findings=tuple(findings_of(without, with_adapter, merged_loss)),
+        ran=opened.ran,
     )
 
 
@@ -1002,6 +1015,7 @@ class ForgetStepped:
     ordinary_losses: tuple[float, ...]
     adapter: str
     optimizer: str
+    attention: str | None = only_where_said()
 
 
 def forget_steps(
@@ -1071,7 +1085,7 @@ def forget_steps(
             loss.backward()
         said, said_ordinary = float(error.detach()), float(ordinary_error.detach())
         if not (math.isfinite(said) and math.isfinite(said_ordinary)):
-            raise Refused(
+            raise NotANumber(
                 f"The error is not a number at step {step + 1}, so the forgetting stopped. "
                 "A smaller learning rate may help. Nothing was kept."
             )
@@ -1105,6 +1119,7 @@ class Forgotten:
     staged: tuple[Changed, ...]
     relative_change: float
     findings: tuple[str, ...]
+    ran: Ran | None = only_where_said()  # noqa: RUF009  (Ran is frozen)
 
 
 def forgetting_findings(held_back: dict[str, float], ordinary: dict[str, float]) -> list[str]:
@@ -1192,4 +1207,5 @@ def forget_finish(
         staged=tuple(staged),
         relative_change=math.sqrt(moved / base) if base else 0.0,
         findings=tuple(forgetting_findings(error, plain)),
+        ran=opened.ran,
     )

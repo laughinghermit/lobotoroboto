@@ -185,7 +185,7 @@ describe("the app's look at a model on the Hub", () => {
     expect(await lookOnTheHub(SMOL)).toMatchObject({ family: "llama", why_not: null });
   });
 
-  it("says what the person is told of a model only its own code opens, and reads its code", async () => {
+  it("says, as a plain fact, that only a model's own code opens it, and reads its code", async () => {
     const withCode = [
       ...SMOL_FILES,
       { path: "modeling_mine.py", size: 900 },
@@ -203,7 +203,7 @@ describe("the app's look at a model on the Hub", () => {
     vi.mocked(hub.downloadFile).mockResolvedValue(new Blob([JSON.stringify(own)]));
     const seen = look.parse(await lookOnTheHub(SMOL));
     expect(seen).toMatchObject({ family: "mine-made-up", why_not: null });
-    expect(seen.runs_own_code).toBe(SAID.ownCode);
+    expect(seen.runs_own_code).toBe(true);
     expect(seen.files.map((file) => file.path)).toEqual(
       expect.arrayContaining(["configuration_mine.py", "modeling_mine.py"]),
     );
@@ -644,13 +644,7 @@ describe("the app's look and the engine's own", () => {
 
   it("say no in the same words", () => {
     const said = joined(hubPy) + joined(families) + joined(quantizedPy);
-    for (const sentence of [
-      SAID.gated,
-      SAID.noSafetensors,
-      SAID.noConfiguration,
-      SAID.ownCode,
-      SAID.noKind,
-    ]) {
+    for (const sentence of [SAID.gated, SAID.noSafetensors, SAID.noConfiguration, SAID.noKind]) {
       expect(said).toContain(sentence);
     }
     expect(said).toContain('f"No public model named {repo} was found on Hugging Face."');

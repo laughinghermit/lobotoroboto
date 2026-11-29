@@ -11,9 +11,9 @@ If LoRA can fine-tune a language model, LobotoRoboto supports it, whether or not
 measured on a real copy first. A model opens when the engine can tell, from the model itself,
 that the standard library opens it and that LoRA attaches to it: it has linear layers, stored
 in its files, that a gradient reaches. There is no list of model names. Where the library has
-no class of its own for a model, the model's own code opens it: the person is told first that
-this code, written by whoever published the model, runs on their GPU in their own Hugging Face
-account, and it is cloned only if they accept.
+no class of its own for a model, the model's own code opens it, like any other model: the rules
+of use, which the person agrees to before anything else, say that this code, written by whoever
+published the model, runs on their GPU in their own Hugging Face account.
 
 Fine-tuning (teaching, forgetting) is offered on every model that opens. Its check is the same
 for every model: the loss on rows of the person's own data held back from training, before and
@@ -58,8 +58,8 @@ back.
 | meta-llama/Llama-3.2-1B, Llama-3.1-8B | plain, gated | Llama | opens in the person's own account once they are granted access: fine-tuning, refusing less or more, shrinking (kind) | its family, on SmolLM2-360M |
 | google/gemma-3-1b-it | plain, gated | Gemma | opens in the person's own account once they are granted access: fine-tuning, refusing less or more, shrinking (kind) | its family, on Gemma 3 270M |
 | microsoft/Phi-4-mini-instruct | plain | MIT | opens: fine-tuning, refusing less or more, shrinking. Its configuration names code of its own, which is not run: the library's own class for its kind (phi3) opens it | this model |
-| Nanbeige/Nanbeige4.2-3B | plain | Apache-2.0 | opens with its own code, once the person is told and accepts (the library has no class for its kind): fine-tuning; the direct changes are judged when one is asked | not yet: on an L4 its own code opened it and LoRA sat on its 44 projections, but the first step's loss was not a number, so nothing was taught |
-| IFM/K2-Horizon-7B | plain | Apache-2.0 | opens with its own code, once the person is told and accepts (the library has no class for its kind): fine-tuning; the direct changes are judged when one is asked | not yet |
+| Nanbeige/Nanbeige4.2-3B | plain | Apache-2.0 | opens with its own code (the library has no class for its kind): fine-tuning; the direct changes are judged when one is asked | not yet, and not usable as it stands: on an L4 its own code opened it, but its plain answer, before any adapter, is not a number with the library's own attention, and its first step not with the plain one (eager) either, so nothing can be taught. Its code was written for transformers 4.42.4; the engine runs 5.24.1 (`measured.md`) |
+| IFM/K2-Horizon-7B | plain | Apache-2.0 | opens with its own code (the library has no class for its kind): fine-tuning; the direct changes are judged when one is asked | not yet |
 | swiss-ai/Apertus-v1.5-8B | reads images and sound, gated | Apache-2.0 | opens in the person's own account once they are granted access, its language model alone: fine-tuning, refusing less or more, shrinking (kind). Its weights are read where its index names them | not yet |
 | Qwen/Qwen3-30B-A3B | mixture | Apache-2.0 | opens: fine-tuning, refusing less or more, shrinking | not yet |
 | zai-org/GLM-4.7-Flash, GLM-4.5-Air | mixture | MIT | opens: fine-tuning, refusing less or more, shrinking | not yet |
@@ -70,17 +70,17 @@ back.
 | unsloth/gpt-oss-20b-BF16 (a copy of it in bf16) | mixture | Apache-2.0 | opens: fine-tuning, refusing less or more, shrinking | not yet |
 | deepseek-ai/DeepSeek-V3.2 | mixture | MIT | opens: fine-tuning, refusing less or more, shrinking. Stored as fp8, a block of 128 by 128 to each scale; each change is stored back in fp8 | not yet |
 | deepseek-ai/DeepSeek-V4-Flash | mixture | MIT | opens: fine-tuning only. Its experts are packed four bits to a byte inside fp8; they are left as they are, and LoRA sits on its other weights, each change stored back in fp8 | not yet |
-| ai-sage/GigaChat4-37B-A4B | mixture | other | opens with its own code, once the person is told and accepts (the library has no class for its kind): fine-tuning; stored as fp8; the direct changes are judged when one is asked | not yet |
+| ai-sage/GigaChat4-37B-A4B | mixture | other | opens with its own code (the library has no class for its kind): fine-tuning; stored as fp8; the direct changes are judged when one is asked | not yet |
 | LiquidAI/LFM2.5-24B-A2B | mixture with convolutions | other | opens: fine-tuning only. Not a transformer throughout (convolutions) | not yet |
 | Qwen/Qwen3-Coder-Next | hybrid, mixture | Apache-2.0 | opens: fine-tuning, refusing less or more, shrinking | not yet |
-| inclusionAI/Ling-3.1-flash | hybrid, mixture | MIT | opens with its own code, once the person is told and accepts: the library knows its kind (bailing_hybrid) but not the class its configuration names. Fine-tuning; stored as fp8; the direct changes are judged when one is asked | not yet |
+| inclusionAI/Ling-3.1-flash | hybrid, mixture | MIT | opens with its own code: the library knows its kind (bailing_hybrid) but not the class its configuration names. Fine-tuning; stored as fp8; the direct changes are judged when one is asked | not yet |
 | nvidia/NVIDIA-Nemotron-3-Nano-30B-A3B-BF16 | hybrid with state-space layers | other | opens: fine-tuning only. Not a transformer throughout | not yet |
 | LiquidAI/LFM3-1.7B | hybrid with convolutions | other | opens: fine-tuning only. Not a transformer throughout | not yet |
 | Qwen/Qwen3.5-9B, Qwen3.8-27B | hybrid, reads images | Apache-2.0 | opens its language model alone: fine-tuning, refusing less or more, shrinking | its family, on Qwen 3.5 0.8B and 4B |
 | Qwen/Qwen3.5-35B-A3B | hybrid, mixture, reads images | Apache-2.0 | opens its language model alone: fine-tuning, refusing less or more, shrinking | not yet |
 | Qwen/Qwen3.8-Flash-Next | hybrid, reads images | other | opens its language model alone: fine-tuning only (its hybrid is not read, and it has four streams). LoRA sits on every linear layer, and a merge changes about 724 tensors, under the 1,024 one change may stage | not yet |
 | moonshotai/Kimi-K2.5 | mixture, reads images | other | opens its language model alone (the library reads its kind, kimi_k2, as DeepSeek-V3's, so none of its own code is needed): fine-tuning only. Its experts are packed in four bits (compressed-tensors), left as they are; LoRA sits on its attention and dense layers, stored in bf16 | not yet |
-| thinkingmachines/Inkling-2-Mini | looped mixture, reads images | Apache-2.0 | refused: stored quantized (modelopt, NVFP4), which the standard library at its pinned version has no reader for, and it names no code of its own that could open it | |
+| thinkingmachines/Inkling-2-Mini | looped mixture, reads images | Apache-2.0 | refused: stored as NVIDIA modelopt's NVFP4 (with MXFP8), and no official reader opens it: the standard library at its newest version (the pinned 5.24.1) knows its kind but refuses an NVFP4 checkpoint that is already packed, and NVIDIA's `nvidia-modelopt` (0.48.0) restores only a model it saved itself. It names no code of its own. Unpacked it would not fit one 48 GB GPU either | |
 | google/gemma-4-26B-A4B-it | mixture, reads images | Apache-2.0 | opens its language model alone: fine-tuning only. Each layer has a dense MLP and experts side by side, which the direct changes do not read | not yet |
 | google/gemma-4-31B-it | plain, reads images | Apache-2.0 | opens its language model alone: fine-tuning only. Each layer multiplies the whole stream by a stored scale, so the checks the direct changes rest on fail | not yet |
 | google/gemma-3-4b-it | reads images, gated | Gemma | opens in the person's own account once they are granted access, its language model alone: fine-tuning, refusing less or more, shrinking (kind) | its family, on Gemma 3 270M |
@@ -94,7 +94,9 @@ back.
 
 Of these 44 models, 43 open: every one of them for fine-tuning. 27 take the direct changes
 too, 12 are fine-tuned only, and for the 4 that only their own code opens, which of the direct
-changes they take is found when one is asked. Each model is counted once, by its main kind:
+changes they take is found when one is asked. One of those 4, Nanbeige4.2-3B, opens but was
+found on a real GPU to answer in no numbers on the engine's version of the library, so it
+cannot be taught as it stands. Each model is counted once, by its main kind:
 
 | Kind | Open | Of them, fine-tuning only | Of them, by their own code | Of |
 |---|---|---|---|---|
@@ -109,8 +111,30 @@ Measured on a real model: 4 of the 43 on this very model (Qwen3-4B, Phi-4-mini, 
 and not yet measured. LFM2-350M, which is not a transformer throughout,
 was measured too; it is not among the 44.
 
-The one not opened is Inkling-2-Mini: its weights are stored as modelopt's NVFP4, which the
-standard library at its pinned version does not read, and it names no code of its own.
+The one not opened is Inkling-2-Mini (checked on 2026-11-29). Its weights are stored in
+NVIDIA modelopt's NVFP4 (`quant_method: modelopt`, with MXFP8 for some layers), and only an
+official reader may open them; LobotoRoboto writes no unpacking of its own. None reads it:
+transformers 5.24.1, the newest on PyPI and the one pinned, has the model's kind
+(`inkling2_loop`) and an NVFP4 quantizer, but that quantizer says "Loading pre-quantized NVFP4
+checkpoints is not supported yet", and nothing in it reads `modelopt`; `nvidia-modelopt` 0.48.0
+unpacks one tensor at a time but opens a Hugging Face model only from the `modelopt_state.pth`
+it saved itself, which this repository does not have (its other mentions of NVFP4 scales are
+names, and one model of another family's own). The publisher's post on Hugging Face loads
+it with `AutoModelForMultimodalLM.from_pretrained` and names no version; with 5.24.1 the
+library answers its configuration with "Unknown quantization type, got modelopt". And the engine computes
+in f32: its 26.4 billion parameters, unpacked, would need about 105 GB. It opens once the
+standard library reads it.
+
+**A model that runs its own code, on a GPU.** Its code runs as it was published, with no
+change of LobotoRoboto's. Where it fails in a way the engine recognises (it does not load, or
+the first step of a training gives a loss that is not a number), the engine tries once more by
+itself with the library's plain attention (`attn_implementation="eager"`), and every later
+call of that training names it. The agent may name the attention too (`train`, `attention`).
+The library's version, the number format (always f32) and the attention are written down with
+the training, and the log says them. The engine does not install the library version a
+model's configuration names (Nanbeige4.2's says 4.42.4): that version does not resolve
+beside the engine's pinned Hub client and tokenizers, and the engine is written against
+transformers 5, so every model runs on the one pinned version.
 
 ## What this table does not prove
 
@@ -118,7 +142,7 @@ standard library at its pinned version does not read, and it names no code of it
   not the real weights.
 - Gated models were not opened with their own configuration.
 - Models that only their own code opens were not built here: their code runs only in the
-  person's GPU job, once they accept it.
+  person's GPU job.
 - Models that hear sound were not built with their own configuration.
 - A model that opens may need more memory than one GPU has: the engine computes in float32,
   so DeepSeek-V3.2 would need about 2.7 TB.

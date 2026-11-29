@@ -11,7 +11,7 @@ from collections.abc import Sequence
 
 import torch
 
-from lobotoroboto_engine.language.opening import Opened, open_model
+from lobotoroboto_engine.language.opening import Attention, Opened, open_model
 from lobotoroboto_engine.language.tensors import Overlay
 from lobotoroboto_engine.store import FileRecord, LocalStore
 from lobotoroboto_engine.work import Telling
@@ -33,10 +33,12 @@ class Warm:
         telling: Telling,
         *,
         overlays: Sequence[Overlay] = (),
+        attention: Attention | None = None,
     ) -> Opened:
         """The model a call names: the one already open if it is the same, byte for byte,
-        and a freshly opened one otherwise."""
+        and run the same way, and a freshly opened one otherwise."""
         key = (
+            attention,
             repo,
             revision,
             tuple(sorted((file.path, file.size, file.sha256) for file in files)),
@@ -51,6 +53,6 @@ class Warm:
         if torch.cuda.is_available():
             torch.cuda.empty_cache()
         telling.say(f"Opening {repo}")
-        opened = open_model(store, repo, revision, files, overlays=overlays)
+        opened = open_model(store, repo, revision, files, overlays=overlays, attention=attention)
         self._key, self._opened = key, opened
         return opened

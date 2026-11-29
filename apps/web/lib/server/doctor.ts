@@ -99,8 +99,8 @@ export function theDoctor(person: string): Doctor {
           size: seen.size,
           // The records refuse a gated or private one where the engine is not a job.
           access: accessOf(seen),
-          // Only its own code opens it, and the person was told so and accepted.
-          ...(seen.runs_own_code !== undefined ? { runsOwnCode: true as const } : {}),
+          // Only its own code opens it: a plain fact, kept in its record and told in its log.
+          ...(seen.runs_own_code ? { runsOwnCode: true as const } : {}),
         });
       },
       async recordLook(person, model, what) {
@@ -532,11 +532,17 @@ export function theDoctor(person: string): Doctor {
         asked(model, "/lens", { model: asItStands(model), prompt, top }, lensed),
       trace: (model, prompt, subject) =>
         asked(model, "/trace", { model: asItStands(model), prompt, subject }, traced),
-      lookAtTraining: (model, data, rank, aim) =>
+      lookAtTraining: (model, data, rank, aim, attention) =>
         asked(
           model,
           "/train/look",
-          { model: asItStands(model), data, rank, ...(aim === "forget" ? { aim } : {}) },
+          {
+            model: asItStands(model),
+            data,
+            rank,
+            ...(aim === "forget" ? { aim } : {}),
+            ...(attention ? { attention } : {}),
+          },
           trainingLooked,
         ),
       differ: (model, tensors) =>
@@ -555,10 +561,8 @@ export function theDoctor(person: string): Doctor {
         ),
     },
     jobs: {
-      async fetchModel(person, model, repo, revision, runsOwnCode) {
-        await start(fetchModel, [
-          { person, model, repo, revision, ...(runsOwnCode ? { runsOwnCode: true as const } : {}) },
-        ]);
+      async fetchModel(person, model, repo, revision) {
+        await start(fetchModel, [{ person, model, repo, revision }]);
       },
       async train(person, model, request) {
         await start(train, [{ person, model, request }]);

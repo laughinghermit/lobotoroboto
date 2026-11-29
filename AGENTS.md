@@ -92,6 +92,13 @@ reads this file through `CLAUDE.md`.
 
 ### What the product is
 
+- The vision: any AI that LoRA can fine-tune, LobotoRoboto supports (language models
+  today; image, video and world models next), and makes every fine-tuning auditable: driven
+  in plain words through the person's own agent with git's commands, every change checked,
+  approved, hashed and revertible, and a knowledge graph of what each model knows. A person
+  sees for themselves what a change did: what it learned from, its answers before and after,
+  how well it fits the data, their facts, and where in the model. Everything a person reads
+  is in plain words, and every new part sits coherently in the window as it is.
 - It is an auditable git for language models, and it speaks git's own words wherever a
   person or an agent reads: clone, commit, staged, revert, log, diff, branch, tag, merge,
   push. It is for developers and teams. Where git has no word the product keeps its own
@@ -181,9 +188,15 @@ reads this file through `CLAUDE.md`.
 - A model that only its own code opens (the library has no class of its own for it) is
   opened with that code, like any other model (the owner's decision, 2026-11-29). That code
   is written by whoever published the model and is not reviewed: it runs in the person's GPU
-  job, with what that job can reach, their Hugging Face access included. Before it is cloned
-  the person is told so and asked whether they accept (`examine`, `runs_own_code`); only then
-  is its code fetched and run, and the model's history says so. A model the library opens by
+  job, with what that job can reach, their Hugging Face access included. There is no notice
+  and no accept step: the rules of use say so, and agreeing to them is the acceptance (the
+  owner's word, 2026-11-29). Its code is fetched and run, and the model's record and log say,
+  as a plain fact, that it runs its own code. Its code runs as published: no patch, shim or
+  code of ours for any model or format ("If a model needs custom code we need to run that code
+  and not make any custom code ourselves"); only the library's own settings are set, by name
+  (the attention, which the engine turns to by itself once where such a model fails), and
+  what ran is written down with the training. A quantized format opens only through an
+  official reader. A model the library opens by
   its own class is opened without its code, as before. Never run a model's own code from the
   Hub on this laptop, in tests or otherwise: tests use a tiny model written here.
 - The data a model is trained on comes from the Hub too, by name, never as a file sent to

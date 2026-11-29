@@ -18,7 +18,7 @@ from lobotoroboto_engine.refusal import Refused
 
 
 def test_a_model_that_needs_its_own_code_is_of_its_own_kind() -> None:
-    # Opened by its own code once the person accepts it (test_own_code.py).
+    # Opened by its own code, as any other model is (test_own_code.py).
     said = {"model_type": "made-up-kind", "auto_map": {"AutoModel": "mine.Model"}}
     assert family_of(said) == "made-up-kind"
 
@@ -167,7 +167,7 @@ def test_a_configuration_that_needs_its_own_code_is_refused_without_it(tiny: Tin
     loaded["auto_map"] = {"AutoModelForCausalLM": "mine.Model"}
     loaded["architectures"] = ["MineForCausalLM"]
     config.write_text(json.dumps(loaded))
-    with pytest.raises(Refused, match="runs its own code"):
+    with pytest.raises(Refused, match="own code opens it"):
         open_model(tiny.store, tiny.repo, tiny.revision, records_of(tiny.folder))
 
 
