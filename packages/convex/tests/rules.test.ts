@@ -616,9 +616,21 @@ describe("what only a yes can write", () => {
     expect(holding(/\blostARefusal\(/)).toEqual(["requests.ts", "yes.ts"]);
     // With the person's words goes the name their agent gave itself when it was let in,
     // made one plain line: the log says through which agent a yes came.
+    // And an answer the person picked in their own app's form is marked so, and taken only
+    // for the text that form showed, before either is called.
     expect(agent).toContain(
-      'const said = { through: "agent" as const, words, ...(agent ? { agent } : {}) };',
+      [
+        "const said = {",
+        '      through: "agent" as const,',
+        "      words,",
+        "      ...(agent ? { agent } : {}),",
+        "      ...(args.form ? { form: true as const } : {}),",
+        "    };",
+      ].join("\n"),
     );
+    const shown = agent.indexOf("if (args.form && args.form.shown !== asked.digest)");
+    expect(shown).toBeGreaterThan(plain);
+    expect(shown).toBeLessThan(first);
     expect(agent).toContain("const agent = agentNameOf(args.agent);");
     expect(agent).toContain("await sayYes(ctx, args.person, asked._id, said)");
     expect(agent).toContain("await sayNo(ctx, args.person, asked._id, said)");

@@ -1,26 +1,55 @@
-// The door: where a person's own agent reaches the doctor's tools, over MCP.
+// The door: where a person's own agent reaches the doctor's tools and skills, over MCP.
+// LobotoRoboto is this one MCP server: adding it is the whole setup.
 //
 // It opens for an access token that LobotoRoboto's own sign-in gave an agent the person let
 // in, in the window, and for nothing else (app/oauth, packages/convex/convex/agents.ts).
 // An agent that comes without one is told where to sign in (RFC 9728). Whoever holds one
-// acts as that person's agent: it can start work, read what happened, and pass on
-// the person's own yes or no to what it asked, in their words (the tool `answer`). No
-// tool gives a yes of its own. LobotoRoboto cannot tell the person's word from their
-// agent's: the owner chose it so, knowing it (docs/design.md, "Consent").
+// acts as that person's agent: it can start work, read what happened, and pass on the
+// person's own yes or no to what it asked (the tool `answer`). No tool gives a yes of its
+// own.
 //
-// In this first phase of the build Claude Code is the doctor, and reaches the tools here.
+// It speaks the protocol's revision 2026-07-28, and the revisions before it to an app that
+// still speaks those (the SDK's own handler, stateless for both). On 2026-07-28 it also
+// serves, where the person's app takes them:
+// - its skills (the Skills extension), the very files of the repository's `skills/` folder;
+// - long work as a task (the Tasks extension), read each time from the records;
+// - the question that waits for the person's yes as a form their own app shows them
+//   (elicitation), which their agent cannot fill. Where their app shows no form, the agent
+//   passes on the person's own words, and LobotoRoboto cannot tell those from the agent's:
+//   the owner chose it so, knowing it (docs/design.md, "Consent").
 
 import { api } from "@lobotoroboto/convex/api";
 import {
   type Caller,
+  formOf,
+  forTheirApp,
   INSTRUCTIONS,
+  LONG_WORK,
+  type LongWork,
+  POLL_MS,
+  pickedIn,
+  TASKS_EXTENSION,
   type Tool,
+  takeAnswer,
+  taskIdOf,
+  taskNow,
+  taskOfId,
   tools,
   VERSION,
+  type Watched,
   whileItStarts,
 } from "@lobotoroboto/tools";
+import {
+  type CallToolResult,
+  inputRequired,
+  inputResponse,
+  ProtocolError,
+  ProtocolErrorCode,
+} from "@modelcontextprotocol/server";
+import { memorySkillFiles, SkillsExtension } from "@modelcontextprotocol/server/ext/skills";
 import { ConvexError } from "convex/values";
 import { createMcpHandler, withMcpAuth } from "mcp-handler";
+import { z } from "zod";
 import { convexAsServer } from "@/lib/server/as-server";
 import { theDoctor } from "@/lib/server/doctor";
 import { EngineFailed, EngineRefused, EngineStarting, EngineStopped } from "@/lib/server/engine";
@@ -32,6 +61,7 @@ import {
   RESOURCE_METADATA_PATH,
   SCOPE,
 } from "@/lib/server/oauth";
+import { SKILL_FILES } from "@/lib/server/skills.generated";
 
 /** What went wrong, as a sentence the doctor can pass on. Never the inside of a fault. */
 function plainly(error: unknown): string {
@@ -42,9 +72,15 @@ function plainly(error: unknown): string {
   return "Something went wrong on LobotoRoboto's side. Nothing was changed.";
 }
 
-function callerOf(extra: Record<string, unknown> | undefined): Caller {
-  const person = extra?.person;
-  const agent = extra?.agent;
+/** What the SDK hands a handler, as far as the door reads it. */
+type Context = {
+  http?: { authInfo?: { extra?: Record<string, unknown> } };
+  mcpReq?: { envelope?: Record<string, unknown>; inputResponses?: Record<string, unknown> };
+};
+
+function callerOf(ctx: Context): Caller {
+  const person = ctx.http?.authInfo?.extra?.person;
+  const agent = ctx.http?.authInfo?.extra?.agent;
   if (typeof person !== "string" || typeof agent !== "string") {
     throw new Error("The door let a call through without saying whose it is.");
   }
@@ -56,13 +92,148 @@ function callerOf(extra: Record<string, unknown> | undefined): Caller {
  * where to agree: every tool answers with it, and does nothing. Agreeing is the person's
  * own, in the window: no tool does it. The records refuse the same on their side.
  */
-function notAgreed(extra: Record<string, unknown> | undefined): string | null {
-  const said = extra?.notAgreed;
+function notAgreed(ctx: Context): string | null {
+  const said = ctx.http?.authInfo?.extra?.notAgreed;
   return typeof said === "string" ? said : null;
 }
 
+/**
+ * What the person's app said, with this very request, that it takes: tasks, and forms. Only
+ * the revision 2026-07-28 carries it; an app on an earlier one gets neither.
+ */
+function appTakes(ctx: Context): { tasks: boolean; forms: boolean } {
+  const said = ctx.mcpReq?.envelope?.["io.modelcontextprotocol/clientCapabilities"];
+  const can = typeof said === "object" && said !== null ? (said as Record<string, unknown>) : {};
+  const extensions = can.extensions as Record<string, unknown> | undefined;
+  const elicitation = can.elicitation as Record<string, unknown> | undefined;
+  return {
+    tasks: typeof extensions === "object" && extensions !== null && TASKS_EXTENSION in extensions,
+    // A bare `elicitation: {}` is form mode, as the protocol reads it.
+    forms:
+      typeof elicitation === "object" &&
+      elicitation !== null &&
+      (Object.keys(elicitation).length === 0 || "form" in elicitation),
+  };
+}
+
+const text = (value: unknown) => ({
+  content: [{ type: "text" as const, text: JSON.stringify(value) }],
+});
+
+/**
+ * A task, as a call that starts long work answers with it at once. The SDK has no type for
+ * a task's answer on this revision (the Tasks extension is not its own): it passes the
+ * object on as it is.
+ */
+function aTask(watched: Watched, line: string): CallToolResult {
+  const at = Date.now();
+  const when = new Date(at).toISOString();
+  const task = {
+    resultType: "task" as const,
+    taskId: taskIdOf(watched, at),
+    status: "working" as const,
+    statusMessage: line,
+    createdAt: when,
+    lastUpdatedAt: when,
+    // A task is kept as long as the records are: it reads them.
+    ttlMs: null,
+    pollIntervalMs: POLL_MS,
+  };
+  return task as unknown as CallToolResult;
+}
+
+// The key of the one form in an answer that asks for one.
+const FORM = "yes";
+
+/**
+ * The tool `answer`, for an app that shows forms: the person is asked in a form, and what
+ * they pick is the answer, and what the agent sent as `approve` and `words` is not used. Where
+ * the form comes back closed or cancelled, or could not be shown, those typed words are
+ * taken instead, as on an app with no forms. Where
+ * the yes starts work of some minutes and the app takes tasks, the answer is a task.
+ *
+ * The form's text travels back from the app with its answer (`requestState`): the digest of
+ * what it showed, which the records hold against the request as it reads now. It opens
+ * nothing that the agent's own sign-in does not: whoever could change it could call
+ * `answer` with their own words.
+ */
+async function answerInForm(
+  input: { request: string; approve?: boolean; words?: string },
+  caller: Caller,
+  ctx: Context & { mcpReq: { requestState: () => string | undefined } },
+  takes: { tasks: boolean },
+) {
+  const doctor = theDoctor(caller.person);
+  const waiting = await doctor.records.waiting(caller.person);
+  const asked = waiting.find((each) => each.id === input.request.trim());
+  if (!asked) {
+    return text({
+      answered: "not",
+      why: "No request of the person's waits under that name. `models` lists what waits, each with its `request`.",
+    });
+  }
+  if (asked.answeredIn !== "agent") {
+    return text({
+      answered: "not",
+      why: "Only the person answers this, in the window, where what it is about can be read. Send nothing for it.",
+      where: doctor.window(`/requests/${asked.id}`),
+    });
+  }
+  const response = inputResponse(ctx.mcpReq.inputResponses, FORM);
+  const shown = ctx.mcpReq.requestState();
+  if (response.kind === "missing" || shown === undefined) {
+    return inputRequired({
+      inputRequests: { [FORM]: inputRequired.elicit(await formOf(asked)) },
+      requestState: asked.digest,
+    });
+  }
+  const picked = response.kind === "elicit" ? pickedIn(response) : null;
+  if (!picked) {
+    // The form came back closed or cancelled, or the app could not show it: the person's
+    // typed words, where the agent passed them on, are taken as they always were.
+    if (input.approve !== undefined && input.words !== undefined) {
+      const said = await takeAnswer(doctor, caller, asked.id, input.approve, input.words);
+      return await afterYes(said, asked, takes, NO_FORM);
+    }
+    return text({
+      answered: "not",
+      why: "No form could be shown, or the person closed it. Nothing was taken, and the request still waits.",
+      next: "Tell the person what is asked. When they write their answer to you, call `answer` with this `request`, `approve` and their `words`, word for word.",
+    });
+  }
+  const said = await takeAnswer(doctor, caller, asked.id, picked.yes, picked.words, { shown });
+  return await afterYes(said, asked, takes, "Given in the person's own app's form.");
+}
+
+/** What the agent is told after the form, once it was not answered there. */
+const NO_FORM = "No form could be shown; the person's typed words are taken instead.";
+
+/** An answer taken: a task where a yes starts long work and the app takes tasks. */
+async function afterYes(
+  said: Awaited<ReturnType<typeof takeAnswer>>,
+  asked: { id: string; action: string; model: string | null },
+  takes: { tasks: boolean },
+  given: string,
+) {
+  if (said.answered === "yes" && takes.tasks) {
+    const work = longWorkOf(asked);
+    if (work) return aTask(work, `${given} The yes is taken. The work begins.`);
+  }
+  return text({ ...said, given });
+}
+
+/** The work a yes to this request starts, as a task watches it, where it takes minutes. */
+function longWorkOf(asked: { id: string; action: string; model: string | null }): Watched | null {
+  if (asked.model === null || !(LONG_WORK as readonly string[]).includes(asked.action)) return null;
+  return { kind: "work", model: asked.model, request: asked.id, action: asked.action as LongWork };
+}
+
+// Every skill of the repository's `skills/` folder, as the build packed it: the same bytes.
+const skills = SkillsExtension.load(memorySkillFiles(SKILL_FILES), { strict: true });
+
 const handler = createMcpHandler(
-  (server) => {
+  async (server) => {
+    (await skills).attach(server);
     for (const each of tools as readonly Tool[]) {
       server.registerTool(
         each.name,
@@ -83,23 +254,106 @@ const handler = createMcpHandler(
           // searching their descriptions.
           ...(each.alwaysLoad ? { _meta: { "anthropic/alwaysLoad": true } } : {}),
         },
-        async (input, ctx) => {
-          const refused = notAgreed(ctx.http?.authInfo?.extra);
+        async (given, sdk) => {
+          const input = given as Record<string, unknown>;
+          const ctx = sdk as unknown as Context & {
+            mcpReq: { requestState: () => string | undefined };
+          };
+          const refused = notAgreed(ctx);
           if (refused !== null)
             return { isError: true, content: [{ type: "text", text: refused }] };
+          const takes = appTakes(ctx);
           try {
-            const caller = callerOf(ctx.http?.authInfo?.extra);
-            const result = await each.run(theDoctor(caller.person), caller, input);
-            return { content: [{ type: "text", text: JSON.stringify(result) }] };
+            const caller = callerOf(ctx);
+            if (each.name === "answer" && takes.forms) {
+              return await answerInForm(
+                input as { request: string; approve?: boolean; words?: string },
+                caller,
+                ctx,
+                takes,
+              );
+            }
+            const doctor = theDoctor(caller.person);
+            // What a typed yes is to, read before it is taken: whether it starts long work.
+            const asked =
+              each.name === "answer" && takes.tasks
+                ? (await doctor.records.waiting(caller.person)).find(
+                    (one) => one.id === String(input.request).trim(),
+                  )
+                : undefined;
+            const result = await each.run(doctor, caller, input);
+            if (takes.tasks) {
+              const work =
+                asked && (result as { answered?: string }).answered === "yes"
+                  ? longWorkOf(asked)
+                  : each.name === "evaluate" && (result as { started?: boolean }).started === true
+                    ? ({ kind: "check-up", model: String(input.model) } as const)
+                    : null;
+              if (work) return aTask(work, "The work begins.");
+            }
+            return text(takes.forms ? forTheirApp(result) : result);
           } catch (error) {
             // A GPU that is coming up for the person's model is no fault. The agent is
-            // told what is starting and what it costs, and asks again in a while.
+            // told what is starting and what it costs, and asks again in a while; an app
+            // that takes tasks is handed one that ends when the GPU is up.
             if (error instanceof EngineStarting) {
-              const waiting = JSON.stringify(whileItStarts(error.line));
-              return { content: [{ type: "text", text: waiting }] };
+              // (A model not cloned yet has no record to watch: it is asked again, as before.)
+              if (
+                takes.tasks &&
+                typeof input.model === "string" &&
+                (await theDoctor(callerOf(ctx).person).records.model(
+                  callerOf(ctx).person,
+                  input.model,
+                ))
+              ) {
+                return aTask({ kind: "gpu", model: input.model, tool: each.name }, error.short);
+              }
+              return text(whileItStarts(error.line));
             }
             return { isError: true, content: [{ type: "text", text: plainly(error) }] };
           }
+        },
+      );
+    }
+
+    // A task, read from the records each time it is asked about. Cancelling one only says
+    // that it was heard: work on a model is stopped with `gpu`, and nothing else.
+    const raw = server.server;
+    raw.registerCapabilities({ extensions: { [TASKS_EXTENSION]: {} } });
+    raw.setRequestHandler(
+      "tasks/get",
+      { params: z.object({ taskId: z.string() }) },
+      async (params, sdk) => {
+        const ctx = sdk as unknown as Context;
+        const refused = notAgreed(ctx);
+        if (refused !== null) throw new ProtocolError(ProtocolErrorCode.InvalidRequest, refused);
+        const named = taskOfId(params.taskId);
+        if (!named) {
+          throw new ProtocolError(ProtocolErrorCode.InvalidParams, "No task of that name.");
+        }
+        const caller = callerOf(ctx);
+        const now = await taskNow(theDoctor(caller.person), caller, named.watched, named.at);
+        return {
+          taskId: params.taskId,
+          status: now.status,
+          statusMessage: now.line,
+          createdAt: new Date(named.at).toISOString(),
+          lastUpdatedAt: new Date().toISOString(),
+          ttlMs: null,
+          pollIntervalMs: POLL_MS,
+          ...(now.status === "completed" ? { result: text(now.result) } : {}),
+        };
+      },
+    );
+    for (const method of ["tasks/update", "tasks/cancel"]) {
+      raw.setRequestHandler(
+        method,
+        { params: z.object({ taskId: z.string() }).loose() },
+        async (params) => {
+          if (!taskOfId(params.taskId)) {
+            throw new ProtocolError(ProtocolErrorCode.InvalidParams, "No task of that name.");
+          }
+          return {};
         },
       );
     }

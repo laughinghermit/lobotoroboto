@@ -14,7 +14,7 @@ export const GUIDE_TITLE = "Guide";
 export function Guide({ inWindow = false }: { inWindow?: boolean }) {
   const [origin, setOrigin] = useState("");
   useEffect(() => setOrigin(window.location.origin), []);
-  const sections = guide(origin, process.env.NEXT_PUBLIC_PLUGIN_SOURCE);
+  const sections = guide(origin);
   return (
     <Page reads={!inWindow}>
       <Head title={GUIDE_TITLE} back={inWindow ? undefined : { href: "/", name: "LobotoRoboto" }}>

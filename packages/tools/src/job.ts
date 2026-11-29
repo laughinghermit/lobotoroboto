@@ -27,7 +27,7 @@ export const WAITING_ALREADY =
   "Two calls of yours already wait on the person's work. This one answers at once, as without `wait`: wait on one at a time, or ask again in a while.";
 
 /** How the work on a model stands, and what of it a wait watches for a change. */
-async function standing(doctor: Doctor, caller: Caller, name: string) {
+export async function standing(doctor: Doctor, caller: Caller, name: string) {
   const model = await doctor.records.model(caller.person, name);
   if (!model) {
     return {

@@ -26,6 +26,7 @@ import { revert } from "./revert";
 import { search } from "./search";
 import { train } from "./train";
 
+export { takeAnswer } from "./answer";
 export type {
   Audit,
   Caller,
@@ -63,10 +64,10 @@ export type {
   WaitingRecord,
 } from "./doctor";
 export { REAL_CLOCK, whileItStarts } from "./doctor";
+export { CHOICE, CHOICES, formOf, forTheirApp, IN_THEIR_APP, pickedIn } from "./form";
 export { BEFORE_GIT, GIT, kindWord, shortHash } from "./git";
-// The plugin's version (`VERSION`, the tools' own package's), which the door reports as its
-// own: one number for both. A test holds it equal to `plugin/.claude-plugin/plugin.json`
-// and the marketplace's entry.
+// LobotoRoboto's version (`VERSION`, the tools' own package's), which the door reports as
+// its own: one number for both.
 export {
   cardTags,
   cardText,
@@ -101,6 +102,17 @@ export {
   readRepositoryLog,
 } from "./repository-log";
 export * from "./shapes";
+export {
+  LONG_WORK,
+  type LongWork,
+  POLL_MS,
+  TASKS_EXTENSION,
+  type TaskNow,
+  taskIdOf,
+  taskNow,
+  taskOfId,
+  type Watched,
+} from "./tasks";
 export { toldLine } from "./told";
 
 /**

@@ -18,7 +18,7 @@ function wornAway(found: CheckUpRecord): boolean {
 }
 
 /** The check-up that stands, before against after, as the doctor reads it. */
-function standing(repo: string, found: CheckUpRecord) {
+export function checkUpStanding(repo: string, found: CheckUpRecord) {
   const stands = {
     running: "It is still being measured. What is here is what has come so far.",
     done: "It is done.",
@@ -128,7 +128,7 @@ export const evaluate = tool({
     const found = input.again ? null : await doctor.records.checkUp(caller.person, model.id);
     // The check-up that stands: of what is staged now, or of the model as it is, or the one
     // that decided the model's newest kept change, where nothing changed since.
-    if (found?.current || found?.decided) return standing(calledOf(model), found);
+    if (found?.current || found?.decided) return checkUpStanding(calledOf(model), found);
 
     const no = (why: string) => ({
       model: calledOf(model),

@@ -13,7 +13,11 @@ describe("llms.txt", () => {
     expect(text).toContain("https://lobotoroboto.example/api/mcp");
     expect(text).toContain("https://lobotoroboto.example/guide");
     expect(text).toContain("https://github.com/owner/lobotoroboto/blob/main/docs/design.md");
-    expect(text).toContain("/plugin install lobotoroboto@lobotoroboto");
+    expect(text).toContain(
+      "claude mcp add --transport http lobotoroboto https://lobotoroboto.example/api/mcp",
+    );
+    expect(text).toContain("https://github.com/owner/lobotoroboto/tree/main/skills");
+    expect(text).not.toContain("plugin");
     expect(text).toContain("Hugging Face account");
   });
 
@@ -33,7 +37,7 @@ describe("llms.txt", () => {
 });
 
 describe("the guide", () => {
-  const sections = guide("https://lobotoroboto.example", "owner/x");
+  const sections = guide("https://lobotoroboto.example");
   const entries = sections.flatMap((each) => each.entries);
 
   it("is a cheat sheet: short sayings, short lines, no entry twice", () => {

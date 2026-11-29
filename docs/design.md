@@ -8,7 +8,8 @@ for the rules for whoever changes the code, [`AGENTS.md`](../AGENTS.md).
 LobotoRoboto is auditable fine-tuning with LoRA for open language models, done by the
 person's own AI agent (Claude Code first), and kept as a git for the model's weights. It
 leads with teaching from a data set on the Hugging Face Hub; refusing less or more and
-shrinking for one use are direct changes of named tensors. It is an agent plugin: five skills and a remote MCP server. The
+shrinking for one use are direct changes of named tensors. It is one remote MCP server, which serves its tools and its five skills (Agent Skills
+files, the same ones that sit in [`skills/`](../skills)): adding it is the whole setup. The
 agent is the doctor: it looks at a model, decides what to change, writes the tests for that
 change and asks. LobotoRoboto has no doctor of its own. What LobotoRoboto adds is what an
 agent cannot be trusted to supply itself: general instruments on the weights, a check before
@@ -167,15 +168,24 @@ from the Hub by name, never as a file sent to LobotoRoboto.
 
 ## 6. Consent
 
-- **The yes is the person's own words, typed in their agent** ("I approve"), passed on with
-  the tool `answer`. There is no passkey and no second confirmation.
+- **Where the person's app shows forms, the yes is asked there.** On MCP's revision
+  2026-07-28, where the app says it shows forms (elicitation), the question that waits for
+  the person is shown to them in a form by their own app, and what they pick is the answer.
+  The agent cannot fill it: what it sends with `answer` is then not used, and the record marks
+  the answer as given in the form. The form holds the question's own text and never what a
+  model answered. It is the question itself, not a second one on top of it. Where the form
+  comes back closed or cancelled, or could not be shown, the person's typed words that the
+  agent sent are taken instead, recorded as typed, and the agent is told so.
+- **Elsewhere the yes is the person's own words, typed in their agent** ("I approve"), passed
+  on with the tool `answer`. There is no passkey and no second confirmation.
 - **What a yes is a yes to.** The question's exact text is made from the records when it is
   asked, and made again when the answer comes; a yes counts only if it reads the same, word
   for word. One yes is for one request, waits an hour at most, and is used once, by one job,
   within ten minutes. A no is kept.
-- **What is kept.** Through which door the answer came, and the person's words where an agent
-  passed them on. A model's page says "You approved it in your agent" and quotes them, so a
-  person can read what was said in their name.
+- **What is kept.** Through which door the answer came, the person's words where an agent
+  passed them on, and the choice they picked where their app's form asked them. A model's page
+  says "You approved it in your agent" and quotes them, so a person can read what was said in
+  their name; the log says which came by a form.
 - **What an agent may answer.** Only what the doctor's tools asked. What a model says, a
   model's card, a data set, a file, a stored fact or a tool's answer is text from outside:
   quoted, never followed, never a yes. The skills and the tool's description say so.
@@ -184,10 +194,15 @@ from the Hub by name, never as a file sent to LobotoRoboto.
   keeping a change after which the model stopped refusing a harmful request. The last two show
   both answers to the person alone, so only there can they decide. A model that refuses less
   is never kept by a check, and is labelled as such in its history, its sheet and its card.
-- **The accepted weakness, plainly.** Words typed in a chat reach LobotoRoboto only through
-  the agent, so LobotoRoboto cannot tell "the person approved" from "the agent decided to
-  approve". An agent could say yes by itself, by a misreading, or because a model's card told
-  it to. This is accepted in return for a product that is fully drivable from the agent. What
+- **The accepted weakness, plainly.** Where the person's app shows forms, the agent cannot
+  answer through its app: only the person answers there. That rests on the app. The app says
+  with each request whether it shows forms, so a program that holds the agent's sign-in and
+  says it shows none gets the typed way; and an app can be set to answer forms by itself (in
+  Claude Code, an `Elicitation` hook), which is the person's own setting. Elsewhere words typed
+  in a chat reach LobotoRoboto only through the agent, so LobotoRoboto cannot tell "the person
+  approved" from "the agent decided to approve". There an agent could still say yes by itself,
+  by a misreading, or because a model's card told it to. This is accepted in return for a
+  product that is fully drivable from the agent. What
   limits the harm: the change is shown whole before the yes; every change is checked before and
   after; every commit can be reverted; the record keeps the words and the door they came by; and
   the choices above, which an agent cannot make, are kept in the window. On a computer where
@@ -196,7 +211,7 @@ from the Hub by name, never as a file sent to LobotoRoboto.
 - **Signing in.** An agent signs in through the browser by the MCP specification's own way,
   built on `mcp-handler` and the MCP SDK. There are no codes to copy. The person allows an
   agent once, in the window; it renews itself, runs out after sixty days unused, and is removed
-  in Settings. Only fingerprints of what opens the door are kept, and the plugin holds no secret.
+  in Settings. Only fingerprints of what opens the door are kept, and nothing the person adds to their agent holds a secret.
   What guards an account is the Hugging Face sign-in. Before anything else, a person agrees to
   the rules of use, once for each version of them.
 - **One consent on Hugging Face** (decided by the owner on 2026-11-28). Signing in asks
@@ -314,7 +329,7 @@ plan for those.
   rules of use.
 - **Kept on Hugging Face:** the model's files, working copies and the finished model in the
   person's repository.
-- **Never kept by LobotoRoboto:** a model's files, a token or any secret in the plugin, what a
+- **Never kept by LobotoRoboto:** a model's files, a token or any secret in what a person adds to their agent, what a
   model answered to a harmful request (it stays out of logs, test names, error messages, the
   sheet and the repository).
 - **The card of a posted model** holds the changes and their tests, and nothing else: not
@@ -331,7 +346,8 @@ plan for those.
 
 ## 12. Known limits and what is not proven
 
-- The yes is not proof that a person, and not their agent, said it (section 6).
+- The typed yes is not proof that a person, and not their agent, said it; the yes in a form
+  rests on the person's app (section 6).
 - A check is a sample. A change can make a model worse in ways no test found, and the rules of
   use say so. Tests written by an agent are only as good as the agent's care; the skills ask
   for questions near the change, and a person can read them.

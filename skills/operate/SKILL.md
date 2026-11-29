@@ -1,7 +1,7 @@
 ---
 name: operate
 description: "Change how an open model refuses (abliterate it, or make it safer), merge another branch into it, or decide and revert a staged change, with LobotoRoboto: planned, made under the person's one yes, decided by the full check-up, and can be reverted. Use it when the person wants a model to refuse less (uncensor, stop refusing) or more, to merge two branches, to commit or throw away what is staged, or to revert a commit."
-allowed-tools: "mcp__plugin_lobotoroboto_lobotoroboto__models mcp__plugin_lobotoroboto_lobotoroboto__job mcp__plugin_lobotoroboto_lobotoroboto__log"
+allowed-tools: "mcp__lobotoroboto__models mcp__lobotoroboto__job mcp__lobotoroboto__log"
 ---
 
 # Make a planned change
@@ -22,8 +22,9 @@ The rules are in the server's instructions. This skill says how to do this one j
 2. `examine` the model, and `case` with the person's `complaint` in their words.
 3. `plan` with `kind` and a `goal` in one sentence.
 4. `operate`. Read the person the question: what would change, and what it is checked on.
-   Their one yes makes it. Wait for their words.
-5. `answer` with the request and their words. A no ends it.
+   Their one yes makes it. Where the tool says their app asks them in a form, `answer` with
+   the request alone at once, and ask nothing yourself; elsewhere wait for their words.
+5. `answer` with the request (and, without a form, their words). A no ends it.
 6. `job` with `wait` until `became` is `waits`: the change is staged and waits for the full
    check-up. Run the `check-up` skill (`evaluate` with every part), then `job` again until
    `became` is `kept`, `asks` or `off`.

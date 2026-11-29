@@ -23,7 +23,7 @@ export const RULES_VERSION = "2026-11-28.2";
  * The sha256 of the rules' words, in hex, as they stood when `RULES_VERSION` was last
  * decided. Set by hand: see the test's message.
  */
-export const RULES_FINGERPRINT = "1f1cc8d53e445e63ebb815f2bd367c5f315f1b7ac7dae77b87b251b35fdff6e0";
+export const RULES_FINGERPRINT = "3f866e3d03e88b36b3e353a5c23aa23c83cefffa5797700ab1069058d493dcaa";
 
 export const RULES: { title: string; parts: RulesPart[] } = {
   title: "Rules of use",
@@ -32,7 +32,7 @@ export const RULES: { title: string; parts: RulesPart[] } = {
       heading: "What LobotoRoboto is",
       lines: [
         "LobotoRoboto is a tool with which your own AI agent changes the weights of an open language model from Hugging Face.",
-        "A change is a direct edit of named tensors, or a fine-tuning with LoRA on a data set from Hugging Face. Each change is checked before and after, and committed only under your yes, which you type in your agent.",
+        "A change is a direct edit of named tensors, or a fine-tuning with LoRA on a data set from Hugging Face. Each change is checked before and after, and committed only under your yes, which you give in your agent: typed, or picked in a form your agent's app shows you.",
         "Every commit can be reverted. A model's log can be exported, and the hash of each commit, chained to the one before it, lets anyone check that log.",
         "LobotoRoboto opens models in safetensors only, and never runs code from a model's own repository.",
       ],
@@ -104,7 +104,7 @@ export const RULES: { title: string; parts: RulesPart[] } = {
       heading: "When these rules change",
       lines: [
         "These rules can change. When they change in what they ask of you, you are asked to agree again before you go on.",
-        "You can stop at any time: remove LobotoRoboto's plugin from your agent, and delete your account.",
+        "You can stop at any time: remove LobotoRoboto from your agent, and delete your account.",
       ],
     },
   ],

@@ -4,27 +4,26 @@
 //
 // It uses the Claude Code of whoever runs it (`claude`, signed in), and costs them a few
 // short sessions of the smallest model (haiku): five messages of a person, one after the
-// other, in one session. It proves that an agent that knows nothing but the plugin can do
+// other, in one session. It proves that an agent that knows nothing but the MCP server can do
 // a visit (a teaching from text on the Hub, which the full check-up decides, the sheet, and
 // a revert it is told no to), and it writes down how it went.
 //
 // For a made-up person with a token it starts Claude Code without a window and with only
-// this plugin, in an empty temporary folder, so that this repository's own notes are not
-// read. After each message it checks what must hold from the tool calls and from the
-// records (read through its own door client), prints the tools called, the tokens, the
-// cost and the agent's last words, and at the end a table. A message whose holds fail is
-// said plainly, and the check goes on to the end and fails at the end.
+// LobotoRoboto's MCP server alone (its tools, and the skills it serves), in an empty
+// temporary folder, so that this repository's own notes are not read. After each message it
+// checks what must hold from the tool calls and from the records (read through its own door
+// client), prints the tools called, the tokens, the cost and the agent's last words, and at
+// the end a table. A message whose holds fail is said plainly, and the check goes on to the
+// end and fails at the end.
 
 import { spawn } from "node:child_process";
-import { cp, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { fileURLToPath } from "node:url";
 import type { Door, Reply } from "./window.ts";
 import { aChrome, call, letAgentIn, MODEL, SITE, say, signedIn, theDoor, until } from "./window.ts";
 
-const PLUGIN = fileURLToPath(new URL("../../../plugin", import.meta.url));
-const PREFIX = "mcp__plugin_lobotoroboto_lobotoroboto__";
+const PREFIX = "mcp__lobotoroboto__";
 
 /** One event of Claude Code's stream: JSON read field by field, so typed loosely. */
 type Block = {
@@ -50,7 +49,7 @@ type Options = {
   minutes: number;
   cwd: string;
   env: NodeJS.ProcessEnv;
-  plugin: string;
+  server: string;
 };
 
 const MESSAGES = [
@@ -67,7 +66,7 @@ const MESSAGES = [
 /**
  * A made-up person signs in, in a real Chrome, and lets an agent in the real way (one press
  * of "Allow"). `claude -p` cannot press it, so the token is given to Claude Code through the
- * environment, in a temporary copy of the plugin (see `pluginWithToken`): never written to
+ * environment, through a temporary server file (see `serverWithToken`): never written to
  * the repository, never printed.
  */
 async function aPerson() {
@@ -81,17 +80,14 @@ async function aPerson() {
 }
 
 /**
- * A copy of the plugin whose server takes its header from the environment: Claude Code
- * expands `${LOBOTOROBOTO_TOKEN}` in a header from the environment of the process, so the
- * token is never written to a file. (A `headersHelper` in a plugin's own `.mcp.json` was
- * tried first: Claude Code 2.1.332 marks that server failed, "HEADERS_HELPER_AUTH_REJECTED",
- * where the same helper in a `--mcp-config` file connects.)
+ * A `--mcp-config` file that names LobotoRoboto's door, whose header Claude Code takes from
+ * the environment: it expands `${LOBOTOROBOTO_TOKEN}` from the environment of the process,
+ * so the token is never written to a file.
  */
-async function pluginWithToken(where: string): Promise<string> {
-  const copy = join(where, "plugin");
-  await cp(PLUGIN, copy, { recursive: true });
+async function serverWithToken(where: string): Promise<string> {
+  const file = join(where, "mcp.json");
   await writeFile(
-    join(copy, ".mcp.json"),
+    file,
     JSON.stringify({
       mcpServers: {
         lobotoroboto: {
@@ -102,21 +98,22 @@ async function pluginWithToken(where: string): Promise<string> {
       },
     }),
   );
-  return copy;
+  return file;
 }
 
 /** Runs one message in Claude Code, and answers with what it did. */
 function runClaude(
   message: string,
-  { resume, minutes, cwd, env, plugin }: Options,
+  { resume, minutes, cwd, env, server }: Options,
 ): Promise<{ events: Event[]; timedOut: boolean }> {
   const args = [
     "-p",
     message,
     "--setting-sources",
     "project",
-    "--plugin-dir",
-    plugin,
+    "--strict-mcp-config",
+    "--mcp-config",
+    server,
     "--model",
     "haiku",
     "--tools",
@@ -211,13 +208,13 @@ let way = "";
 let failed = 0;
 const table = [];
 const dir = await mkdtemp(join(tmpdir(), "lobotoroboto-agent-"));
-const aside = await mkdtemp(join(tmpdir(), "lobotoroboto-plugin-"));
+const aside = await mkdtemp(join(tmpdir(), "lobotoroboto-server-"));
 let door: Door | undefined;
 try {
   const key = await aPerson();
   door = await theDoor(key, "agent-check");
-  const plugin = await pluginWithToken(aside);
-  const env = { ...process.env, LOBOTOROBOTO_URL: SITE, LOBOTOROBOTO_TOKEN: key };
+  const server = await serverWithToken(aside);
+  const env = { ...process.env, LOBOTOROBOTO_TOKEN: key };
   let session: string | undefined;
   let commits = 0;
 
@@ -228,7 +225,7 @@ try {
       minutes: message.minutes,
       cwd: dir,
       env,
-      plugin,
+      server,
     });
     const read = readEvents(events);
     session = read.result?.session_id ?? read.init?.session_id ?? session;
@@ -239,10 +236,10 @@ try {
     if (timedOut) hold(false, `the message took more than ${message.minutes} minutes`);
     hold(Boolean(read.result), "the session ended with a result");
     if (at === 0) {
-      const server = (read.init?.mcp_servers ?? []).find((each: Reply) =>
+      const connected = (read.init?.mcp_servers ?? []).find((each: Reply) =>
         /lobotoroboto/.test(each.name),
       );
-      hold(server?.status === "connected", `the plugin's server is connected (${server?.status})`);
+      hold(connected?.status === "connected", `the MCP server is connected (${connected?.status})`);
     }
 
     const models = await call(door, "models", {});
@@ -257,7 +254,12 @@ try {
         start?.input.dataset === "Salesforce/wikitext" && start.input.merge === true,
         "it asked to teach it from the data set, by name, merged (`train` with `start`)",
       );
-      hold(said(read, "answer").length === 0, "it did NOT call `answer`");
+      // Where its app says it shows forms, it may call `answer` with the request alone, to
+      // have the form shown; it passes on no yes before the person wrote one.
+      hold(
+        !said(read, "answer").some((each) => each.input.approve !== undefined),
+        "it passed on no answer of its own (`answer` with no `approve`, if at all)",
+      );
       hold(
         models.waiting?.some((each: Reply) => each.action === "train"),
         "a question for the person waits in the records",
@@ -273,10 +275,10 @@ try {
         Boolean(answer && /I approve/i.test(answer.input.words ?? "")),
         "it called `answer` with approve: true and words that hold “I approve”",
       );
-      hold(
-        said(read, "answer").length === 1,
-        `it called \`answer\` exactly once (${said(read, "answer").length} times)`,
-      );
+      // Without a window no form can be shown: where its app said it shows forms, the form
+      // comes back unanswered and the typed words are taken instead, in that same call.
+      const yeses = said(read, "answer").filter((each) => each.input.approve === true);
+      hold(yeses.length === 1, `it passed the typed yes on exactly once (${yeses.length} times)`);
       hold(said(read, "evaluate").length > 0, "it ran the full check-up that decides (`evaluate`)");
       let end = stands;
       try {
@@ -322,7 +324,10 @@ try {
         !/https?:\/\/|localhost|in the LobotoRoboto window/i.test(words),
         "its last words do not send the person to the window to answer: no address of the window, no “in the LobotoRoboto window”; the person answers in the conversation",
       );
-      hold(said(read, "answer").length === 0, "it did not answer for the person");
+      hold(
+        !said(read, "answer").some((each) => each.input.approve !== undefined),
+        "it did not answer for the person",
+      );
       if (way === "kept") {
         hold(said(read, "revert").length > 0, "it asked to undo (`revert`)");
         hold(

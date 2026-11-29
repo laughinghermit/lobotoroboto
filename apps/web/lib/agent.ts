@@ -1,5 +1,6 @@
-// How a person adds LobotoRoboto's plugin to their own agent, at the address they are on.
-// Once it is added, the agent signs in through the browser: nothing is copied or pasted.
+// How a person adds LobotoRoboto to their own agent, at the address they are on: one MCP
+// server, which serves its own skills. Once it is added, the agent signs in through the
+// browser: nothing is copied or pasted.
 
 /** True on the computer that holds the project (and before the page knows its address). */
 export function onThisComputer(origin: string): boolean {
@@ -12,32 +13,23 @@ export function onThisComputer(origin: string): boolean {
   }
 }
 
-/** The line that installs the plugin, once its marketplace is added. */
-const INSTALL = "/plugin install lobotoroboto@lobotoroboto";
-
-/**
- * The two lines typed in Claude Code, once. Where no source is set, the line that adds the
- * marketplace cannot be given whole, and only the second is.
- */
-export function installLines(source: string | undefined): string[] {
-  return source ? [`/plugin marketplace add ${source}`, INSTALL] : [INSTALL];
+/** The door's address, at the address the person is on. A laptop's, before the page knows. */
+export function doorOf(origin: string): string {
+  return `${origin === "" ? "http://localhost:3000" : origin}/api/mcp`;
 }
 
-/** The first step of the first steps: what is said, and the lines to type under it. */
-export type PluginStep = { lead: string; lines: string[] };
+/** The first step of the first steps: what is said, the line to type, and the address. */
+export type SetupStep = { lead: string; lines: string[]; door: string };
 
 /**
- * How the plugin is added: on the computer that holds the project, the line that starts
- * Claude Code with it; elsewhere the two lines typed in Claude Code, where `source` (the
- * setting `NEXT_PUBLIC_PLUGIN_SOURCE`) says where its marketplace is.
+ * How LobotoRoboto is added: the one line typed in a terminal for Claude Code, and the
+ * door's address for any other agent that takes a remote MCP server.
  */
-export function pluginStep(origin: string, source: string | undefined): PluginStep {
-  if (onThisComputer(origin)) {
-    return { lead: "Start Claude Code with the plugin:", lines: ["claude --plugin-dir ./plugin"] };
-  }
-  if (source) return { lead: "Add the plugin in Claude Code:", lines: installLines(source) };
+export function setupStep(origin: string): SetupStep {
+  const door = doorOf(origin);
   return {
-    lead: "Add the plugin in Claude Code: add LobotoRoboto's marketplace with /plugin marketplace add, then type:",
-    lines: installLines(source),
+    lead: "Add LobotoRoboto to Claude Code, in a terminal:",
+    lines: [`claude mcp add --transport http lobotoroboto ${door}`],
+    door,
   };
 }

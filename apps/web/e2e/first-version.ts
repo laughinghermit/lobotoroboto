@@ -68,9 +68,9 @@ try {
   );
   must(
     ((await page.locator("pre.code").textContent()) ?? "").includes(
-      "claude --plugin-dir ./plugin",
+      "claude mcp add --transport http lobotoroboto ",
     ) && (await page.getByText(/LOBOTOROBOTO_KEY|lbt_/).count()) === 0,
-    "the line that starts the agent stands there, and no code is in it or anywhere",
+    "the line that adds LobotoRoboto stands there, and no code is in it or anywhere",
   );
   await firstAndLast(page);
   await onlyButtons(page, "the first steps", []);

@@ -38,8 +38,10 @@ How to run the project's tests, from the quick ones to the long ones by hand.
     part. (Its part B, an earlier edit of one fact asked again after a fine-tuning, went
     with that kind of change: such an old commit is held by the records' tests.)
   - `pnpm run e2e:agent`: a real agent (Claude Code without a window, the smallest model,
-    with this plugin and nothing else) is given the five messages of one visit, and the
-    check holds what it does. It uses the Claude Code of whoever runs it: about 4 minutes
+    with LobotoRoboto's MCP server and nothing else) is given the five messages of one visit, and the
+    check holds what it does. With no window no form can be shown, so the person's "I approve"
+    is taken as typed, where its app offers forms too (the form comes back unanswered, and
+    `answer` takes the typed words instead). It uses the Claude Code of whoever runs it: about 4 minutes
     and under 8 cents at list price.
 - `uv run pytest -m real`, in `engine/`, opens real models (each a few hundred megabytes
   to 1 GB, fetched on the first run). It takes minutes and warms a laptop: run it on

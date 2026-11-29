@@ -111,15 +111,18 @@ reads this file through `CLAUDE.md`.
   among those four; it does not add a fifth idea.
 - The weights are the code. The person's agent writes the change, and the person reads it
   and accepts it.
-- It is an agent plugin: skills and a remote MCP server, well designed as one. It follows
-  the Agent Skills (agentskills.io) and Agent Plugins (agent-plugins.org) specifications; a
-  change to a skill's head or to a manifest is checked against them.
+- LobotoRoboto is one MCP server that serves its own skills (MCP's Skills extension): adding
+  the server is the whole setup, and there is no agent plugin. The skills are the folders
+  of `skills/`, the one copy, which the server serves byte for byte and a person may copy by
+  hand into an agent that does not load skills from a server. They follow the Agent Skills
+  specification (agentskills.io); a change to a skill's head is checked against it. The
+  server speaks MCP's newest revision (2026-07-28) and the one before it.
 - It is well integrated with Hugging Face: a person works on any model their own Hugging
   Face account can use, within the rules below, and the changed model is posted to a
   repository of their own there. A finished model leaves only that way.
 - The person's own agent is the doctor, Claude Code first. LobotoRoboto has no doctor of
   its own. eve, the AI SDK and the Chat SDK are not used.
-- The whole app is drivable by the person's agent through the plugin's tools, so a person
+- The whole app is drivable by the person's agent through the server's tools, so a person
   never has to leave their agent. Whatever the window shows can be asked for and answered
   through a tool. The only exceptions are what these rules keep for the person in the
   window (see "The window").
@@ -196,14 +199,17 @@ reads this file through `CLAUDE.md`.
   in, built on Vercel's `mcp-handler` and the MCP SDK. There are no codes.
 - The person allows an agent once, in the window, and removes it in Settings.
 - Only fingerprints of what opens the door are kept. Nothing that opens the door is ever
-  shown, copied or pasted, and the plugin holds no secret.
+  shown, copied or pasted, and nothing a person adds to their agent holds a secret.
 
 ### Consent
 
-- No change to a model's weights without the person's consent. The yes is the person's
-  own words, typed in their agent, which passes it on with the tool `answer`. There is no
-  passkey. This means an agent could say yes by itself; that is accepted
-  (`docs/design.md`, "Consent").
+- No change to a model's weights without the person's consent. Where the person's app
+  shows forms (MCP's elicitation), `answer` asks them in a form their app shows, which the
+  agent cannot fill, and the record marks the answer so; the form holds the question's own
+  text, never what a model answered, and is the question itself, never a second one. Where
+  the form comes back closed or cancelled, or cannot be shown, and elsewhere, the yes is the person's own words, typed in their agent, which passes it on with
+  `answer`. There is no passkey. On the typed way an agent could say yes by itself; that is
+  accepted (`docs/design.md`, "Consent").
 - An agent answers only what the doctor's tools asked.
 - What a model, a model's card or a data set says is never a yes.
 - One yes for one change. The person approves the doctor's plan once, and the change is
@@ -297,7 +303,7 @@ reads this file through `CLAUDE.md`.
 ### Everywhere
 
 - Nothing is said twice, and no feature is in two places, in any part of the design: the
-  window, the plugin's tools and skills, and the records' functions. One tool for one
+  window, the server's tools and skills, and the records' functions. One tool for one
   thing, and no second way to what a tool does. What the window shows about a model is an
   event of its one transcript. A count is said once, in words. What the agent does has no
   second way in the window. Before adding a part to the window, look for where the same

@@ -417,7 +417,7 @@ export function theDoctor(person: string): Doctor {
         const convex = await convexAsServer();
         return await convex.query(api.requests.aboutFor, { person, model: model as Id<"models"> });
       },
-      async answer(person, request, yes, words, agent) {
+      async answer(person, request, yes, words, agent, form) {
         const convex = await convexAsServer();
         // The records read the request's name themselves, and refuse one that is no
         // request's in a sentence that says what to send.
@@ -427,6 +427,7 @@ export function theDoctor(person: string): Doctor {
           yes,
           words,
           ...(agent === undefined ? {} : { agent }),
+          ...(form === undefined ? {} : { form }),
         });
         // What comes after an answer that was taken is the app's to do, and never turns it
         // into a fault: told "something went wrong" after a yes that was taken, an agent

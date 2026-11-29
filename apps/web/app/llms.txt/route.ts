@@ -5,7 +5,7 @@ export const dynamic = "force-static";
 
 export function GET(): Response {
   const site = process.env.NEXT_PUBLIC_SITE_URL ?? "https://lobotoroboto.com";
-  return new Response(llmsText(site, process.env.NEXT_PUBLIC_PLUGIN_SOURCE), {
+  return new Response(llmsText(site, process.env.NEXT_PUBLIC_REPOSITORY), {
     headers: { "content-type": "text/plain; charset=utf-8" },
   });
 }

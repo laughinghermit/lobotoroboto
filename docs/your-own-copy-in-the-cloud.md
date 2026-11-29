@@ -19,10 +19,10 @@ models, data and GPUs at Hugging Face.
 - **The site's address.** The app answers the sign-in and the door only at the address
   in `NEXT_PUBLIC_SITE_URL`, and a request to any other host (a deployment's own address,
   a branch's) gets a bare 404. Set it to the address people use.
-- **Where the plugin comes from.** The window's first steps give the two lines that add
-  the plugin in Claude Code where `NEXT_PUBLIC_PLUGIN_SOURCE` names its marketplace (the
-  repository's address, as `/plugin marketplace add` takes it). It is public and no
-  secret. Without it, the first steps say how and leave the address out.
+- **The repository's address.** `/llms.txt` links the documents and the skills on GitHub
+  where `NEXT_PUBLIC_REPOSITORY` names the repository (`owner/name`). It is public and no
+  secret. Without it, those links are left out. The window's first steps need no setting:
+  they give the line that adds the MCP server at the address the person is on.
 - **Hugging Face's app.** With the engine as a job, a sign-in asks Hugging Face, in one
   consent, for five more things besides `openid` and `profile`, and the Hugging Face app has
   to allow each of them (ticked among the scopes on the app's own page in Hugging Face's
@@ -66,15 +66,24 @@ models, data and GPUs at Hugging Face.
   Afterwards, read the list of the deployment's files (`AGENTS.md` says how, and why).
   There are no previews: a preview's address is no site address, and its door and
   sign-in answer 404.
-- **Starting an agent at the cloud's address.** Once the plugin is added to Claude Code
-  ([connecting-your-agent.md](connecting-your-agent.md)), `LOBOTOROBOTO_URL=<the address> claude`,
-  then `/mcp` and sign in. While a Vercel project of your own is locked to its team, the door is
-  behind Vercel's own lock too. An agent passes it with the project's pass for automation
-  in `LOBOTOROBOTO_PASS` (Vercel: the project's settings, Deployment Protection). It is a
-  secret of the project, and it opens every deployment of it: set it in the terminal that
-  starts the agent, only together with `LOBOTOROBOTO_URL` naming your own copy (without it
-  the plugin goes to the hosted LobotoRoboto, and your project's pass would be sent there),
-  and hand it to nobody. Leave it unset once the project is open.
+- **Connecting an agent to the cloud's address.** Add the MCP server at your copy's own
+  address ([connecting-your-agent.md](connecting-your-agent.md)):
+  `claude mcp add --transport http lobotoroboto <the address>/api/mcp`, then `/mcp` and
+  sign in. While a Vercel project of your own is locked to its team, the door is behind
+  Vercel's own lock too. An agent passes it with the project's pass for automation (Vercel:
+  the project's settings, Deployment Protection), sent as a header that Claude Code takes
+  from the environment as it reads a project's `.mcp.json`, so that the pass itself is
+  written in no file:
+
+  ```
+  claude mcp add --transport http --scope project lobotoroboto <the address>/api/mcp \
+    --header 'x-vercel-protection-bypass: ${LOBOTOROBOTO_PASS}'
+  ```
+
+  It is a secret of the project, and it opens every deployment of it: add it only for your
+  own copy's address, set `LOBOTOROBOTO_PASS` in the terminal that starts the agent, and
+  hand it to nobody. Remove the server and add it again without the header once the
+  project is open.
 - **What a job starts from.** The official PyTorch image at the engine's exact version,
   pinned by its digest (`IMAGE` in `apps/web/lib/server/gpu.ts`): PyTorch, its CUDA,
   Python 3.12 and uv. The job keeps the image's PyTorch, installs the other packages at the

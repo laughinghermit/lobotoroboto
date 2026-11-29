@@ -317,6 +317,10 @@ export const said = v.union(
     // for one): text from outside, one plain line. Left out on an answer from before it was
     // written down, 2026-11-27.
     agent: v.optional(v.string()),
+    // The person picked this answer in a form their own app showed them (MCP's
+    // elicitation), which their agent cannot fill: `words` are the choice they picked. Left
+    // out: their words as their agent passed them on.
+    form: v.optional(v.literal(true)),
   }),
 );
 

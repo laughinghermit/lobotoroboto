@@ -37,7 +37,7 @@ export { FoldWords };
 import { shortHash } from "@lobotoroboto/tools/git";
 import { toldLine } from "@lobotoroboto/tools/told";
 import { Check } from "@/components/icons";
-import { pluginStep } from "@/lib/agent";
+import { setupStep } from "@/lib/agent";
 import { authClient } from "@/lib/auth-client";
 import { NOT_BEFORE, useOneYes } from "@/lib/one-yes";
 import {
@@ -1387,7 +1387,7 @@ export function TestsWords({ count }: { count: Count }) {
 export function Start({ first }: { first?: boolean }) {
   const [origin, setOrigin] = useState("");
   useEffect(() => setOrigin(window.location.origin), []);
-  const plugin = pluginStep(origin, process.env.NEXT_PUBLIC_PLUGIN_SOURCE);
+  const setup = setupStep(origin);
 
   return (
     <section className={L.matterStart}>
@@ -1399,12 +1399,13 @@ export function Start({ first }: { first?: boolean }) {
       </div>
       <ol className={L.todo}>
         <li>
-          {plugin.lead}
-          {plugin.lines.map((each) => (
+          {setup.lead}
+          {setup.lines.map((each) => (
             <pre key={each} className={L.code}>
               {each}
             </pre>
           ))}
+          <p className={L.fine}>Another agent takes the same address as a remote MCP server.</p>
         </li>
         <li>Run /mcp, choose lobotoroboto, and sign in.</li>
         <li>

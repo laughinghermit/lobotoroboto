@@ -85,6 +85,53 @@ describe("a yes through the person's agent", () => {
     expect((await stored(deployment, facts))?.said).toEqual({ through: "window" });
   });
 
+  it("picked in the person's own app's form, is marked so, and is taken only for the text it showed", async () => {
+    const begin = await begun();
+    const { deployment, server } = begin;
+    const first = await doctorAsks(begin, "tiny/form");
+    const digest = (await stored(deployment, first))?.digest ?? "";
+    // A form that showed other text takes nothing, and the request still waits.
+    const changed = await server.mutation(api.requests.answerFor, {
+      person: "ada",
+      request: first,
+      yes: true,
+      words: "I approve",
+      form: { shown: `${digest}x` },
+    });
+    expect(changed).toMatchObject({ approved: false });
+    expect((await stored(deployment, first))?.state).toBe("waiting");
+    expect(
+      await server.mutation(api.requests.answerFor, {
+        person: "ada",
+        request: first,
+        yes: true,
+        words: "I approve",
+        form: { shown: digest },
+      }),
+    ).toEqual({ approved: true });
+    expect((await stored(deployment, first))?.said).toEqual({
+      through: "agent",
+      words: "I approve",
+      form: true,
+    });
+    // A no picked in the form is the person's no, like any other.
+    const second = await doctorAsks(begin, "tiny/form-no");
+    const shown = (await stored(deployment, second))?.digest ?? "";
+    expect(
+      await server.mutation(api.requests.answerFor, {
+        person: "ada",
+        request: second,
+        yes: false,
+        words: "I do not approve",
+        form: { shown },
+      }),
+    ).toEqual({ approved: false, why: expect.any(String) });
+    expect(await stored(deployment, second)).toMatchObject({
+      state: "denied",
+      said: { through: "agent", words: "I do not approve", form: true },
+    });
+  });
+
   it("keeps the person's words as one trimmed line, up to 280 characters", async () => {
     const begin = await begun();
     const { deployment } = begin;

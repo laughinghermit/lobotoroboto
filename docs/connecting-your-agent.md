@@ -1,27 +1,56 @@
 # Connecting your agent
 
-How to add the plugin to Claude Code, sign in, and how the sign-in works.
+How to add LobotoRoboto to your agent, sign in, and how the sign-in works.
 
-The plugin is for Claude Code. This repository is a plugin marketplace, and it is public,
-so inside Claude Code:
+LobotoRoboto is one remote MCP server, and adding it is the whole setup: it serves its
+tools and its five skills itself. In a terminal, for Claude Code:
 
 ```
-/plugin marketplace add <this repository's address>     # an owner/repo, an address, or a path such as ./
-/plugin install lobotoroboto@lobotoroboto
+claude mcp add --transport http lobotoroboto https://lobotoroboto.com/api/mcp
 ```
 
-Or, from a copy of this repository, without installing: `claude --plugin-dir ./plugin`.
+For a copy on your own computer the address is `http://localhost:3000/api/mcp` (see
+[running-locally.md](running-locally.md)); the window's first steps give the line for the
+address you are on. Another agent that takes a remote MCP server takes the same address.
+
 Then run `/mcp`, choose lobotoroboto, and sign in. Claude Code opens the window in your
 browser, where you sign in with Hugging Face. The first time, and again whenever the rules
 of use change in what they ask of you, the window shows them: tick the box and press "Agree
 and continue". Until you have, every tool answers with where to agree. Then it asks once
-whether to let this agent work for you. Press "Allow". There are no codes: nothing is copied or pasted, the plugin
-holds no secret, and the agent renews its sign-in by itself (an agent not used for sixty
-days signs in again). The agents you let in are in Settings, each with "Remove", which
-shuts it out at once. The plugin goes to the hosted LobotoRoboto unless `LOBOTOROBOTO_URL`
-names another address: set it to `http://localhost:3000` for a copy on your own computer
-(see [running-locally.md](running-locally.md)). Then say what you want of a model: your
-agent begins with the tool `models`.
+whether to let this agent work for you. Press "Allow". There are no codes: nothing is copied
+or pasted, nothing you add holds a secret, and the agent renews its sign-in by itself (an
+agent not used for sixty days signs in again). The agents you let in are in Settings, each
+with "Remove", which shuts it out at once. Then say what you want of a model: your agent
+begins with the tool `models`.
+
+## What the server serves besides its tools
+
+The server speaks MCP's revision 2026-07-28, and the revisions before it to an app that
+still speaks those. Where your agent's app takes them, it also serves:
+
+- **Its skills** (MCP's Skills extension): the five folders of [`skills/`](../skills), byte
+  for byte. In Claude Code they are `lobotoroboto:examine`, `lobotoroboto:train` and so on.
+- **Long work as a task** (MCP's Tasks extension): a teaching, a change of a kind, a push
+  and a full check-up, once your yes starts them, and a GPU that is coming up. The call
+  answers at once, says how the work goes while it runs, and hands over the result when it
+  is done, read from the same records the window reads. Elsewhere your agent asks `job`.
+- **Your yes in a form** (MCP's elicitation): where your app shows forms, the question that
+  waits for your answer is shown to you there, and what you pick is the answer. Your agent
+  cannot fill it. Where no form can be shown, or you close it, and elsewhere, you write your
+  answer to your agent, and it passes your words on.
+
+## The skills by hand
+
+For an agent that does not load skills from an MCP server, copy the folders of
+[`skills/`](../skills) into its own skills folder. For Claude Code that is
+`~/.claude/skills/` for every project, or `.claude/skills/` in one project:
+
+```
+cp -r skills/* ~/.claude/skills/
+```
+
+They are the same files the server serves. Each names the tools as
+`mcp__lobotoroboto__<tool>`, so add the server under the name `lobotoroboto`.
 
 What you can say to your agent is listed in the guide, at <https://lobotoroboto.com/guide>.
 

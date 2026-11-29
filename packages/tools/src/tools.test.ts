@@ -2,11 +2,6 @@ import { digestOf, hashedText, hexDigestOf } from "@lobotoroboto/convex/canonica
 import { EARLIER_ASKED, REMOVED, read } from "@lobotoroboto/convex/shown";
 import { NO_TAKEN } from "@lobotoroboto/convex/words";
 import { describe, expect, it, vi } from "vitest";
-import marketplace from "../../../.claude-plugin/marketplace.json" with { type: "json" };
-import plugin from "../../../plugin/.claude-plugin/plugin.json" with { type: "json" };
-import claudeMcp from "../../../plugin/.mcp.json" with { type: "json" };
-import agentPluginsMcp from "../../../plugin/mcp.json" with { type: "json" };
-import agentPlugins from "../../../plugin/plugin.json" with { type: "json" };
 import { answer as passOn } from "./answer";
 import { theCase } from "./cases";
 import { evaluate } from "./checkup";
@@ -54,7 +49,6 @@ import {
   TOOL_NAMES,
   type TrainingLooked,
   tools,
-  VERSION,
   WAITS_FOR_A_YES,
 } from "./index";
 import { inspect } from "./inspect";
@@ -1265,9 +1259,15 @@ describe("answer", () => {
     expect(result).toMatchObject({ answered: "not", why: "This request was already answered." });
   });
 
-  it("takes no yes without the person's words, and none for a model as a whole", () => {
+  it("takes no yes without the person's words, and none for a model as a whole", async () => {
     const { input } = passOn;
-    expect(input.safeParse({ request: "request-1", approve: true }).success).toBe(false);
+    // Without a form, a yes without words reaches nothing: the records are never asked.
+    const { doctor, asked } = world(ready(), seen);
+    for (const given of [{ approve: true }, { words: "I approve" }, {}]) {
+      const result = await passOn.run(doctor, ada, { request: "request-1", ...given });
+      expect(result).toMatchObject({ answered: "not" });
+    }
+    expect(asked).toEqual([]);
     expect(input.safeParse({ request: "request-1", approve: true, words: "" }).success).toBe(false);
     expect(input.safeParse({ approve: true, words: "I approve" }).success).toBe(false);
     expect(
@@ -3286,30 +3286,6 @@ describe("what an agent meets first", () => {
       expect(TOOL_NAMES as readonly string[]).toContain(name);
     }
     expect(Object.keys(examine.input.shape)).toContain(GIT.branch);
-  });
-
-  it("reports the plugin's own version", () => {
-    expect(plugin.version).toBe(VERSION);
-    expect(marketplace.plugins.map((each) => each.version)).toEqual([VERSION]);
-  });
-
-  it("has the Agent Plugins manifests beside Claude Code's, saying the same of it", () => {
-    expect(agentPlugins.$schema).toBe("https://agent-plugins.org/schemas/1.0.0/plugin.schema.json");
-    for (const field of ["name", "version", "description"] as const) {
-      expect(agentPlugins[field], field).toBe(plugin[field]);
-    }
-    expect(agentPluginsMcp.$schema).toBe("https://agent-plugins.org/schemas/1.0.0/mcp.schema.json");
-    expect(agentPluginsMcp.mcpServers).toEqual({
-      lobotoroboto: { type: "streamable-http", url: "https://lobotoroboto.com/api/mcp" },
-    });
-  });
-
-  it("names the door and no secret: the agent signs in through the browser", () => {
-    const server = claudeMcp.mcpServers.lobotoroboto;
-    expect(server.url).toBe(["${", "LOBOTOROBOTO_URL:-https://lobotoroboto.com}/api/mcp"].join(""));
-    // Only the header that passes Vercel's lock while the cloud's copy is locked.
-    expect(Object.keys(server.headers)).toEqual(["x-vercel-protection-bypass"]);
-    expect(JSON.stringify(claudeMcp)).not.toMatch(/Authorization|KEY|TOKEN|Bearer/i);
   });
 
   it("has `models` alone loaded from the start", () => {

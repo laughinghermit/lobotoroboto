@@ -1,7 +1,7 @@
 ---
 name: check-up
 description: "Run LobotoRoboto's full check-up of a model or a staged change: benchmarks, safety sample, drift and your own questions, before against after. Use it when the person wants a model evaluated, benchmarked or checked for safety, or `job` says a change waits for the full check-up."
-allowed-tools: "mcp__plugin_lobotoroboto_lobotoroboto__models mcp__plugin_lobotoroboto_lobotoroboto__job mcp__plugin_lobotoroboto_lobotoroboto__log"
+allowed-tools: "mcp__lobotoroboto__models mcp__lobotoroboto__job mcp__lobotoroboto__log"
 ---
 
 # The full check-up

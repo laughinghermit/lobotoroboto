@@ -1,7 +1,7 @@
 ---
 name: diagnose
 description: "Test what an open model knows of the person's own facts with LobotoRoboto, and write their facts down in their words: they are the tests of every change. Use it when the person asks what a model knows or gets wrong, wants it tested against their facts, or states facts."
-allowed-tools: "mcp__plugin_lobotoroboto_lobotoroboto__models mcp__plugin_lobotoroboto_lobotoroboto__job"
+allowed-tools: "mcp__lobotoroboto__models mcp__lobotoroboto__job"
 ---
 
 # Read what a model knows

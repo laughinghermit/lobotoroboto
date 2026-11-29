@@ -9,7 +9,11 @@ import { guide } from "./guide";
 const DOCS: [file: string, name: string, note: string][] = [
   ["design.md", "Design", "what LobotoRoboto is, and what it will not do"],
   ["how-it-works.md", "How it works", "the words used, what it can do, which models it opens"],
-  ["connecting-your-agent.md", "Connecting your agent", "the plugin and the sign-in"],
+  [
+    "connecting-your-agent.md",
+    "Connecting your agent",
+    "the MCP server, its skills and the sign-in",
+  ],
   [
     "working-as-a-team.md",
     "Working as a team",
@@ -22,7 +26,7 @@ const DOCS: [file: string, name: string, note: string][] = [
 
 /**
  * @param site the site's address (`NEXT_PUBLIC_SITE_URL`)
- * @param repository `owner/name` on GitHub (`NEXT_PUBLIC_PLUGIN_SOURCE`), or nothing
+ * @param repository `owner/name` on GitHub (`NEXT_PUBLIC_REPOSITORY`), or nothing
  * @param has whether a file of `docs/` exists at build time
  */
 export function llmsText(
@@ -32,13 +36,13 @@ export function llmsText(
 ): string {
   const base = new URL(site).origin;
   const repo = repository?.match(/^[\w.-]+\/[\w.-]+$/) ? `https://github.com/${repository}` : null;
-  const start = guide(base, repository)[0]?.entries ?? [];
+  const start = guide(base)[0]?.entries ?? [];
   const lines: string[] = [
     "# LobotoRoboto",
     "",
     "> Auditable fine-tuning with LoRA for open language models, as git. Your own AI agent teaches a model from a data set on the Hugging Face Hub, makes it forget a text or a specialist for one use, makes it refuse less or more, or shrinks it, and every change is tested against your facts, committed under your yes, and can be reverted.",
     "",
-    `LobotoRoboto is used through an agent plugin (Claude Code first) and a remote MCP server at ${base}/api/mcp. It needs a Hugging Face account and a way to pay there for GPU time. It opens language models in safetensors only, and it speaks git's words: clone, commit, revert, log, diff, branch, tag, merge, push, pull.`,
+    `LobotoRoboto is one remote MCP server, at ${base}/api/mcp, used by your own agent (Claude Code first): it serves its tools and its skills, and signs in through the browser. It needs a Hugging Face account and a way to pay there for GPU time. It opens language models in safetensors only, and it speaks git's words: clone, commit, revert, log, diff, branch, tag, merge, push, pull.`,
     "",
     "## Docs",
     "",
@@ -56,11 +60,14 @@ export function llmsText(
     "",
     `- [MCP server](${base}/api/mcp): the remote MCP server, signed in through the browser`,
   );
-  const plugin = start.filter((entry) => entry.command && entry.say.startsWith("/plugin"));
-  for (const entry of plugin)
+  const setup = start.filter((entry) => entry.command && entry.say.startsWith("claude mcp add"));
+  for (const entry of setup)
+    lines.push(`- \`${entry.say}\`: ${entry.does.replace(/\.$/, "")}, typed in a terminal`);
+  if (repo) {
     lines.push(
-      `- \`${entry.say}\`: ${entry.does.replace(/\.$/, "").toLowerCase()}, typed in Claude Code`,
+      `- [Skills](${repo}/tree/main/skills): the same skills as Agent Skills folders, for an agent that does not load them from an MCP server`,
     );
+  }
   if (repo) {
     lines.push("", "## Optional", "");
     lines.push(`- [License](${repo}/blob/main/LICENSE): Apache-2.0`);

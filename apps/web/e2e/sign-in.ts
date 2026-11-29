@@ -198,10 +198,12 @@ try {
   const steps = sheet(page, "Tell your agent what you want");
   await steps.waitFor();
   hold(
-    (await steps.getByText("Start Claude Code with the plugin:").count()) === 1 &&
+    (await steps.getByText("Add LobotoRoboto to Claude Code, in a terminal:").count()) === 1 &&
       (await steps.getByText("Run /mcp, choose lobotoroboto, and sign in.").count()) === 1 &&
-      (await steps.locator("pre.code", { hasText: "claude --plugin-dir ./plugin" }).count()) === 1,
-    "the first steps: add the plugin, run /mcp and sign in, and the line that starts the agent",
+      (await steps
+        .locator("pre.code", { hasText: "claude mcp add --transport http lobotoroboto " })
+        .count()) === 1,
+    "the first steps: add the MCP server with one line, run /mcp and sign in",
   );
   hold(
     (await page.getByText(/LOBOTOROBOTO_KEY|lbt_/).count()) === 0 &&

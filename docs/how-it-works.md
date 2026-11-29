@@ -16,9 +16,11 @@ The words this project uses in its own sense, what it can do to a model, and whi
 ## What it is
 
 LobotoRoboto is auditable fine-tuning with LoRA for open language models from the Hugging
-Face Hub, done by a person's own agent: an agent plugin, skills and a remote MCP server. The
-agent examines a model, plans a change to its weights, tested against the person's own
-facts, and waits for the person's yes, which they write in their own words ("I approve") and their agent passes on.
+Face Hub, done by a person's own agent through one remote MCP server, which serves its tools
+and its skills. The agent examines a model, plans a change to its weights, tested against the
+person's own facts, and waits for the person's yes: picked in a form their own app shows
+them where it shows forms, and elsewhere written in their own words ("I approve") and passed
+on by their agent.
 Every change is tested before and after, is documented, and can be reverted, and a finished
 model leaves only through the person's own Hugging Face account: pushed to a repository of
 their own, or sent as a pull request to one they name. A window shows what was done, and
@@ -75,4 +77,20 @@ structure and checked by what they do.
 
 Nineteen, as plain functions in `packages/tools`: `models`, `search`, `examine`, `case`,
 `facts`, `diagnose`, `inspect`, `plan`, `operate`, `answer`, `revert`, `job`, `log`, `diff`,
-`evaluate`, `train`, `push`, `remove`, `gpu`. `plugin/README.md` says what each is for.
+`evaluate`, `train`, `push`, `remove`, `gpu`. By what they are for:
+
+- Where things stand: `models`, `job`, `case`, `log` (the log of a model's commits as one
+  sheet to audit; with `tag` and `at` it names a commit).
+- Finding, cloning and asking a model: `search`, `examine` (with `branch` and `at` it
+  starts a branch; with `pull` it brings in what others merged on the model's repository),
+  `inspect`.
+- What it knows: `facts`, `diagnose`.
+- Changing it: `train` (teach, forget, specialize), `plan` (refuse less or more, shrink, or
+  a merge with `from`), `operate`, `answer`, `revert`.
+- Checking it: `evaluate`, `diff`.
+- Leaving and cost: `push` (to your own repository, or as a pull request with
+  `pull_request` and `to`), `remove`, `gpu`.
+
+The five skills in [`skills/`](../skills) say how to do one job well each: `examine`,
+`diagnose`, `train`, `operate` and `check-up`. The server serves them, and the server's
+instructions hold the rules every tool keeps.

@@ -21,9 +21,8 @@ test-results
 playwright-report
 *.tsbuildinfo
 
-# What a build does not need: the documents, the plugin, the laptop's own
+# What a build does not need: the documents, the laptop's own
 # scripts, and the checks that run in a browser.
-/plugin
 /scripts
 AGENTS.md
 CLAUDE.md

@@ -1,7 +1,7 @@
 ---
 name: train
 description: "Teach an open model with LoRA from a Hugging Face data set with LobotoRoboto, make it forget a text, or make it a specialist for one use: auditable, under the person's one yes, checked, and can be reverted. Use it when the person wants a model taught a subject, a domain, a manner or a skill, wants it to know or say something else (one fact among them), to forget a text, to be specialized or shrunk for one use, or asks how a training goes."
-allowed-tools: "mcp__plugin_lobotoroboto_lobotoroboto__models mcp__plugin_lobotoroboto_lobotoroboto__job"
+allowed-tools: "mcp__lobotoroboto__models mcp__lobotoroboto__job"
 ---
 
 # Teach a model from a data set
@@ -33,7 +33,8 @@ not committed by itself.
    weights. The text comes from the Hub by the data set's name only: never from you, a
    file or a paste.
 3. Read the person the question: the data set, its license, a few rows quoted, the steps,
-   and where the adapter goes. Wait for their words, then `answer`.
+   and where the adapter goes. Where the tool says their app asks them in a form, `answer`
+   with the request alone at once; elsewhere wait for their words, then `answer`.
 4. `train` with `action: "watch"`, or `job` with `wait`, until it is trained.
    `action: "stop"` ends it early and holds on to what it learned.
 5. Without `merge`: the adapter stays beside the model, which is as it was. Done.

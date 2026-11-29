@@ -11,7 +11,7 @@ import { toldLine } from "./told";
 
 /**
  * The version of LobotoRoboto: the tools' own, which the door reports as its own and which
- * writes a log. A test holds it equal to the plugin's manifests.
+ * writes a log.
  */
 export const VERSION: string = manifest.version;
 
@@ -197,6 +197,12 @@ function confirmedLine(fact: Fact): string {
     return (
       `Said by the person${on}, to their agent` +
       (fact.words === null ? "." : `, in their words ${quoted(fact.words)}.`)
+    );
+  }
+  if (fact.through === "agent" && fact.form) {
+    return (
+      `Confirmed by the person${on}, in a form their own app showed them` +
+      (fact.words === null ? "." : `, choosing ${quoted(fact.words)}.`)
     );
   }
   if (fact.through === "agent") {
@@ -451,6 +457,14 @@ function yesLine(change: Change, card: boolean): string {
       : " It committed the change after a check found something.";
   if (yes.through === "window") {
     return `- The yes: asked by ${asker}, given by the person's press in the window${at}.${anyway}${again}`;
+  }
+  if (yes.through === "agent" && yes.form) {
+    return (
+      `- The yes: asked by ${asker}, given by the person in a form their own app showed them${at}` +
+      (yes.words === null || card ? "." : `, choosing ${quoted(yes.words)}.`) +
+      anyway +
+      again
+    );
   }
   if (yes.through === "agent") {
     const agent = !card && yes.agent ? ` (${quoted(yes.agent)})` : "";

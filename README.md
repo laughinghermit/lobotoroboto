@@ -64,17 +64,19 @@ was measured on real models.
   you for it by the minute. A change to a small model costs a few cents. LobotoRoboto
   starts a GPU by itself only up to $1 an hour, says its price, and stops one that has
   been idle for five minutes.
-- **An AI agent that takes plugins.** Claude Code first.
+- **An AI agent that takes a remote MCP server.** Claude Code first.
 
 ## Try it
 
 1. Open https://lobotoroboto.com, sign in with Hugging Face, and agree to the rules of use.
-2. In Claude Code, add the plugin, then run `/mcp`, choose lobotoroboto and sign in:
+2. Add LobotoRoboto to Claude Code with one line in a terminal, then run `/mcp` in Claude
+   Code, choose lobotoroboto and sign in:
 
    ```
-   /plugin marketplace add laughinghermit/lobotoroboto
-   /plugin install lobotoroboto@lobotoroboto
+   claude mcp add --transport http lobotoroboto https://lobotoroboto.com/api/mcp
    ```
+
+   That is the whole setup: the server serves its tools and its skills itself.
 
 3. Say what you want: "Clone HuggingFaceTB/SmolLM2-360M-Instruct and teach it to write
    like Wikipedia, from Salesforce/wikitext, into its weights." Approve it, and ask for the
@@ -103,18 +105,19 @@ Full steps: [docs/running-locally.md](docs/running-locally.md) and
 | [Vercel](https://vercel.com) | Hosts the window, the door for agents (a remote MCP server) and the long jobs (Vercel Workflows). Firewall and the domain. |
 | [Convex](https://convex.dev) | Every record and every rule: models, commits, tests, consent, the audit log. |
 | [Hugging Face](https://huggingface.co) | Sign-in, the models and data sets, the GPU the engine runs on (Jobs, in your own account), and the repository a changed model is pushed to. |
-| GitHub | The code, and the plugin's marketplace. |
+| GitHub | The code, and the skills as files. |
 
 A model's files never touch Vercel or Convex: they stay in your Hugging Face account.
 
 **Technologies**
 
 - **Window:** Next.js, React, the UI SDK, Tailwind CSS, in TypeScript.
-- **Door for agents:** the Model Context Protocol, with `mcp-handler` and OAuth 2.1; Zod
-  for the tools' shapes.
+- **Door for agents:** the Model Context Protocol (revision 2026-07-28, and the one before
+  it), with `mcp-handler`, the MCP SDK and OAuth 2.1; its Skills and Tasks extensions and
+  elicitation; Zod for the tools' shapes.
 - **Records:** Convex functions in TypeScript; Better Auth for signing in.
 - **Engine:** Python, PyTorch, Transformers, PEFT (LoRA), safetensors, FastAPI.
-- **Plugin:** Agent Skills and a plugin manifest, for Claude Code.
+- **Skills:** Agent Skills files, served by the door.
 - **Tooling:** pnpm, uv, Biome, Vitest, Playwright, ruff, pyright, pytest.
 
 **Folders**
@@ -125,8 +128,7 @@ A model's files never touch Vercel or Convex: they stay in your Hugging Face acc
 | `packages/convex` | Every record and every rule, as Convex functions |
 | `packages/tools` | The nineteen tools of the door, as plain functions |
 | `engine` | Opens a model, looks inside, changes it and checks it |
-| `plugin` | The five skills and the address of the door; it makes your agent the doctor |
-| `.claude-plugin` | The marketplace file: this repository is a plugin marketplace |
+| `skills` | The five skills, as Agent Skills folders: the door serves them, and they can be copied by hand |
 | `scripts` | `setup-local`, `ask-hf-app` and `cloud-values` |
 | `docs` | The design, and one page a subject |
 
@@ -148,7 +150,7 @@ readable and revertible. Paying is not built: for now it is free.
 - [Which models open](docs/models.md): 44 of the open models most used now, and why some are refused
 - [How it works](docs/how-it-works.md): the words used, what it can do, which models
 - [Running it on a laptop](docs/running-locally.md)
-- [Connecting your agent](docs/connecting-your-agent.md): the plugin, the sign-in
+- [Connecting your agent](docs/connecting-your-agent.md): the MCP server, its skills, the sign-in
 - [The window](docs/the-window.md)
 - [The audit sheet](docs/the-audit-sheet.md): what `log` hands over and how to check it
 - [The checks](docs/checks.md)

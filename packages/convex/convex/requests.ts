@@ -1107,7 +1107,7 @@ export const aboutFor = serverQuery({
  */
 type Answer = ({ approved: true } & Partial<Leftovers>) | { approved: false; why: string };
 /** Through what an answer came, and the person's words where an agent passed them on. */
-type Said = { through: "window" } | { through: "agent"; words: string };
+type Said = { through: "window" } | { through: "agent"; words: string; form?: true };
 
 /**
  * Makes what is staged on a model's table part of the model: the commit, the model's new
@@ -1540,10 +1540,13 @@ function agentNameOf(name: string | undefined): string | null {
  * that they do not, and the agent hands their words on. The words are kept with the
  * answer, so that the record says what was said in the person's name.
  *
- * LobotoRoboto cannot tell the person's word from their agent's: the owner chose it so,
- * knowing it (docs/design.md, "Consent"). What it holds to is the rest. The request is the
- * person's own, it still waits, and it still asks what the records say, word for word. One
- * yes is for one change, and is used once.
+ * Where the person's own app asked them in a form (MCP's elicitation), which their agent
+ * cannot fill, the answer is the choice they picked there, and it is marked so (`form`). It
+ * then carries the digest of the text the form showed, and is taken only while the request
+ * still reads exactly so. Elsewhere LobotoRoboto cannot tell the person's word from their
+ * agent's: the owner chose it so, knowing it (docs/design.md, "Consent"). What it holds to
+ * is the rest. The request is the person's own, it still waits, and it still asks what the
+ * records say, word for word. One yes is for one change, and is used once.
  */
 export const answerFor = serverMutation({
   // The request's name is read here, and not by the validator: a name that is no request's
@@ -1556,6 +1559,9 @@ export const answerFor = serverMutation({
     // The name the agent gave itself when the person let it in: kept with the words, so
     // that the log says through which agent a yes came. Text from outside.
     agent: v.optional(v.string()),
+    // An answer the person picked in the form their own app showed them: the digest of the
+    // text it showed, which is the request's own (`shown`).
+    form: v.optional(v.object({ shown: v.string() })),
   },
   handler: async (ctx, args): Promise<Answer> => {
     // Every refusal says exactly what to send again, if anything. None of them loosens a
@@ -1578,7 +1584,12 @@ export const answerFor = serverMutation({
       );
     }
     const agent = agentNameOf(args.agent);
-    const said = { through: "agent" as const, words, ...(agent ? { agent } : {}) };
+    const said = {
+      through: "agent" as const,
+      words,
+      ...(agent ? { agent } : {}),
+      ...(args.form ? { form: true as const } : {}),
+    };
     // An agent passes on the answer to what the doctor's tools asked, and the person was
     // told of in their agent. What the person raised themselves in the window, such as
     // the facts they ticked there, is answered there.
@@ -1628,6 +1639,12 @@ export const answerFor = serverMutation({
     if (asked.expiresAt < Date.now()) {
       await withdraw(ctx, asked, "Nobody answered in time.");
       return no(`This request waited too long. ${askAgain}`);
+    }
+    // A form shows the request's own text, and its answer is for that text alone.
+    if (args.form && args.form.shown !== asked.digest) {
+      return no(
+        "The question changed after the person's app showed it. Nothing was taken: call `answer` with this `request` again, and their app shows it as it reads now.",
+      );
     }
     if (!args.yes) {
       await sayNo(ctx, args.person, asked._id, said);

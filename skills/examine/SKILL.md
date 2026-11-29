@@ -1,7 +1,7 @@
 ---
 name: examine
 description: "Find, open and ask an open model from the Hugging Face Hub with LobotoRoboto, and see where an answer forms inside it. Use it when the person wants to find, try, open or ask a model, or starts any work with LobotoRoboto."
-allowed-tools: "mcp__plugin_lobotoroboto_lobotoroboto__models mcp__plugin_lobotoroboto_lobotoroboto__search mcp__plugin_lobotoroboto_lobotoroboto__job mcp__plugin_lobotoroboto_lobotoroboto__inspect"
+allowed-tools: "mcp__lobotoroboto__models mcp__lobotoroboto__search mcp__lobotoroboto__job mcp__lobotoroboto__inspect"
 ---
 
 # Look at a model

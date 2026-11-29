@@ -623,6 +623,11 @@ export type Audit = {
       again?: string | null;
       /** The name its agent gave itself when it was let in, where that was written down. */
       agent?: string | null;
+      /**
+       * The person picked it in a form their own app showed them, which their agent cannot
+       * fill: `words` are the choice they picked. Left out on a record from before.
+       */
+      form?: boolean;
       /** This yes committed a change after a check found something. */
       anyway?: boolean;
     };
@@ -653,6 +658,8 @@ export type Audit = {
     confirmedAt: number | null;
     through: "window" | "agent" | null;
     words: string | null;
+    /** Confirmed with a choice the person picked in a form their own app showed them. */
+    form?: boolean;
     by: "you" | "doctor" | "lobotoroboto";
     /**
      * Where what the person stated took the place of a fact they had confirmed: what it read
@@ -935,6 +942,11 @@ export interface Records {
     words: string,
     /** The name the agent gave itself when it was let in: the log says it came through it. */
     agent?: string,
+    /**
+     * An answer the person picked in a form their own app showed them, which their agent
+     * cannot fill: the digest of the request's text that the form showed.
+     */
+    form?: { shown: string },
   ): Promise<
     | {
         approved: true;

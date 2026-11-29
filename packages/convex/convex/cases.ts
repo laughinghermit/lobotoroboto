@@ -544,6 +544,9 @@ export type Audit = {
       // The name the agent gave itself when the person let it in, where it passed the yes
       // on and the name was written down. Text from outside.
       agent: string | null;
+      // Whether the person picked it in a form their own app showed them, which their agent
+      // cannot fill: `words` are then the choice they picked.
+      form: boolean;
       // Whether this yes was the one to commit a change after a check found something.
       anyway: boolean;
     };
@@ -575,6 +578,8 @@ export type Audit = {
     confirmedAt: number | null;
     through: Through | null;
     words: string | null;
+    // Confirmed with a choice the person picked in a form their own app showed them.
+    form?: true;
     by: Doc<"facts">["by"];
     // Where what the person stated took the place of a fact they had confirmed: what it
     // read before, and when that was confirmed. Text from outside.
@@ -729,6 +734,7 @@ export async function auditOf(ctx: QueryCtx, model: Doc<"models">): Promise<Audi
         at: request?.decidedAt ?? null,
         again: request?.again ?? null,
         agent: said?.through === "agent" ? (said.agent ?? null) : null,
+        form: said?.through === "agent" && said.form === true,
         anyway: request?.action === "keep",
       },
     });
@@ -783,6 +789,7 @@ export async function auditOf(ctx: QueryCtx, model: Doc<"models">): Promise<Audi
       confirmedAt: fact.checked ? (yes?.decidedAt ?? null) : null,
       through: fact.checked ? (said?.through ?? null) : null,
       words: fact.checked && said?.through === "agent" ? said.words : null,
+      ...(fact.checked && said?.through === "agent" && said.form ? { form: true as const } : {}),
     });
   }
   return {

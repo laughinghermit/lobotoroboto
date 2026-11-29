@@ -4,7 +4,7 @@
 // speaks for it (`packages/tools/src/git.ts`). Where something is kept for the window, the
 // entry says so.
 
-import { pluginStep } from "./agent";
+import { setupStep } from "./agent";
 
 export type Entry = {
   /** What a person types to their agent. A command typed as it stands has `command`. */
@@ -18,17 +18,12 @@ export type Entry = {
 
 export type Section = { name: string; entries: Entry[] };
 
-/** The first section: the plugin's lines come from `pluginStep`, the first screen's own. */
-function start(origin: string, source: string | undefined): Section {
-  const lines = pluginStep(origin, source).lines;
-  const entries: Entry[] = lines.map((say) => ({
+/** The first section: the line that adds LobotoRoboto is `setupStep`'s, the first screen's own. */
+function start(origin: string): Section {
+  const entries: Entry[] = setupStep(origin).lines.map((say) => ({
     say,
     command: true,
-    does: say.startsWith("claude ")
-      ? "Starts Claude Code with the plugin."
-      : say.includes("marketplace")
-        ? "Adds LobotoRoboto's marketplace, once."
-        : "Adds the plugin.",
+    does: "Adds LobotoRoboto to Claude Code: its tools, and the skills it serves.",
   }));
   entries.push(
     {
@@ -208,7 +203,7 @@ const REST: Section[] = [
   },
 ];
 
-/** The whole guide, for the address the person is on and the plugin's source. */
-export function guide(origin: string, source: string | undefined): Section[] {
-  return [start(origin, source), ...REST];
+/** The whole guide, for the address the person is on. */
+export function guide(origin: string): Section[] {
+  return [start(origin), ...REST];
 }
