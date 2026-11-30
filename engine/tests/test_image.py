@@ -337,12 +337,47 @@ def test_a_tensor_is_named_in_the_denoisers_files_only(image_model: Tiny) -> Non
         )
 
 
-def test_an_image_model_of_another_kind_is_not_trained(
+def test_an_image_model_of_another_kind_of_noise_is_not_trained(
     opened: ImageOpened, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setitem(opened.pipeline.scheduler.config, "prediction_type", "flow")
-    with pytest.raises(Refused, match="not of that kind"):
+    # A schedule that predicts the sample itself is neither of the two the examples teach.
+    monkeypatch.setitem(opened.pipeline.scheduler.config, "prediction_type", "sample")
+    with pytest.raises(Refused) as refused:
         training.refuse_untrainable(opened)
+    assert refused.value.reason == training.NO_SCHEDULE
+
+
+def test_a_pipeline_that_reads_its_denoisers_answer_otherwise_is_not_trained(
+    opened: ImageOpened, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # As though its pipeline turned the answer round before its scheduler read it.
+    from diffusers.schedulers.scheduling_ddpm import DDPMScheduler  # noqa: PLC0415
+
+    own: Any = getattr(DDPMScheduler, "step")  # noqa: B009  (the library's own types)
+
+    def turned(self: Any, model_output: Any, *args: Any, **kwargs: Any) -> Any:
+        return own(self, -model_output, *args, **kwargs)
+
+    monkeypatch.setattr(DDPMScheduler, "step", turned)
+    with pytest.raises(Refused, match="one step of it ends elsewhere"):
+        training.refuse_untrainable(opened)
+
+
+def test_a_pipeline_that_hands_its_denoiser_other_latents_is_not_trained(
+    opened: ImageOpened,
+    image_model: Tiny,
+    pictures: pictures_data.Pictures,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # As though its pipeline scaled the latents it was given before its denoiser read them.
+    from diffusers.schedulers.scheduling_ddpm import DDPMScheduler  # noqa: PLC0415
+
+    def scaled(_self: Any, sample: Any, *_args: Any, **_kwargs: Any) -> Any:
+        return sample * 2
+
+    monkeypatch.setattr(DDPMScheduler, "scale_model_input", scaled)
+    with pytest.raises(Refused, match="not handed the latents it was given"):
+        trained(opened, image_model, pictures, 1)
 
 
 def test_only_the_parts_files_in_safetensors_are_fetched() -> None:
@@ -395,6 +430,36 @@ def test_only_the_parts_files_in_safetensors_are_fetched() -> None:
     only_bin = [file for file in only_bin if "fp16" not in file.path]
     with pytest.raises(Refused, match="unet is not in safetensors"):
         pipelines.wanted(only_bin, index)
+    # A part kept only in a variant of copy in safetensors (`.fp16`, as many SDXL copies keep
+    # their text encoders) is fetched in that copy, and every other part in its plain one.
+    variant = [file for file in listing if file.path != "text_encoder/model.safetensors"]
+    variant.append(hub.Listed("text_encoder/model.fp16.safetensors", 1, None, "0" * 40))
+    fetched = [file.path for file in pipelines.wanted(variant, index)]
+    assert "text_encoder/model.fp16.safetensors" in fetched
+    assert "unet/diffusion_pytorch_model.safetensors" in fetched
+    assert "unet/diffusion_pytorch_model.fp16.safetensors" not in fetched
+    assert pipelines.variant_of(pipelines.wanted(variant, index)) == "fp16"
+    assert pipelines.variant_of(pipelines.wanted(listing, index)) is None
+    # Two parts in copies of two kinds are not opened.
+    two = [file for file in variant if file.path != "vae/diffusion_pytorch_model.safetensors"]
+    two.append(hub.Listed("vae/diffusion_pytorch_model.bf16.safetensors", 1, None, "0" * 40))
+    with pytest.raises(Refused, match="copies of different kinds"):
+        pipelines.wanted(two, index)
+
+
+def test_an_image_model_whose_part_is_kept_in_a_variant_opens_and_trains(
+    image_model: Tiny, pictures: pictures_data.Pictures
+) -> None:
+    folder = image_model.folder
+    (folder / "text_encoder/model.safetensors").rename(
+        folder / "text_encoder/model.fp16.safetensors"
+    )
+    from conftest import records_of  # noqa: PLC0415
+
+    files = records_of(folder)
+    opened = open_image_model(image_model.store, image_model.repo, image_model.revision, files)
+    stepped = trained(opened, image_model, pictures, 2)
+    assert len(stepped.losses) == 2
 
 
 def test_a_part_of_the_models_own_code_is_refused() -> None:
@@ -565,7 +630,7 @@ def test_a_model_that_predicts_the_velocity_is_taught_against_it(
     assert training.held_back_loss(opened, pictures, held_back, quiet()) != before
 
 
-def test_a_kind_of_image_model_that_is_not_trained_yet_is_not_opened() -> None:
+def test_a_kind_of_image_model_that_is_not_trained_is_not_opened() -> None:
     base = {
         "_class_name": "StableDiffusionPipeline",
         "unet": ["diffusers", "UNet2DConditionModel"],
@@ -575,8 +640,9 @@ def test_a_kind_of_image_model_that_is_not_trained_yet_is_not_opened() -> None:
         "scheduler": ["diffusers", "PNDMScheduler"],
     }
     assert pipelines.not_trained(pipelines.read_index(base)) is None
+    # Two text encoders (SDXL) and a transformer of flow matching (SD3) are trained.
     sdxl = {**base, "text_encoder_2": ["transformers", "CLIPTextModelWithProjection"]}
-    assert pipelines.not_trained(pipelines.read_index(sdxl)) == pipelines.TRAINS_ONLY
+    assert pipelines.not_trained(pipelines.read_index(sdxl)) is None
     flow = {
         "_class_name": "StableDiffusion3Pipeline",
         "transformer": ["diffusers", "SD3Transformer2DModel"],
@@ -585,4 +651,146 @@ def test_a_kind_of_image_model_that_is_not_trained_yet_is_not_opened() -> None:
         "tokenizer": ["transformers", "CLIPTokenizer"],
         "scheduler": ["diffusers", "FlowMatchEulerDiscreteScheduler"],
     }
-    assert pipelines.not_trained(pipelines.read_index(flow)) == pipelines.TRAINS_ONLY
+    assert pipelines.not_trained(pipelines.read_index(flow)) is None
+    # One that works on the pixels themselves, with no autoencoder (as DeepFloyd IF does),
+    # or reads no words (as a decoder of picture embeddings does), is not.
+    pixels = {key: value for key, value in base.items() if key != "vae"}
+    assert pipelines.not_trained(pipelines.read_index(pixels)) == pipelines.TRAINS_ONLY
+    no_words = {
+        key: value for key, value in base.items() if key not in ("text_encoder", "tokenizer")
+    }
+    assert pipelines.not_trained(pipelines.read_index(no_words)) == pipelines.TRAINS_ONLY
+
+
+def test_an_image_model_whose_denoiser_is_stored_quantized_is_refused(image_model: Tiny) -> None:
+    import json  # noqa: PLC0415
+
+    from conftest import records_of  # noqa: PLC0415
+
+    path = image_model.folder / "unet/config.json"
+    said = json.loads(path.read_text(encoding="utf-8"))
+    said["quantization_config"] = {"quant_method": "bitsandbytes", "load_in_4bit": True}
+    path.write_text(json.dumps(said), encoding="utf-8")
+    files = records_of(image_model.folder)
+    with pytest.raises(Refused) as refused:
+        open_image_model(image_model.store, image_model.repo, image_model.revision, files)
+    assert refused.value.reason == pipelines.QUANTIZED.format(part="unet", method="bitsandbytes")
+
+
+def test_a_pipeline_that_reads_words_through_a_processor_is_judged_once_open() -> None:
+    # As Qwen-Image 2.1 is: a processor of words in the place of a tokenizer.
+    said = {
+        "_class_name": "SomePipeline",
+        "transformer": ["diffusers", "SomeTransformer"],
+        "vae": ["diffusers", "AutoencoderKL"],
+        "text_encoder": ["transformers", "SomeModel"],
+        "processor": ["transformers", "SomeProcessor"],
+        "scheduler": ["diffusers", "FlowMatchEulerDiscreteScheduler"],
+    }
+    assert pipelines.not_trained(pipelines.read_index(said)) is None
+
+
+# Code of a model's own, written here: a UNet and a pipeline that are diffusers' own under
+# other names, as a model that ships its own classes keeps them.
+_OWN_UNET = """from diffusers import UNet2DConditionModel
+
+
+class MyUNet(UNet2DConditionModel):
+    pass
+"""
+_OWN_PIPELINE = """from diffusers import StableDiffusionPipeline
+
+
+class MyPipeline(StableDiffusionPipeline):
+    pass
+"""
+
+
+def _of_its_own_code(image_model: Tiny, *, pipeline: bool = True, unet: bool = True) -> None:
+    import json  # noqa: PLC0415
+
+    folder = image_model.folder
+    said = json.loads((folder / "model_index.json").read_text(encoding="utf-8"))
+    said["unet"] = ["my_unet", "MyUNet"]
+    said["_class_name"] = ["my_pipeline", "MyPipeline"]
+    (folder / "model_index.json").write_text(json.dumps(said), encoding="utf-8")
+    if unet:
+        (folder / "unet/my_unet.py").write_text(_OWN_UNET, encoding="utf-8")
+    if pipeline:
+        (folder / "my_pipeline.py").write_text(_OWN_PIPELINE, encoding="utf-8")
+
+
+def test_an_image_model_that_only_its_own_code_opens_runs_it_as_published(
+    image_model: Tiny, pictures: pictures_data.Pictures, tmp_path: Path
+) -> None:
+    from conftest import records_of  # noqa: PLC0415
+
+    _of_its_own_code(image_model)
+    files = records_of(image_model.folder)
+    listing = [hub.Listed(record.path, record.size, None, "0" * 40) for record in files]
+    listing.append(hub.Listed("README.md", 1, None, "0" * 40))
+    index = pipelines.index_of(image_model.folder)
+    assert index.code == "my_pipeline"
+    assert index.own_code() == ("my_pipeline.py", "unet/my_unet.py")
+    fetched = {file.path for file in pipelines.wanted(listing, index)}
+    assert {"my_pipeline.py", "unet/my_unet.py"} <= fetched
+    assert "README.md" not in fetched
+    opened = open_image_model(image_model.store, image_model.repo, image_model.revision, files)
+    assert type(opened.pipeline).__name__ == "MyPipeline"
+    assert type(opened.denoiser.model).__name__ == "MyUNet"
+    stepped = trained(opened, image_model, pictures, 2)
+    assert len(stepped.losses) == 2
+    # Posted, its code goes with it, byte for byte.
+    built = tmp_path / "built"
+    posting.build(
+        image_model.store,
+        repo=image_model.repo,
+        revision=image_model.revision,
+        files=files,
+        overlays=[],
+        into=built,
+        telling=quiet(),
+    )
+    for path in ("my_pipeline.py", "unet/my_unet.py"):
+        assert (built / path).read_bytes() == (image_model.folder / path).read_bytes()
+
+
+def test_an_image_model_whose_own_code_is_not_among_its_files_is_refused(
+    image_model: Tiny,
+) -> None:
+    from conftest import records_of  # noqa: PLC0415
+
+    _of_its_own_code(image_model, unet=False)
+    files = records_of(image_model.folder)
+    with pytest.raises(Refused) as refused:
+        open_image_model(image_model.store, image_model.repo, image_model.revision, files)
+    assert refused.value.reason == pipelines.OWN_CODE.format(part="unet")
+
+
+def test_a_pipeline_that_is_not_diffusers_own_and_names_no_code_is_refused(
+    image_model: Tiny,
+) -> None:
+    import json  # noqa: PLC0415
+
+    from conftest import records_of  # noqa: PLC0415
+
+    path = image_model.folder / "model_index.json"
+    said = json.loads(path.read_text(encoding="utf-8"))
+    said["_class_name"] = "SomeoneElsesPipeline"
+    path.write_text(json.dumps(said), encoding="utf-8")
+    files = records_of(image_model.folder)
+    with pytest.raises(Refused) as refused:
+        open_image_model(image_model.store, image_model.repo, image_model.revision, files)
+    assert refused.value.reason == pipelines.NOT_DIFFUSERS.format(kind="SomeoneElsesPipeline")
+
+
+def test_an_autoencoder_that_reads_no_single_picture_is_refused_in_a_sentence(
+    opened: ImageOpened, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # As one made for the frames of a video is, which asks for five dimensions.
+    def frames_only(*_args: Any, **_kwargs: Any) -> Any:
+        raise RuntimeError("expected 5 dimensions")
+
+    monkeypatch.setattr(opened.pipeline.vae, "encode", frames_only)
+    with pytest.raises(Refused, match="does not read a picture as one"):
+        training.refuse_untrainable(opened)

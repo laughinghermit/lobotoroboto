@@ -43,6 +43,7 @@ _SETTINGS = (
     "vocab.txt",
     "merges.txt",
     "spiece.model",
+    "tokenizer.model",
 )
 # Weights as diffusers and transformers name them, whole or in parts, never another
 # variant (`.fp16`, `.non_ema`): those are other copies of the same part.
@@ -50,19 +51,39 @@ _WEIGHTS = re.compile(
     r"(diffusion_pytorch_model|model)(-\d{5}-of-\d{5})?\.safetensors"
     r"|(diffusion_pytorch_model|model)\.safetensors\.index\.json"
 )
+# A part's weights in another copy only, of one variant (`.fp16`, `.bf16`): fetched where the
+# part has no plain copy, and opened as diffusers opens a variant.
+_VARIANT = re.compile(
+    r"(?:diffusion_pytorch_model|model)\.(?P<one>[a-z0-9_]+)(?:-\d{5}-of-\d{5})?\.safetensors"
+    r"|(?:diffusion_pytorch_model|model)\.safetensors\.index\.(?P<index>[a-z0-9_]+)\.json"
+)
 # Files of weights in any other format, which are never fetched.
 _OTHER_WEIGHTS = (".bin", ".ckpt", ".pt", ".pth", ".msgpack", ".h5", ".onnx", ".safetensors")
 
 # What is said of an image model that the engine cannot work on yet.
 NOT_IN_SAFETENSORS = "This image model's {part} is not in safetensors, so it is not opened."
+QUANTIZED = (
+    "This image model's {part} is stored quantized ({method}). LobotoRoboto changes an image "
+    "model's denoiser stored as plain numbers (f32, bf16 or f16): a copy of the model stored "
+    "that way can be opened."
+)
+TWO_VARIANTS = (
+    "This image model keeps some parts' weights only in copies of different kinds ({kinds}), "
+    "and diffusers opens a model from one kind of copy: it is not opened."
+)
 OWN_CODE = (
-    "This image model names code of its own for its {part}. LobotoRoboto opens an image "
-    "model only with diffusers' and transformers' own classes for now."
+    "This image model names code of its own for its {part}, and its {part} folder holds no "
+    "file of that code, so diffusers cannot open it from its files."
+)
+NOT_DIFFUSERS = (
+    "This image model's pipeline ({kind}) is not one of diffusers' own, and its "
+    "model_index.json names no file of its own code for it, so diffusers cannot open it from "
+    "its files."
 )
 TRAINS_ONLY = (
-    "LobotoRoboto trains, for now, image models whose denoiser is a UNet that reads one text "
-    "encoder's words and is taught to predict the noise (as Stable Diffusion 1 and 2 are). "
-    "This one is not of that kind, so it is not opened."
+    "LobotoRoboto trains image models that make a picture from words in an autoencoder's "
+    "latents: a denoiser, an autoencoder, a text encoder and a scheduler of the noise. This "
+    "one is not built that way, so it is not opened."
 )
 NO_DENOISER = (
     "This image model has no denoiser where diffusers keeps one (unet or transformer), so "
@@ -86,10 +107,21 @@ class Part:
 
 @dataclass(frozen=True)
 class Pipeline:
-    """What `model_index.json` says: the pipeline's class and its parts."""
+    """What `model_index.json` says: the pipeline's class and its parts, and the file of the
+    model's own code its class is in, where its index names one (`[file, class]`)."""
 
     kind: str
     parts: tuple[Part, ...]
+    code: str | None = None
+
+    def own_code(self) -> tuple[str, ...]:
+        """The files of the model's own code that open it, as diffusers reads them: the
+        pipeline's own file at the top, and each part's in its folder, named by its library
+        (`<part>/<library>.py`), for a part whose library is neither diffusers nor
+        transformers."""
+        files = [f"{self.code}.py"] if self.code is not None else []
+        files += [f"{p.slot}/{p.library}.py" for p in self.parts if not own_library(p)]
+        return tuple(files)
 
     @property
     def denoiser(self) -> Part:
@@ -113,6 +145,13 @@ def read_index(said: object) -> Pipeline:
         raise Refused(f"This image model's {INDEX} cannot be read.")
     named = cast(dict[str, object], said)
     kind = named.get("_class_name")
+    code: str | None = None
+    if isinstance(kind, list) and len(cast(list[object], kind)) == 2:
+        # A pipeline of the model's own code: the file it is in, at the top, and its class.
+        file, cls = cast(list[object], kind)
+        if not (isinstance(file, str) and isinstance(cls, str) and _LIBRARY.fullmatch(file)):
+            raise Refused(f"This image model's {INDEX} names no pipeline.")
+        code, kind = file, cls
     parts: list[Part] = []
     for slot, value in named.items():
         if slot.startswith("_") or not isinstance(value, list):
@@ -131,7 +170,7 @@ def read_index(said: object) -> Pipeline:
         parts.append(Part(slot, library, cls))
     if not isinstance(kind, str) or not parts:
         raise Refused(f"This image model's {INDEX} names no pipeline.")
-    return Pipeline(kind, tuple(parts))
+    return Pipeline(kind, tuple(parts), code)
 
 
 def index_of(folder: Path) -> Pipeline:
@@ -145,19 +184,32 @@ def index_of(folder: Path) -> Pipeline:
 
 
 def not_trained(pipeline: Pipeline) -> str | None:
-    """Why an image model's kind is not trained yet, judged from its `model_index.json`
-    alone: a UNet denoiser that reads one text encoder, with an autoencoder and a tokenizer.
-    Nothing where it is of that kind; its settings are judged once it is open."""
-    slots = {part.slot: part for part in pipeline.parts}
-    unet = slots.get("unet")
-    readable = (
-        unet is not None
-        and unet.kind == "UNet2DConditionModel"
-        and all(slot in slots for slot in ("vae", "text_encoder", "tokenizer", "scheduler"))
-        and "text_encoder_2" not in slots
-        and "transformer" not in slots
+    """Why an image model is not trained, judged from its `model_index.json` alone: it has
+    a denoiser, an autoencoder, a text encoder and a scheduler. Nothing
+    where it has; how its pipeline prepares a step is judged once it is open
+    (`training.refuse_untrainable`)."""
+    slots = {part.slot for part in pipeline.parts}
+    readable = any(slot in slots for slot in DENOISERS) and all(
+        slot in slots for slot in ("vae", "text_encoder", "scheduler")
     )
     return None if readable else TRAINS_ONLY
+
+
+# The number formats an image model's denoiser is changed in: plain numbers.
+PLAIN = frozenset({"F32", "BF16", "F16"})
+
+
+def refuse_quantized(folder: Path, pipeline: Pipeline, stored_as: str | None = None) -> None:
+    """Refuses an image model whose denoiser is stored quantized: as its settings say
+    (`quantization_config`, which diffusers reads with a quantizer's own reader), or in a
+    format of numbers that is not plain (fp8, as its files hold it)."""
+    part = pipeline.denoiser
+    said = settings_of(folder, part).get("quantization_config")
+    if isinstance(said, dict):
+        method = cast(dict[str, object], said).get("quant_method")
+        raise Refused(QUANTIZED.format(part=part.slot, method=method or "named in its settings"))
+    if stored_as is not None and stored_as not in PLAIN:
+        raise Refused(QUANTIZED.format(part=part.slot, method=stored_as.lower()))
 
 
 def own_library(part: Part) -> bool:
@@ -170,16 +222,40 @@ def wanted[T: _Named](listing: Sequence[T], pipeline: Pipeline) -> tuple[T, ...]
     `model_index.json`, and for each part its settings and its safetensors weights. A part
     that keeps weights in another format only is refused."""
     chosen: list[T] = [file for file in listing if file.path == INDEX]
+    kinds: set[str] = set()
     for part in pipeline.parts:
         inside = [file for file in listing if file.path.startswith(f"{part.slot}/")]
         names = {file.path.removeprefix(f"{part.slot}/"): file for file in inside}
         weights = [file for name, file in names.items() if _WEIGHTS.fullmatch(name)]
         settings = [file for name, file in names.items() if name in _SETTINGS]
+        if not any(file.path.endswith(".safetensors") for file in weights):
+            # No plain copy: the one variant it keeps in safetensors, where it keeps one.
+            copies = {name: _VARIANT.fullmatch(name) for name in names}
+            found = {match["one"] or match["index"] for match in copies.values() if match}
+            if len(found) == 1:
+                kinds |= found
+                weights = [names[name] for name, match in copies.items() if match]
         other = [name for name in names if "/" not in name and name.endswith(_OTHER_WEIGHTS)]
         if other and not any(file.path.endswith(".safetensors") for file in weights):
             raise Refused(NOT_IN_SAFETENSORS.format(part=part.slot))
-        chosen.extend(sorted(settings + weights, key=lambda file: file.path))
+        # A part of the model's own code: its file, in its folder (`Pipeline.own_code`).
+        code = [file for file in inside if file.path in pipeline.own_code()]
+        chosen.extend(sorted(settings + weights + code, key=lambda file: file.path))
+    chosen.extend(file for file in listing if file.path == f"{pipeline.code}.py")
+    if len(kinds) > 1:
+        raise Refused(TWO_VARIANTS.format(kinds=", ".join(sorted(kinds))))
     return tuple(chosen)
+
+
+def variant_of(records: Iterable[_Named]) -> str | None:
+    """The one variant of copy an image model's files open from, where a part has its
+    weights in no other (`wanted`): diffusers opens each other part from its plain copy."""
+    for record in records:
+        name = record.path.rsplit("/", 1)[-1]
+        match = _VARIANT.fullmatch(name) if "/" in record.path else None
+        if match:
+            return match["one"] or match["index"]
+    return None
 
 
 def weight_files[T: _Named](records: Sequence[T], pipeline: Pipeline | None) -> list[T]:

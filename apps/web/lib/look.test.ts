@@ -579,7 +579,7 @@ describe("the window's look", () => {
     expect(theme["--spacing-bar"]).toBe("3rem");
     expect(
       has("brand", "h-bar") &&
-        has("head", "min-h-bar") &&
+        has("head", "h-bar") &&
         has("foot", "h-bar") &&
         has("status", "min-h-bar"),
     ).toBe(true);

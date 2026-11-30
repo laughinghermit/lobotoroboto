@@ -28,9 +28,10 @@ export const TAKES_IMAGE =
 
 /** What is said where an image model is asked for more than a teaching (trainings.ts). */
 export const ONLY_TAUGHT =
-  "This is an image model. Only fine-tuning with LoRA, from pictures and their captions, is " +
-  "done to it: putting one answer right, refusing less or more, forgetting a text and " +
-  "shrinking are for language models.";
+  "This is an image model. Only fine-tuning with LoRA, from pictures and their " +
+  "captions, is done to it. Forgetting is not: diffusers and PEFT give no standard way " +
+  "to teach an image model in reverse. Putting one answer right, refusing less or more " +
+  "and shrinking are for language models.";
 
 /** Whether a model is an image model, from its own files: `model_index.json` at its top. */
 export function isImageModel(model: { files: { path: string }[] }): boolean {

@@ -258,12 +258,16 @@ def look(
     why_not: str | None = None
     alone: str | None = None
     own_code: bool | None = None
+    loose = any(each.path.endswith(".safetensors") and "/" not in each.path for each in listing)
     if gated and own is None:
         why_not = GATED_OR_PRIVATE
+    elif loose and not any(each.path == "config.json" for each in listing):
+        why_not = NO_CONFIGURATION
     elif not any(file.path.endswith(".safetensors") for file in files):
-        why_not = "This model's weights are not in safetensors, so it is not opened."
-    elif not any(file.path == "config.json" for file in files):
-        why_not = "This model has no configuration file, so it cannot be opened."
+        why_not = (
+            "This model has no weights in safetensors at the top of its repository, where the "
+            "library reads them, so it is not opened."
+        )
     else:
         folder = store.originals(repo, info.sha)
         _fetch_one(
@@ -301,6 +305,15 @@ def look(
         language_model_only=alone,
         runs_own_code=own_code,
     )
+
+
+# What is said of a repository of weights with no configuration beside them, as a single
+# file is.
+NO_CONFIGURATION = (
+    "This repository holds weights with no configuration beside them (no config.json, nor "
+    "an image model's model_index.json), as a single file made for ComfyUI or A1111 is: the "
+    "library opens a model from its configuration, so it is not opened."
+)
 
 
 # What is said of an image model before its weights are fetched.
@@ -352,6 +365,8 @@ def _look_at_an_image_model(
         measured=False,
         about_the_family=ABOUT_IMAGE_MODELS if why_not is None else None,
         kind="image",
+        # Where only its own code opens it, that code is among its files, run as published.
+        runs_own_code=True if any(file.path.endswith(".py") for file in files) else None,
     )
 
 

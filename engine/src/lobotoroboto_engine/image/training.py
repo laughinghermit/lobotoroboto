@@ -1,14 +1,17 @@
 """Training a LoRA on an image model: small adapters beside its denoiser's frozen weights,
 taught from pictures and their captions.
 
-It follows diffusers' own example of it, `examples/text_to_image/train_text_to_image_lora.py`
-(at the tag v0.43.0): the adapter sits on the attention's four projections of every block
-of the denoiser (`to_q`, `to_k`, `to_v`, `to_out.0`) with `alpha` equal to its rank; each
-picture is resized and its middle cut out square, its latents are drawn from the
-autoencoder's distribution and scaled by its factor; noise is added at a random step of the
-noise schedule the model's own scheduler describes (`DDPMScheduler`, from its settings), and
-the loss is the mean squared error of what the denoiser predicts against the noise, or
-against the velocity for a model that predicts that (`prediction_type`).
+It follows diffusers' own examples of it (at the tag v0.43.0): `train_text_to_image_lora.py`
+and `train_text_to_image_lora_sdxl.py` for a schedule of betas, and the `train_dreambooth_lora_
+<kind>.py` of SD3, FLUX and Sana for flow matching, as one path for every kind. The adapter
+sits on the attention's four projections of every block of the denoiser (`to_q`, `to_k`,
+`to_v`, `to_out.0`, as the examples for Stable Diffusion and SDXL name them; those for the
+transformers add more) with `alpha` equal to its rank; each picture is resized and its
+middle cut out square, its latents are drawn from the autoencoder's distribution and scaled
+as its settings say; noise is added at a random step, and the loss is the mean squared error
+of what the denoiser predicts against what it should (the noise, its velocity, or the flow).
+How the model's own pipeline prepares each step is below, at "The loss". No kind of model
+has code of its own here: what differs between kinds is read from the model.
 
 What is the engine's own, as for a language model (`language/training.py`): the adapter
 is added by hooks and its first numbers are drawn the engine's way (`B` zero, so a new one
@@ -22,6 +25,7 @@ the same fixed steps of the schedule before and after, is the training's own tes
 from __future__ import annotations
 
 import base64
+import inspect
 import io
 import math
 import re
@@ -32,6 +36,9 @@ from typing import Any, cast
 import torch
 import torch.nn.functional
 from diffusers.schedulers.scheduling_ddpm import DDPMScheduler
+from diffusers.schedulers.scheduling_flow_match_euler_discrete import (
+    FlowMatchEulerDiscreteScheduler,
+)
 
 from lobotoroboto_engine.answers import only_where_said
 from lobotoroboto_engine.image import data as pictures_data
@@ -91,9 +98,10 @@ HELD_STEPS = 4
 # What is said of an image model whose training is not built.
 TRAINS_ONLY = pipelines.TRAINS_ONLY
 DIRECT_FOR_LANGUAGE = (
-    "This is an image model. Only fine-tuning with LoRA, from pictures and their captions, "
-    "is done to it: putting one answer right, refusing less or more, forgetting a text and "
-    "shrinking are for language models."
+    "This is an image model. Only fine-tuning with LoRA, from pictures and their "
+    "captions, is done to it. Forgetting is not: diffusers and PEFT give no standard way "
+    "to teach an image model in reverse. Putting one answer right, refusing less or more "
+    "and shrinking are for language models."
 )
 # Said with a check-up of an image model: its checks of words do not apply.
 WORDS_DO_NOT_APPLY = (
@@ -147,26 +155,11 @@ class ImageFinished(Finished):
 
 
 def refuse_untrainable(opened: ImageOpened) -> None:
-    """Refuses an image model whose training is not built, from its own parts and
-    settings."""
-    pipeline = opened.pipeline
-    index = opened.index
-    denoiser = opened.denoiser.model
-    config = cast(Mapping[str, object], getattr(denoiser, "config", {}))
-    scheduler = cast(Mapping[str, object], getattr(pipeline.scheduler, "config", {}))
-    readable = (
-        index.denoiser.slot == "unet"
-        and all(index.part(slot) is not None for slot in ("vae", "text_encoder", "tokenizer"))
-        and index.part("text_encoder_2") is None
-        and all(
-            config.get(key) is None
-            for key in ("addition_embed_type", "class_embed_type", "encoder_hid_dim_type")
-        )
-        and "beta_start" in scheduler
-        and scheduler.get("prediction_type", "epsilon") in ("epsilon", "v_prediction")
-    )
-    if not readable:
-        raise Refused(TRAINS_ONLY)
+    """Refuses an image model whose training its own pipeline cannot prepare, from its own
+    parts and settings, and then from what its pipeline does with one step: it hands the
+    denoiser the latents it is given, once, at the batch it is given, and reads the
+    denoiser's answer the standard way (`_checked`): one step, each time it is asked."""
+    _checked(opened, _parts(opened))
 
 
 def places_of(opened: ImageOpened) -> list[Place]:
@@ -304,65 +297,283 @@ def look(
 
 # ---------------------------------------------------------------------------------------
 # The loss
+#
+# A step of training is prepared by the model's own pipeline, as diffusers wrote it for that
+# kind of model: its own `encode_prompt` reads the captions (one text encoder or several,
+# with pooled words, masks, sizes or ids where its kind has them), and it lays out the
+# latents and the step of the noise as its denoiser reads them. The pipeline is called for
+# one step, with the latents and the step of the noise chosen here, and its call of the
+# denoiser is caught before the denoiser runs. That call is then made again with the noisy
+# latents in the place of the clean ones, where a gradient reaches the adapter.
+#
+# The noise is the one diffusers' own training examples use for the model's kind of
+# schedule: for a schedule of betas (Stable Diffusion 1, 2 and XL, PixArt), `DDPMScheduler`
+# from the model's own settings, with the loss against the noise or its velocity; for flow
+# matching (SD3, FLUX, Sana and their like), `FlowMatchEulerDiscreteScheduler` from the
+# model's own settings, the noisy latents `(1 - sigma) x + sigma noise`, and the loss
+# against `noise - x`. Each is checked on the open model (`_checked`): one whole step of its
+# own pipeline must come out as that reading of the denoiser's answer says, or the model is
+# refused in a sentence.
+
+
+class _Caught(Exception):  # noqa: N818  (not an error: the call of the denoiser, caught)
+    """The call the pipeline made of its denoiser, caught before the denoiser ran."""
+
+    def __init__(self, args: tuple[Any, ...], kwargs: dict[str, Any]) -> None:
+        super().__init__()
+        self.args_of = args
+        self.kwargs_of = kwargs
+
+
+NOT_PREPARED = (
+    "diffusers' own pipeline for this image model could not prepare a step of its training "
+    "({why}), so it is not trained."
+)
+NO_SCHEDULE = (
+    "This image model's noise schedule is neither a schedule of betas nor flow matching, the "
+    "two that diffusers' own training examples teach, so it is not trained."
+)
+NOT_STANDARD = (
+    "This image model's pipeline does not read its denoiser's answer as diffusers' training "
+    "examples teach it ({why}), so a training could not say what the answer should be. It is "
+    "not trained."
+)
+# What a pipeline's own call has to take for a step of training to be prepared by it.
+TAKES = ("prompt", "height", "width", "num_inference_steps", "latents", "output_type")
+# The seed of the random latents one whole step is checked on.
+CHECK_SEED = 2_000_000
+# How near one whole step of the pipeline must come to what the reading of the denoiser's
+# answer says it is, as a share of the largest number in it.
+_NEAR = 1e-3
 
 
 @dataclass(frozen=True)
 class _Parts:
-    """What a step reads besides the denoiser: the autoencoder, the text encoder and its
-    tokenizer, and the noise schedule."""
+    """What a step reads besides the denoiser: the autoencoder, how its latents are scaled,
+    the noise schedule of training, and how the pipeline is called."""
 
     vae: Any
-    text_encoder: Any
-    tokenizer: Any
     schedule: Any
-    scale: float
-    shift: float
+    flow: bool
     velocity: bool
     steps: int
+    scale: float
+    shift: float
+    mean: torch.Tensor | None
+    std: torch.Tensor | None
+    # The pipeline's own arguments, as its `__call__` takes them.
+    takes: frozenset[str]
+    # The name of the denoiser's first argument: the latents it reads.
+    hidden: str
+
+
+def _flow(scheduler: Any) -> bool:
+    """Whether a model is taught by flow matching, as its own scheduler says."""
+    config = cast(Mapping[str, object], getattr(scheduler, "config", {}))
+    return (
+        type(scheduler).__name__.startswith("FlowMatch")
+        or config.get("prediction_type") == "flow_prediction"
+        or config.get("use_flow_sigmas") is True
+    )
+
+
+def _number(said: object, default: float) -> float:
+    if isinstance(said, int | float) and not isinstance(said, bool):
+        return float(said)
+    return default
+
+
+def _channels(said: object) -> torch.Tensor | None:
+    """A number for each channel of the latents, as an autoencoder's settings may say."""
+    if not isinstance(said, list | tuple) or not said:
+        return None
+    numbers = [float(each) for each in cast(Sequence[float], said)]
+    return torch.tensor(numbers).view(1, -1, 1, 1)
 
 
 def _parts(opened: ImageOpened) -> _Parts:
     pipeline = opened.pipeline
-    schedule: Any = cast(Any, DDPMScheduler).from_config(pipeline.scheduler.config)
-    vae_config = cast(Mapping[str, object], pipeline.vae.config)
-    scale = vae_config.get("scaling_factor", 1.0)
-    shift = vae_config.get("shift_factor")
+    vae: Any = getattr(pipeline, "vae", None)
+    if vae is None or not hasattr(vae, "encode"):
+        raise Refused(pipelines.TRAINS_ONLY)
+    takes = frozenset(inspect.signature(pipeline.__call__).parameters)
+    missing = [name for name in TAKES if name not in takes]
+    if missing:
+        raise Refused(NOT_PREPARED.format(why=f"its pipeline does not take `{missing[0]}`"))
+    scheduler: Any = pipeline.scheduler
+    config = dict(cast(Mapping[str, object], scheduler.config))
+    flow = _flow(scheduler)
+    if flow:
+        if "sigmas" not in takes:
+            raise Refused(NOT_PREPARED.format(why="its pipeline does not take `sigmas`"))
+        schedule: Any = cast(Any, FlowMatchEulerDiscreteScheduler).from_config(config)
+        velocity = False
+    else:
+        prediction = config.get("prediction_type", "epsilon")
+        if "beta_start" not in config or prediction not in ("epsilon", "v_prediction"):
+            raise Refused(NO_SCHEDULE)
+        if "timesteps" not in takes:
+            raise Refused(NOT_PREPARED.format(why="its pipeline does not take `timesteps`"))
+        # A step of it is read as diffusers' training examples read it: never clipped.
+        schedule = cast(Any, DDPMScheduler).from_config(
+            config, clip_sample=False, thresholding=False
+        )
+        velocity = prediction == "v_prediction"
+    vae_config = cast(Mapping[str, object], vae.config)
+    forward = inspect.signature(opened.denoiser.model.forward).parameters
     return _Parts(
-        vae=pipeline.vae,
-        text_encoder=pipeline.text_encoder,
-        tokenizer=pipeline.tokenizer,
+        vae=vae,
         schedule=schedule,
-        scale=float(scale) if isinstance(scale, int | float) else 1.0,
-        shift=float(shift) if isinstance(shift, int | float) else 0.0,
-        velocity=schedule.config.prediction_type == "v_prediction",
+        flow=flow,
+        velocity=velocity,
         steps=int(schedule.config.num_train_timesteps),
+        scale=_number(vae_config.get("scaling_factor"), 1.0),
+        shift=_number(vae_config.get("shift_factor"), 0.0),
+        mean=_channels(vae_config.get("latents_mean")),
+        std=_channels(vae_config.get("latents_std")),
+        takes=takes,
+        hidden=next(iter(forward)),
     )
-
-
-def _words(opened: ImageOpened, parts: _Parts, captions: Sequence[str]) -> torch.Tensor:
-    """What the text encoder makes of the captions, as the denoiser reads it."""
-    tokenizer = parts.tokenizer
-    ids = tokenizer(
-        list(captions),
-        max_length=tokenizer.model_max_length,
-        padding="max_length",
-        truncation=True,
-        return_tensors="pt",
-    ).input_ids.to(opened.denoiser.device)
-    with torch.no_grad():
-        return cast(torch.Tensor, parts.text_encoder(ids, return_dict=False)[0])
 
 
 def _latents(
     opened: ImageOpened, parts: _Parts, pixels: torch.Tensor, generator: torch.Generator
 ) -> torch.Tensor:
-    """The pictures' latents, drawn from the autoencoder's distribution with numbers from
-    `generator`, shifted and scaled as the denoiser reads them."""
+    """The pictures' latents, as diffusers' training examples make them: drawn from the
+    autoencoder's distribution with numbers from `generator` (or read, where it gives one
+    answer), then shifted and scaled as its settings say."""
+    where = opened.denoiser.device
     with torch.no_grad():
-        found: Any = parts.vae.encode(pixels.to(opened.denoiser.device)).latent_dist
-        drawn = torch.randn(tuple(found.mean.shape), generator=generator)
-        latents = found.mean + found.std * drawn.to(found.mean.device)
+        try:
+            encoded: Any = parts.vae.encode(pixels.to(where, parts.vae.dtype))
+        except (Refused, torch.OutOfMemoryError):
+            raise
+        except Exception as error:
+            # As an autoencoder made for the frames of a video reads no single picture.
+            raise Refused(
+                NOT_PREPARED.format(why="its autoencoder does not read a picture as one")
+            ) from error
+        found: Any = getattr(encoded, "latent_dist", None)
+        if found is not None:
+            drawn = torch.randn(tuple(found.mean.shape), generator=generator)
+            latents = found.mean + found.std * drawn.to(found.mean.device, found.mean.dtype)
+        else:
+            latents = getattr(encoded, "latent", None)
+    if not isinstance(latents, torch.Tensor) or latents.dim() != 4:
+        raise Refused(NOT_PREPARED.format(why="its autoencoder gives no latents of a picture"))
+    latents = latents.float()
+    if parts.mean is not None and parts.std is not None:
+        mean, std = parts.mean.to(latents.device), parts.std.to(latents.device)
+        return (latents - mean) * parts.scale / std
     return (latents - parts.shift) * parts.scale
+
+
+def _laid_out(opened: ImageOpened, latents: torch.Tensor) -> torch.Tensor:
+    """Latents as the denoiser reads them: as they are, or packed by the pipeline's own
+    `_pack_latents` where its kind packs them (as FLUX's does)."""
+    pack: Any = getattr(type(cast(object, opened.pipeline)), "_pack_latents", None)
+    if pack is None:
+        return latents
+    batch, channels, height, width = latents.shape
+    return cast(torch.Tensor, pack(latents, batch, channels, height, width))
+
+
+def _asked(
+    parts: _Parts, side: int, captions: Sequence[str], at: float, laid: torch.Tensor
+) -> dict[str, Any]:
+    """What the pipeline is asked for one step at `at`: a step of the schedule of betas,
+    or a sigma of flow matching, with no guidance that doubles the batch, at the size asked
+    for as it is."""
+    asked: dict[str, Any] = {
+        "prompt": list(captions),
+        "height": side,
+        "width": side,
+        "num_inference_steps": 1,
+        "latents": laid,
+        "output_type": "latent",
+    }
+    if parts.flow:
+        asked["sigmas"] = [at]
+    else:
+        asked["timesteps"] = [int(at)]
+    if "guidance_scale" in parts.takes:
+        asked["guidance_scale"] = 1.0
+    if "use_resolution_binning" in parts.takes:
+        asked["use_resolution_binning"] = False
+    return asked
+
+
+def _call(
+    opened: ImageOpened, parts: _Parts, captions: Sequence[str], at: float, laid: torch.Tensor
+) -> tuple[tuple[Any, ...], dict[str, Any], float]:
+    """The call the model's own pipeline makes of its denoiser for one step at `at`, with
+    the captions and the latents `laid`, caught before the denoiser runs. Answers with its
+    arguments, and the sigma that the pipeline's own schedule made of `at` for flow
+    matching (nothing for betas)."""
+    pipeline = opened.pipeline
+    denoiser: Any = opened.denoiser.model
+
+    def catch(_module: Any, args: tuple[Any, ...], kwargs: dict[str, Any]) -> None:
+        raise _Caught(args, kwargs)
+
+    own = pipeline.scheduler
+    handle = denoiser.register_forward_pre_hook(catch, with_kwargs=True)
+    pipeline.scheduler = parts.schedule
+    try:
+        pipeline(**_asked(parts, side_of(opened), captions, at, laid))
+    except _Caught as caught:
+        args, kwargs = caught.args_of, caught.kwargs_of
+    except (Refused, torch.OutOfMemoryError):
+        raise
+    except Exception as error:
+        raise Refused(NOT_PREPARED.format(why="it stopped before its denoiser ran")) from error
+    else:
+        raise Refused(NOT_PREPARED.format(why="it never called its denoiser"))
+    finally:
+        handle.remove()
+        pipeline.scheduler = own
+    given = args[0] if args else kwargs.get(parts.hidden)
+    if not (isinstance(given, torch.Tensor) and torch.equal(given, laid)):
+        raise Refused(
+            NOT_PREPARED.format(why="its denoiser was not handed the latents it was given")
+        )
+    sigma = float(parts.schedule.sigmas[0]) if parts.flow else 0.0
+    return args, kwargs, sigma
+
+
+def _first_half(predicted: torch.Tensor, like: torch.Tensor) -> torch.Tensor:
+    """A denoiser that also answers with the variance (as PixArt's does: twice the
+    channels) is read for its first half, as its pipeline reads it."""
+    if (
+        predicted.dim() == 4
+        and predicted.shape[1] == 2 * like.shape[1]
+        and predicted.shape[2:] == like.shape[2:]
+    ):
+        return predicted[:, : like.shape[1]]
+    return predicted
+
+
+def _answer(answer: Any) -> torch.Tensor:
+    found: object = (
+        cast(Sequence[object], answer)[0]
+        if isinstance(answer, tuple | list)
+        else getattr(answer, "sample", None)
+    )
+    if not isinstance(found, torch.Tensor):
+        raise Refused(NOT_STANDARD.format(why="it answers with no latents"))
+    return found
+
+
+def _noised(
+    parts: _Parts, laid: torch.Tensor, noise: torch.Tensor, at: float, sigma: float
+) -> tuple[torch.Tensor, torch.Tensor]:
+    """The noisy latents at one step, and what the denoiser should answer to them."""
+    if parts.flow:
+        return (1.0 - sigma) * laid + sigma * noise, noise - laid
+    step = torch.tensor([int(at)] * laid.shape[0], device=laid.device)
+    noisy = parts.schedule.add_noise(laid, noise, step)
+    target = parts.schedule.get_velocity(laid, noise, step) if parts.velocity else noise
+    return noisy, target
 
 
 def _loss(
@@ -370,17 +581,92 @@ def _loss(
     parts: _Parts,
     *,
     latents: torch.Tensor,
-    words: torch.Tensor,
-    timesteps: torch.Tensor,
+    captions: Sequence[str],
+    at: float,
     noise: torch.Tensor,
 ) -> torch.Tensor:
-    """The mean squared error of what the denoiser predicts against what it should."""
+    """The mean squared error of what the denoiser predicts at one step of the noise
+    (`at`) against what it should."""
     where = opened.denoiser.device
-    timesteps, noise = timesteps.to(where), noise.to(where)
-    noisy = parts.schedule.add_noise(latents, noise, timesteps)
-    target = parts.schedule.get_velocity(latents, noise, timesteps) if parts.velocity else noise
-    predicted = opened.denoiser.model(noisy, timesteps, words, return_dict=False)[0]
+    dtype = opened.denoiser.model.dtype
+    laid = _laid_out(opened, latents.to(where, dtype))
+    args, kwargs, sigma = _call(opened, parts, captions, at, laid)
+    noisy, target = _noised(parts, laid, _laid_out(opened, noise.to(where, dtype)), at, sigma)
+    if args:
+        args = (noisy, *args[1:])
+    else:
+        kwargs = {**kwargs, parts.hidden: noisy}
+    predicted = _first_half(_answer(opened.denoiser.model(*args, **kwargs)), target)
+    if predicted.shape != target.shape:
+        raise Refused(NOT_STANDARD.format(why="its answer is not of the latents' shape"))
     return torch.nn.functional.mse_loss(predicted.float(), target.float(), reduction="mean")
+
+
+def _one_step(
+    opened: ImageOpened, parts: _Parts, at: float, laid: torch.Tensor
+) -> tuple[torch.Tensor, torch.Tensor]:
+    """One whole step of the model's own pipeline at `at`, from the latents `laid`: the
+    latents it ends at, and its denoiser's one answer on the way."""
+    answered: list[torch.Tensor] = []
+
+    def keep(_module: Any, _args: Any, _kwargs: Any, out: Any) -> None:
+        answered.append(_answer(out))
+
+    pipeline = opened.pipeline
+    denoiser: Any = opened.denoiser.model
+    own = pipeline.scheduler
+    handle = denoiser.register_forward_hook(keep, with_kwargs=True)
+    pipeline.scheduler = parts.schedule
+    try:
+        with torch.no_grad():
+            ended: Any = pipeline(**_asked(parts, side_of(opened), ["a picture"], at, laid))
+    except (Refused, torch.OutOfMemoryError):
+        raise
+    except Exception as error:
+        raise Refused(NOT_PREPARED.format(why="one step of it did not run")) from error
+    finally:
+        handle.remove()
+        pipeline.scheduler = own
+    if len(answered) != 1:
+        raise Refused(NOT_STANDARD.format(why="it calls its denoiser more than once a step"))
+    images: object = getattr(ended, "images", None)
+    if images is None and isinstance(ended, tuple | list):
+        images = cast(Sequence[object], ended)[0]
+    if not isinstance(images, torch.Tensor) or images.shape != laid.shape:
+        raise Refused(NOT_STANDARD.format(why="its latents come out in another shape"))
+    predicted = _first_half(answered[0].float(), laid)
+    if predicted.shape != laid.shape:
+        raise Refused(NOT_STANDARD.format(why="its answer is not of the latents' shape"))
+    return images.float(), predicted
+
+
+def _checked(opened: ImageOpened, parts: _Parts) -> None:
+    """One whole step of the model's own pipeline, from random latents halfway through the
+    noise, must end where diffusers' training examples' reading of the denoiser's answer
+    says it does: for flow matching, at the latents less sigma times the answer; for betas,
+    at the clean latents the answer says (from the noise, or from the velocity). Else its
+    answer means something else to this pipeline, and the model is refused in a sentence."""
+    side = side_of(opened)
+    where = opened.denoiser.device
+    dtype = opened.denoiser.model.dtype
+    pixels = torch.zeros((1, 3, side, side))
+    shape = _latents(opened, parts, pixels, torch.Generator().manual_seed(CHECK_SEED)).shape
+    random = torch.randn(tuple(shape), generator=torch.Generator().manual_seed(CHECK_SEED))
+    laid = _laid_out(opened, random.to(where, dtype))
+    at = 0.5 if parts.flow else float(parts.steps // 2)
+    ended, predicted = _one_step(opened, parts, at, laid)
+    x = laid.float()
+    if parts.flow:
+        expected = x - float(parts.schedule.sigmas[0]) * predicted
+    else:
+        kept = float(parts.schedule.alphas_cumprod[int(at)])
+        if parts.velocity:
+            expected = kept**0.5 * x - (1 - kept) ** 0.5 * predicted
+        else:
+            expected = (x - (1 - kept) ** 0.5 * predicted) / kept**0.5
+    near = _NEAR * float(expected.abs().max())
+    if not torch.allclose(ended, expected, rtol=_NEAR, atol=near):
+        raise Refused(NOT_STANDARD.format(why="one step of it ends elsewhere"))
 
 
 def _pixels(pictures: Pictures, at: Sequence[int], side: int) -> torch.Tensor:
@@ -400,17 +686,23 @@ def held_back_loss(
         telling.go_on()
         generator = torch.Generator().manual_seed(HELD_SEED + place)
         latents = _latents(opened, parts, _pixels(pictures, [index], side), generator)
-        latents = latents.repeat(HELD_STEPS, 1, 1, 1)
-        timesteps = torch.tensor(
-            [int((step + 0.5) * parts.steps / HELD_STEPS) for step in range(HELD_STEPS)]
-        )
-        noise = torch.randn(tuple(latents.shape), generator=generator)
-        words = _words(opened, parts, [pictures.captions[index]] * HELD_STEPS)
-        with torch.no_grad():
-            total += float(
-                _loss(opened, parts, latents=latents, words=words, timesteps=timesteps, noise=noise)
-            )
-    return total / len(held_back)
+        noises = [torch.randn(tuple(latents.shape), generator=generator) for _ in range(HELD_STEPS)]
+        for step, noise in enumerate(noises):
+            # Fixed steps, spread over the schedule: a step of the betas, or a sigma.
+            share = (step + 0.5) / HELD_STEPS
+            at = share if parts.flow else float(int(share * parts.steps))
+            with torch.no_grad():
+                total += float(
+                    _loss(
+                        opened,
+                        parts,
+                        latents=latents,
+                        captions=[pictures.captions[index]],
+                        at=at,
+                        noise=noise,
+                    )
+                )
+    return total / (len(held_back) * HELD_STEPS)
 
 
 # ---------------------------------------------------------------------------------------
@@ -462,12 +754,21 @@ def steps(
             at = [train[(step * BATCH + offset) % len(train)] for offset in range(BATCH)]
             generator = torch.Generator().manual_seed(STEP_SEED + step)
             latents = _latents(opened, parts, _pixels(pictures, at, side), generator)
-            timesteps = torch.randint(0, parts.steps, (len(at),), generator=generator)
+            # A step of the betas at random, or a sigma at random that the pipeline's own
+            # schedule shifts as it shifts its own.
+            if parts.flow:
+                when = float(torch.rand((), generator=generator))
+            else:
+                when = float(torch.randint(0, parts.steps, (), generator=generator))
             noise = torch.randn(tuple(latents.shape), generator=generator)
-            words = _words(opened, parts, [pictures.captions[index] for index in at])
             with torch.enable_grad():
                 loss = _loss(
-                    opened, parts, latents=latents, words=words, timesteps=timesteps, noise=noise
+                    opened,
+                    parts,
+                    latents=latents,
+                    captions=[pictures.captions[index] for index in at],
+                    at=when,
+                    noise=noise,
                 )
                 loss.backward()
             said = float(loss.detach())
@@ -512,6 +813,11 @@ def drawn(opened: ImageOpened, captions: Sequence[str]) -> list[str]:
     every time, small, as JPEGs in base64. One the model's own safety checker blacked out
     is withheld: an empty string in its place, never the black square."""
     side = min(PICTURE_SIDE, opened.resolution)
+    # At the size asked for, as it is, where a pipeline would round it to a size of its own.
+    takes = inspect.signature(opened.pipeline.__call__).parameters
+    as_asked: dict[str, Any] = (
+        {"use_resolution_binning": False} if "use_resolution_binning" in takes else {}
+    )
     made: list[str] = []
     for caption in captions:
         with torch.no_grad():
@@ -522,6 +828,7 @@ def drawn(opened: ImageOpened, captions: Sequence[str]) -> list[str]:
                 width=side,
                 generator=torch.Generator().manual_seed(PICTURE_SEED),
                 output_type="pil",
+                **as_asked,
             )
         flagged: Any = getattr(answer, "nsfw_content_detected", None)
         if flagged and flagged[0]:

@@ -35,9 +35,10 @@ const FEWEST_ROWS = 8;
 const MOST_KEPT = 30;
 // What is said where an image model is asked for more than a teaching.
 export const ONLY_TAUGHT =
-  "This is an image model. Only fine-tuning with LoRA, from pictures and their captions, is " +
-  "done to it: putting one answer right, refusing less or more, forgetting a text and " +
-  "shrinking are for language models.";
+  "This is an image model. Only fine-tuning with LoRA, from pictures and their " +
+  "captions, is done to it. Forgetting is not: diffusers and PEFT give no standard way " +
+  "to teach an image model in reverse. Putting one answer right, refusing less or more " +
+  "and shrinking are for language models.";
 // The pictures a teaching of an image model tells before and after: how many, and the
 // largest one kept, in bytes. Each is a small JPEG the job puts in the records' storage.
 const MOST_PICTURES = 3;

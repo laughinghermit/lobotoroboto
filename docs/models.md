@@ -144,34 +144,96 @@ transformers 5, so every model runs on the one pinned version.
 ## Image generation
 
 An image model (text to image) opens when Hugging Face's diffusers opens it from its own
-`model_index.json`, every part in safetensors, by diffusers' and transformers' own classes,
-and LoRA has a denoiser to sit on (a `unet` or a `transformer`). That is read from the model
-itself, never from a list of names. A part in another format only, or a part of the model's
-own code, is refused in a sentence. Only the denoiser's tensors change; every other file of
-the model is posted byte for byte.
+`model_index.json`, every part in safetensors, and LoRA has a denoiser to sit on (a `unet` or a
+`transformer`). That is read from the model itself, never from a list of names. A part kept
+only in one variant of copy (`.fp16`, as many SDXL copies keep their text encoders) is opened
+from that copy. A part or a pipeline of the model's own code is opened by that code, as
+diffusers opens it (a part's file in its own folder, a pipeline's file named by its index), run
+as it was published in the person's GPU job, and the model is said to run its own code. Only
+the denoiser's tensors change; every other file of the model is posted byte for byte, and a
+pull compares the denoiser's tensors alone.
 
-It is taught, and only taught: LoRA on the denoiser's attention (`to_q`, `to_k`, `to_v`,
-`to_out.0`, rank 4, as diffusers' own example of a LoRA for text to image has it), from a
-data set of pictures and their captions on the Hub, found from the data set's own
-description of its columns (a `.parquet` file of at most 100 MB). The check is the same as
-for every model: the loss on pictures held back from the training, with the same noise at
-the same steps of the noise schedule before and after, and the exact way back. The checks of
-words (facts, benchmarks, the safety sample) do not apply, and are said not to. Three
-pictures of held-back captions are made before and after, from the same seed, 256 pixels
-wide, and kept in the records.
+It is taught, and only taught: LoRA of rank 4 on the denoiser's attention (`to_q`, `to_k`,
+`to_v`, `to_out.0`), from a data set of pictures and their captions on the Hub. Forgetting is
+refused: diffusers and PEFT give no standard way to teach an image model in reverse. There is
+one path for every kind, and no code for any kind of model. Each step is prepared by the
+model's own pipeline, as diffusers wrote it for that kind: its own `encode_prompt` reads the
+captions (one text encoder or several, pooled words, sizes, ids), and it lays the latents out
+as its denoiser reads them. The noise is the one diffusers' own training examples use for the
+model's schedule: a schedule of betas (Stable Diffusion 1, 2 and XL, PixArt), with the loss
+against the noise or its velocity, or flow matching (SD3, FLUX, Sana), with the loss against
+`noise - x`. Before a model is taught, one whole step of its own pipeline must come out as that
+reading of its denoiser's answer says; a pipeline that hands its denoiser other latents than it
+was given, or reads the answer otherwise, is refused in a sentence. The check is the same as
+for every model: the loss on pictures held back from the training, with the same noise at the
+same steps before and after, and the exact way back. The checks of words (facts, benchmarks,
+the safety sample) do not apply, and are said not to; a person's facts are not tests of a
+picture. Three pictures of held-back captions are made before and after, from one seed.
 
-What trains today: a denoiser that is a UNet reading one text encoder's words, taught to
-predict the noise or its velocity (Stable Diffusion 1 and 2, and models built like them; the
-velocity was tried on a tiny build only). Other image models are refused in a sentence when
-they are looked at, from their `model_index.json` alone: two text encoders (SDXL), a
-transformer denoiser and flow matching (SD3, FLUX, Sana, PixArt), or a part of the model's own
-code. None of those was built or opened here.
+A denoiser stored quantized (its settings name a quantizer, or its numbers are not f32, bf16
+or f16) is refused in a sentence: a copy of the model stored as plain numbers can be opened.
+A single file of weights with no configuration beside it, as ComfyUI keeps one, is refused in
+its own sentence. The engine computes in f32, as it does for every model.
+
+### Which open image models, checked on 2026-11-30
+
+The most downloaded and trending text-to-image models on the Hub that day, from the makers'
+repositories and the most used copies, one entry each. Each was judged from its file list,
+its `model_index.json`, its parts' small settings and the header of its denoiser's weights
+(read without downloading them), against the engine's own rules. No model's code ran on this
+computer. "Kind" means its kind of pipeline was built at a tiny size from diffusers' own
+classes and taught in the engine's tests (`engine/tests/test_image_kinds.py`): Stable
+Diffusion 1, SDXL, SD3, FLUX, Sana and PixArt-Sigma. A gated model was judged by its kind.
 
 | Model | Kind | License | Result | Measured |
 |---|---|---|---|---|
-| nota-ai/bk-sdm-tiny | UNet, one text encoder | CreativeML OpenRAIL-M | opens: fine-tuning | this model (teaching, 200 steps, on a T4) |
-| Stable Diffusion 1 and 2, and models built like them | UNet, one text encoder | various | opens: fine-tuning | its kind, on BK-SDM-Tiny |
-| SDXL, SD3, FLUX, Sana, PixArt | two text encoders, or a transformer | various | refused in a sentence: its kind is not trained yet | |
+| stabilityai/stable-diffusion-xl-base-1.0 | SDXL: a UNet, two text encoders | OpenRAIL++ | trains | its kind, on Segmind-Vega |
+| SG161222/RealVisXL_V5.0 | SDXL | OpenRAIL++ | trains | its kind, on Segmind-Vega |
+| cagliostrolab/animagine-xl-4.0 | SDXL, stored in f16 | OpenRAIL++ | trains | its kind, on Segmind-Vega |
+| RunDiffusion/Juggernaut-XL-v9 | SDXL; its text encoders only in fp16 copies | CreativeML OpenRAIL-M | trains, its text encoders opened from their fp16 copies | its kind, on Segmind-Vega |
+| stabilityai/sdxl-turbo | SDXL | other | trains | its kind, on Segmind-Vega |
+| segmind/Segmind-Vega | SDXL, distilled to a 0.75B UNet | Apache-2.0 | trains | this model |
+| stable-diffusion-v1-5/stable-diffusion-v1-5 | Stable Diffusion 1: a UNet, one text encoder | CreativeML OpenRAIL-M | trains | its kind, on BK-SDM-Tiny |
+| Lykon/dreamshaper-7 | Stable Diffusion 1 | CreativeML OpenRAIL-M | trains | its kind, on BK-SDM-Tiny |
+| stabilityai/sd-turbo | Stable Diffusion 2 | none said | trains | its kind, on BK-SDM-Tiny |
+| nota-ai/bk-sdm-tiny | Stable Diffusion 1, a smaller UNet | CreativeML OpenRAIL-M | trains | this model |
+| black-forest-labs/FLUX.1-dev, FLUX.1-schnell | FLUX: a transformer, flow matching, packed latents; gated | FLUX.1 [dev] / Apache-2.0 | opens in the person's own account once they are granted access: trains (kind) | kind only: its 12B transformer in f32 needs more than one 48 GB GPU |
+| stabilityai/stable-diffusion-3.5-medium, -large | SD3: a transformer, three text encoders, flow matching; gated | Stability community | opens once granted: trains (kind) | kind only |
+| Efficient-Large-Model/Sana_600M_512px_diffusers | Sana: a transformer, flow matching, Gemma 2 | Apache-2.0 | trains | this model |
+| Efficient-Large-Model/Sana_1600M_1024px_diffusers | Sana | Apache-2.0 | trains | its kind, on Sana 600M |
+| PixArt-alpha/PixArt-Sigma-XL-2-1024-MS | PixArt-Sigma: a transformer of betas that also answers its variance, T5 | OpenRAIL++ | trains | kind only: its T5-XXL in f32 needs a 48 GB GPU |
+| Tongyi-MAI/Z-Image-Turbo | Z-Image: a transformer, flow matching, Qwen3 | Apache-2.0 | opens; its training is refused when it is looked at: its pipeline hands its transformer the latents as a list, not as it was given them (read in diffusers' code, not built here) | |
+| Qwen/Qwen-Image | Qwen-Image: a transformer, flow matching | Apache-2.0 | opens; its training is refused when it is looked at: its autoencoder is made for the frames of a video and reads no single picture (read in diffusers' code, not built here) | |
+| Qwen/Qwen-Image-2.1 | Qwen-Image 2.1: reads words through a processor | other | opens; whether its own pipeline prepares a standard step is judged when it is looked at (not built here) | |
+| krea/Krea-2-Turbo | Krea 2: a transformer, packed latents; gated | other | opens once granted; judged when it is looked at (not built here) | |
+| THUDM/CogView4-6B | CogView4: a transformer, flow matching, GLM | Apache-2.0 | opens; judged when it is looked at (not built here) | |
+| Alpha-VLLM/Lumina-Image-2.0 | Lumina 2: a transformer, flow matching, Gemma 2 | Apache-2.0 | opens; its training is refused when it is looked at: its pipeline turns its transformer's answer round before its scheduler reads it (read in diffusers' code) | |
+| HiDream-ai/HiDream-I1-Full | HiDream: a transformer, four text encoders | MIT | opens; its training is refused when it is looked at: its pipeline turns its transformer's answer round (read in diffusers' code) | |
+| Tencent-Hunyuan/HunyuanDiT-v1.1-Diffusers-Distilled | HunyuanDiT: a transformer of betas, two text encoders | other | opens; its training is refused when it is looked at: its pipeline does not take the step of the noise from its caller (`timesteps`) | |
+| Kwai-Kolors/Kolors-diffusers | Kolors: a UNet, ChatGLM | Apache-2.0 | refused: diffusers' own Kolors pipeline needs the sentencepiece library, which the engine does not carry | |
+| OpenMOSS-Team/MOSS-Image-Base | its own code for its transformer and scheduler | Apache-2.0 | refused when it is opened: its pipeline (MOSSImagePipeline) is not one of diffusers' own, and its index names no file of its own code for it | |
+| MiniMaxAI/MiniMax-H3-Image | its classes are not diffusers' 0.43.0; its index names no scheduler and takes its text encoder from another repository | other | refused: not built as a model that is trained (no scheduler, no text encoder of its own) | |
+| unsloth/Qwen-Image-2.1-FP8 | single files of weights, fp8 and int8 | other | refused: weights with no configuration beside them, as a single file is | |
+| Comfy-Org/Qwen-Image-2.1 | single files of weights, in folders | other | refused: no weights in safetensors at the top of its repository | |
+| nvidia/Nemotron-Labs-Image-30B-A3B | a language model's configuration (NemotronHForCausalLM), its own code | other | read as a language model, by its own code: fine-tuning on text; what it draws is not measured | |
+
+### Totals
+
+Of these 31 entries, 25 open as image models (5 of them gated, judged by their kind). 17 of
+those train on a kind proven at tiny scale, and 3 were measured on a real copy (BK-SDM-Tiny,
+Segmind-Vega, Sana 600M). 5 open and have their training refused when it is looked at, each
+in a sentence that names why (4 as read in diffusers' code here, 1 from its pipeline's own
+call), and 3 open with their training judged when it is looked at, since no tiny build of their
+kind was made here. 3 are refused before they open (a library the engine does not carry, a
+pipeline with no file of its own code named, no scheduler or text encoder of its own), 2 are
+single files with no configuration, and 1 is read as a language model.
+
+| | Entries | Open | Train on a proven kind | Measured on a real copy |
+|---|---|---|---|---|
+| A UNet: Stable Diffusion 1 and 2, SDXL, Kolors | 11 | 10 | 10 | 2 |
+| A transformer, of flow matching or of betas | 17 | 15 (5 gated) | 7 | 1 |
+| Single files, or not diffusers | 3 | 0 (1 opens as a language model) | 0 | 0 |
+| All | 31 | 25 | 17 | 3 |
 
 Video models wait: they come after image models, on the same library.
 
@@ -183,6 +245,11 @@ Video models wait: they come after image models, on the same library.
 - Models that only their own code opens were not built here: their code runs only in the
   person's GPU job.
 - Models that hear sound were not built with their own configuration.
+- An image model's kind was built at a tiny size from diffusers' own classes, as diffusers'
+  own tests build it, not from each model's own configuration. The refusals said to be read
+  in diffusers' code were read there and not run.
+- The pictures an image model makes before and after a teaching are made and kept; how good
+  they are was not judged.
 - A model that opens may need more memory than one GPU has: the engine computes in float32,
   so DeepSeek-V3.2 would need about 2.7 TB.
 - How many tensors a merge changes was counted on each model's own configuration built bare

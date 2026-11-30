@@ -92,10 +92,16 @@ const files = async (deployment: World) =>
   await deployment.run(async (ctx) => (await ctx.db.system.query("_storage").collect()).length);
 
 /** A teaching of the image model, said yes to, trained, merged and staged. */
-async function trainedAndStaged(deployment: World, model: Id<"models">, checked = CHECKED) {
+async function trainedAndStaged(
+  deployment: World,
+  model: Id<"models">,
+  checked = CHECKED,
+  tensor = TENSOR,
+  after = sha("3"),
+) {
   const ada = asPerson(deployment);
   const server = asServer(deployment);
-  const training = await planned(deployment, model);
+  const training = await planned(deployment, model, { tensors: [tensor] });
   const request = await server.mutation(api.requests.askTrainFor, { person: "ada", training });
   expect((await yes(ada, request)).approved).toBe(true);
   const used = await server.mutation(api.requests.useForTraining, {
@@ -119,11 +125,62 @@ async function trainedAndStaged(deployment: World, model: Id<"models">, checked 
     person: "ada",
     model,
     run: RUN,
-    tensors: [aChange(TENSOR, sha("3"))],
+    tensors: [aChange(tensor, after)],
     measures: MEASURES,
     checked,
   });
   return training;
+}
+
+/** A teaching of the image model, trained, with its pictures, kept by its fast check-up. */
+async function keptTeaching(
+  deployment: World,
+  model: Id<"models">,
+  tensor: string,
+  after: string,
+  check: string,
+) {
+  const server = asServer(deployment);
+  const training = await trainedAndStaged(deployment, model, CHECKED, tensor, after);
+  const pictures = [
+    {
+      caption: "a cat",
+      before: await aPicture(deployment, training),
+      after: await aPicture(deployment, training),
+    },
+  ];
+  await server.mutation(api.trainings.ended, {
+    person: "ada",
+    training,
+    run: RUN,
+    as: "trained",
+    heldBack: { without: 0.12, with: 0.1, merged: 0.1 },
+    rows: { trained: 660, heldBack: 94 },
+    answers: [],
+    pictures,
+  });
+  await fastCheckUp(deployment, model, check);
+  return pictures;
+}
+
+/** The full check-up of an image model, which is its fast part alone, finding nothing. */
+async function fastCheckUp(deployment: World, model: Id<"models">, check: string) {
+  const server = asServer(deployment);
+  await taken(deployment, model, check);
+  const handed = await server.mutation(api.checkups.begin, {
+    person: "ada",
+    model,
+    run: check,
+    parts: ["fast", "mmlu", "safety"],
+    questions: [],
+  });
+  if (!handed.ok) throw new Error(handed.why);
+  expect(handed.parts).toEqual(["fast"]);
+  const part = { person: "ada", checkup: handed.checkup, run: check };
+  await server.mutation(api.checkups.add, { ...part, rows: [aRow("drift", 0.01)] });
+  const finished = await server.mutation(api.checkups.finish, part);
+  await server.mutation(api.models.worked, { person: "ada", model, run: check });
+  return finished;
 }
 
 describe("an image model", () => {
@@ -333,5 +390,91 @@ describe("an image model", () => {
     expect((await yes(ada, request)).approved).toBe(true);
     await deployment.finishAllScheduledFunctions(vi.runAllTimers);
     expect(await files(deployment)).toBe(0);
+  });
+
+  it("is branched, merged under one yes with its check after, reverted, and its log tells each teaching and no picture", async () => {
+    const deployment = world();
+    const ada = asPerson(deployment);
+    const server = asServer(deployment);
+    const source = await anImageModel(deployment);
+    const OTHER = "up_blocks.1.attentions.0.transformer_blocks.0.attn2.to_v.weight";
+    const shown = await keptTeaching(deployment, source, TENSOR, sha("3"), "check-0001");
+    expect(await ada.query(api.commits.mine, { model: source })).toHaveLength(1);
+    // Its teaching tagged, as git tags a commit.
+    await server.mutation(api.tags.tagFor, { person: "ada", model: source, name: "drawings-v1" });
+    // A branch, taught on its own.
+    const { model: side } = await server.mutation(api.copies.startFor, {
+      person: "ada",
+      model: source,
+      name: "side",
+    });
+    const theirs = await keptTeaching(deployment, side, OTHER, sha("4"), "check-0002");
+    expect(await ada.query(api.commits.mine, { model: side })).toHaveLength(2);
+
+    // The branch merged into its source: planned, asked, made, and checked in full, which
+    // for an image model is its fast part.
+    const planned = await server.mutation(api.merges.planFor, {
+      person: "ada",
+      model: source,
+      from: side,
+      goal: "Bring the side in",
+    });
+    expect(planned).toMatchObject({ of: "side", shared: true, tensors: 1, refusesLess: false });
+    const request = await server.mutation(api.requests.askMethodFor, {
+      person: "ada",
+      method: planned.plan,
+    });
+    expect((await yes(ada, request)).approved).toBe(true);
+    const used = await server.mutation(api.requests.useForMethod, {
+      person: "ada",
+      request,
+      run: "merge-0001",
+    });
+    if (!used.ok) throw new Error(used.why);
+    const settings = used.method.settings as {
+      kind: "merge";
+      tensors: { name: string; after: string; dtype: string; shape: number[] }[];
+    };
+    await server.mutation(api.methods.made, {
+      person: "ada",
+      method: planned.plan,
+      run: "merge-0001",
+      made: { kind: "merge", tensors: settings.tensors.length },
+    });
+    const staged = await server.mutation(api.table.stage, {
+      person: "ada",
+      model: source,
+      run: "merge-0001",
+      tensors: settings.tensors,
+      measures: '{"kind":"merge","tensors_changed":1,"v":1}',
+      checked: CHECKED,
+    });
+    expect(staged).toBe("waits");
+    expect(await fastCheckUp(deployment, source, "check-0003")).toMatchObject({ kept: true });
+    const log = await ada.query(api.commits.mine, { model: source });
+    expect(log[0]).toMatchObject({ kind: "merge", tensors: [OTHER], canUndo: true });
+    const merged = await server.query(api.models.oneFor, { person: "ada", model: source });
+    expect(merged.overlays.map((each: { name: string }) => each.name).sort()).toEqual(
+      [TENSOR, OTHER].sort(),
+    );
+
+    // The log tells each teaching by its data and its held-back loss, and never a picture.
+    const audit = await server.query(api.cases.historyFor, { person: "ada", model: source });
+    expect(audit.changes.length).toBeGreaterThanOrEqual(2);
+    const sheet = JSON.stringify(audit);
+    for (const picture of [...shown, ...theirs]) {
+      for (const address of [picture.before, picture.after]) expect(sheet).not.toContain(address);
+    }
+    expect(sheet).toContain(DATA.repo);
+
+    // Reverted as one change: the model as it was before the merge.
+    const undo = await server.mutation(api.requests.askUndoFor, {
+      person: "ada",
+      commit: log[0]?.id ?? "",
+      model: source,
+    });
+    expect((await yes(ada, undo)).approved).toBe(true);
+    const back = await server.query(api.models.oneFor, { person: "ada", model: source });
+    expect(back.overlays.map((each: { name: string }) => each.name)).toEqual([TENSOR]);
   });
 });

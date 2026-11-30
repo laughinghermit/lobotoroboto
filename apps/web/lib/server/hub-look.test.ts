@@ -8,6 +8,7 @@ import {
   AWAITED,
   CODE,
   familyOf,
+  filesAt,
   isFlat,
   layersOf,
   lookOnTheHub,
@@ -15,6 +16,7 @@ import {
   needsOwnCode,
   OTHER_PARTS,
   PART_SETTINGS,
+  PART_VARIANT,
   PART_WEIGHTS,
   pullRequestTarget,
   QUANTIZED_NOT_STORED_BACK,
@@ -180,6 +182,12 @@ describe("the app's look at a model on the Hub", () => {
       SMOL_FILES.filter((file) => file.path !== "config.json"),
     );
     expect((await lookOnTheHub(SMOL)).why_not).toBe(SAID.noConfiguration);
+    // A single file of weights, of its own name, with no configuration, as ComfyUI keeps one.
+    onTheHub({}, [
+      { path: "README.md", size: 10 },
+      { path: "Some-Image-FP8.safetensors", size: 7_000_000_000, lfs: true },
+    ]);
+    expect((await lookOnTheHub(SMOL)).why_not).toBe(SAID.noConfiguration);
 
     // A model that names code of its own is opened by the library's own class where the
     // library has one, which only the engine can say: nothing is said against it here.
@@ -276,6 +284,12 @@ describe("the app's look at a model on the Hub", () => {
       "vae/config.json",
       "vae/diffusion_pytorch_model.safetensors",
     ]);
+    // A revision of it, for a pull, holds the same files: each part's, in its folder.
+    onTheHub({ config: undefined }, parts);
+    vi.mocked(hub.downloadFile).mockResolvedValue(new Blob([JSON.stringify(index)]));
+    const atRevision = await filesAt("tiny/image", REVISION, null);
+    expect(atRevision.map((file) => file.path)).toEqual(seen.files.map((file) => file.path));
+    expect(vi.mocked(hub.listFiles).mock.lastCall?.[0]).toMatchObject({ recursive: true });
     // A part that keeps its weights in another format only is not opened.
     const pickled = parts.filter((file) => !file.path.startsWith("unet/diffusion_pytorch_model."));
     onTheHub({ config: undefined }, [
@@ -292,11 +306,39 @@ describe("the app's look at a model on the Hub", () => {
       new Blob([JSON.stringify({ ...index, unet: ["my_models.unet", "Mine"] })]),
     );
     expect((await lookOnTheHub("tiny/image")).why_not).toBe(SAID_OF_IMAGES.ownCode("unet"));
-    // A kind that is not trained yet (two text encoders, as SDXL has) is not opened.
+    // A part whose code is a file in its own folder, and a pipeline in a file at the top, are
+    // fetched with it, and it is said to run its own code, as diffusers opens it.
+    onTheHub({ config: undefined }, [
+      ...parts,
+      { path: "unet/my_unet.py", size: 100 },
+      { path: "my_pipeline.py", size: 100 },
+      { path: "other.py", size: 100 },
+    ]);
+    vi.mocked(hub.downloadFile).mockResolvedValue(
+      new Blob([
+        JSON.stringify({
+          ...index,
+          _class_name: ["my_pipeline", "MyPipeline"],
+          unet: ["my_unet", "MyUNet"],
+        }),
+      ]),
+    );
+    const own = await lookOnTheHub("tiny/image");
+    expect(own).toMatchObject({ why_not: null, runs_own_code: true, family: "MyPipeline" });
+    expect(own.files.map((file) => file.path)).toEqual(
+      expect.arrayContaining(["unet/my_unet.py", "my_pipeline.py"]),
+    );
+    expect(own.files.map((file) => file.path)).not.toContain("other.py");
+    // Two text encoders, as SDXL has, are trained.
     onTheHub({ config: undefined }, parts);
     vi.mocked(hub.downloadFile).mockResolvedValue(
       new Blob([JSON.stringify({ ...index, text_encoder_2: ["transformers", "CLIPTextModel"] })]),
     );
+    expect((await lookOnTheHub("tiny/image")).why_not).toBeNull();
+    // One with no autoencoder, which works on the pixels themselves, is not opened.
+    onTheHub({ config: undefined }, parts);
+    const { vae: _vae, ...pixels } = index;
+    vi.mocked(hub.downloadFile).mockResolvedValue(new Blob([JSON.stringify(pixels)]));
     expect((await lookOnTheHub("tiny/image")).why_not).toBe(SAID_OF_IMAGES.notTrained);
   });
 
@@ -647,9 +689,17 @@ describe("the app's look and the engine's own", () => {
     expect(said("NOT_IN_SAFETENSORS").replace("{part}", "unet")).toBe(
       SAID_OF_IMAGES.notInSafetensors("unet"),
     );
-    expect(said("OWN_CODE").replace("{part}", "unet")).toBe(SAID_OF_IMAGES.ownCode("unet"));
+    expect(said("OWN_CODE").replaceAll("{part}", "unet")).toBe(SAID_OF_IMAGES.ownCode("unet"));
+    expect(said("NOT_DIFFUSERS").replace("{kind}", "X")).toContain("is not one of diffusers' own");
     expect(said("NO_DENOISER")).toBe(SAID_OF_IMAGES.noDenoiser);
     expect(said("TRAINS_ONLY")).toBe(SAID_OF_IMAGES.notTrained);
+    expect(said("TWO_VARIANTS").replace("{kinds}", "bf16, fp16")).toBe(
+      SAID_OF_IMAGES.twoVariants("bf16, fp16"),
+    );
+    const variant = /^_VARIANT = re\.compile\(\n\s+r"([^"]+)"\n\s+r"([^"]+)"\n\)/m.exec(pipelinePy);
+    expect(variant).not.toBeNull();
+    const unnamed = `${variant?.[1]}${variant?.[2]}`.replace(/\(\?P<[a-z]+>/g, "(");
+    expect(PART_VARIANT.source).toBe(`^(?:${unnamed})$`);
   });
 
   it("say the same of a model that also reads images or sound", () => {

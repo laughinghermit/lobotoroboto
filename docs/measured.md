@@ -309,6 +309,41 @@ published, judged them unsafe (why, on these captions, was not looked into). The
 through shows that the pictures are made and kept. Which pictures a person sees is the
 model's own checker's to decide, not LobotoRoboto's.
 
+## Two more image models: Segmind-Vega (SDXL) and Sana 600M (flow matching)
+
+On 2026-11-30, on an L4 (`engine/tests/test_real_image.py`), the same way and on the same
+data as BK-SDM-Tiny: LoRA of rank 4 on the attention projections of the denoiser, diffusers'
+learning rate of 0.0001, one picture a step at 512 pixels, 200 steps, 661 pictures trained
+on and 94 held back. Each step was prepared by the model's own pipeline, and one whole step
+of it was checked first, as for every image model now.
+
+- segmind/Segmind-Vega (an SDXL distilled to a UNet of 0.75 billion parameters, two text
+  encoders, Apache-2.0, at revision `7714c43`): 18 files, 6.6 GB, fetched in 25 seconds;
+  LoRA on 120 projections (1,141,760 numbers); 200 steps in about two minutes.
+- Efficient-Large-Model/Sana_600M_512px_diffusers (a transformer of 0.6 billion parameters
+  taught by flow matching, Gemma 2 2B as its text encoder, Apache-2.0, at revision
+  `83d7a19`): 14 files, 8.9 GB, fetched in 37 seconds; LoRA on 224 projections (2,064,384
+  numbers); 200 steps in about three minutes.
+
+| Loss on the 94 held-back pictures | Segmind-Vega | Sana 600M |
+|---|---|---|
+| Before | 0.130224 | 0.938143 |
+| With the adapter | 0.127834 | 0.936358 |
+| Merged into its f32 weights | 0.127834 | 0.936358 |
+
+Vega fits the held-back pictures 1.8% better and Sana 0.19% better, each with the same noise
+at the same four steps of its schedule, and each lost nothing in the merge (the merge changed
+the tensors by 0.18% and 0.02% of their size). A loss of flow matching is larger than one of
+noise by its nature: the two columns are not to be compared with each other. The fast
+check-up found nothing on either and said that the checks of words do not apply. As it
+leaves, each model differed from its own files in its denoiser's one file alone
+(`unet/diffusion_pytorch_model.safetensors`, `transformer/diffusion_pytorch_model.safetensors`),
+and with the change taken back every file was its own again, byte for byte. Vega, opened
+again with its commit, measured 0.127834 again. Sana was run twice and gave the very same
+numbers both times, step by step; opened a second time beside the engine's own open copy, it
+did not fit the L4's 24 GB in f32 (a limit of the test, which holds two copies, not of a
+teaching). Neither model has a safety checker, and all twelve pictures were made and kept.
+
 ## Cost
 
 All the jobs on this page, including the failed and repeated runs, cost about $1.50: T4s for
@@ -316,14 +351,15 @@ All the jobs on this page, including the failed and repeated runs, cost about $1
 edits, and measuring them again, cost about $2.85 more. The two models stored as fp8, with
 one run that failed and was mended, cost about $0.25: a T4 for 8 minutes and an L4 for 14.
 The three Qwen-VL runs cost about $0.55: L4s for 12 minutes and an L40S for 13. LFM2-350M cost
-about two cents: a T4 for 2 minutes. BK-SDM-Tiny cost about six cents: a T4 for 9 minutes.
+about two cents: a T4 for 2 minutes. BK-SDM-Tiny cost about six cents: a T4 for 9 minutes. Segmind-Vega and Sana 600M, with Sana run a second time, cost about
+$0.41: an L4 for 31 minutes.
 
 ## What is not proven here
 
 - These are small models, with one edit and one short teaching each.
-- Of image models, only BK-SDM-Tiny was run, for 200 steps; a transformer denoiser and flow
-  matching are refused training. The product's own tools and the window were not part of the
-  run, and its pictures are kept in the records and not yet shown in the window.
+- Of image models, BK-SDM-Tiny, Segmind-Vega and Sana 600M were run, for 200 steps each.
+  SD3, FLUX and PixArt-Sigma were taught only at a tiny size: their real weights in f32 need
+  more than one 24 GB GPU. The product's own tools and the window were not part of the runs.
 - Each change was run once. These are single measurements, not averages.
 - The share of 0.3 was chosen on Qwen 3.5 and SmolLM2. Other hybrids than Qwen 3.5 were not
   run.

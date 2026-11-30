@@ -381,15 +381,19 @@ record's 1 MiB). A merge of LoRA on every linear layer of Qwen3.8-Flash-Next cha
 **Image generation models.** An image model (text to image) opens when diffusers opens it
 from its own `model_index.json`, every part in safetensors, and LoRA has a denoiser to sit on.
 It is taught, and only taught, from pictures and their captions on the Hub: LoRA on the
-denoiser's attention, with the noise-prediction loss of diffusers' own example. Its check is
+denoiser's attention, on one path for every kind diffusers trains with LoRA. Its own pipeline
+prepares each step (its words, its latents as its denoiser reads them), and the noise and the
+loss are those of diffusers' own examples for its schedule: betas (Stable Diffusion 1, 2 and
+XL, PixArt) or flow matching (SD3, FLUX, Sana). One whole step of its pipeline is checked
+first, and a pipeline that reads its denoiser otherwise is refused in a sentence. Its check is
 the universal one, the loss on pictures held back from the training, with the same noise
 before and after, and the exact way back; three pictures of held-back captions are made
 before and after from one seed and kept in the records' file storage, never in a card or a
 log, and they go with the model. Its full check-up is the fast part alone: the checks of
 words do not apply to it. Only its denoiser's tensors are named by a change, each as the
-denoiser's own files name it, so that two parts that use one name never meet. Today a UNet
-that reads one text encoder trains (Stable Diffusion 1 and 2); other image models are
-refused in a sentence when they are looked at (`docs/models.md`).
+denoiser's own files name it, so that two parts that use one name never meet, and a pull
+compares those alone. Forgetting is refused for it: diffusers and PEFT give no standard way
+to teach an image model in reverse. Which image models train is in `docs/models.md`.
 
 **Refused, with a sentence that says why:** a model whose weights are stored quantized in any
 other way than fp8, mxfp4 or compressed-tensors packed in whole numbers (modelopt and the
@@ -469,5 +473,4 @@ plan for those.
   against a copy; it does not prove who made them.
 - The digests of the yes, tests and check cannot be verified from the sheet alone.
 - A hosted copy exists at https://lobotoroboto.com. It has had no outside users yet.
-- Not built: Stripe; models other than language and image models. An image model's
-  pictures before and after are kept in the records and not yet shown in the window.
+- Not built: Stripe; models other than language and image models.

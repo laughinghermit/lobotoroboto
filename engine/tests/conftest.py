@@ -471,6 +471,288 @@ IMAGE_REPO = "made-up/tiny-image"
 _CAPTIONS = ["a red circle", "a blue square", "a green line", "a yellow dot"]
 
 
+def _image_tokenizer(longest: int = 16) -> Any:
+    """A tokenizer of the captions' words, trained here."""
+    words = Tokenizer(models.BPE(unk_token="<unk>"))
+    words.pre_tokenizer = pre_tokenizers.ByteLevel(add_prefix_space=False)
+    words.decoder = decoders.ByteLevel()
+    trainer = trainers.BpeTrainer(
+        vocab_size=300,
+        special_tokens=["<unk>", "<s>", "</s>", "<pad>"],
+        initial_alphabet=pre_tokenizers.ByteLevel.alphabet(),
+        show_progress=False,
+    )
+    words.train_from_iterator(_CAPTIONS, trainer)
+    return PreTrainedTokenizerFast(
+        tokenizer_object=words,
+        unk_token="<unk>",
+        bos_token="<s>",
+        eos_token="</s>",
+        pad_token="<pad>",
+        model_max_length=longest,
+    )
+
+
+def _clip(tokenizer: Any, *, projected: bool, width: int = 32) -> Any:
+    from transformers import (  # noqa: PLC0415
+        CLIPTextConfig,
+        CLIPTextModel,
+        CLIPTextModelWithProjection,
+    )
+
+    config = CLIPTextConfig(
+        hidden_size=width,
+        intermediate_size=37,
+        num_attention_heads=4,
+        num_hidden_layers=2,
+        vocab_size=len(tokenizer),
+        max_position_embeddings=16,
+        projection_dim=32,
+        hidden_act="gelu",
+        pad_token_id=tokenizer.pad_token_id,
+        bos_token_id=tokenizer.bos_token_id,
+        eos_token_id=tokenizer.eos_token_id,
+    )
+    return (CLIPTextModelWithProjection if projected else CLIPTextModel)(config)
+
+
+def _t5(tokenizer: Any) -> Any:
+    from transformers import T5Config, T5EncoderModel  # noqa: PLC0415
+
+    return T5EncoderModel(
+        T5Config(
+            vocab_size=len(tokenizer),
+            d_model=32,
+            d_kv=8,
+            d_ff=37,
+            num_layers=2,
+            num_heads=4,
+            relative_attention_num_buckets=8,
+            pad_token_id=tokenizer.pad_token_id,
+            eos_token_id=tokenizer.eos_token_id,
+        )
+    )
+
+
+# The kinds of image model built here besides Stable Diffusion 1 (`build_image_model`), each
+# from diffusers' own classes at a tiny size, as diffusers' own tests build them: SDXL (two
+# text encoders, sizes as added words), SD3 (three text encoders, pooled words, flow
+# matching), FLUX (packed latents, ids, flow matching with a shift that follows the size),
+# Sana (an autoencoder that gives one answer, a Gemma text encoder, flow matching from a
+# multistep scheduler's settings) and PixArt-Sigma (a transformer of the schedule of betas
+# that answers with its variance too).
+IMAGE_KINDS = ("sdxl", "sd3", "flux", "sana", "pixart")
+
+
+def build_image_kind(folder: Path, kind: str) -> None:
+    """A tiny image model of one kind, built from diffusers' own classes at a tiny size."""
+    import diffusers  # noqa: PLC0415  (only for the tests of image models)
+
+    classes: Any = diffusers
+    tokenizer = _image_tokenizer()
+    torch.manual_seed(0)
+    flow = classes.FlowMatchEulerDiscreteScheduler
+    kl = classes.AutoencoderKL
+    if kind == "sdxl":
+        pipeline = classes.StableDiffusionXLPipeline(
+            unet=classes.UNet2DConditionModel(
+                block_out_channels=(8, 16),
+                layers_per_block=1,
+                sample_size=8,
+                in_channels=4,
+                out_channels=4,
+                down_block_types=("DownBlock2D", "CrossAttnDownBlock2D"),
+                up_block_types=("CrossAttnUpBlock2D", "UpBlock2D"),
+                attention_head_dim=(2, 4),
+                use_linear_projection=True,
+                addition_embed_type="text_time",
+                addition_time_embed_dim=8,
+                transformer_layers_per_block=(1, 1),
+                projection_class_embeddings_input_dim=80,  # 6 * 8 + 32
+                cross_attention_dim=64,
+                norm_num_groups=4,
+            ),
+            scheduler=classes.EulerDiscreteScheduler(
+                beta_start=0.00085,
+                beta_end=0.012,
+                steps_offset=1,
+                beta_schedule="scaled_linear",
+                timestep_spacing="leading",
+            ),
+            vae=kl(
+                block_out_channels=(8,),
+                in_channels=3,
+                out_channels=3,
+                down_block_types=("DownEncoderBlock2D",),
+                up_block_types=("UpDecoderBlock2D",),
+                latent_channels=4,
+                norm_num_groups=4,
+                sample_size=8,
+            ),
+            text_encoder=_clip(tokenizer, projected=False),
+            tokenizer=tokenizer,
+            text_encoder_2=_clip(tokenizer, projected=True),
+            tokenizer_2=tokenizer,
+        )
+    elif kind == "sd3":
+        pipeline = classes.StableDiffusion3Pipeline(
+            transformer=classes.SD3Transformer2DModel(
+                sample_size=8,
+                patch_size=1,
+                in_channels=4,
+                num_layers=1,
+                attention_head_dim=8,
+                num_attention_heads=4,
+                caption_projection_dim=32,
+                joint_attention_dim=32,
+                pooled_projection_dim=64,
+                out_channels=4,
+            ),
+            scheduler=flow(shift=3.0),
+            vae=kl(
+                sample_size=8,
+                in_channels=3,
+                out_channels=3,
+                block_out_channels=(4,),
+                layers_per_block=1,
+                latent_channels=4,
+                norm_num_groups=1,
+                use_quant_conv=False,
+                use_post_quant_conv=False,
+                shift_factor=0.0609,
+                scaling_factor=1.5035,
+            ),
+            text_encoder=_clip(tokenizer, projected=True),
+            tokenizer=tokenizer,
+            text_encoder_2=_clip(tokenizer, projected=True),
+            tokenizer_2=tokenizer,
+            text_encoder_3=_t5(tokenizer),
+            tokenizer_3=tokenizer,
+        )
+    elif kind == "flux":
+        pipeline = classes.FluxPipeline(
+            transformer=classes.FluxTransformer2DModel(
+                patch_size=1,
+                in_channels=4,
+                num_layers=1,
+                num_single_layers=1,
+                attention_head_dim=16,
+                num_attention_heads=2,
+                joint_attention_dim=32,
+                pooled_projection_dim=32,
+                axes_dims_rope=[4, 4, 8],
+                guidance_embeds=True,
+            ),
+            scheduler=flow(use_dynamic_shifting=True, base_shift=0.5, max_shift=1.15),
+            vae=kl(
+                sample_size=8,
+                in_channels=3,
+                out_channels=3,
+                block_out_channels=(4,),
+                layers_per_block=1,
+                latent_channels=1,
+                norm_num_groups=1,
+                use_quant_conv=False,
+                use_post_quant_conv=False,
+                shift_factor=0.0609,
+                scaling_factor=1.5035,
+            ),
+            text_encoder=_clip(tokenizer, projected=False),
+            tokenizer=tokenizer,
+            text_encoder_2=_t5(tokenizer),
+            tokenizer_2=tokenizer,
+        )
+    elif kind == "sana":
+        from transformers import Gemma2Config, Gemma2Model  # noqa: PLC0415
+
+        pipeline = classes.SanaPipeline(
+            transformer=classes.SanaTransformer2DModel(
+                patch_size=1,
+                in_channels=4,
+                out_channels=4,
+                num_layers=1,
+                num_attention_heads=2,
+                attention_head_dim=4,
+                num_cross_attention_heads=2,
+                cross_attention_head_dim=4,
+                cross_attention_dim=8,
+                caption_channels=8,
+                sample_size=32,
+            ),
+            vae=classes.AutoencoderDC(
+                in_channels=3,
+                latent_channels=4,
+                attention_head_dim=2,
+                encoder_block_types=("ResBlock", "EfficientViTBlock"),
+                decoder_block_types=("ResBlock", "EfficientViTBlock"),
+                encoder_block_out_channels=(8, 8),
+                decoder_block_out_channels=(8, 8),
+                encoder_qkv_multiscales=((), (5,)),
+                decoder_qkv_multiscales=((), (5,)),
+                encoder_layers_per_block=(1, 1),
+                decoder_layers_per_block=[1, 1],
+                downsample_block_type="conv",
+                upsample_block_type="interpolate",
+                decoder_norm_types="rms_norm",
+                decoder_act_fns="silu",
+                scaling_factor=0.41407,
+            ),
+            # As Sana's own: a multistep scheduler that says it predicts the flow.
+            scheduler=classes.DPMSolverMultistepScheduler(
+                prediction_type="flow_prediction", use_flow_sigmas=True, flow_shift=3.0
+            ),
+            text_encoder=Gemma2Model(
+                Gemma2Config(
+                    head_dim=16,
+                    hidden_size=8,
+                    intermediate_size=64,
+                    num_attention_heads=2,
+                    num_hidden_layers=1,
+                    num_key_value_heads=2,
+                    vocab_size=len(tokenizer),
+                    pad_token_id=tokenizer.pad_token_id,
+                )
+            ),
+            tokenizer=tokenizer,
+        )
+    elif kind == "pixart":
+        pipeline = classes.PixArtSigmaPipeline(
+            transformer=classes.PixArtTransformer2DModel(
+                sample_size=8,
+                num_layers=2,
+                patch_size=2,
+                attention_head_dim=8,
+                num_attention_heads=3,
+                caption_channels=32,
+                in_channels=4,
+                cross_attention_dim=24,
+                out_channels=8,
+                attention_bias=True,
+                activation_fn="gelu-approximate",
+                num_embeds_ada_norm=1000,
+                norm_type="ada_norm_single",
+                norm_elementwise_affine=False,
+                norm_eps=1e-6,
+            ),
+            vae=kl(
+                block_out_channels=(8,),
+                in_channels=3,
+                out_channels=3,
+                down_block_types=("DownEncoderBlock2D",),
+                up_block_types=("UpDecoderBlock2D",),
+                latent_channels=4,
+                norm_num_groups=4,
+                sample_size=8,
+            ),
+            scheduler=classes.DPMSolverMultistepScheduler(),
+            text_encoder=_t5(tokenizer),
+            tokenizer=tokenizer,
+        )
+    else:
+        raise ValueError(kind)
+    pipeline.save_pretrained(folder, safe_serialization=True)
+
+
 def build_image_model(folder: Path) -> None:
     """A tiny Stable Diffusion pipeline, built from diffusers' own classes at a tiny size."""
     import diffusers  # noqa: PLC0415  (only for the tests of image models)
@@ -561,6 +843,30 @@ def image_model(_image_built: Path, tmp_path: Path) -> Tiny:
     folder = store.originals(IMAGE_REPO, REVISION)
     shutil.copytree(_image_built, folder)
     return Tiny(store=store, repo=IMAGE_REPO, revision=REVISION, files=records_of(folder))
+
+
+@pytest.fixture(scope="session")
+def image_kind_folders(tmp_path_factory: pytest.TempPathFactory) -> dict[str, Path]:
+    folders: dict[str, Path] = {}
+    for kind in IMAGE_KINDS:
+        folder = tmp_path_factory.mktemp(f"image-{kind}") / "tiny"
+        folder.mkdir()
+        build_image_kind(folder, kind)
+        folders[kind] = folder
+    return folders
+
+
+@pytest.fixture(params=IMAGE_KINDS)
+def image_kind(
+    request: pytest.FixtureRequest, image_kind_folders: dict[str, Path], tmp_path: Path
+) -> Tiny:
+    """A tiny image model of each kind besides Stable Diffusion 1, in a fresh store."""
+    kind = cast(str, request.param)
+    store = LocalStore(tmp_path / "store")
+    repo = f"made-up/tiny-image-{kind}"
+    folder = store.originals(repo, REVISION)
+    shutil.copytree(image_kind_folders[kind], folder)
+    return Tiny(store=store, repo=repo, revision=REVISION, files=records_of(folder))
 
 
 def write_pictures(path: Path, count: int, *, described: bool = True) -> Path:

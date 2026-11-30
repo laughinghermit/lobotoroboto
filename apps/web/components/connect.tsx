@@ -13,6 +13,7 @@ import { Button } from "@ui-sdk/react/button";
 import { useMutation } from "convex/react";
 import { useEffect, useRef, useState } from "react";
 import * as L from "@/components/looks";
+import { Mark } from "@/components/mark";
 import { Trouble } from "@/components/sheets";
 import { armWhenSeen } from "@/lib/arming";
 import { engineIsAJob } from "@/lib/engine-on";
@@ -71,6 +72,7 @@ export function Connect({ handle }: { handle: string }) {
         </div>
       ) : (
         <section className={L.matter}>
+          <Mark size="8em" className={L.markLone} />
           <h1 className={L.title}>Let this agent work for you?</h1>
           <div className={L.lines}>
             <p>

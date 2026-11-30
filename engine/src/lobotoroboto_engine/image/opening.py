@@ -79,14 +79,24 @@ def open_image_model(
         refuse_strangers(folder, files)
     check_files(folder, files)
     index = pipelines.index_of(folder)
-    _refuse_own_code(index)
+    own = _own_code(index, files)
     slot = index.denoiser.slot
     weights = pipelines.weight_files(files, index)
     if not weights:
         raise Refused(pipelines.NOT_IN_SAFETENSORS.format(part=slot))
+    pipelines.refuse_quantized(folder, index, stored_format(folder, weights))
     try:
+        # A part kept only in one variant of copy (`.fp16`) is opened from it; every other
+        # part from its plain copy, as diffusers does where a variant is missing.
+        variant = pipelines.variant_of(files)
         opened: Any = _PIPELINES.from_pretrained(
-            folder, use_safetensors=True, local_files_only=True, dtype=torch.float32
+            folder,
+            use_safetensors=True,
+            local_files_only=True,
+            dtype=torch.float32,
+            # The model's own code, where only it opens the model, run as published.
+            trust_remote_code=own,
+            **({} if variant is None else {"variant": variant}),
         )
     except (Refused, torch.OutOfMemoryError):
         raise
@@ -98,7 +108,9 @@ def open_image_model(
         raise Refused(pipelines.NO_DENOISER)
     held = {name for record in weights for name in read_header(folder / record.path)}
     own = cast(dict[str, torch.Tensor], dict(denoiser.named_parameters()))
-    if set(own) != held:
+    # Its files hold every tensor it learns, and may hold fixed ones beside them (SD3's
+    # table of positions), each one the library keeps.
+    if not set(own) <= held <= set(denoiser.state_dict()):
         raise Refused(
             f"The library names this image model's {slot} tensors otherwise than its files "
             "do, so a change to it could not be kept."
@@ -115,6 +127,11 @@ def open_image_model(
         if isinstance(part, torch.nn.Module):
             part.eval()
             part.requires_grad_(False)
+    # Room on the GPU: a training's denoiser computes its blocks again for the gradient,
+    # where diffusers offers it, as its training examples do. The numbers are the same.
+    if getattr(denoiser, "_supports_gradient_checkpointing", False):
+        checkpointing: Any = getattr(denoiser, "enable_gradient_checkpointing")  # noqa: B009
+        checkpointing()
     tokenizer: Any = getattr(opened, "tokenizer", None)
     longest = getattr(tokenizer, "model_max_length", 77)
     return ImageOpened(
@@ -143,11 +160,27 @@ def open_image_model(
     )
 
 
-def _refuse_own_code(index: Pipeline) -> None:
-    """Refuses a pipeline that names a part of the model's own code."""
+def _own_code(index: Pipeline, files: Sequence[FileRecord]) -> bool:
+    """Whether the model is opened with code of its own, as diffusers opens it: each part
+    whose library is not diffusers' or transformers' from the file of that name in its
+    folder, and a pipeline that is not one of diffusers' from the file its index names.
+    That code is run as it was published (`docs/design.md`, "Models and data"). A part or a
+    pipeline whose code is not among the records is refused."""
+    named = {record.path for record in files}
+    own = False
     for part in index.parts:
-        if not pipelines.own_library(part) and not _diffusers_has(part.library):
+        if pipelines.own_library(part) or _diffusers_has(part.library):
+            continue
+        if f"{part.slot}/{part.library}.py" not in named:
             raise Refused(pipelines.OWN_CODE.format(part=part.slot))
+        own = True
+    if index.code is not None:
+        if f"{index.code}.py" not in named:
+            raise Refused(pipelines.NOT_DIFFUSERS.format(kind=index.kind))
+        own = True
+    elif not hasattr(diffusers, index.kind):
+        raise Refused(pipelines.NOT_DIFFUSERS.format(kind=index.kind))
+    return own
 
 
 def _diffusers_has(library: str) -> bool:
@@ -200,7 +233,8 @@ def _resolution(opened: Any, denoiser: Any) -> int:
     """The pictures' side, in pixels, the denoiser was made for: its latents' side times
     how much the autoencoder shrinks a picture."""
     config = cast(Mapping[str, object], getattr(denoiser, "config", {}))
-    side = config.get("sample_size")
+    # Its denoiser's own size, or where it says none, its pipeline's (as FLUX's says it).
+    side = config.get("sample_size") or getattr(opened, "default_sample_size", None)
     scale = getattr(opened, "vae_scale_factor", 8)
     if isinstance(side, list | tuple):
         side = cast(Sequence[object], side)[0]

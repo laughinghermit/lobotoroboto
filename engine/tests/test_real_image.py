@@ -15,6 +15,8 @@ Run on demand only, on a GPU:
 
     LOBOTOROBOTO_REAL_IMAGE=bk-sdm-tiny uv run pytest -m real -s tests/test_real_image.py
 
+with `sana-600m` (flow matching, a transformer) or `segmind-vega` (an SDXL) in its place.
+
 Numbers and counts are printed, each as one JSON line before it is checked, so a run that
 stops still leaves what it measured; and the six small pictures, each as a line of its own,
 to be looked at.
@@ -49,6 +51,16 @@ MODELS = {
     # BK-SDM-Tiny (0.5 billion parameters in its UNet, text encoder and autoencoder),
     # CreativeML OpenRAIL-M, ungated, every part in safetensors.
     "bk-sdm-tiny": ("nota-ai/bk-sdm-tiny", "0364108e53b7f7f4d2585e817a0b7a83dc261cfa"),
+    # The smallest Sana that diffusers trains with LoRA by flow matching: NVIDIA's Sana
+    # 600M at 512 pixels (a transformer denoiser of 0.6 billion parameters, Gemma 2 2B as its
+    # text encoder, an autoencoder that shrinks a picture 32 times), Apache-2.0, ungated.
+    "sana-600m": (
+        "Efficient-Large-Model/Sana_600M_512px_diffusers",
+        "83d7a190bfd1fd070570a793d2dab5c7a3231b9d",
+    ),
+    # A small SDXL (two text encoders, sizes as added words): Segmind's Vega, distilled from
+    # SDXL to a UNet of 0.75 billion parameters, Apache-2.0, ungated.
+    "segmind-vega": ("segmind/Segmind-Vega", "7714c4363e5856ff974a4f4b068e8691f26d0b40"),
 }
 KIND = os.environ.get("LOBOTOROBOTO_REAL_IMAGE", "bk-sdm-tiny")
 REPO, REVISION = MODELS[KIND]
@@ -182,7 +194,9 @@ def test_an_image_model_is_taught_merged_checked_and_taken_back() -> None:
         telling=quiet(),
     )
     changed = [record.path for record in records if sha256_of(built / record.path) != record.sha256]
-    assert changed == ["unet/diffusion_pytorch_model.safetensors"]
+    denoiser = "unet/" if any(r.path.startswith("unet/") for r in records) else "transformer/"
+    assert changed
+    assert all(path.startswith(denoiser) and path.endswith(".safetensors") for path in changed)
     back = root / "back"
     posting.build(
         store,
@@ -197,6 +211,8 @@ def test_an_image_model_is_taught_merged_checked_and_taken_back() -> None:
     said("way back", files_changed_by_the_commit=changed, all_files_as_they_were_after_revert=same)
     assert same
 
+    # Opened a second time beside the engine's own open copy: on a 24 GB GPU that fits a small
+    # model only (Sana 600M in f32 does not; its run says so).
     reopened = open_image_model(store, REPO, REVISION, records, overlays=overlays)
     pictures = pictures_data.pictures_of(
         store, DataFile(DATA["repo"], DATA["revision"], DATA["file"]), DATA["column"]

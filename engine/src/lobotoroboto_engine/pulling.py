@@ -40,6 +40,7 @@ import safetensors
 import torch
 
 from lobotoroboto_engine.hub import git_blob_of
+from lobotoroboto_engine.image.pipeline import addressed
 from lobotoroboto_engine.language import tensors
 from lobotoroboto_engine.language.opening import read_header
 from lobotoroboto_engine.language.tensors import Changed, Overlay
@@ -51,7 +52,10 @@ _open = cast(Any, safetensors.safe_open)
 
 # What a configuration may differ in and still be the same model: the version of the library
 # that wrote it down.
-_UNREAD_IN_CONFIG = frozenset({"transformers_version"})
+_UNREAD_IN_CONFIG = frozenset({"transformers_version", "_diffusers_version"})
+# The settings files that are read as a configuration is: a model's, an image model's index,
+# and each of its parts' (`image/pipeline.py`).
+_CONFIGS = frozenset({"config.json", "scheduler_config.json", "model_index.json"})
 # The one file that comes along changed: the engine never reads it.
 _COMES_ALONG = frozenset({"generation_config.json"})
 # What each file the engine reads holds, in the sentence that refuses a change of it.
@@ -62,6 +66,11 @@ _HOLDS = {
     "special_tokens_map.json": "how the model reads and writes text",
     "chat_template.jinja": "how the model is asked in chat",
     "model.safetensors.index.json": "where the model's tensors lie",
+    "diffusion_pytorch_model.safetensors.index.json": "where the model's tensors lie",
+    "model_index.json": "which parts the model is made of",
+    "scheduler_config.json": "the model's schedule of noise",
+    "vocab.json": "how the model reads text",
+    "merges.txt": "how the model reads text",
 }
 # The most tensors a pull brings in at once: what one change may stage (server.py,
 # `MOST_STAGED`, and the records' `MOST_TENSORS`).
@@ -162,7 +171,7 @@ def _same_config(old: Path, new: Path) -> bool:
 
 
 def _refused_file(repo: str, to: str, path: str) -> Refused:
-    holds = _HOLDS.get(path, "part of the model")
+    holds = _HOLDS.get(path.rsplit("/", 1)[-1], "part of the model")
     return Refused(
         f"{repo} at {to[:7]} changed {path}, which holds {holds}: the tests of this model's "
         "commits would no longer measure the same model, so a pull is not offered where it "
@@ -256,16 +265,18 @@ def _sorted(
     to: str,
     *,
     differ: Sequence[str],
+    weights: frozenset[str],
     folder: Path,
     making: Path,
     held: dict[str, str],
     telling: Telling,
 ) -> _Sorted:
-    """Each tensor the newer revision changed: one that comes in, one of this model's own
-    changes it holds as its own, or a collision."""
+    """Each tensor the newer revision changed, in the files whose tensors a change names:
+    one that comes in, one of this model's own changes it holds as its own, or a
+    collision."""
     found = _Sorted([], [], [], set())
     for path in differ:
-        if not path.endswith(".safetensors"):
+        if path not in weights:
             continue
         telling.say(f"Comparing the tensors of {path}")
         for name, now in _changed_tensors(
@@ -284,13 +295,28 @@ def _sorted(
 
 
 def _refuse_what_is_read(
-    repo: str, to: str, differ: Sequence[str], folder: Path, making: Path
+    repo: str,
+    to: str,
+    differ: Sequence[str],
+    *,
+    weights: frozenset[str],
+    folder: Path,
+    making: Path,
 ) -> None:
-    """The files that are not weights: each the engine reads has to be as it was."""
+    """The files that are not the weights a change names: each the engine reads has to be
+    as it was. Of an image model, that is every part's weights but its denoiser's."""
     for path in differ:
-        if path.endswith(".safetensors") or path in _COMES_ALONG:
+        name = path.rsplit("/", 1)[-1]
+        if path in weights or name in _COMES_ALONG:
             continue
-        if path == "config.json" and _same_config(inside(folder, path), inside(making, path)):
+        if path.endswith(".safetensors"):
+            part = path.split("/", 1)[0]
+            raise Refused(
+                f"{repo} at {to[:7]} changed {path}, the weights of its {part}: LobotoRoboto "
+                "changes an image model's denoiser alone, so a pull is offered only where its "
+                "other parts are as they were. Nothing was asked."
+            )
+        if name in _CONFIGS and _same_config(inside(folder, path), inside(making, path)):
             continue
         raise _refused_file(repo, to, path)
 
@@ -335,12 +361,16 @@ def compare(
         differ = _gathered(
             folder, making, old, new, ready=ready, fetch=fetch, telling=telling, at=at
         )
-        _refuse_what_is_read(repo, to_revision, differ, folder, making)
+        weights = frozenset(record.path for record in addressed(folder, files))
+        _refuse_what_is_read(
+            repo, to_revision, differ, weights=weights, folder=folder, making=making
+        )
         held = {each.name: each.sha256 for each in overlays}
         found = _sorted(
             repo,
             to_revision,
             differ=differ,
+            weights=weights,
             folder=folder,
             making=making,
             held=held,

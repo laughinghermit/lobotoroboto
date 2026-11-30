@@ -113,10 +113,17 @@ export const PART_SETTINGS = [
   "vocab.txt",
   "merges.txt",
   "spiece.model",
+  "tokenizer.model",
 ];
 /** A part's weights, whole or in parts, never another variant of them (`.fp16`). */
 export const PART_WEIGHTS =
   /^(?:(diffusion_pytorch_model|model)(-\d{5}-of-\d{5})?\.safetensors|(diffusion_pytorch_model|model)\.safetensors\.index\.json)$/;
+/**
+ * A part's weights in another copy only, of one variant (`.fp16`): read where the part has no
+ * plain copy (`_VARIANT` in image/pipeline.py).
+ */
+export const PART_VARIANT =
+  /^(?:(?:diffusion_pytorch_model|model)\.([a-z0-9_]+)(?:-\d{5}-of-\d{5})?\.safetensors|(?:diffusion_pytorch_model|model)\.safetensors\.index\.([a-z0-9_]+)\.json)$/;
 const OTHER_WEIGHTS = [".bin", ".ckpt", ".pt", ".pth", ".msgpack", ".h5", ".onnx", ".safetensors"];
 const LIBRARY = /^[a-z][a-z0-9_]*$/;
 const LARGEST_PIPELINE_INDEX = 1_000_000;
@@ -126,17 +133,20 @@ export const SAID_OF_IMAGES = {
   notInSafetensors: (part: string) =>
     `This image model's ${part} is not in safetensors, so it is not opened.`,
   ownCode: (part: string) =>
-    `This image model names code of its own for its ${part}. LobotoRoboto opens an image ` +
-    "model only with diffusers' and transformers' own classes for now.",
+    `This image model names code of its own for its ${part}, and its ${part} folder holds no ` +
+    "file of that code, so diffusers cannot open it from its files.",
   noDenoiser:
     "This image model has no denoiser where diffusers keeps one (unet or transformer), so " +
     "LoRA has nowhere to sit.",
   unreadable: `This image model's ${PIPELINE_INDEX} cannot be read.`,
   noPipeline: `This image model's ${PIPELINE_INDEX} names no pipeline.`,
   notTrained:
-    "LobotoRoboto trains, for now, image models whose denoiser is a UNet that reads one text " +
-    "encoder's words and is taught to predict the noise (as Stable Diffusion 1 and 2 are). " +
-    "This one is not of that kind, so it is not opened.",
+    "LobotoRoboto trains image models that make a picture from words in an autoencoder's " +
+    "latents: a denoiser, an autoencoder, a text encoder and a scheduler of the noise. This " +
+    "one is not built that way, so it is not opened.",
+  twoVariants: (kinds: string) =>
+    `This image model keeps some parts' weights only in copies of different kinds (${kinds}), ` +
+    "and diffusers opens a model from one kind of copy: it is not opened.",
   notAFolder: `This image model's ${PIPELINE_INDEX} names a part that is not a plain folder.`,
 };
 
@@ -146,12 +156,25 @@ export const SAID_OF_IMAGES = {
  */
 export function partsOf(
   said: unknown,
-): { kind: string; parts: string[]; notTrained: string | null } | { why: string } {
+): { kind: string; parts: string[]; code: string[]; notTrained: string | null } | { why: string } {
   if (typeof said !== "object" || said === null || Array.isArray(said)) {
     return { why: SAID_OF_IMAGES.unreadable };
   }
   const named = said as Record<string, unknown>;
   const parts: string[] = [];
+  // The files of the model's own code that open it, as diffusers reads them: a part's whose
+  // library is neither diffusers nor transformers, in its folder, and the pipeline's own file
+  // where its index names one (`Pipeline.own_code` in pipeline.py).
+  const code: string[] = [];
+  let kind = named._class_name;
+  if (Array.isArray(kind) && kind.length === 2) {
+    const [file, cls] = kind;
+    if (typeof file !== "string" || typeof cls !== "string" || !LIBRARY.test(file)) {
+      return { why: SAID_OF_IMAGES.noPipeline };
+    }
+    code.push(`${file}.py`);
+    kind = cls;
+  }
   for (const [slot, value] of Object.entries(named)) {
     if (slot.startsWith("_") || !Array.isArray(value)) continue;
     if (value.length !== 2 || value[0] === null || value[1] === null) continue;
@@ -161,19 +184,14 @@ export function partsOf(
     }
     if (slot.includes("/") || slot.startsWith(".")) return { why: SAID_OF_IMAGES.notAFolder };
     parts.push(slot);
+    if (library !== "diffusers" && library !== "transformers") code.push(`${slot}/${library}.py`);
   }
-  const kind = named._class_name;
   if (typeof kind !== "string" || parts.length === 0) return { why: SAID_OF_IMAGES.noPipeline };
   if (!parts.some((part) => DENOISERS.includes(part))) return { why: SAID_OF_IMAGES.noDenoiser };
-  // Whether its kind is trained yet, from its index alone (`not_trained` in pipeline.py).
-  const unet = named.unet as unknown[] | undefined;
-  const trained =
-    Array.isArray(unet) &&
-    unet[1] === "UNet2DConditionModel" &&
-    ["vae", "text_encoder", "tokenizer", "scheduler"].every((part) => parts.includes(part)) &&
-    !parts.includes("text_encoder_2") &&
-    !parts.includes("transformer");
-  return { kind, parts, notTrained: trained ? null : SAID_OF_IMAGES.notTrained };
+  // Whether it is built as a model that is trained, from its index alone (`not_trained` in
+  // pipeline.py): how its pipeline prepares a step is judged once it is open.
+  const trained = ["vae", "text_encoder", "scheduler"].every((part) => parts.includes(part));
+  return { kind, parts, code, notTrained: trained ? null : SAID_OF_IMAGES.notTrained };
 }
 
 /**
@@ -183,12 +201,28 @@ export function partsOf(
 export function wantedOfImageModel(
   listing: Look["files"],
   parts: string[],
+  code: string[] = [],
 ): Look["files"] | { why: string } {
   const chosen = listing.filter((file) => file.path === PIPELINE_INDEX);
+  const kinds = new Set<string>();
   for (const part of parts) {
     const inside = listing.filter((file) => file.path.startsWith(`${part}/`));
     const name = (file: Look["files"][number]) => file.path.slice(part.length + 1);
-    const weights = inside.filter((file) => PART_WEIGHTS.test(name(file)));
+    let weights = inside.filter((file) => PART_WEIGHTS.test(name(file)));
+    if (!weights.some((file) => file.path.endsWith(".safetensors"))) {
+      // No plain copy: the one variant it keeps in safetensors, where it keeps one.
+      const copies = inside.filter((file) => PART_VARIANT.test(name(file)));
+      const found = new Set(
+        copies.map((file) => {
+          const match = PART_VARIANT.exec(name(file));
+          return match?.[1] ?? match?.[2] ?? "";
+        }),
+      );
+      if (found.size === 1) {
+        for (const kind of found) kinds.add(kind);
+        weights = copies;
+      }
+    }
     const settings = inside.filter((file) => PART_SETTINGS.includes(name(file)));
     const other = inside.some(
       (file) => !name(file).includes("/") && OTHER_WEIGHTS.some((end) => name(file).endsWith(end)),
@@ -196,10 +230,16 @@ export function wantedOfImageModel(
     if (other && !weights.some((file) => file.path.endsWith(".safetensors"))) {
       return { why: SAID_OF_IMAGES.notInSafetensors(part) };
     }
+    // A part of the model's own code: its file, in its folder.
+    const own = inside.filter((file) => code.includes(file.path));
     chosen.push(
-      ...[...settings, ...weights].sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0)),
+      ...[...settings, ...weights, ...own].sort((a, b) =>
+        a.path < b.path ? -1 : a.path > b.path ? 1 : 0,
+      ),
     );
   }
+  chosen.push(...listing.filter((file) => !file.path.includes("/") && code.includes(file.path)));
+  if (kinds.size > 1) return { why: SAID_OF_IMAGES.twoVariants([...kinds].sort().join(", ")) };
   return chosen;
 }
 
@@ -217,8 +257,14 @@ export const SAID = {
   /** Nothing of that name that this person's sign-in may read. */
   notFoundForYou: (repo: string) =>
     `No model named ${repo} was found on Hugging Face that your sign-in may read. ${PRIVATE_AGAIN}`,
-  noSafetensors: "This model's weights are not in safetensors, so it is not opened.",
-  noConfiguration: "This model has no configuration file, so it cannot be opened.",
+  noSafetensors:
+    "This model has no weights in safetensors at the top of its repository, where the library " +
+    "reads them, so it is not opened.",
+  /** Weights with no configuration beside them, as a single file is (`NO_CONFIGURATION`). */
+  noConfiguration:
+    "This repository holds weights with no configuration beside them (no config.json, nor " +
+    "an image model's model_index.json), as a single file made for ComfyUI or A1111 is: the " +
+    "library opens a model from its configuration, so it is not opened.",
   notFound: (repo: string) => `No public model named ${repo} was found on Hugging Face.`,
   noAnswer: (repo: string) => `Hugging Face did not answer for ${repo}. Try again later.`,
   noRevision: (repo: string) => `Hugging Face did not name a revision for ${repo}.`,
@@ -537,6 +583,8 @@ export async function lookOnTheHub(repo: string, token: string | null = null): P
   let hidden = false;
   // An image model: its index, at the top of its repository.
   let pipeline: Look["files"][number] | null = null;
+  // Whether it holds any file of weights in safetensors at its top, of whatever name.
+  let loose = false;
   try {
     info = await asked(repo, token);
     if (typeof info.sha !== "string") throw new EngineRefused(SAID.noRevision(repo));
@@ -547,6 +595,7 @@ export async function lookOnTheHub(repo: string, token: string | null = null): P
       ...asWho,
     })) {
       if (entry.type !== "file") continue;
+      if (entry.path.endsWith(".safetensors")) loose = true;
       if (entry.path === PIPELINE_INDEX) {
         pipeline = { path: entry.path, size: entry.size, sha256: null, blob: entry.oid ?? "" };
       }
@@ -606,10 +655,11 @@ export async function lookOnTheHub(repo: string, token: string | null = null): P
   // Without the person's token, whether they are let into a gated model is not known.
   if (gated && token === null) whyNot = SAID.gatedSignIn;
   else if ((gated && !granted) || hidden) whyNot = SAID.notLetIn;
-  else if (!files.some((file) => file.path.endsWith(".safetensors"))) {
+  else if (loose && !files.some((file) => file.path === "config.json")) {
+    whyNot = SAID.noConfiguration;
+  } else if (!files.some((file) => file.path.endsWith(".safetensors"))) {
     whyNot = SAID.noSafetensors;
-  } else if (!files.some((file) => file.path === "config.json")) whyNot = SAID.noConfiguration;
-  else {
+  } else {
     const judged = familyOf(config);
     if ("family" in judged) {
       family = judged.family;
@@ -715,7 +765,7 @@ async function lookAtAnImageModel(
       } catch {
         throw new EngineRefused(SAID.noAnswer(repo));
       }
-      const wanted = wantedOfImageModel(listing, parts.parts);
+      const wanted = wantedOfImageModel(listing, parts.parts, parts.code);
       if ("why" in wanted) whyNot = wanted.why;
       else {
         files = wanted;
@@ -740,6 +790,8 @@ async function lookAtAnImageModel(
     access: seen.access,
     layers: null,
     kind: "image",
+    // Where only its own code opens it, that code is among its files, run as published.
+    ...(files.some((file) => file.path.endsWith(".py")) ? { runs_own_code: true as const } : {}),
   });
 }
 
@@ -891,21 +943,48 @@ async function mainHeadOnTheHub(
 
 /** The files of one revision a model needs, as the Hub records them. */
 export async function filesAt(repo: string, revision: string, token: string | null) {
-  const files: HubFile[] = [];
+  const asWho = token === null ? {} : { accessToken: token };
+  const all: HubFile[] = [];
+  // Every file, in its folder too: an image model keeps each of its parts in one.
   for await (const entry of listFiles({
     repo: { type: "model", name: repo },
     revision,
-    ...(token === null ? {} : { accessToken: token }),
+    recursive: true,
+    ...asWho,
   })) {
     if (entry.type !== "file") continue;
-    if (!SMALL.includes(entry.path) && !WEIGHTS.test(entry.path)) continue;
     const hash = entry.lfs?.oid ?? null;
-    files.push({
+    all.push({
       path: entry.path,
       size: entry.lfs?.size ?? entry.size,
       sha256: hash !== null && SHA256.test(hash) ? hash : null,
       blob: entry.oid ?? "",
     });
   }
-  return files;
+  const index = all.find((file) => file.path === PIPELINE_INDEX);
+  if (index === undefined) {
+    return all.filter((file) => SMALL.includes(file.path) || WEIGHTS.test(file.path));
+  }
+  // An image model: its index, and each part's files, as its look reads them. Where they
+  // cannot be read, its index alone, so that a pull is refused as one of other files.
+  let said: unknown = null;
+  try {
+    if (index.size <= LARGEST_PIPELINE_INDEX) {
+      const file = await downloadFile({
+        repo: { type: "model", name: repo },
+        path: PIPELINE_INDEX,
+        revision,
+        ...asWho,
+      });
+      said = file ? JSON.parse(await file.text()) : null;
+    }
+  } catch {
+    // The token is never said: not in a sentence, and not in an error.
+    said = null;
+  }
+  const parts = partsOf(said);
+  const wanted = "why" in parts ? [index] : wantedOfImageModel(all, parts.parts, parts.code);
+  return ("why" in wanted ? [index] : wanted).sort((a, b) =>
+    a.path < b.path ? -1 : a.path > b.path ? 1 : 0,
+  );
 }

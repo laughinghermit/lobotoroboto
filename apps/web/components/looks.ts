@@ -54,11 +54,9 @@ export const fineCan = "fine m-0 max-w-none text-small text-note";
 /** What a part of a page says of itself. */
 export const say = "say max-w-read text-note";
 /** What a page says of itself, at the far end of its first line. */
-export const headSays =
-  "say ml-auto max-w-read text-right text-small text-note below-panes:ml-0 below-panes:basis-full below-panes:text-left";
+export const headSays = "say ml-auto min-w-0 max-w-read truncate text-right text-small text-note";
 /** Where the model is from, in one quiet line under its name. */
-export const from =
-  "from ml-auto text-right text-small wrap-anywhere text-note below-panes:ml-0 below-panes:basis-full below-panes:text-left";
+export const from = "from ml-auto min-w-0 truncate text-right text-small text-note";
 export const hint = "hint max-w-read text-note";
 /** What did not go through is said where it was asked for, in the page's own ink. */
 export const trouble =
@@ -142,9 +140,9 @@ export const pageReadsIn = `${page} reads max-w-read`;
 /** A page's words held to the reading measure, under a head that runs the page's whole width. */
 export const readsBody = "reads grid content-start gap-6 max-w-read";
 export const head =
-  "head sticky top-0 z-1 -mx-gutter flex min-h-bar flex-wrap items-center gap-x-6 gap-y-0 border-b border-b-line bg-ground px-gutter py-2";
+  "head sticky top-0 z-1 -mx-gutter flex h-bar flex-nowrap items-center gap-x-6 overflow-hidden border-b border-b-line bg-ground px-gutter";
 export const headLine = "line flex min-w-0 items-center gap-4";
-export const headTitle = "min-w-0 text-head font-strong wrap-anywhere";
+export const headTitle = "min-w-0 truncate text-head font-strong";
 export const headAction = "ml-auto";
 export const story = "story relative grid gap-4";
 
