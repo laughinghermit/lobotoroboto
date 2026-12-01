@@ -3,7 +3,7 @@
   "version": "0.10.0",
   "private": true,
   "type": "module",
-  "description": "A doctor for open models: it examines a model, changes its weights with the person's yes, checks before and after, and can undo.",
+  "description": "Auditable fine-tuning with LoRA for open models of every kind, as git: the person's own agent teaches a model by a recipe, tested before and after, committed under the person's yes, and revertible.",
   "license": "Apache-2.0",
   "packageManager": "pnpm@12.23.0",
   "engines": {

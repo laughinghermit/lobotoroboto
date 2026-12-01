@@ -7,6 +7,7 @@
 import { calledIn, read, type Shown } from "@lobotoroboto/convex/shown";
 import type { Doctor, WaitingRecord } from "./doctor";
 import { sentenceOf } from "./facts";
+import { shortHash } from "./git";
 
 /** Text from outside, in quotation marks, on one line, cut where it is long. */
 export function quote(text: string, most = 160): string {
@@ -37,7 +38,7 @@ function methodAsks(shown: Extract<Shown, { action: "method" }>): string | null 
     case "merge":
       return `Bring in the changes of ${settings.from} into ${calledIn(shown.model)}: ${settings.came.length === 1 ? "1 commit" : `${settings.came.length} commits`}, ${settings.tensors.length === 1 ? "1 tensor" : `${settings.tensors.length} tensors`} laid over whole, ${settings.refuses_less ? "never committed by itself: one that comes made the model refuse less, and after the check the person decides, in a form their app shows." : "committed if the full check-up after it finds nothing and every edit still holds."}`;
     case "pull":
-      return `Pull ${settings.repository} at ${settings.to.slice(0, 7)} into ${calledIn(shown.model)}: ${settings.tensors.length === 1 ? "1 tensor" : `${settings.tensors.length} tensors`} others merged there come in whole, ${settings.refuses_less ? "never committed by itself: its log labels a commit that came as made to refuse less, and after the check the person decides, in a form their app shows." : "committed if the full check-up after it finds nothing."}`;
+      return `Pull ${settings.repository} at ${shortHash(settings.to)} into ${calledIn(shown.model)}: ${settings.tensors.length === 1 ? "1 tensor" : `${settings.tensors.length} tensors`} others merged there come in whole, ${settings.refuses_less ? "never committed by itself: its log labels a commit that came as made to refuse less, and after the check the person decides, in a form their app shows." : "committed if the full check-up after it finds nothing."}`;
   }
   return null;
 }
@@ -133,7 +134,7 @@ export function asksOf(shown: Shown): string {
     case "delete_account":
       return `Delete the account, with its ${shown.models.length} models and ${shown.facts} facts. It cannot be brought back.`;
     case "pull":
-      return `Pull ${calledIn(shown.model)} up to ${shown.model.repo} at ${shown.to.slice(0, 7)}: its files hold the model as its log has it, so nothing of the weights changes (${shown.merged} of its changes are there now as the repository's own, ${shown.kept} stay laid over). It can be reverted.`;
+      return `Pull ${calledIn(shown.model)} up to ${shown.model.repo} at ${shortHash(shown.to)}: its files hold the model as its log has it, so nothing of the weights changes (${shown.merged} of its changes are there now as the repository's own, ${shown.kept} stay laid over). It can be reverted.`;
     case "publish":
       return "pull_request" in shown
         ? `Open a pull request with ${calledIn(shown.model)} on ${shown.repository}, on Hugging Face. Its description is the model's log of these commits, with the person's words and the tests (not their list of facts): whoever can see ${shown.repository} can read it${shown.read_by_all ? ", and everyone can" : ""}.`

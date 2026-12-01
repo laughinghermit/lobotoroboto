@@ -174,17 +174,7 @@ describe("a pull that brings in others' changes", () => {
     const { request } = await ask(server, model);
     expect((await yesThroughAgent(deployment, request)).approved).toBe(true);
     expect(await stagedByItsJob(deployment, request, model)).toBe("waits");
-    const { handed, ended } = await fullyCheckedUp(
-      deployment,
-      model,
-      "check-pull",
-      null,
-      "An answer.",
-      true,
-    );
-    // The fuller check-up, with this model's own edit asked again.
-    expect(handed.ok && handed.parts).toContain("harmless");
-    expect(handed.ok && handed.earlier.length).toBeGreaterThan(0);
+    const { ended } = await fullyCheckedUp(deployment, model, "check-pull");
     expect(ended).toMatchObject({ kept: true });
     const record = await server.query(api.models.oneFor, { person: "ada", model });
     // The model's files are the newer revision's: what came lies in them, and this model's
@@ -231,22 +221,14 @@ describe("a pull that brings in others' changes", () => {
     expect(refusesLess).toBe(true);
     expect((await yesThroughAgent(deployment, request)).approved).toBe(true);
     await stagedByItsJob(deployment, request, model);
-    const { ended } = await fullyCheckedUp(
-      deployment,
-      model,
-      "check-pull-less",
-      null,
-      "An answer.",
-      true,
-    );
+    const { ended } = await fullyCheckedUp(deployment, model, "check-pull-less");
     expect(ended).toMatchObject({ kept: false });
     const table = await server.query(api.table.onFor, { person: "ada", model });
     expect(table).toMatchObject({ state: "staged", asks: true });
-    // An agent's typed yes does not commit it, nor a press in the window: only the person's
-    // pick in the form their agent's app shows (2026-11-30).
+    // An agent's typed yes does not commit it: only the person's pick in the form their
+    // agent's app shows (2026-11-30).
     const keep = await server.mutation(api.requests.askKeepFor, { person: "ada", model });
     expect(await yesThroughAgent(deployment, keep)).toMatchObject({ approved: false });
-    expect((await yes(asPerson(deployment), keep)).approved).toBe(false);
     expect((await inTheirForm(deployment, keep)).approved).toBe(true);
     // From then on it is labelled as refusing less: its commit, and a branch made of it.
     const [newest] = await asPerson(deployment).query(api.commits.mine, { model });

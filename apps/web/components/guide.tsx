@@ -7,6 +7,7 @@
 
 import * as L from "@/components/looks";
 import { Head, Page } from "@/components/page";
+import { Title } from "@/components/shell";
 import { type Entry, guide } from "@/lib/guide";
 
 export const GUIDE_TITLE = "Guide";
@@ -14,10 +15,11 @@ export const GUIDE_TITLE = "Guide";
 export function Guide() {
   return (
     <Page>
+      <Title where={GUIDE_TITLE} />
       <Head title={GUIDE_TITLE}>
         <p className={L.headSays}>What you can say to your agent.</p>
       </Head>
-      <div className={L.readsBody}>
+      <div className={L.guideBody}>
         {guide().map((section) => (
           <section key={section.name} className={L.sectionPage}>
             <h2 className={L.label}>{section.name}</h2>

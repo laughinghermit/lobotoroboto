@@ -1,4 +1,4 @@
-import { dollarsOf, GPU_FOR_LOOKING, priceOf } from "@lobotoroboto/convex/shown";
+import { BY_ITSELF_UP_TO, dollarsOf, GPU_FOR_LOOKING, priceOf } from "@lobotoroboto/convex/shown";
 import { z } from "zod";
 import { calledOf, tool } from "./doctor";
 import { modelName } from "./examine";
@@ -12,7 +12,7 @@ export const gpu = tool({
   title: "A model's GPU: stop it, or ask for one with a cap",
   description: [
     "Stop a model's GPU now, to stop the billing: it needs no yes and only saves money. Work on it stops, and the model stays as it was.",
-    "Or give `cap` (dollars): ask the person's yes to the GPU the model needs above $1 an hour, for work that changes nothing (looking at its data before a plan, a check-up), for six hours, up to the cap. A change names its own GPU and cap with `train`.",
+    `Or give \`cap\` (dollars): ask the person's yes to the GPU the model needs above ${priceOf(BY_ITSELF_UP_TO)}, for work that changes nothing (looking at its data before a plan, a check-up), for six hours, up to the cap. A change names its own GPU and cap with \`train\`.`,
     THE_YES,
     AGAIN,
     "Give `model`. How a GPU stands, its machine and its price, is `job`'s to say.",

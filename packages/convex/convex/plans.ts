@@ -400,24 +400,3 @@ export const testsFor = internalQuery({
     return { otherWays: rewordings, mustKeep: neighbours };
   },
 });
-
-/**
- * What a training must leave alone: it is no change toward one fact, and has no tests of its
- * own. What the person themselves said, and nothing an agent wrote down.
- */
-export async function keptByATraining(ctx: QueryCtx, person: string): Promise<string[]> {
-  const facts = await ctx.db
-    .query("facts")
-    .withIndex("by_person", (q) => q.eq("person", person))
-    .take(200);
-  const seen: string[] = [];
-  return facts
-    .filter(theirOwn)
-    .flatMap((each) => (each.prompts[0] ? [askedWith(each.prompts[0], each.subject)] : []))
-    .filter((sentence) => {
-      if (seen.some((each) => sameWords(each, sentence))) return false;
-      seen.push(sentence);
-      return true;
-    })
-    .slice(0, MOST_KEPT_TESTS);
-}

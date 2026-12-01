@@ -100,13 +100,6 @@ export async function commitNamed(
   return found;
 }
 
-/** A commit's name in the records, from any name of it: for the doctor's tools. */
-export const namedFor = serverQuery({
-  args: { person: v.string(), model: v.id("models"), name: v.string() },
-  handler: async (ctx, args) =>
-    (await commitNamed(ctx, await theirModel(ctx, args.person, args.model), args.name))._id,
-});
-
 /**
  * Every tensor a model's log had laid over its files at one of its own commits, each as the
  * commit that last changed it wrote it: its sha256 then, its number format and its shape. A

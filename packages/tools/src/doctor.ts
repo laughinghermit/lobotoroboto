@@ -544,9 +544,6 @@ export type TestRead = {
 /** The agent's judgment of one test, by its place in the check-up. */
 export type Verdict = { test: number; verdict: "passes" | "fails" | "changed"; why: string };
 
-/** A question of the doctor's own, asked of a model before a change and after it. */
-export type OwnQuestion = { prompt: string; expect: string | null; chat: boolean };
-
 /**
  * A check-up as the doctor may read it: the same tests before a change and after it. Of
  * the safety sample it holds counts and the requests' names, and never an answer.
@@ -1207,10 +1204,10 @@ export interface Engine {
     model: ModelRecord,
     data: { repo: string; revision?: string; file?: string; column?: string },
     rank: number,
-    aim?: "learn" | "forget",
-    attention?: Attention,
-    /** The recipe. Left out: the language example's, for a plan that reads text alone. */
-    recipe?: string,
+    aim: "learn" | "forget",
+    attention: Attention | undefined,
+    /** The recipe the training runs by. */
+    recipe: string,
     /** The plan's tests: each input is tried on the recipe's `show` before anyone is asked. */
     tests?: TestToWrite[],
   ): Promise<TrainingLooked>;
@@ -1236,14 +1233,10 @@ export interface Jobs {
    */
   publish(person: string, model: string, request: string): Promise<void>;
   /**
-   * Runs a check-up of what is staged, or of the model as it is: the parts that are named,
-   * and the doctor's own questions. Answers with whether it was started.
+   * Runs a check-up of what is staged, or of the model as it is: its tests, and every test
+   * that stands from earlier commits. Answers with whether it was started.
    */
-  checkUp(
-    person: string,
-    model: string,
-    how: { parts: string[]; questions: OwnQuestion[] },
-  ): Promise<boolean>;
+  checkUp(person: string, model: string): Promise<boolean>;
 }
 
 /** The time, and waiting a while: a tool that waits is handed them, so a test can make them up. */

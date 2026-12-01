@@ -396,3 +396,58 @@ taught on finetrainers/dummy-squish-wds (15 clips) for 40 steps at rank 4.
 | Wan-AI/Wan2.1-T2V-1.3B-Diffusers | video | one L4 | 0.2916 → 0.2375 → 0.2375 | 240 | none | 836 s (fetch 202 s) |
 
 About $0.19 of GPU time.
+
+## Five more kinds, by a recipe (2026-12-01)
+
+Six runs of `engine/tests/test_real_recipe.py` on Hugging Face GPUs (one of them a retry), each
+through a shipped example recipe at rank 4, with the way back checked; no token passed and
+nothing created on the Hub. Each trained on the one data file named:
+
+- HuggingFaceTB/SmolVLM-256M-Instruct at `d039ab0d4b9311b617e8ffec1d06c8464364aeb3`, stored in
+  bf16: Norod78/simpsons-blip-captions at `3fe6546a4680db3b29a73ab9b6d8eeb955c7f3c3` (755
+  pictures and captions), 40 steps.
+- distilbert/distilbert-base-uncased-finetuned-sst-2-english at
+  `714eb0fa89d2f80546fda750413ed43d93601a13`: stanfordnlp/sst2 at
+  `8d51e7e4887a4caaa95b3fbebbf53c0490b58bbb`, its validation file (872 sentences), 40 steps.
+- timbrooks/instruct-pix2pix at `31519b5cb02a7fd89b906d88731cd4d6a7bbf88d`:
+  hf-internal-testing/instructpix2pix-10-samples at `5132825c5402c435acc9055204929ae7d010c952`
+  (10 edits), 20 steps.
+- google/timesfm-2.5-200m-transformers at `5a9806b9b291fad9233b5249d88263f1846304d3`, reading
+  16,384 numbers and foretelling 128: autogluon/chronos_datasets at
+  `eeecad0b82a8c237e212ce6f8d1abecb513e2cec`, `monash_pedestrian_counts` (3,028 windows from
+  52 series), 40 steps.
+- microsoft/speecht5_tts at `a01d4f293234515125d07f68be3c36d739ccac93` (the Hub's safetensors
+  copy of its weights, refs/pr/28; its main branch keeps them as a pickle only):
+  hf-internal-testing/librispeech_asr_dummy at `5be91486e11a2d616f4ec5db8d3fd248585ac07a` (73
+  FLAC clips, no speaker's embedding), 40 steps.
+
+| Model | Recipe | GPU | Held-back loss: before → with the adapter → merged | Tensors staged | Findings | Whole run |
+|---|---|---|---|---|---|---|
+| SmolVLM-256M-Instruct (bf16) | vision_language | one L4 | 5.5013 → 3.2673 → 3.4181 | 210 | none | 162 s |
+| distilbert SST-2 | classifier | one T4 | 0.35692 → 0.35169 → 0.35169 | 38 | none | 12 s |
+| instruct-pix2pix | image_edit | one L4 | 0.10169 → 0.10146 → 0.10146 | 128 | none | 73 s |
+| TimesFM 2.5 200M | time_series | one T4 | 0.092954 → 0.092031 → 0.092031 | 129 | none | 414 s |
+| SpeechT5 TTS | text_to_speech | one T4 | 1.0859 → 0.6196 → 0.6196 | 138 | none | 107 s |
+
+What they show, and what they do not:
+
+- The classifier and image editing barely moved. The classifier was already trained on SST-2,
+  so little was left to learn from its own sentences; image editing had ten rows, eight taught
+  and two held back, from the kind of data InstructPix2Pix was made from, and its held-back
+  score rests on two edits.
+- SmolVLM's merged score is not its score with the adapter, as every other run's is. Its weights
+  are stored in bf16, and a merge rounds the change to bf16; the check after it measures the
+  merged weights that are kept. Rounding lost 0.151 of the 2.234 the adapter gained (7%), under
+  the engine's finding for a merge that loses more than half. The same probe on a tiny LLaVA
+  stored in f32 and in bf16, on a laptop, found the merge maps every tensor (in f32 the two
+  scores were the same); in bf16 it lost between -3.5% and 0.6% there.
+- Forecasting first ran on ERCOT's hourly load (`ercot` in the same data set) and was refused at
+  the look: its loss was not a number. Each of its eight series misses an hour every year
+  (18 missing values each), and the example had cut windows over them. It now leaves out a
+  stretch of a series that holds a missing number and says how many it left out, or that every
+  one does, as every 16,512-hour stretch of ERCOT does; the run was then made on Melbourne's
+  pedestrian counts, which have no gap.
+- Text to speech was taught with a neutral speaker's embedding (zeros), and what it says is
+  sounded back from a spectrogram roughly, with no vocoder.
+
+T4s for 641 s and L4s for 268 s, the failed run included: about $0.13 of GPU time.

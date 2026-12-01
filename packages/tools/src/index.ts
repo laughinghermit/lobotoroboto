@@ -25,103 +25,34 @@ import { search } from "./search";
 import { train } from "./train";
 
 export { noForm, takeAnswer } from "./answer";
-export type {
-  Audit,
-  Caller,
-  CaseBrief,
-  CaseEntry,
-  CheckUpRecord,
-  Clock,
-  CommitKind,
-  CommitRecord,
-  DataLooked,
-  Doctor,
-  Engine,
-  FactRecord,
-  FactSaid,
-  FactToWrite,
-  GpuRecord,
-  Gpus,
-  HubFound,
-  Jobs,
-  MethodMade,
-  MethodRecord,
-  MethodSettings,
-  ModelRecord,
-  OwnQuestion,
-  PlanRecord,
-  PublicationRecord,
-  Records,
-  RequestRecord,
-  StandingRecord,
-  SubscriptionRecord,
-  TableRecord,
-  Tool,
-  TrainingRecord,
-  TrainingToWrite,
-  WaitingRecord,
-} from "./doctor";
-export { REAL_CLOCK, whileItStarts } from "./doctor";
-export { aboutOf, aboutText } from "./examine";
-export { CHOICE, CHOICES, formOf, forTheirApp, IN_THEIR_APP, pickedIn } from "./form";
-export { BEFORE_GIT, GIT, kindWord, shortHash } from "./git";
+export type { Audit, Caller, DataLooked, Doctor, ModelRecord, Tool } from "./doctor";
+export { whileItStarts } from "./doctor";
+export { aboutText } from "./examine";
+export { formOf, forTheirApp, pickedIn } from "./form";
 // LobotoRoboto's version (`VERSION`, the tools' own package's), which the door reports as
 // its own: one number for both.
-export {
-  cardTags,
-  cardText,
-  historyParts,
-  historyText,
-  LOG_FOLDER,
-  MOST_DESCRIPTION,
-  pullRequestOf,
-  VERSION,
-} from "./history";
+export { cardTags, cardText, LOG_FOLDER, pullRequestOf, VERSION } from "./history";
 export { INSTRUCTIONS } from "./instructions";
-export { lineFromOne } from "./layers";
 export {
-  checkedOf,
   checkedOfMethod,
   checkedOfTraining,
-  measuresOf,
   measuresOfMerge,
   measuresOfPull,
-  measuresOfRefusing,
-  measuresOfShrink,
   measuresOfTraining,
-  testedOf,
 } from "./measured";
-export { type Content, contentOf, MEDIA, type Media, mediaOf, withMedia } from "./media";
-export {
-  classesOf,
-  EXAMPLES,
-  type Example,
-  examplePath,
-  nearestExample,
-  trimmedSettings,
-} from "./nearest";
-export {
-  ENTRY_NOTE,
-  entriesOf,
-  entryPath,
-  type LogFile,
-  MOST_ENTRIES,
-  MOST_ENTRY_BYTES,
-  readRepositoryLog,
-} from "./repository-log";
+export { contentOf } from "./media";
+export { entriesOf, MOST_ENTRIES, MOST_ENTRY_BYTES } from "./repository-log";
 export * from "./shapes";
 export {
   LONG_WORK,
   type LongWork,
   POLL_MS,
   TASKS_EXTENSION,
-  type TaskNow,
   taskIdOf,
   taskNow,
   taskOfId,
   type Watched,
 } from "./tasks";
-export { toldLine } from "./told";
 
 /**
  * The tools by name, each for one thing: nothing is said twice, and no tool is a second

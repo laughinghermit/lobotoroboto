@@ -5,6 +5,7 @@ import { RULES, RULES_VERSION } from "@lobotoroboto/convex/rulesOfUse";
 import { AgreedWhen } from "@/components/agree";
 import * as L from "@/components/looks";
 import { Head, Page } from "@/components/page";
+import { Title } from "@/components/shell";
 
 /** The rules' parts, each a heading and its lines: the page's, and the agreeing screen's. */
 export function RulesWords() {
@@ -29,10 +30,11 @@ export function RulesWords() {
 /** The version the rules stand at, as the head of a page says it. */
 export const VERSION_LINE = `Version ${RULES_VERSION}.`;
 
-/** The rules of use as a page: beside the list in the window, or in a frame of their own. */
+/** The rules of use as a page, under the bar: for anyone. */
 export function Rules() {
   return (
-    <Page>
+    <Page reads>
+      <Title where={RULES.title} />
       <Head title={RULES.title}>
         <p className={L.headSays}>
           {VERSION_LINE} <AgreedWhen />

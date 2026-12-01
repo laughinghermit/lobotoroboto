@@ -3,7 +3,7 @@
 How to add LobotoRoboto to your agent, sign in, and how the sign-in works.
 
 LobotoRoboto is one remote MCP server, and adding it is the whole setup: it serves its
-tools and its five skills itself. In a terminal, for Claude Code:
+tools and its four skills itself. In a terminal, for Claude Code:
 
 ```
 claude mcp add --transport http lobotoroboto https://lobotoroboto.com/api/mcp

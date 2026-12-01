@@ -106,7 +106,6 @@ export const fetched = z.strictObject({
   revision,
   files: z.array(fileRecord).min(1),
 });
-export type Fetched = z.infer<typeof fetched>;
 
 const share = z.number().min(0).max(1);
 const count = z.number().int().nonnegative();
@@ -270,45 +269,6 @@ const stagedTensor = z.strictObject({
 });
 
 /**
- * A change of how a model refuses, made on a working copy: the layer after which the
- * direction that carries refusing is clearest, how clear it is there and at the next two,
- * how many requests of each kind were read to find it, the tensors to stage, and how far
- * ordinary text moved (nothing, where there was none to read).
- */
-export const refusingMade = z.strictObject({
-  how: z.enum(["less", "more"]),
-  strength: z.number().nullable(),
-  layer: count,
-  measure: z.number(),
-  candidates: z.array(z.strictObject({ layer: count, measure: z.number() })).max(2),
-  harmful_read: count,
-  harmless_read: count,
-  tensors: z.array(stagedTensor).min(1).max(1024),
-  drift: z.number().nonnegative().nullable(),
-});
-export type RefusingMade = z.infer<typeof refusingMade>;
-
-/**
- * A shrink, made on a working copy: the layers it silenced, in the order chosen with the
- * error at each choice, the error on held-back rows of the use before and after, how many
- * numbers were silenced and how many bytes the posted model is smaller by, and the tensors.
- */
-export const shrunk = z.strictObject({
-  layers: z.array(count).min(1),
-  choices: z.array(z.strictObject({ layer: count, error: z.number() })),
-  before: z.number(),
-  after: z.number(),
-  measured_rows: count,
-  held_back_rows: count,
-  numbers: count,
-  smaller_by: count,
-  tensors: z.array(stagedTensor).min(1).max(1024),
-  // In a hybrid, how each silenced layer mixes its tokens, beside `layers`. Left out otherwise.
-  mixing: mixing.array().optional(),
-});
-export type Shrunk = z.infer<typeof shrunk>;
-
-/**
  * How a model's attention is computed, by the standard library's own names: its plain one
  * (`eager`) or PyTorch's fused one (`sdpa`). Left out: the library's own choice.
  */
@@ -337,7 +297,6 @@ export const trainedSteps = z.strictObject({
   optimizer: sha256,
   attention: attention.optional(),
 });
-export type TrainedSteps = z.infer<typeof trainedSteps>;
 
 /**
  * Some steps of a forgetting: its error on the text to forget at each, and on ordinary text,
@@ -532,4 +491,3 @@ export const forgot = z.strictObject({
     optimizers: z.number().int().nonnegative(),
   }),
 });
-export type Forgot = z.infer<typeof forgot>;

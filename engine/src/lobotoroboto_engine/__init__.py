@@ -1,7 +1,8 @@
 """The engine of lobotoroboto.
 
-It opens an open model's weights, looks inside, changes them and checks them. It only
-answers calls: it holds no rule and no record.
+It opens an open model's weights, fine-tunes them with LoRA by a recipe, checks them before
+and after, and reverts them byte for byte. It only answers calls: it holds no rule and no
+record.
 """
 
 from __future__ import annotations

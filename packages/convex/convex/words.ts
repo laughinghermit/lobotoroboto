@@ -174,3 +174,12 @@ export function layersOfNames(names: readonly string[]): { layers: number[]; out
   }
   return { layers: [...found].sort((a, b) => a - b), outside };
 }
+
+/**
+ * Why a direct edit of named tensors (a refusal direction taken out or strengthened, layers
+ * silenced) is not made: it is no longer made, for any model (the owner's word, 2026-11-30).
+ * Its commits made before stay readable and revertible. Said by the records and by the
+ * doctor's tools alike.
+ */
+export const NO_DIRECT_EDIT =
+  "A direct edit of tensors is no longer made. How readily a model refuses is taught from a data set of the behaviour wanted: `train` with `refuses`; a specialist is taught for its use with `train`. Commits made that way before stay in the log, and can be reverted.";

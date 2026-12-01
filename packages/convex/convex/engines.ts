@@ -34,7 +34,7 @@ import {
 } from "./callers";
 import { refuseLeaving } from "./leaving";
 import { stopLooking } from "./models";
-import { dollarsOf, priceOf } from "./shown";
+import { BY_ITSELF_UP_TO, dollarsOf, priceOf } from "./shown";
 import { ENDED_WAITS, mayWorkOn } from "./subscriptions";
 import { stopWorking } from "./table";
 import { cleaned } from "./words";
@@ -42,8 +42,6 @@ import { firstYesOf } from "./yes";
 
 export { priceOf };
 
-/** A GPU up to this price starts by itself, in cents an hour. Above it, only under a cap. */
-export const BY_ITSELF_UP_TO = 100;
 /** The most GPUs that run at once for one person. */
 export const MOST_AT_ONCE = 2;
 /** After this long without work an engine ends itself, in seconds. */

@@ -16,8 +16,8 @@ import type { Door, Reply } from "./window.ts";
 import {
   aChrome,
   aToken,
+  barAndHead,
   call as callTool,
-  firstAndLast,
   gotThroughTheDoor,
   labelsHold,
   MODEL,
@@ -235,7 +235,7 @@ try {
       (await page.getByText(/facts it was tested against/).count()) === 0,
     "nothing stands beside the page that speaks of facts",
   );
-  await firstAndLast(page);
+  await barAndHead(page);
   say(`  its first column: ${(await labelsHold(page, "the facts' page")).join(" ")}`);
 
   say("The sheet says each fact, and how it was confirmed");

@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { KINDS } from "./kinds";
 import { EXAMPLES, nearestExample } from "./nearest";
 import type { ModelFacts } from "./shapes";
 
@@ -120,5 +121,12 @@ describe("the nearest example, by what a configuration says", () => {
     expect(nearestExample(configured({ architectures: ["SomeForCausalLM"] })).example).toBe(
       "language",
     );
+  });
+});
+
+describe("the kinds LobotoRoboto fine-tunes", () => {
+  it("are each trained by an example that ships, and every example trains one of them", () => {
+    const recipes = KINDS.flatMap((group) => group.kinds.map((kind) => kind.recipe));
+    expect([...recipes].sort()).toEqual([...EXAMPLES].sort());
   });
 });

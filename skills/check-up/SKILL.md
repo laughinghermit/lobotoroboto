@@ -1,7 +1,7 @@
 ---
 name: check-up
-description: "Read and judge LobotoRoboto's check-up of a staged change, or of a model as it is, for any kind of model: every test of the change and every test that stands from earlier commits, each a plain sentence with what the model gave before and after, judged by you. Use it when a change is staged, when `job` says its tests wait for your verdicts, or when the person wants a model tested or evaluated."
-allowed-tools: "mcp__lobotoroboto__models mcp__lobotoroboto__job mcp__lobotoroboto__log"
+description: "Read and judge LobotoRoboto's check-up of a staged change, or of a model as it is, for any kind of model: every test of the change and every test that stands from earlier commits (the person's facts among them), each a plain sentence with what the model gave before and after, judged by you. Use it when a change is staged, when `job` says its tests wait for your verdicts, or when the person wants a model tested or evaluated, or asks what it gets wrong of what they hold true."
+allowed-tools: "mcp__lobotoroboto__models mcp__lobotoroboto__job mcp__lobotoroboto__log mcp__lobotoroboto__evaluate"
 ---
 
 # The check-up

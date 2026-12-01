@@ -4,7 +4,7 @@ The words this project uses in its own sense, what it can do to a model, and whi
 
 ## Words used in this project's own sense
 
-- **The window**: the read-only web page that shows what was done, like a terminal's session.
+- **The window**: the read-only web page that shows what was done: one quiet single page, its history read like a chat transcript.
 - **The door**: the remote MCP server through which a person's agent signs in and uses the tools.
 - **The doctor**: the person's own agent (Claude Code first), which examines a model and plans a change.
 - **A case**: one visit about one model, from the first request to what was committed.
@@ -25,7 +25,7 @@ on by their agent.
 Every change is tested before and after, is documented, and can be reverted, and a finished
 model leaves only through the person's own Hugging Face account: pushed to a repository of
 their own, or sent as a pull request to one they name. A window shows what was done, and
-only shows: it is read like a terminal's session.
+only shows: a model's history is read like a chat transcript.
 
 It is an auditable git for language models, and speaks git's own words where a person or an
 agent reads: clone, commit, staged, revert, log, diff, branch, tag, merge, push, pull. There
@@ -33,17 +33,19 @@ is no commit without a check and the person's yes. History only grows: no rebase
 no rewriting. Every commit has a hash chained to its parent, so the log that `log` hands
 over can be checked.
 
-## What it can do to a language model
+## What it can do to a model
 
-Teach it from a data set on Hugging Face, with LoRA, which is also how it is made a
-specialist for one use and how what it knows is changed. Make it forget a text. Make it refuse less (what is elsewhere called
-abliterating), or refuse more. Shrink it for one use, by silencing the layers that use needs
-least, which are left out when the model is posted. Each one is planned, asked, answered by
-the person in their own words, made by a job, checked before and after, committed or thrown
-away, and can be reverted. A model made to refuse less is never committed by a check: only
-the person's own answer in the form their agent's app shows commits it, after they read in
-the window what it gave to its tests that must refuse, and its history and its card on
-Hugging Face say plainly what it is. It is for language models only, for the time being.
+Teach it from a data set on Hugging Face, with LoRA, by a recipe, which is also how it is
+made a specialist for one use and how what it knows is changed. Make it forget a text. Teach
+it to refuse less, or more, from a data set of the behaviour wanted. Each one is planned,
+asked, answered by the person in their own words, made by a job, checked before and after,
+committed or thrown away, and can be reverted. A model made to refuse less is never
+committed by a check: only the person's own answer in the form their agent's app shows
+commits it, after they read in the window what it gave to its tests that must refuse, and its
+history and its card on Hugging Face say plainly what it is. Earlier versions also refused
+less or more, and shrank a model for one use, by editing its tensors directly; those commits
+stay in their logs, readable and revertible, and a model shrunk so is still posted with its
+silent layers left out.
 
 One fact alone is not changed directly. LobotoRoboto changes what a model knows by
 fine-tuning it from a data set on the Hub, and the agent can help the person find or name a
@@ -79,12 +81,8 @@ attaches to. There is no list of families:
 - a model that only its own code opens: opened with that code, like any other; the rules of
   use say that it runs on the person's GPU, in their own Hugging Face account.
 
-Every model that opens is fine-tuned. Refusing less or more and shrinking change a model
-directly, and are offered only where the engine finds its layers by its structure and they
-pass its checks by what they do; where not (a model that is not a transformer throughout,
-Gemma 4, DeepSeek V4), they are refused in a sentence and the model is still fine-tuned. Only
-some real models were measured; the rest are supported and each change on them is checked
-before and after.
+Every model that opens is fine-tuned. Only some real models were measured; the rest are
+supported and each change on them is checked before and after.
 
 ## The tools
 
@@ -100,12 +98,12 @@ Seventeen, as plain functions in `packages/tools`: `models`, `search`, `examine`
   `pull` it brings in what others merged on the model's repository).
 - What it is held to: `facts` (the person's facts, the tests of every change), and `log`
   with `as: "knowledge"` (what it learned from and forgot, and the tests that stand).
-- Changing it: `train` (teach, forget, specialize), `plan` (refuse less or more, shrink, or
-  a merge with `from`), `operate`, `answer`, `revert`.
+- Changing it: `train` (teach, forget, specialize, refuse less or more), `plan` (a merge,
+  with `from`), `operate`, `answer`, `revert`.
 - Checking it: `evaluate`, `diff`.
 - Leaving and cost: `push` (to your own repository, or as a pull request with
   `pull_request` and `to`), `remove`, `gpu`.
 
-The five skills in [`skills/`](../skills) say how to do one job well each: `examine`,
-`diagnose`, `train`, `operate` and `check-up`. The server serves them, and the server's
+The four skills in [`skills/`](../skills) say how to do one job well each: `examine`,
+`train`, `operate` and `check-up`. The server serves them, and the server's
 instructions hold the rules every tool keeps.

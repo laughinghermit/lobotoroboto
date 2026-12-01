@@ -46,6 +46,8 @@ export const SMALL = [
   "tokenizer_config.json",
   "special_tokens_map.json",
   "chat_template.jinja",
+  // Where a model that also reads images keeps its processor's chat format.
+  "chat_template.json",
   "model.safetensors.index.json",
   // A model that also reads images keeps how it reads them here. The engine reads none.
   "preprocessor_config.json",
@@ -57,6 +59,10 @@ export const SMALL = [
   "merges.txt",
   "added_tokens.json",
   "normalizer.json",
+  // A SentencePiece tokenizer's words, as T5's, Llama's first and SpeechT5's are kept.
+  "spiece.model",
+  "tokenizer.model",
+  "spm_char.model",
 ];
 /** The weights, named as the library names them or as Qwen 3.5's own repositories do. */
 export const WEIGHTS =
@@ -356,14 +362,6 @@ function quantization(
     }
   }
   return null;
-}
-
-/**
- * How a model's configuration says its weights are stored quantized, or nothing
- * (`quantized_as` in families.py).
- */
-export function quantizedAs(config: Record<string, unknown>): string | null {
-  return quantization(config)?.method ?? null;
 }
 
 /**

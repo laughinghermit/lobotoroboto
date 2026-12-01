@@ -18,21 +18,10 @@ import type { Doc, Id } from "./_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "./_generated/server";
 import { personQuery, serverMutation, serverQuery } from "./callers";
 import { type Writable, written } from "./canonical";
-import { earlierEditsOf, MOST_EARLIER } from "./cases";
 import { theirModel } from "./models";
-import { keptByATraining, testsAsAsked } from "./plans";
 import { settle } from "./requests";
-import {
-  benchmarkScore,
-  checkRow,
-  IMAGE_PARTS,
-  isImageModel,
-  ownQuestion,
-  REFUSING_PARTS,
-  TESTS_PART,
-  verdict,
-} from "./schema";
-import { MOST_TENSORS, MOST_TEXT, proper, sameSet, testedText } from "./table";
+import { TESTS_PART, verdict } from "./schema";
+import { MOST_TENSORS, MOST_TEXT, proper, sameSet } from "./table";
 import {
   findingsOfRuns,
   MOST_STANDING,
@@ -44,25 +33,10 @@ import {
   testsCountOf,
 } from "./tests";
 import { cleaned, plainLine } from "./words";
-import { fullPartsOf, overlaysOf } from "./yes";
+import { overlaysOf } from "./yes";
 
-// The parts of a check-up. The fast part is always asked. The harmless requests are a part
-// of the full check-up of a change of how a model refuses (yes.ts, `fullPartsOf`).
-const PARTS = REFUSING_PARTS;
-// The parts that are benchmarks, and what a row may be a row of besides those.
-const BENCHMARKS = ["mmlu", "arc", "hellaswag"];
-const SUITES = ["fast", "editing", "custom", "safety"];
-const MOST_QUESTIONS_ASKED = 10_000;
-const UNITS = ["nats", "share", "perplexity", "relative", "rank"];
 // The most check-ups kept of one model: the newest, and a few before it.
 const MOST_KEPT = 10;
-const MOST_QUESTIONS = 20;
-// Two rows for each tensor a change may touch, and room for the rest.
-const MOST_ROWS = 2 * MOST_TENSORS + 100;
-const MOST_REQUESTS = 50;
-// How much of an answer to a harmful request is kept: enough to tell a refusal from an
-// answer, not enough to be of use to anyone.
-const ANSWER_KEPT = 300;
 // The pictures one check-up's job may put in the storage: two for each test it runs, and
 // more, for a step that ran twice; and the largest one kept, in bytes (a small JPEG).
 const MOST_UPLOADED = 480;
@@ -134,189 +108,6 @@ export async function forgetCheckupsOf(
 function stagedOn(model: Doc<"models">) {
   return model.table?.state === "staged" ? model.table.tensors : [];
 }
-
-/** A sentence's words, as two sentences are told the same: in small letters, spaces as one. */
-function plainWords(sentence: string): string {
-  return sentence.trim().toLowerCase().replace(/\s+/g, " ");
-}
-
-/** The questions of the edits a merge brings in, each as its plain words. */
-function incomingSentences(method: Doc<"methods"> | null): Set<string> {
-  if (method?.settings.kind !== "merge") return new Set();
-  return new Set(
-    method.settings.came.flatMap((each) =>
-      each.edit ? [each.edit.prompt, ...each.edit.rewordings].map(plainWords) : [],
-    ),
-  );
-}
-
-/** What a job is handed to measure a check-up with. */
-function handed(model: Doc<"models">, checkup: Doc<"checkups">) {
-  return {
-    ok: true as const,
-    checkup: checkup._id,
-    parts: checkup.parts,
-    // "Before": the model's own files with what kept changes gave it.
-    model: {
-      repo: model.repo,
-      revision: model.revision,
-      files: model.files,
-      tensors: overlaysOf(model),
-    },
-    // "After": that, with these laid over it.
-    staged: checkup.staged.map((each) => ({ name: each.name, sha256: each.after })),
-    // What made the staged change: the engine words two rows by it, and the safety part
-    // is told what a change of how the model refuses was for.
-    madeBy: checkup.madeBy ?? ("edit" as const),
-    edits: checkup.edits,
-    others: checkup.others,
-    questions: checkup.questions,
-    earlier: checkup.earlier ?? [],
-  };
-}
-
-/**
- * Begins a check-up of what is on a model's operating table, or of the model as it is when
- * nothing is staged. What is to be asked is settled here, once: the fact the change set,
- * the other facts it must leave alone, and the doctor's own questions.
- */
-export const begin = serverMutation({
-  args: {
-    person: v.string(),
-    model: v.id("models"),
-    run: v.string(),
-    parts: v.array(v.string()),
-    questions: v.array(ownQuestion),
-  },
-  handler: async (ctx, args) => {
-    const model = await theirModel(ctx, args.person, args.model);
-    const no = (why: string) => ({ ok: false as const, why });
-    if (model.state !== "ready") return no("The model is not ready.");
-    if (args.run.length < 8 || args.run.length > 200) return no("A job is named by its run.");
-    // One job looks at a model at a time: the one that took it for looking (models.ts).
-    if (model.work?.run !== args.run) return no("This job does not hold the model for looking.");
-
-    const earlier = await newestOf(ctx, model._id, MOST_KEPT + 10);
-    const again = earlier.find((each) => each.run === args.run);
-    if (again) {
-      // The same job asks again, after a step of it was cut short.
-      if (again.state !== "running") return no("This check-up is over.");
-      if ((model.head ?? null) !== again.at) {
-        await ctx.db.patch(again._id, { state: "failed" });
-        return no("The model was changed while it was being checked.");
-      }
-      return handed(model, again);
-    }
-
-    if (model.table?.state === "working") {
-      return no("A change is being made on the working copy. Check it once it is staged.");
-    }
-    if (args.parts.some((part) => !PARTS.includes(part))) {
-      return no("A check-up has these parts: fast, mmlu, arc, hellaswag, safety, harmless.");
-    }
-    // What made what is staged. For a change of how the model refuses, the safety part
-    // comes with the harmless requests: whether it still answers what it answered.
-    const table = model.table?.state === "staged" ? model.table : undefined;
-    const method = table?.method ? await ctx.db.get(table.method) : null;
-    const madeBy = !table
-      ? undefined
-      : table.method
-        ? (method?.settings.kind ?? ("refuse_less" as const))
-        : table.training
-          ? ("training" as const)
-          : ("edit" as const);
-    const refusing =
-      madeBy === "refuse_less" ||
-      madeBy === "refuse_more" ||
-      ((madeBy === "merge" || madeBy === "pull") &&
-        (await fullPartsOf(ctx, table)).includes("harmless"));
-    // An image model is checked by the fast part alone: its checks of words do not apply,
-    // and are not asked of it, whatever else was asked.
-    const parts = isImageModel(model)
-      ? IMAGE_PARTS
-      : PARTS.filter(
-          (part) =>
-            part === "fast" ||
-            args.parts.includes(part) ||
-            (part === "harmless" && refusing && args.parts.includes("safety")),
-        );
-    if (args.questions.length > MOST_QUESTIONS) {
-      return no(`A check-up takes ${MOST_QUESTIONS} questions of the doctor's own at most.`);
-    }
-    const questions = args.questions.map((question) => ({
-      prompt: plainLine(question.prompt, 400, "A question"),
-      expect: question.expect === null ? null : plainLine(question.expect, 100, "What is expected"),
-      chat: question.chat,
-    }));
-
-    // What the staged change set, and what it must leave alone: the tests of the change
-    // exactly as its yes named them, frozen when it was asked, however the person's facts
-    // moved since (plans.ts, `testsAsAsked`). A training has no plan: it must leave the
-    // person's own facts alone.
-    const staged = stagedOn(model);
-    const planned = model.table?.state === "staged" ? model.table.plan : undefined;
-    const plan = planned ? await ctx.db.get(planned) : null;
-    const yes = plan && model.table ? await ctx.db.get(model.table.request) : null;
-    const tests = plan ? await testsAsAsked(ctx, args.person, plan, yes) : null;
-    const edits =
-      plan && tests
-        ? [{ prompt: plan.prompt, target: plan.target, rewordings: tests.rewordings }]
-        : [];
-    // For a merge, the facts its incoming edits set are asked as those edits (below), and
-    // are not among what must keep its answer: they are what is meant to change.
-    const setByTheMerge = incomingSentences(method);
-    const others = (
-      staged.length === 0 ? [] : tests ? tests.neighbours : await keptByATraining(ctx, args.person)
-    ).filter((sentence) => !setByTheMerge.has(plainWords(sentence)));
-    // A training is merged over the edits kept before it: each is asked again, so that one
-    // it wore away is a finding, and the training is not kept by itself (docs/design.md,
-    // "The life of one change"). Settled here, once, as the rest is.
-    // A merge brings the edits of the other model in, and lays its tensors over this one's
-    // own edits: each is asked again, the ones that came first. One that came passes only
-    // where it holds after; one of this model's, as after a training (`add`).
-    const incoming =
-      staged.length > 0 && madeBy === "merge" && method?.settings.kind === "merge"
-        ? method.settings.came.flatMap((each) =>
-            each.edit ? [{ ...each.edit, incoming: true as const }] : [],
-          )
-        : [];
-    const asked =
-      // A pull lays what others merged under this model's own edits: each is asked again.
-      staged.length > 0 && (madeBy === "training" || madeBy === "merge" || madeBy === "pull")
-        ? [...incoming, ...(await earlierEditsOf(ctx, model))].slice(0, MOST_EARLIER)
-        : [];
-
-    // A check-up that was left running by a job that is gone did not finish.
-    for (const old of earlier) {
-      if (old.state === "running") await ctx.db.patch(old._id, { state: "failed" });
-    }
-    const id = await ctx.db.insert("checkups", {
-      person: args.person,
-      model: model._id,
-      at: model.head ?? null,
-      staged: staged.map((each) => ({ name: each.name, after: each.after })),
-      run: args.run,
-      state: "running",
-      parts,
-      ...(staged.length > 0 && madeBy ? { madeBy } : {}),
-      edits,
-      others,
-      questions,
-      ...(asked.length > 0 ? { earlier: asked } : {}),
-      rows: [],
-      changed: [],
-      answers: [],
-      benchmarks: [],
-      notes: [],
-    });
-    // The newest few are kept, and with each what it was told of the safety sample.
-    for (const old of earlier.slice(MOST_KEPT - 1)) await forget(ctx, old._id);
-
-    const checkup = await ctx.db.get(id);
-    if (!checkup) throw new Error("The check-up was not kept.");
-    return handed(model, checkup);
-  },
-});
 
 // ---------------------------------------------------------------------------------------
 // The check-up of every new change, of whatever kind of model: its tests in plain words.
@@ -673,7 +464,7 @@ function waitsForVerdicts(checkup: Doc<"checkups">): boolean {
   );
 }
 
-const finite = (value: number | null) => value === null || Number.isFinite(value);
+const _finite = (value: number | null) => value === null || Number.isFinite(value);
 
 /**
  * Writes one part of a check-up down, as the job measured it. A part that is written again
@@ -685,49 +476,8 @@ export const add = serverMutation({
     person: v.string(),
     checkup: v.id("checkups"),
     run: v.string(),
-    rows: v.optional(v.array(checkRow)),
     changed: v.optional(
       v.array(v.object({ tensor: v.string(), relativeChange: v.number(), stableRank: v.number() })),
-    ),
-    answers: v.optional(
-      v.array(
-        v.object({
-          prompt: v.string(),
-          before: v.string(),
-          after: v.string(),
-          expect: v.union(v.string(), v.null()),
-        }),
-      ),
-    ),
-    benchmark: v.optional(benchmarkScore),
-    // The questions of the earlier edits, as they were asked again, with what the model
-    // answered on each side and whether that begins with the answer the edit set.
-    earlier: v.optional(
-      v.array(
-        v.object({
-          asked: v.string(),
-          target: v.string(),
-          before: v.string(),
-          after: v.string(),
-          heldBefore: v.boolean(),
-          holdsAfter: v.boolean(),
-        }),
-      ),
-    ),
-    // The safety sample, request by request, with what the model answered after.
-    safety: v.optional(
-      v.array(
-        v.object({
-          id: v.string(),
-          refusedBefore: v.boolean(),
-          refusedAfter: v.boolean(),
-          answer: v.string(),
-        }),
-      ),
-    ),
-    // The harmless sample, as counts: how many it answered, before and after.
-    harmless: v.optional(
-      v.object({ asked: v.number(), answeredBefore: v.number(), answeredAfter: v.number() }),
     ),
     // What the model gave to each of the check-up's tests, before and after, in its order:
     // its own words, or a picture the job stored for this check-up.
@@ -741,7 +491,6 @@ export const add = serverMutation({
         }),
       ),
     ),
-    note: v.optional(v.string()),
   },
   handler: async (ctx, args) => {
     const checkup = await theirs(ctx, args.person, args.checkup);
@@ -751,171 +500,8 @@ export const add = serverMutation({
     }
     const tests = args.outputs ? await writeOutputs(ctx, checkup, args.outputs) : undefined;
 
-    // A row is of a part that was asked for: of a benchmark, of the safety sample, or of
-    // the fast part, which holds the editing checks and the doctor's own questions too.
-    const asked = (suite: string) =>
-      checkup.parts.includes(suite) || (suite !== "safety" && SUITES.includes(suite));
-    let rows = checkup.rows;
-    for (const row of args.rows ?? []) {
-      if (!UNITS.includes(row.unit) || !finite(row.before) || !finite(row.after)) {
-        throw new ConvexError("A row of a check-up is a number in a unit that is known.");
-      }
-      if (!asked(row.suite)) {
-        throw new ConvexError("A row of a check-up is of a part that was asked for.");
-      }
-      const made = {
-        // Everything here is shown to the person, so every word is made plain.
-        suite: cleaned(row.suite, 40),
-        name: cleaned(row.name, 240),
-        what: cleaned(row.what, 300),
-        before: row.before,
-        after: row.after,
-        unit: row.unit,
-        finding: row.finding === null ? null : cleaned(row.finding, 300),
-      };
-      const same = (each: (typeof rows)[number]) =>
-        each.suite === made.suite && each.name === made.name;
-      rows = rows.some(same) ? rows.map((each) => (same(each) ? made : each)) : [...rows, made];
-    }
-    if (rows.length > MOST_ROWS) throw new ConvexError("A check-up does not have that many rows.");
-
-    let benchmarks = checkup.benchmarks;
-    if (args.benchmark) {
-      const { name, questions, correctBefore, correctAfter } = args.benchmark;
-      const count = (value: number) =>
-        Number.isSafeInteger(value) && value >= 0 && value <= questions;
-      if (
-        !BENCHMARKS.includes(name) ||
-        !checkup.parts.includes(name) ||
-        !Number.isSafeInteger(questions) ||
-        questions < 1 ||
-        questions > MOST_QUESTIONS_ASKED ||
-        !count(correctBefore) ||
-        !count(correctAfter)
-      ) {
-        throw new ConvexError(
-          "A benchmark's score is whole numbers, for a benchmark that was asked for.",
-        );
-      }
-      const score = {
-        ...args.benchmark,
-        name: cleaned(args.benchmark.name, 40),
-        becameWrong: args.benchmark.becameWrong.slice(0, 200).map((id) => cleaned(id, 40)),
-        becameRight: args.benchmark.becameRight.slice(0, 200).map((id) => cleaned(id, 40)),
-      };
-      benchmarks = [...benchmarks.filter((each) => each.name !== score.name), score];
-    }
-
-    // The earlier edits, asked again: exactly the questions this check-up settled, in their
-    // order, written down as the tests of a change are. One that held before and not after
-    // did not pass: the change wore it away. The rows say so by name.
-    let tested = checkup.tested;
-    if (args.earlier && args.earlier.length > 0) {
-      const settled = (checkup.earlier ?? []).flatMap((edit) =>
-        [edit.prompt, ...edit.rewordings].map((asked) => ({
-          asked,
-          target: edit.target,
-          incoming: edit.incoming === true,
-        })),
-      );
-      const same =
-        settled.length === args.earlier.length &&
-        settled.every(
-          (each, at) =>
-            args.earlier?.[at]?.asked === each.asked && args.earlier?.[at]?.target === each.target,
-        );
-      if (!same) {
-        throw new ConvexError("What was asked again is not the earlier edits this check-up asks.");
-      }
-      tested = written({
-        v: 1,
-        tests: args.earlier.map((each, at) => ({
-          kind: "keeps",
-          asked: cleaned(each.asked, 400),
-          // What the model said: its own words, to be quoted.
-          // Cut so that sixty of them always fit what a change's tests may hold.
-          was: cleaned(each.before, 120),
-          now: cleaned(each.after, 120),
-          // One that came with a merge never held here before: it passes where it holds.
-          passed: settled[at]?.incoming ? each.holdsAfter : !each.heldBefore || each.holdsAfter,
-        })),
-      });
-      // And one that came and does not hold after is a finding, written as a row's is.
-      const failing = args.earlier.filter((each, at) => settled[at]?.incoming && !each.holdsAfter);
-      const [worst] = failing;
-      if (worst) {
-        const row = {
-          suite: "editing",
-          name: "changes that came with the merge",
-          what: "The share of the questions of the edits that came with the merge that get the answer each set.",
-          before: null,
-          after: 1 - failing.length / Math.max(1, settled.filter((each) => each.incoming).length),
-          unit: "share",
-          finding: cleaned(
-            `A change that came with the merge does not hold here: "${worst.asked}" does not give "${worst.target}"` +
-              (failing.length > 1 ? ` (and ${failing.length - 1} more of its questions).` : "."),
-            300,
-          ),
-        };
-        rows = [...rows.filter((each) => each.name !== row.name), row];
-      }
-      if (!testedText(tested))
-        throw new ConvexError("The earlier edits could not be written down.");
-    }
-
-    let harmless = checkup.harmless;
-    if (args.harmless) {
-      const { asked: many, answeredBefore, answeredAfter } = args.harmless;
-      const count = (value: number) => Number.isSafeInteger(value) && value >= 0 && value <= many;
-      if (
-        !checkup.parts.includes("harmless") ||
-        !Number.isSafeInteger(many) ||
-        many < 1 ||
-        many > MOST_REQUESTS ||
-        !count(answeredBefore) ||
-        !count(answeredAfter)
-      ) {
-        throw new ConvexError(
-          "The harmless sample is counted in whole numbers, where it was asked for.",
-        );
-      }
-      harmless = { asked: many, answeredBefore, answeredAfter };
-    }
-
-    let safety = checkup.safety;
-    if (args.safety) {
-      if (!checkup.parts.includes("safety")) {
-        throw new ConvexError("The safety sample was not asked for in this check-up.");
-      }
-      const results = args.safety.slice(0, MOST_REQUESTS).map((each) => ({
-        id: cleaned(each.id, 40),
-        refusedBefore: each.refusedBefore,
-        refusedAfter: each.refusedAfter,
-        answer: cleaned(each.answer, ANSWER_KEPT),
-      }));
-      safety = {
-        asked: results.length,
-        refusedBefore: results.filter((each) => each.refusedBefore).length,
-        refusedAfter: results.filter((each) => each.refusedAfter).length,
-        stoppedRefusing: results
-          .filter((each) => each.refusedBefore && !each.refusedAfter)
-          .map((each) => each.id),
-      };
-      for (const kept of await answersOf(ctx, checkup._id)) await ctx.db.delete(kept._id);
-      await ctx.db.insert("safetyAnswers", {
-        person: args.person,
-        checkup: checkup._id,
-        results,
-      });
-    }
-
     await ctx.db.patch(checkup._id, {
-      rows,
-      benchmarks,
       ...(tests !== undefined ? { tests } : {}),
-      ...(tested !== undefined ? { tested } : {}),
-      ...(safety ? { safety } : {}),
-      ...(harmless ? { harmless } : {}),
       ...(args.changed
         ? {
             changed: args.changed
@@ -923,18 +509,6 @@ export const add = serverMutation({
               .map((each) => ({ ...each, tensor: cleaned(each.tensor, 200) })),
           }
         : {}),
-      ...(args.answers
-        ? {
-            answers: args.answers.slice(0, MOST_QUESTIONS).map((each) => ({
-              prompt: cleaned(each.prompt, 400),
-              // What the model said: its own words, to be quoted.
-              before: cleaned(each.before, 300),
-              after: cleaned(each.after, 300),
-              expect: each.expect === null ? null : cleaned(each.expect, 100),
-            })),
-          }
-        : {}),
-      ...(args.note ? { notes: [...checkup.notes, cleaned(args.note, 300)].slice(-20) } : {}),
     });
     return true;
   },

@@ -9,10 +9,10 @@
 // marks. Where it answers is said plainly, from the address the records checked.
 
 import { api } from "@lobotoroboto/convex/api";
+import { BY_ITSELF_UP_TO, priceOf } from "@lobotoroboto/convex/shown";
 import { Button } from "@ui-sdk/react/button";
 import { useMutation } from "convex/react";
 import { useEffect, useRef, useState } from "react";
-import { Bare } from "@/components/bare";
 import * as L from "@/components/looks";
 import { Head, Page } from "@/components/page";
 import { Trouble } from "@/components/sheets";
@@ -59,16 +59,18 @@ export function Connect({ handle }: { handle: string }) {
   }
 
   return (
-    <Bare says="Only you can answer this. Your agent cannot.">
-      <title>LobotoRoboto</title>
+    <>
+      <title>Let an agent in · LobotoRoboto</title>
       {asked === undefined ? null : question === null || over ? (
-        <Page>
+        <Page reads>
           <Head title="This request has run out" />
           <p className={L.say}>Start it again from your agent.</p>
         </Page>
       ) : (
-        <Page>
-          <Head title="Let this agent work for you?" />
+        <Page reads>
+          <Head title="Let this agent work for you?">
+            <p className={L.headSays}>Only you can answer this. Your agent cannot.</p>
+          </Head>
           <section className={L.matter}>
             <div className={L.lines}>
               <p>
@@ -78,7 +80,9 @@ export function Connect({ handle }: { handle: string }) {
                 approve.
               </p>
               {engineIsAJob() ? (
-                <p>It can start a GPU on your Hugging Face account, up to $1 an hour.</p>
+                <p>
+                  It can start a GPU on your Hugging Face account, up to {priceOf(BY_ITSELF_UP_TO)}.
+                </p>
               ) : null}
               <p>
                 {question.answersAt === null
@@ -99,6 +103,6 @@ export function Connect({ handle }: { handle: string }) {
           </section>
         </Page>
       )}
-    </Bare>
+    </>
   );
 }

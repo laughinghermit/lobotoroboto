@@ -43,9 +43,6 @@ import {
 } from "./hub-look";
 import { HuggingFaceRefused, machines, nameOf } from "./hugging-face";
 
-// The language example's recipe, for a plan that reads a data set's text alone (a shrink's).
-const LANGUAGE_RECIPE = SKILL_FILES["train/recipes/language.py"] ?? "";
-
 // The train skill's example recipes, by their path among the skill's files: the very bytes the
 // door serves, which an agent's `examine` may ask a model by.
 const EXAMPLES = Object.fromEntries(
@@ -605,7 +602,7 @@ export function theDoctor(person: string): Doctor {
             model: asItStands(model),
             data,
             rank,
-            recipe: recipe ?? LANGUAGE_RECIPE,
+            recipe,
             ...(aim === "forget" ? { aim } : {}),
             ...(attention ? { attention } : {}),
             // Each test's input is tried on the recipe's `show` before anyone is asked.
@@ -648,9 +645,9 @@ export function theDoctor(person: string): Doctor {
       async publish(person, model, request) {
         await start(publish, [{ person, model, request }]);
       },
-      async checkUp(person, model, how) {
+      async checkUp(person, model) {
         return await takenFor(person, model, "check-up", (run) =>
-          start(checkUp, [{ person, model, run, ...how }]),
+          start(checkUp, [{ person, model, run }]),
         );
       },
     },

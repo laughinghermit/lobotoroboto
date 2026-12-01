@@ -2,7 +2,7 @@
 
 import { describe, expect, it } from "vitest";
 import { api } from "../convex/_generated/api";
-import { NAMED } from "../convex/commits";
+import { commitNamed, NAMED } from "../convex/commits";
 import { TAG } from "../convex/tags";
 import { aChange, aFactSaid, aModel, kept, sha, yes } from "./visit";
 import { asPerson, asServer, world } from "./world";
@@ -191,10 +191,14 @@ describe("a tag", () => {
 
 describe("a commit named by its hash", () => {
   it("is found by a beginning of four letters or more, and a short one shared is refused", async () => {
-    const { server, model, second } = await threeCommits();
+    const { deployment, server, model, second } = await threeCommits();
     const hash = await hashOf(server, model, 1);
     const named = (name: string) =>
-      server.query(api.commits.namedFor, { person: "ada", model, name });
+      deployment.run(async (ctx) => {
+        const found = await ctx.db.get(model);
+        if (!found) throw new Error("No model.");
+        return (await commitNamed(ctx, found, name))._id;
+      });
     expect(await named(hash)).toBe(second);
     expect(await named(hash.slice(0, 7))).toBe(second);
     await expect(named("zz")).rejects.toThrow(NAMED.none);

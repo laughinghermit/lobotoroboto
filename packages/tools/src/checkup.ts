@@ -89,7 +89,7 @@ export function checkUpStanding(repo: string, found: CheckUpRecord) {
         : found.state === "failed"
           ? "Tell the person it did not finish. `again: true` starts it anew."
           : found.baseline
-            ? "This is the model as it is. A change is checked by itself when `operate` makes it."
+            ? "This is the model as it is. A change's tests run by themselves once it is staged."
             : found.decided
               ? "This check-up decided the change, which is committed: `log` shows it. `again: true` measures the model anew."
               : "Tell the person what was found, in plain words. `job` says what the change waits for. Where a check found something, the person decides: `operate` with `keep_anyway` asks to commit it, and with `roll_back` throws it away." +
@@ -287,10 +287,7 @@ export const evaluate = tool({
     if (table?.state === "working") {
       return no("A change is being made on the working copy. Check it once it is staged.");
     }
-    const started = await doctor.jobs.checkUp(caller.person, model.id, {
-      parts: ["tests"],
-      questions: [],
-    });
+    const started = await doctor.jobs.checkUp(caller.person, model.id);
     if (!started) return no("The model is being looked at already. Ask `job` how that stands.");
     return {
       model: calledOf(model),

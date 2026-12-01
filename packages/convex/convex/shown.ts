@@ -29,6 +29,9 @@ export const EARLIER_ASKED =
 export const KEPT_BY_THE_PERSON =
   "never by itself: after the check, only you commit it, in a form your agent's app shows";
 
+/** A GPU up to this price starts by itself, in cents an hour. Above it, only under a cap. */
+export const BY_ITSELF_UP_TO = 100;
+
 /** A price an hour as a person reads it, from cents: "$0.40 an hour". */
 export function priceOf(cents: number): string {
   return `$${(cents / 100).toFixed(2)} an hour`;
@@ -608,4 +611,14 @@ export async function read(request: {
     throw new NotAsShown("This request does not say what becomes of the facts. Do not approve it.");
   }
   return shown;
+}
+
+/**
+ * A commit's hash, or a revision of a repository, as git shows it short: its first seven
+ * letters. Nothing for one without.
+ */
+export function shortHash(hash: string): string;
+export function shortHash(hash: string | null | undefined): string | null;
+export function shortHash(hash: string | null | undefined): string | null {
+  return typeof hash === "string" ? hash.slice(0, 7) : null;
 }

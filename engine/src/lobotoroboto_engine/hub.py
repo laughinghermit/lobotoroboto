@@ -67,6 +67,7 @@ _SMALL = (
     "tokenizer_config.json",
     "special_tokens_map.json",
     "chat_template.jinja",  # where newer models keep their chat format
+    "chat_template.json",  # where a model that also reads images keeps its processor's
     "model.safetensors.index.json",
     # A model that also reads images keeps how it reads them here: plain settings, posted
     # with it so that the posted model is the whole model again. The engine reads none.
@@ -79,6 +80,10 @@ _SMALL = (
     "merges.txt",
     "added_tokens.json",
     "normalizer.json",
+    # A SentencePiece tokenizer's words, as T5's, Llama's first and SpeechT5's are kept.
+    "spiece.model",
+    "tokenizer.model",
+    "spm_char.model",
 )
 # The weights are `model.safetensors`, or its parts, named as the library names them or, as
 # Qwen 3.5's own repositories name them, `model.safetensors-00001-of-00001.safetensors`.

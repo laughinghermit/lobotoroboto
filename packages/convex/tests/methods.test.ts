@@ -8,7 +8,8 @@
 import { describe, expect, it } from "vitest";
 import { api } from "../convex/_generated/api";
 
-import { keepPlan, NO_DIRECT_EDIT } from "../convex/methods";
+import { keepPlan } from "../convex/methods";
+import { NO_DIRECT_EDIT } from "../convex/words";
 import { aModel, CHECKED, MEASURES, OTHER_TENSOR, sha, TENSOR, yes } from "./visit";
 import { asPerson, asServer, world } from "./world";
 

@@ -8,7 +8,8 @@
     "./git": "./src/git.ts",
     "./layers": "./src/layers.ts",
     "./gauge": "./src/gauge.ts",
-    "./told": "./src/told.ts"
+    "./told": "./src/told.ts",
+    "./kinds": "./src/kinds.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit",

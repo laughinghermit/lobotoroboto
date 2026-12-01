@@ -20,8 +20,6 @@ import type { MutationCtx, QueryCtx } from "./_generated/server";
 import { internalMutation } from "./_generated/server";
 import { hasAgreed, refuseUnlessDeleting } from "./agreed";
 import {
-  personMutation,
-  personMutationBeforeAgreeing,
   personQueryBeforeAgreeing,
   serverMutation,
   serverMutationBeforeAgreeing,
@@ -36,12 +34,13 @@ import { type Said as FactSaid, proper as properFact } from "./facts";
 import { sealFor } from "./hashes";
 import { scopesFor } from "./hubAccess";
 import { refuseLeaving } from "./leaving";
-import { aDirectEdit, keepPlan, madeToRefuseLess, NO_DIRECT_EDIT } from "./methods";
+import { aDirectEdit, keepPlan, madeToRefuseLess } from "./methods";
 import { calledOf, theirModel } from "./models";
 import { canPost, engineIsAJob, mayOpenPullRequestsWith } from "./place";
 import { testsAsAsked } from "./plans";
 import { beginDeletingAccount, beginRemovingModel, type Leftovers } from "./removal";
 import { plannedGpu, toldCommit } from "./schema";
+import { shortHash } from "./shown";
 import { ENDED_WAITS, mayWorkOn, refuseWaiting } from "./subscriptions";
 import { MOST_TENSORS } from "./table";
 import { spendingOf } from "./trainings";
@@ -52,6 +51,7 @@ import {
   isRepositoryName,
   layersOfNames,
   MOST_WORDS,
+  NO_DIRECT_EDIT,
   NO_TAKEN,
   plainLine,
   postedNameOf,
@@ -170,12 +170,13 @@ export const SAID_NO =
  * named. A no is kept: what the person said no to, the doctor cannot ask again, in the
  * same words or in others, unless the person asks for it again themselves. Then the call
  * carries their words (`again`), as their agent passed them on, and the new request keeps
- * them: the audit and the sheet say them where the yes is told. And the doctor's asking
- * never takes away a question the person raised themselves, or the room for one.
+ * them: the audit and the sheet say them where the yes is told. A question an earlier
+ * version let the person raise themselves, in the window, is not counted against the room
+ * for the doctor's.
  */
 async function raise(
   ctx: MutationCtx,
-  asking: Asked & { askedBy: "doctor" | "you"; again?: string | undefined },
+  asking: Asked & { askedBy: "doctor"; again?: string | undefined },
 ): Promise<Id<"requests">> {
   // Nothing is asked of a person whose account is being deleted.
   await refuseLeaving(ctx, asking.person);
@@ -205,16 +206,14 @@ async function raise(
   }
   // The person's words asking for it again: kept only where a no stands against it.
   let again: string | undefined;
-  if (asking.askedBy === "doctor") {
-    const about = await ctx.db
-      .query("requests")
-      .withIndex("by_person_and_matter", (q) => q.eq("person", asking.person).eq("matter", matter))
-      .order("desc")
-      .take(20);
-    if (about.some((earlier) => earlier.state === "denied")) {
-      if (asking.again === undefined) throw new ConvexError(SAID_NO);
-      again = plainLine(asking.again, MOST_WORDS, "`again`");
-    }
+  const about = await ctx.db
+    .query("requests")
+    .withIndex("by_person_and_matter", (q) => q.eq("person", asking.person).eq("matter", matter))
+    .order("desc")
+    .take(20);
+  if (about.some((earlier) => earlier.state === "denied")) {
+    if (asking.again === undefined) throw new ConvexError(SAID_NO);
+    again = plainLine(asking.again, MOST_WORDS, "`again`");
   }
 
   const waiting = await ctx.db
@@ -226,13 +225,7 @@ async function raise(
     if (request.expiresAt < now) {
       await withdraw(ctx, request, "Nobody answered in time.");
     } else if (request.action === asking.action && request.model === asking.model) {
-      // One open question of a kind for a model. A newer one takes the older one's place,
-      // unless the older one is the person's own and the newer one the doctor's.
-      if (request.askedBy === "you" && asking.askedBy === "doctor") {
-        throw new ConvexError(
-          "The person is already being asked about this, by their own doing. That question stays.",
-        );
-      }
+      // One open question of a kind for a model: a newer one takes the older one's place.
       await withdraw(ctx, request, "It was asked again, for something else.");
     } else if (request.askedBy === asking.askedBy) {
       still++;
@@ -905,7 +898,7 @@ export const askPullInFor = serverMutation({
     const method = await keepPlan(
       ctx,
       found,
-      `Pull ${found.repo} at ${args.revision.slice(0, 7)}`,
+      `Pull ${found.repo} at ${shortHash(args.revision)}`,
       {
         kind: "pull",
         repo: found.repo,
@@ -957,22 +950,10 @@ export const askFactChangesFor = serverMutation({
 });
 
 // ---------------------------------------------------------------------------------------
-// Asking, by the person, from the window. Each is still a question: it is answered apart.
+// Asking what the person wants, for the doctor's tools. Each is still a question: it is
+// answered apart.
 
-/** The person asks to keep what is on a model's operating table. */
-export const askKeep = personMutation({
-  args: { model: v.id("models") },
-  handler: async (ctx, args) =>
-    await raise(ctx, {
-      person: ctx.person.id,
-      action: "keep",
-      model: args.model,
-      about: {},
-      askedBy: "you",
-    }),
-});
-
-/** The same question, asked by the doctor's tools when the person wants a model gone. */
+/** Asks, for the doctor's tools, whether a model is to go, when the person wants it gone. */
 export const askRemoveModelFor = serverMutation({
   args: { person: v.string(), model: v.id("models"), again: v.optional(v.string()) },
   handler: async (ctx, args) =>
@@ -1242,7 +1223,7 @@ export const aboutFor = serverQuery({
  */
 type Answer = ({ approved: true } & Partial<Leftovers>) | { approved: false; why: string };
 /** Through what an answer came, and the person's words where an agent passed them on. */
-type Said = { through: "window" } | { through: "agent"; words: string; form?: true };
+type Said = { through: "agent"; words: string; form?: true };
 
 /**
  * Makes what is staged on a model's table part of the model: the commit, the model's new
@@ -1523,7 +1504,7 @@ async function sayYes(
         model: model._id,
         parent: model.head ?? null,
         kind: "pull",
-        goal: `Pull ${model.repo} at ${to.revision.slice(0, 7)}`,
+        goal: `Pull ${model.repo} at ${shortHash(to.revision)}`,
         changes,
         request: request._id,
         checked,
@@ -1661,25 +1642,6 @@ async function sayNo(ctx: MutationCtx, person: string, id: Id<"requests">, said:
   return true;
 }
 
-/** The person's yes, pressed in the window, where they are signed in. */
-export const approve = personMutationBeforeAgreeing({
-  args: { request: v.id("requests") },
-  handler: async (ctx, args): Promise<Answer> => {
-    await refuseUnlessDeleting(ctx, ctx.person.id, args.request);
-    return await sayYes(ctx, ctx.person.id, args.request, { through: "window" });
-  },
-});
-
-/** The person's no, pressed in the window. Nothing changes. */
-export const deny = personMutationBeforeAgreeing({
-  args: { request: v.id("requests") },
-  handler: async (ctx, args) => {
-    await refuseUnlessDeleting(ctx, ctx.person.id, args.request);
-    await sayNo(ctx, ctx.person.id, args.request, { through: "window" });
-    return null;
-  },
-});
-
 /**
  * An agent's name as the log keeps it: the name its program gave itself when it was let in,
  * made one plain line of at most 80 letters. Nothing, where none was given.
@@ -1812,23 +1774,6 @@ export const answerFor = serverMutationBeforeAgreeing({
     return answer.approved
       ? answer
       : no(`${answer.why.replace(/ It has to be asked again\.$/, "")} ${askAgain}`);
-  },
-});
-
-/**
- * The person takes back a question they raised themselves and did not answer. Taking it
- * back is no "no": nothing is kept against it, and the doctor may ask for the same thing
- * later. A question the doctor raised is not taken back this way: it is answered, or it
- * runs out.
- */
-export const takeBack = personMutationBeforeAgreeing({
-  args: { request: v.id("requests") },
-  handler: async (ctx, args) => {
-    await refuseUnlessDeleting(ctx, ctx.person.id, args.request);
-    const request = await theirRequest(ctx, ctx.person.id, args.request);
-    if (request.state !== "waiting" || request.askedBy !== "you") return false;
-    await withdraw(ctx, request, "You did not answer.");
-    return true;
   },
 });
 
@@ -2031,7 +1976,7 @@ export const useForMethod = serverMutation({
     if (!method || !model) return no("What this yes was for is no longer there.");
     // A direct edit of tensors is no longer made, whatever was said yes to before.
     if (aDirectEdit(method.settings)) return no(NO_DIRECT_EDIT);
-    const { settings } = method;
+    const settings = method.settings;
     const work = {
       ok: true as const,
       model: forTheJob(model),
@@ -2041,28 +1986,15 @@ export const useForMethod = serverMutation({
           settings.kind === "merge"
             ? // What a merge lays over, whole: nothing else of its plan goes to the job.
               { kind: settings.kind, tensors: settings.tensors }
-            : settings.kind === "pull"
-              ? // What a pull brings, as it was compared: the job has the engine compare it
-                // again, and stages it only where it is the same.
-                {
-                  kind: settings.kind,
-                  to: settings.to,
-                  files: settings.files,
-                  tensors: settings.tensors,
-                  merged: settings.merged,
-                }
-              : settings.kind === "shrink"
-                ? {
-                    kind: settings.kind,
-                    data: {
-                      repo: settings.data.repo,
-                      revision: settings.data.revision,
-                      file: settings.data.file,
-                      column: settings.data.column,
-                    },
-                    layers: settings.layers,
-                  }
-                : settings,
+            : // What a pull brings, as it was compared: the job has the engine compare it
+              // again, and stages it only where it is the same.
+              {
+                kind: settings.kind,
+                to: settings.to,
+                files: settings.files,
+                tensors: settings.tensors,
+                merged: settings.merged,
+              },
       },
     };
     const taken = await takeTheTable(ctx, request, model, args.run, { method: method._id }, work);

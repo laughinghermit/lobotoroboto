@@ -8,6 +8,7 @@ import {
   aModel,
   aPlan,
   aRow,
+  askKeep,
   CHECKED,
   checkedUp,
   FOUND,
@@ -20,6 +21,7 @@ import {
   staged,
   TANZANIA,
   TENSOR,
+  throwAway,
   yes,
 } from "./visit";
 import { asPerson, asServer, world } from "./world";
@@ -64,7 +66,7 @@ describe("keeping a change", () => {
     });
     const yesTo = await deployment.run(async (ctx) => await ctx.db.get(request));
     expect(yesTo).toMatchObject({ action: "change", state: "used" });
-    expect(yesTo?.said).toEqual({ through: "window" });
+    expect(yesTo?.said).toEqual({ through: "agent", words: "I approve", form: true });
     // What the person said yes to said when the change is kept.
     expect(JSON.parse(yesTo?.shown ?? "{}").kept).toBe("if the check after it finds nothing");
     // It was kept on the job's own check: no check-up was made of it.
@@ -111,7 +113,7 @@ describe("keeping a change", () => {
     // doctor on their behalf, and is a question of its own with a yes of its own.
     expect(await ada.query(api.requests.waiting, {})).toEqual([]);
     const keep = await server.mutation(api.requests.askKeepFor, { person: "ada", model });
-    expect(await ada.mutation(api.requests.askKeep, { model })).toBe(keep);
+    expect(await askKeep(ada, model)).toBe(keep);
     // A check-up that finds nothing afterwards does not undo what the job's own check
     // found: the change is still not kept by itself.
     const { ended } = await fullyCheckedUp(deployment, model);
@@ -119,7 +121,7 @@ describe("keeping a change", () => {
     expect(await ada.query(api.table.on, { model })).toMatchObject({ state: "staged", asks: true });
     expect(await ada.query(api.commits.mine, { model })).toEqual([]);
     // Thrown away, nothing is kept and no question is left.
-    await ada.mutation(api.table.throwAway, { model });
+    await throwAway(ada, model);
     expect(await ada.query(api.requests.waiting, {})).toEqual([]);
     expect(await ada.query(api.commits.mine, { model })).toEqual([]);
     expect(await became()).toBe("off");
@@ -138,7 +140,7 @@ describe("keeping a change", () => {
     // Until the full check-up is done nothing is kept: not by itself, and not by a yes to
     // keep it either. That rule is the records' own, whoever asks.
     const notYet = "This change is kept only after the full check-up. Run it first.";
-    await expect(ada.mutation(api.requests.askKeep, { model })).rejects.toThrow(notYet);
+    await expect(askKeep(ada, model)).rejects.toThrow(notYet);
     await expect(
       asServer(deployment).mutation(api.requests.askKeepFor, { person: "ada", model }),
     ).rejects.toThrow(notYet);
@@ -229,7 +231,7 @@ describe("keeping a change", () => {
     expect(table).toMatchObject({ state: "staged", asks: true, why: "found", found });
     expect(JSON.parse(table?.checked ?? "{}").findings).toEqual([]);
     // Whoever keeps it anyway is shown both: the newest check, and what was found first.
-    const keep = await ada.mutation(api.requests.askKeep, { model });
+    const keep = await askKeep(ada, model);
     const shown = JSON.parse((await ada.query(api.requests.one, { request: keep })).shown);
     expect(shown.checked.findings).toEqual([]);
     expect(shown.found.findings).toEqual([finding]);
@@ -238,14 +240,14 @@ describe("keeping a change", () => {
       { action: "keep", state: "used" },
       { action: "change", became: "kept" },
     ]);
-    // The log says it was committed by the yes to commit it anyway, by the person's press,
+    // The log says it was committed by the yes to commit it anyway, by the person's pick,
     // and what the first check found, though the newest found nothing.
     const [committed] = (await server.query(api.cases.historyFor, { person: "ada", model }))
       .changes;
     expect(committed).toMatchObject({
       findings: [],
       found: [finding],
-      yes: { askedBy: "you", through: "window", anyway: true },
+      yes: { askedBy: "doctor", through: "agent", anyway: true },
     });
   });
 
@@ -322,7 +324,7 @@ describe("keeping a change", () => {
       : null;
     expect(request).toMatchObject({ action: "keep", state: "used" });
     expect(request?.digest).toBe(await digestOf(request?.shown ?? ""));
-    expect(request?.said).toEqual({ through: "window" });
+    expect(request?.said).toEqual({ through: "agent", words: "I approve", form: true });
     // All of what the commit holds of each tensor was in the text the yes was given to.
     expect(JSON.parse(request?.shown ?? "{}")).toMatchObject({
       action: "keep",

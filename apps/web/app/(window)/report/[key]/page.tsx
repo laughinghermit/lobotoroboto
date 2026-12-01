@@ -5,7 +5,6 @@ import { Report } from "@/components/report";
 // its owner from their window. It is no page to be found: search engines are told not to keep
 // it, and no address it links to is told where it was opened from.
 export const metadata: Metadata = {
-  title: "Change report",
   robots: { index: false, follow: false },
   referrer: "no-referrer",
 };

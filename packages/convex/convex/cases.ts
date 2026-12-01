@@ -943,45 +943,6 @@ export async function auditOf(ctx: QueryCtx, model: Doc<"models">): Promise<Audi
   };
 }
 
-// The most earlier edits asked again after a training, and the most other ways of asking
-// each: within what the tests of a change hold (table.ts, `testedText`).
-export const MOST_EARLIER = 20;
-const MOST_EARLIER_WAYS = 2;
-
-/**
- * The edits of facts kept in a model, asked again when a training is merged over them: a
- * training moves many weights a little, and can wear an edit away (docs/design.md,
- * "The life of one change"). Each is the fact the edit set and its other ways of
- * asking, as its tests were frozen (the "follows" tests its job wrote down). The newest
- * first, one for each question, none that a later change undid, twenty at most. A copy's
- * history holds the edits it began with too.
- */
-export async function earlierEditsOf(
-  ctx: QueryCtx,
-  model: Doc<"models">,
-): Promise<{ prompt: string; target: string; rewordings: string[] }[]> {
-  const { changes } = await auditOf(ctx, model);
-  const undone = new Set(changes.flatMap((each) => (each.undoes ? [each.undoes] : [])));
-  const asked = new Set<string>();
-  const earlier = [];
-  for (const change of [...changes].reverse()) {
-    if (change.kind !== "edit_fact" || !change.edit || undone.has(change.commit)) continue;
-    const question = change.edit.prompt.trim().toLowerCase();
-    if (asked.has(question)) continue;
-    asked.add(question);
-    earlier.push({
-      prompt: change.edit.prompt,
-      target: change.edit.target,
-      rewordings: (change.tested?.tests ?? [])
-        .filter((test) => test.kind === "follows")
-        .map((test) => test.asked)
-        .slice(0, MOST_EARLIER_WAYS),
-    });
-    if (earlier.length >= MOST_EARLIER) break;
-  }
-  return earlier;
-}
-
 /**
  * What was only looked at in a model, as counts, each to `MOST_COUNTED`: what it was asked
  * to say, its check-ups, and the fine-tunings that stand beside it as adapters.

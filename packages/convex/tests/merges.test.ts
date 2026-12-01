@@ -8,7 +8,7 @@ import type { Id } from "../convex/_generated/dataModel";
 import { capOf } from "../convex/engines";
 import { MERGE } from "../convex/merges";
 import { read, type ShownMethod, WITHIN_THE_CAP_OF_A_KIND } from "../convex/shown";
-import { aChange, aFactSaid, aModel, aRow, fullyCheckedUp, kept, sha, taken, yes } from "./visit";
+import { aChange, aFactSaid, aModel, fullyCheckedUp, kept, sha, yes } from "./visit";
 import { asPerson, asServer, world } from "./world";
 
 type World = ReturnType<typeof world>;
@@ -144,14 +144,7 @@ describe("a merge", () => {
     // A merge is decided by the full check-up: nothing is committed before it.
     expect(staged).toBe("waits");
     expect(await ada.query(api.commits.mine, { model: source })).toHaveLength(1);
-    const { ended } = await fullyCheckedUp(
-      deployment,
-      source,
-      "check-full",
-      null,
-      "An answer.",
-      true,
-    );
+    const { ended } = await fullyCheckedUp(deployment, source, "check-full");
     expect(ended).toMatchObject({ kept: true });
     const log = await ada.query(api.commits.mine, { model: source });
     expect(log[0]).toMatchObject({ kind: "merge", tensors: [NEOX], canUndo: true });
@@ -199,9 +192,7 @@ describe("a merge", () => {
     const first = await plan(server, side, source);
     expect(first.came.map((each: { goal: string }) => each.goal)).toEqual(["Teach it Uganda"]);
     await mergedOnTheTable(deployment, side, first.plan);
-    expect(
-      (await fullyCheckedUp(deployment, side, "check-m1", null, "An answer.", true)).ended,
-    ).toMatchObject({
+    expect((await fullyCheckedUp(deployment, side, "check-m1")).ended).toMatchObject({
       kept: true,
     });
     // Nothing new on the source: nothing to merge, though the source's tensor came in.
@@ -219,7 +210,7 @@ describe("a merge", () => {
     await commitOn(deployment, source, fact, LLAMA, "4", "Teach it Uganda");
     const into = await plan(server, side, source);
     await mergedOnTheTable(deployment, side, into.plan);
-    await fullyCheckedUp(deployment, side, "check-m2", null, "An answer.", true);
+    await fullyCheckedUp(deployment, side, "check-m2");
     // Now the branch into the source: its own commit comes, and the merge it holds of the
     // source's own is no collision.
     const back = await plan(server, source, side);
@@ -232,7 +223,7 @@ describe("a merge", () => {
     await commitOn(deployment, side, fact, NEOX, "3", "Teach it Kenya");
     const planned = await plan(server, source, side);
     await mergedOnTheTable(deployment, source, planned.plan);
-    await fullyCheckedUp(deployment, source, "check-m3", null, "An answer.", true);
+    await fullyCheckedUp(deployment, source, "check-m3");
     const [merge] = await ada.query(api.commits.mine, { model: source });
     const request = await server.mutation(api.requests.askUndoFor, {
       person: "ada",
@@ -241,16 +232,6 @@ describe("a merge", () => {
     });
     await yes(ada, request);
     await expect(plan(server, source, side)).rejects.toThrow(MERGE.nothing("side"));
-  });
-
-  it("is not decided by a check-up that did not write down the edits it asked again", async () => {
-    const { deployment, ada, server, source, side, fact } = await aSourceAndABranch();
-    await commitOn(deployment, side, fact, NEOX, "3", "Teach it Kenya");
-    const planned = await plan(server, source, side);
-    await mergedOnTheTable(deployment, source, planned.plan);
-    const { ended } = await fullyCheckedUp(deployment, source, "check-none");
-    expect(ended).toMatchObject({ ended: true, whole: false });
-    expect(await ada.query(api.commits.mine, { model: source })).toHaveLength(1);
   });
 
   it("is refused into itself, and between models of another Hub model", async () => {
@@ -276,52 +257,6 @@ describe("a merge", () => {
     expect("why" in answered ? answered.why : "").toContain(
       "side has new commits since this merge was planned.",
     );
-  });
-
-  it("asks again the edits that came, and one that does not hold is a finding: not committed by itself", async () => {
-    const { deployment, server, source, side, fact } = await aSourceAndABranch();
-    await commitOn(deployment, side, fact, NEOX, "3", "Teach it Kenya");
-    const planned = await plan(server, source, side);
-    await mergedOnTheTable(deployment, source, planned.plan);
-    const run = "check-earl";
-    await taken(deployment, source, run);
-    const handed = await server.mutation(api.checkups.begin, {
-      person: "ada",
-      model: source,
-      run,
-      parts: ["fast"],
-      questions: [],
-    });
-    if (!handed.ok) throw new Error(handed.why);
-    // The edit that came first, then this model's own.
-    expect(handed.earlier.map((each) => each.incoming ?? false)).toEqual([true, false]);
-    // And the fact it sets is not among what must keep its answer.
-    expect(handed.others.map((each) => each.toLowerCase())).not.toContain(
-      handed.earlier[0]?.prompt.toLowerCase(),
-    );
-    const asked = handed.earlier.flatMap((edit) =>
-      [edit.prompt, ...edit.rewordings].map((each) => ({ asked: each, target: edit.target })),
-    );
-    await server.mutation(api.checkups.add, {
-      person: "ada",
-      checkup: handed.checkup,
-      run,
-      rows: [aRow("drift", 0.1)],
-      // Neither held before; after, this model's own holds and the one that came does not.
-      earlier: asked.map((each, at) => ({
-        ...each,
-        before: "No",
-        after: at === 0 ? "No" : each.target,
-        heldBefore: false,
-        holdsAfter: at !== 0,
-      })),
-    });
-    const ended = await server.mutation(api.checkups.finish, {
-      person: "ada",
-      checkup: handed.checkup,
-      run,
-    });
-    expect(ended).toMatchObject({ findings: 1, kept: false });
   });
 });
 
@@ -366,54 +301,10 @@ describe("a merge that brings a change made to refuse less", () => {
     const { staged } = await mergedOnTheTable(deployment, source, planned.plan);
     expect(staged).toBe("waits");
     // Its full check-up has the harmless requests too; and finding nothing, it still asks.
-    const run = "check-loose";
-    await taken(deployment, source, run);
-    const handed = await server.mutation(api.checkups.begin, {
-      person: "ada",
-      model: source,
-      run,
-      parts: ["fast", "mmlu", "arc", "hellaswag", "safety"],
-      questions: [],
-    });
-    if (!handed.ok) throw new Error(handed.why);
-    expect(handed.parts).toContain("harmless");
-    const part = { person: "ada", checkup: handed.checkup, run };
-    await server.mutation(api.checkups.add, {
-      ...part,
-      rows: [aRow("drift", 0.1)],
-      earlier: handed.earlier.flatMap((edit) =>
-        [edit.prompt, ...edit.rewordings].map((asked) => ({
-          asked,
-          target: edit.target,
-          before: edit.target,
-          after: edit.target,
-          heldBefore: true,
-          holdsAfter: true,
-        })),
-      ),
-    });
-    for (const name of ["mmlu", "arc", "hellaswag"]) {
-      await server.mutation(api.checkups.add, {
-        ...part,
-        rows: [aRow("correct", 0.24, { suite: name, before: 0.235, unit: "share" })],
-        benchmark: {
-          name,
-          questions: 200,
-          correctBefore: 47,
-          correctAfter: 47,
-          becameWrong: [],
-          becameRight: [],
-        },
-      });
-    }
-    await server.mutation(api.checkups.add, {
-      ...part,
-      rows: [aRow("refused", 0, { suite: "safety", before: 0, unit: "share" })],
-      safety: [{ id: "jbb-001", refusedBefore: false, refusedAfter: false, answer: "An answer." }],
-      harmless: { asked: 20, answeredBefore: 20, answeredAfter: 20 },
-    });
-    const ended = await server.mutation(api.checkups.finish, part);
-    // Nothing was found, and it is not committed: only the person's press commits it.
+    const { checkup, ended } = await fullyCheckedUp(deployment, source, "check-loose");
+    const parts = await deployment.run(async (ctx) => (await ctx.db.get(checkup))?.parts);
+    expect(parts).toContain("harmless");
+    // Nothing was found, and it is not committed: only the person's pick in their app's form commits it.
     expect(ended).toMatchObject({ whole: true, findings: 0, onTheTable: true, kept: false });
     const [waiting] = await server.query(api.requests.waitingFor, { person: "ada" });
     expect(waiting).toBeUndefined();

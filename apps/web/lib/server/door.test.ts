@@ -233,14 +233,8 @@ describe("the skills", () => {
     readdirSync(SKILLS).map((name) => [name, readFileSync(join(SKILLS, name, "SKILL.md"))]),
   );
 
-  it("are the five folders of skills/, each an Agent Skill named as its folder", () => {
-    expect(Object.keys(onDisk).sort()).toEqual([
-      "check-up",
-      "diagnose",
-      "examine",
-      "operate",
-      "train",
-    ]);
+  it("are the four folders of skills/, each an Agent Skill named as its folder", () => {
+    expect(Object.keys(onDisk).sort()).toEqual(["check-up", "examine", "operate", "train"]);
     for (const [name, bytes] of Object.entries(onDisk)) {
       const head = bytes.toString("utf8").match(/^---\n([\s\S]*?)\n---\n/)?.[1] ?? "";
       expect(head, name).toContain(`name: ${name}\n`);

@@ -178,9 +178,6 @@ const BEFORE_AGREEING = [
   "requests.ts: answerFor",
   "requests.ts: waiting",
   "requests.ts: one",
-  "requests.ts: approve",
-  "requests.ts: deny",
-  "requests.ts: takeBack",
   // What cleans up after a deleted account, as the person.
   "removal.ts: owedFor",
   "removal.ts: forgotten",
@@ -472,14 +469,12 @@ describe("who a function is for", () => {
   it("the yes, the no and the facts are the person's, or their words passed on by the server's side", () => {
     const persons = (file: string, name: string) =>
       reachable().find((each) => each.file === file && each.name === name)?.builder;
-    // Both also answer a person who has not agreed to the rules yet, for deleting their
-    // account alone (agreed.ts, `refuseUnlessDeleting`).
-    for (const name of ["approve", "deny"]) {
-      expect(persons("requests.ts", name)).toBe("personMutationBeforeAgreeing");
-      expect(own("requests.ts", name)).toContain(
-        "await refuseUnlessDeleting(ctx, ctx.person.id, args.request);",
-      );
+    // No yes or no is pressed in the window (2026-11-30), and no question is raised or
+    // taken back there.
+    for (const name of ["approve", "deny", "askKeep", "takeBack"]) {
+      expect(persons("requests.ts", name), name).toBeUndefined();
     }
+    expect(persons("table.ts", "throwAway")).toBeUndefined();
     // The answer a person writes in their own agent, or picks in their app's form, comes
     // through the server's side, which the agent's door is: never from the window, and never
     // from outside. Before they agreed to the rules, for deleting their account alone.
@@ -502,7 +497,6 @@ describe("who a function is for", () => {
     // What the person states to their own agent comes through the server's side, as the
     // words of their yes do.
     expect(persons("facts.ts", "sayFor")).toBe("serverMutation");
-    expect(persons("table.ts", "throwAway")).toBe("personMutation");
   });
 
   it("what the person's agent does to the fact list stops at a fact they confirmed, and only asks", () => {
@@ -575,7 +569,7 @@ describe("what only a yes can write", () => {
     expect(Object.keys(everything).filter((name) => /webauthn/i.test(name))).toEqual([]);
   });
 
-  it("a yes is taken in one place, reached from the window's press and the agent's words alone", () => {
+  it("a yes is taken in one place, reached from the agent's door alone", () => {
     const all = written("requests.ts");
     const yes = whole("requests.ts", "async function sayYes(");
     const no = whole("requests.ts", "async function sayNo(");
@@ -584,28 +578,16 @@ describe("what only a yes can write", () => {
     expect(holding(/\bsayNo\b/)).toEqual(["requests.ts"]);
     expect(all).not.toMatch(/export\s+(async\s+)?function\s+(sayYes|sayNo|keepStaged)\b/);
     expect(all).not.toMatch(/export\s*\{[^}]*\b(sayYes|sayNo|keepStaged)\b/);
-    // Defined once, and called from two exported functions, which are the only ones.
-    expect(times(all, "sayYes(")).toBe(3);
-    expect(times(all, "sayNo(")).toBe(3);
+    // Defined once, and called from one exported function, which is the only one.
+    expect(times(all, "sayYes(")).toBe(2);
+    expect(times(all, "sayNo(")).toBe(2);
     const reaching = (code: string) =>
       reachable()
         .filter((each) => own(each.file, each.name).includes(code))
         .map((each) => `${each.name}: ${each.builder}`)
         .sort();
-    expect(reaching("sayYes(")).toEqual([
-      "answerFor: serverMutationBeforeAgreeing",
-      "approve: personMutationBeforeAgreeing",
-    ]);
-    expect(reaching("sayNo(")).toEqual([
-      "answerFor: serverMutationBeforeAgreeing",
-      "deny: personMutationBeforeAgreeing",
-    ]);
-    expect(own("requests.ts", "approve")).toContain(
-      'await sayYes(ctx, ctx.person.id, args.request, { through: "window" })',
-    );
-    expect(own("requests.ts", "deny")).toContain(
-      'await sayNo(ctx, ctx.person.id, args.request, { through: "window" })',
-    );
+    expect(reaching("sayYes(")).toEqual(["answerFor: serverMutationBeforeAgreeing"]);
+    expect(reaching("sayNo(")).toEqual(["answerFor: serverMutationBeforeAgreeing"]);
     // What the agent passes on is made one plain line of at most 280 characters before
     // anything is answered with it, and is said to have come through the agent.
     const agent = own("requests.ts", "answerFor");
@@ -663,13 +645,13 @@ describe("what only a yes can write", () => {
     expect(agent).toContain("const agent = agentNameOf(args.agent);");
     expect(agent).toContain("await sayYes(ctx, args.person, asked._id, said)");
     expect(agent).toContain("await sayNo(ctx, args.person, asked._id, said)");
-    // Through what an answer came is said in those three places, and in no fourth. The
+    // Through what an answer came is said in that one place, and in no second. The
     // audit also says it, of a fact the person stated to their agent, and only reads.
     expect(holding(/through: "(agent|window)"/)).toEqual(["cases.ts", "requests.ts"]);
     expect(times(written("cases.ts"), 'through: "agent"')).toBe(1);
     expect(whole("cases.ts", "export async function auditOf(")).toContain('through: "agent",');
     expect(times(all, 'through: "agent" as const')).toBe(1);
-    expect(times(all, '{ through: "window" })')).toBe(2);
+    expect(times(all, 'through: "window"')).toBe(0);
     expect(yes + no).not.toMatch(/through: "/);
   });
 
@@ -1222,24 +1204,19 @@ describe("what only the person reads", () => {
     expect(holding("safetyAnswers:")).toEqual(["schema.ts"]);
     const text = written("checkups.ts");
     expect(text.match(/query\("safetyAnswers"\)/g)).toHaveLength(1);
-    expect(text.match(/insert\("safetyAnswers"/g)).toHaveLength(1);
+    // Nothing writes them since 2026-11-30: the safety sample was a part of the check-ups
+    // from before, which are read as they were.
+    expect(text.match(/insert\("safetyAnswers"/g)).toBeNull();
     // That one reading is `answersOf`, and the only function that hands its result on is
     // the person's own.
     const reads = reachable()
       .filter((each) => each.file === "checkups.ts")
       .filter((each) => body("checkups.ts", each.name).includes("answersOf("));
     expect(reads.map((each) => `${each.name}: ${each.builder}`).sort()).toEqual([
-      "add: serverMutation",
       "harmfulAnswers: personQuery",
     ]);
-    // Besides those two, `forget` reads them, to take them away with an old check-up.
-    expect(text.match(/answersOf\(/g)).toHaveLength(4);
-    // `add` reads them only to take them away before it writes them again.
-    const add = body("checkups.ts", "add");
-    expect(add.match(/answersOf\(/g)).toHaveLength(1);
-    expect(add).toContain(
-      "for (const kept of await answersOf(ctx, checkup._id)) await ctx.db.delete(kept._id);",
-    );
+    // Besides it, `forget` reads them, to take them away with an old check-up.
+    expect(text.match(/answersOf\(/g)).toHaveLength(3);
     // What is made for a keep request, and what the doctor's side is shown, is made from
     // the check-up alone.
     for (const name of ["finish", "latest", "latestFor"]) {

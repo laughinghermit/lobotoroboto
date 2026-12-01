@@ -765,7 +765,7 @@ function methodLines(change: Change, card = false): string[] {
       `- Came in: ${settings.came.length} ${settings.came.length === 1 ? "commit" : "commits"}, its tensors laid over whole:`,
       ...settings.came.map(
         (each) =>
-          `  - ${each.kind === "copy" ? "branch" : kindWord(each.kind as CommitKind)}: ${quoted(each.goal)}${each.hash ? ` (${each.hash.slice(0, 7)})` : ""}`,
+          `  - ${each.kind === "copy" ? "branch" : kindWord(each.kind as CommitKind)}: ${quoted(each.goal)}${each.hash ? ` (${shortHash(each.hash)})` : ""}`,
       ),
     ];
   }
@@ -776,7 +776,7 @@ function methodLines(change: Change, card = false): string[] {
       `- What came: ${toldLine(settings.told)}`,
       ...(settings.told ?? []).map(
         (each) =>
-          `  - ${each.hash.slice(0, 7)}: ${kindWord(each.kind as CommitKind)}, by ${each.whose ?? "a person the log does not name"}, ${when(each.when)}, ${each.checks ? "its hash checks" : "its hash does not check"}`,
+          `  - ${shortHash(each.hash)}: ${kindWord(each.kind as CommitKind)}, by ${each.whose ?? "a person the log does not name"}, ${when(each.when)}, ${each.checks ? "its hash checks" : "its hash does not check"}`,
       ),
     ];
   }

@@ -18,7 +18,7 @@ export const INSTRUCTIONS = [
   "6. `job` says how the work stands (`wait` answers when something changes). Once a change is staged its tests run, with those of earlier commits: read them with `evaluate` and judge each from its sentence and both outputs (`verdicts`). It is committed if none fails or changed. Otherwise tell the person: `operate` with `keep_anyway` asks to commit it anyway, `roll_back` throws it away.",
   "7. `revert` asks to revert a commit. `log` lists the commits, and is the record to hand over: every commit with its tests, and the person's facts.",
   "",
-  "The person may speak git: clone is `examine`; branch is `examine` with `branch` (`at` for an earlier commit); a commit is a change, after its check and their yes; log and tag are `log`; merge is `plan` with `kind` merge and `from`; push is `push`. A team: branch, commit, `push` with `pull_request`, review and merge on Hugging Face, `examine` with `pull`. No rebase, no cherry-pick, no force, no rewriting: history only grows.",
+  "The person may speak git: clone is `examine`; branch is `examine` with `branch` (`at` for an earlier commit); a commit is a change, after its check and their yes; log and tag are `log`; merge is `plan` with `from`; push is `push`. A team: branch, commit, `push` with `pull_request`, review and merge on Hugging Face, `examine` with `pull`. No rebase, no cherry-pick, no force, no rewriting: history only grows.",
   "",
   "Also: `push` (to their account, private, or as a pull request), `remove`, `diff` (which tensors two commits differ in, and how far), `gpu` (stop a model's GPU).",
   "",

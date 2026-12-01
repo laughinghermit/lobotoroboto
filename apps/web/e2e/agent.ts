@@ -30,12 +30,14 @@ import {
   later,
   letAgentIn,
   MODEL,
+  sheet as matterTitled,
   must,
   onlyButtons,
   picture,
   pressesSoFar,
   SHORT,
   say,
+  screenWords,
   seesTheModel,
   signedIn,
   THEIR_FACT,
@@ -120,8 +122,21 @@ try {
   await page.getByText("Answer it in your agent.", { exact: true }).first().waitFor();
   await onlyButtons(page, "the question that waits", ["Details"]);
   await picture(page, "model-question");
+  // The three screens of a change hold 60 words at most: the question, the work, the end.
+  await screenWords(page, matterTitled(page, /\?$/).last(), 60, "the question");
   const said = await yes(planned.request, "I approve");
   must(said.answered === "yes", "the person's words are passed on: the one yes");
+  const work = page.locator(".moment.runs section.matter").first();
+  if (
+    await work.waitFor({ timeout: 30_000 }).then(
+      () => true,
+      () => false,
+    )
+  ) {
+    await screenWords(page, work, 60, "the work");
+  } else {
+    say("  NOTE the work passed before it could be counted");
+  }
 
   say("The first attempt fails, and the agent fixes it from the error");
   let stands = await trainedOrFailed(door);
@@ -188,6 +203,7 @@ try {
     (await page.locator("header.head .proof").getByText("1 commit").count()) === 1,
     "the model's head says its counts once",
   );
+  await screenWords(page, node, 60, "the end");
   for (const fold of ["How it changed", "Tests", "How it was trained", "Where in the model"]) {
     await node.getByRole("button", { name: fold }).click();
   }

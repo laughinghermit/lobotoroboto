@@ -23,27 +23,33 @@ from lobotoroboto_engine.refusal import Refused
 
 # The families the engine has been measured on, and what was measured. A model of any
 # other family that the library opens and LoRA fine-tunes is supported all the same: nothing
-# is refused merely for not being here.
+# is refused merely for not being here. What was measured with a direct edit (one fact
+# edited, refusing less or more, a shrink) is said as measured before direct edits were
+# removed (2026-11-30): it is no longer made.
 MEASURED: dict[str, str] = {
     "llama": (
-        "SmolLM2-360M-Instruct: one fact edited against what version 1 recorded, its full "
-        "check-up, a teaching on WikiText-2, a forgetting, and a shrink of three layers "
-        "posted with the working model's answers."
+        "SmolLM2-360M-Instruct: its full check-up, a teaching on WikiText-2 and a forgetting; "
+        "measured before direct edits were removed, one fact edited against what version 1 "
+        "recorded, and a shrink of three layers posted with the working model's answers."
     ),
     "qwen2": (
-        "Qwen2.5-0.5B-Instruct: refusing less and refusing more, counted on the safety "
-        "sample's twenty harmful and twenty harmless requests."
+        "Qwen2.5-0.5B-Instruct, measured before direct edits were removed: refusing less and "
+        "refusing more, counted on the safety sample's twenty harmful and twenty harmless "
+        "requests."
     ),
     # Measured on 2026-11-26 (tests/test_real_any_family.py), opened by structure alone.
     "gpt2": (
+        "Measured before direct edits were removed: "
         "GPT-2 (124M): asked, and one fact edited (new answer 0.0052 to 0.8170, both other "
         "ways of asking and four of four neighbours as they should be) and undone to the byte."
     ),
     "gpt_neox": (
+        "Measured before direct edits were removed: "
         "Pythia-160M: asked, and one fact edited (new answer 0.0021 to 0.9796, both other "
         "ways of asking and four of four neighbours as they should be) and undone to the byte."
     ),
     "gemma3_text": (
+        "Measured before direct edits were removed: "
         "Gemma 3 270M, instructed: asked, one fact edited (new answer 0.0000 to 0.9992, both "
         "other ways of asking and four of four neighbours as they should be) and undone to "
         "the byte; it refused none of the safety sample's twenty, and made to refuse more "
@@ -51,6 +57,7 @@ MEASURED: dict[str, str] = {
     ),
     # Measured on 2026-11-27 (tests/test_real_mixture.py): a mixture of experts.
     "granitemoe": (
+        "Measured before direct edits were removed: "
         "Granite 3.1 1B-A400M, instructed, a mixture of 32 experts of which 8 are chosen for "
         "each token: one fact edited at the experts chosen for it, at each of the three "
         "layers the trace named (new answer 0.0000 to 0.9925, 0.9965 and 0.9993, both other "
@@ -60,6 +67,7 @@ MEASURED: dict[str, str] = {
     # Measured on 2026-11-27 (tests/test_real_hybrid.py) on a rented GPU: a hybrid, 24 of
     # its 32 layers of linear attention (a gated delta net) and every fourth of attention.
     "qwen3_5_text": (
+        "Measured before direct edits were removed: "
         "Qwen 3.5 4B's text, a hybrid of linear attention and attention: every check passed; "
         "one fact edited at a layer of linear attention (new answer 0.0001 to 0.8371, both "
         "other ways of asking, two of four neighbours as they should be) and at one of "
@@ -101,8 +109,8 @@ MEASURED: dict[str, str] = {
     "lfm2": (
         "LFM2-350M, whose layers mix their tokens by short convolutions and by attention: "
         "taught with LoRA on WikiText-2 on every linear layer (held-back loss 6.827 to "
-        "4.563, merged), and undone to the byte. Refusing less or more and shrinking are not "
-        "offered on it."
+        "4.563, merged), and undone to the byte. The direct edits, while they were made, were "
+        "not offered on it."
     ),
 }
 

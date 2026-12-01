@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { api, internal } from "../convex/_generated/api";
 import { written } from "../convex/canonical";
-import { aChange, aDraft, aModel, aPlan, MEASURES, REVISION, yes } from "./visit";
+import { aChange, aDraft, aModel, aPlan, askKeep, MEASURES, REVISION, yes } from "./visit";
 import { asPerson, asServer, asStranger, world } from "./world";
 
 async function begun() {
@@ -69,7 +69,7 @@ describe("the window's list of models", () => {
     });
 
     // They keep it anyway: asked and answered in one go, in the window.
-    const keep = await ada.mutation(api.requests.askKeep, { model });
+    const keep = await askKeep(ada, model);
     expect(await stands()).toEqual({ is: "asked", needsYou: true, action: "keep", findings: 1 });
     expect((await yes(ada, keep)).approved).toBe(true);
     expect(await stands()).toEqual({ is: "kept", needsYou: false, changes: 1, passing: null });

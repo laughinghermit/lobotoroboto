@@ -15,8 +15,8 @@ import type { Door } from "./window.ts";
 import {
   aChrome,
   aToken,
+  barAndHead,
   call,
-  firstAndLast,
   gotThroughTheDoor,
   labelsHold,
   letAgentIn,
@@ -55,16 +55,17 @@ let otherDoor: Door | undefined;
 try {
   say("A made-up person signs in, in a real Chrome, and meets the first steps");
   await signedIn(page);
-  const start = page.locator("section.matter.start");
+  const start = page.locator("ol.todo");
   await start.waitFor();
   must(
-    (await start
+    (await page
+      .locator("main header.head")
       .getByText("Your agent changes the model. LobotoRoboto proves the change is safe.")
       .count()) === 1,
     "it says the north in one line: the person's own agent does the work",
   );
   must(
-    (await start.locator("ol.todo > li").count()) === 3,
+    (await start.locator(":scope > li").count()) === 3,
     "it gives three things to do, and no more",
   );
   must(
@@ -73,7 +74,7 @@ try {
     ) && (await page.getByText(/LOBOTOROBOTO_KEY|lbt_/).count()) === 0,
     "the line that adds LobotoRoboto stands there, and no code is in it or anywhere",
   );
-  await firstAndLast(page);
+  await barAndHead(page);
   await onlyButtons(page, "the first steps", []);
 
   say("The agent signs in through the browser: one press of 'Allow' in the window");
@@ -124,7 +125,7 @@ try {
   say("The person sees it");
   await seesTheModel(page);
   must(
-    (await page.locator("nav.side a.model").count()) === 1,
+    (await page.locator(".list a.model").count()) === 1,
     "the model is in the window's list of the person's models",
   );
   const fold = page.getByRole("button", { name: "Asked the model 1 thing", exact: true });
@@ -146,10 +147,12 @@ try {
   );
   const noCase = await call(door, "case", { model: MODEL });
   must(noCase.case === null, "no case was opened: the agent only asked the model something");
-  await firstAndLast(page);
+  await barAndHead(page);
   must(
-    (await page.locator(".pane").count()) === 2 && (await page.locator("aside").count()) === 0,
-    "in a laptop's window there are two panes, the models and the page, and no third beside them",
+    (await page.locator(".list a.model").count()) === 1 &&
+      (await page.locator("main section.panel").count()) === 1 &&
+      (await page.locator("aside").count()) === 0,
+    "one page: the list of models, and the picked model's history beneath it, with nothing beside it while no GPU runs",
   );
   must(
     (await page.getByRole("link", { name: /history as a file/i }).count()) === 0 &&
@@ -169,10 +172,7 @@ try {
     ((await call(otherDoor, "models", {})).models ?? []).length === 0,
     "another person's agent sees none of it",
   );
-  must(
-    (await other.page.locator("nav.side a.model").count()) === 0,
-    "and neither does their window",
-  );
+  must((await other.page.locator(".list a.model").count()) === 0, "and neither does their window");
 
   await door.close();
   await otherDoor.close();

@@ -1,77 +1,45 @@
-"use client";
+// What every page of the window is made of, under the bar: one column that begins at the
+// page's left gutter, its one heading at its head and everything under it at the same edge.
+// The page scrolls as one; nothing inside it scrolls by itself.
 
-// What every page of the window is made of. A page is one column that begins at the
-// top: its name at its head, and everything under it at the
-// same edge. It moves as one, and nothing inside it scrolls by itself.
-//
-// A page has an address of its own, so the browser's own way back works. Where a page is
-// one level in, the way back at its head names where it leads.
-
-import Link from "next/link";
 import type { ReactNode } from "react";
-import { Chevron } from "@/components/icons";
 import * as L from "@/components/looks";
 
 /**
- * A page of the window: its head, and its parts under it. One that is only read is as
- * wide as its lines, so that it stands in the middle.
+ * A page of the window: its head, and its parts under it. A page of words (`reads`) is held
+ * to the reading measure.
  */
-export function Page({
-  children,
-  reads,
-}: {
-  children: ReactNode;
-  /** A page of words: held to a reading measure, centred, or begun at the edge ("in"). */
-  reads?: boolean | "in";
-}) {
-  return (
-    <div className={reads === "in" ? L.pageReadsIn : reads ? L.pageReads : L.page}>{children}</div>
-  );
+export function Page({ children, reads }: { children: ReactNode; reads?: boolean }) {
+  return <div className={reads ? L.pageReads : L.page}>{children}</div>;
 }
 
-/** The head of a page: where you are, and at most one thing to press. */
+/** The head of a page: its one heading, and what is said under it or at its far end. */
 export function Head({
   title,
   whole,
-  back,
-  action,
+  mono,
+  aside,
   children,
 }: {
   title: string;
   /** The name in full, where the title is its short form. */
   whole?: string;
-  /** The way back, one level out: where it leads, and what that place is called. */
-  back?: { href: string; name: string };
-  /** The page's own button, at the far end of its name. */
-  action?: ReactNode;
-  /** What is said under the name. */
+  /** Whether the title is a name a machine reads (a model's): then it is set in the mono. */
+  mono?: boolean;
+  /** What stands at the far end of the heading's line: a model's counts. */
+  aside?: ReactNode;
+  /** What is said under the heading. */
   children?: ReactNode;
 }) {
   return (
     <header className={L.head}>
-      {back ? (
-        <Link href={back.href} className={L.wayBack} aria-label={`Back to ${back.name}`}>
-          <Chevron className={L.wayBackMark} />
-          {back.name}
-        </Link>
-      ) : null}
       <div className={L.headLine}>
-        <h1 className={L.headTitle} title={whole}>
+        <h1 className={mono ? L.headTitleMono : L.headTitle} title={whole}>
           {title}
         </h1>
-        {action}
+        {aside}
       </div>
       {children}
     </header>
-  );
-}
-
-/** A moment in which nothing is known yet: the name, and nothing to do. */
-export function Waiting() {
-  return (
-    <main className={L.loneWhole} aria-busy="true">
-      <title>LobotoRoboto</title>
-      <div className={L.word}>LobotoRoboto</div>
-    </main>
   );
 }

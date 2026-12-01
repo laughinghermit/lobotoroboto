@@ -36,12 +36,11 @@ Fine-tuning (teaching, forgetting) is offered on every model that opens. Its che
 for every model: the loss on rows of the person's own data held back from training, before and
 after, and the exact way back. A language model's facts are asked again as well.
 
-Refusing less or more, and shrinking to one use, change a model directly. They rest on the
-engine's checks of its structure: the layers chain, silencing a layer's writers leaves the
-stream, attention and MLP are told apart, experts route as they should, and later tokens
-change nothing earlier. Where those checks pass, they are offered; where one fails, they are
-refused in a sentence that says the model can still be fine-tuned. The clone says this of
-every model; which of the direct changes a model takes is found when one is asked.
+Refusing less or more, and shrinking to one use, were direct edits of a model's tensors
+until 2026-11-30, and rested on the engine's checks of its structure. They are no longer
+made: how readily a model refuses is taught from a data set, like any teaching, and a
+specialist is taught for its use. Where the table says why a model was "fine-tuned only", it
+tells why those direct edits were refused for it then.
 
 ## How it was decided, without fetching any weights
 
@@ -51,13 +50,12 @@ every model; which of the direct changes a model takes is found when one is aske
 2. The model's own configuration, shrunk to a tiny size, was built with random weights by
    the standard library. No code from any model's repository was run on this computer.
 3. The engine opened that build, found where LoRA attaches, and ran the checks the direct
-   changes rest on.
+   edits rested on while they were made.
 
 Where the look refused the model before any build (gated), the kind was built from the
 library's default configuration instead, to show what the kind itself does. Those rows are
 marked "kind". A model that only its own code opens was not built here, since that would run
-its code on this computer: it is judged from its configuration, and which kinds of change it
-takes is found when one is asked. A tiny build shows what the engine reads in a model's
+its code on this computer: it is judged from its configuration. A tiny build shows what the engine reads in a model's
 structure. Whether a change works well on the real weights is in `measured.md`.
 
 "Measured" says whether a change was run on a real model: on this one, on another of its
@@ -67,51 +65,51 @@ back.
 
 | Model | Kind | License | Result | Measured |
 |---|---|---|---|---|
-| Qwen/Qwen3-0.6B, Qwen3-4B, Qwen3-8B | plain | Apache-2.0 | opens: fine-tuning, refusing less or more, shrinking | Qwen3-4B, and Qwen3-0.6B's fp8 copy |
-| Qwen/Qwen2.5-7B-Instruct | plain | Apache-2.0 | opens: fine-tuning, refusing less or more, shrinking | its family, on Qwen2.5-0.5B |
-| HuggingFaceTB/SmolLM3-3B | plain | Apache-2.0 | opens: fine-tuning, refusing less or more, shrinking | not yet |
-| mistralai/Mistral-7B-v0.1 | plain | Apache-2.0 | opens: fine-tuning, refusing less or more, shrinking | not yet |
-| openbmb/MiniCPM5-2B | plain | Apache-2.0 | opens: fine-tuning, refusing less or more, shrinking | its family (llama), on SmolLM2-360M |
-| meta-llama/Llama-3.2-1B, Llama-3.1-8B | plain, gated | Llama | opens in the person's own account once they are granted access: fine-tuning, refusing less or more, shrinking (kind) | its family, on SmolLM2-360M |
-| google/gemma-3-1b-it | plain, gated | Gemma | opens in the person's own account once they are granted access: fine-tuning, refusing less or more, shrinking (kind) | its family, on Gemma 3 270M |
-| microsoft/Phi-4-mini-instruct | plain | MIT | opens: fine-tuning, refusing less or more, shrinking. Its configuration names code of its own, which is not run: the library's own class for its kind (phi3) opens it | this model |
-| Nanbeige/Nanbeige4.2-3B | plain | Apache-2.0 | opens with its own code (the library has no class for its kind): fine-tuning; the direct changes are judged when one is asked | not yet, and not usable as it stands: on an L4 its own code opened it, but its plain answer, before any adapter, is not a number with the library's own attention, and its first step not with the plain one (eager) either, so nothing can be taught. Its code was written for transformers 4.42.4; the engine runs 5.24.1 (`measured.md`) |
-| IFM/K2-Horizon-7B | plain | Apache-2.0 | opens with its own code (the library has no class for its kind): fine-tuning; the direct changes are judged when one is asked | not yet |
-| swiss-ai/Apertus-v1.5-8B | reads images and sound, gated | Apache-2.0 | opens in the person's own account once they are granted access, its language model alone: fine-tuning, refusing less or more, shrinking (kind). Its weights are read where its index names them | not yet |
-| Qwen/Qwen3-30B-A3B | mixture | Apache-2.0 | opens: fine-tuning, refusing less or more, shrinking | not yet |
-| zai-org/GLM-4.7-Flash, GLM-4.5-Air | mixture | MIT | opens: fine-tuning, refusing less or more, shrinking | not yet |
-| JetBrains/Mellum2.1-12B-A2.5B-Instruct | mixture | Apache-2.0 | opens: fine-tuning, refusing less or more, shrinking | not yet |
-| allenai/OLMoE-1B-7B-0125-Instruct | mixture | Apache-2.0 | opens: fine-tuning, refusing less or more, shrinking | not yet |
-| ibm-granite/granite-3.1-1b-a400m-instruct | mixture | Apache-2.0 | opens: fine-tuning, refusing less or more, shrinking. Its answer is divided by a scale, so only reading its layers through the output table is refused | this model |
+| Qwen/Qwen3-0.6B, Qwen3-4B, Qwen3-8B | plain | Apache-2.0 | opens: fine-tuning | Qwen3-4B, and Qwen3-0.6B's fp8 copy |
+| Qwen/Qwen2.5-7B-Instruct | plain | Apache-2.0 | opens: fine-tuning | its family, on Qwen2.5-0.5B |
+| HuggingFaceTB/SmolLM3-3B | plain | Apache-2.0 | opens: fine-tuning | not yet |
+| mistralai/Mistral-7B-v0.1 | plain | Apache-2.0 | opens: fine-tuning | not yet |
+| openbmb/MiniCPM5-2B | plain | Apache-2.0 | opens: fine-tuning | its family (llama), on SmolLM2-360M |
+| meta-llama/Llama-3.2-1B, Llama-3.1-8B | plain, gated | Llama | opens in the person's own account once they are granted access: fine-tuning (kind) | its family, on SmolLM2-360M |
+| google/gemma-3-1b-it | plain, gated | Gemma | opens in the person's own account once they are granted access: fine-tuning (kind) | its family, on Gemma 3 270M |
+| microsoft/Phi-4-mini-instruct | plain | MIT | opens: fine-tuning. Its configuration names code of its own, which is not run: the library's own class for its kind (phi3) opens it | this model |
+| Nanbeige/Nanbeige4.2-3B | plain | Apache-2.0 | opens with its own code (the library has no class for its kind): fine-tuning | not yet, and not usable as it stands: on an L4 its own code opened it, but its plain answer, before any adapter, is not a number with the library's own attention, and its first step not with the plain one (eager) either, so nothing can be taught. Its code was written for transformers 4.42.4; the engine runs 5.24.1 (`measured.md`) |
+| IFM/K2-Horizon-7B | plain | Apache-2.0 | opens with its own code (the library has no class for its kind): fine-tuning | not yet |
+| swiss-ai/Apertus-v1.5-8B | reads images and sound, gated | Apache-2.0 | opens in the person's own account once they are granted access, its language model alone: fine-tuning (kind). Its weights are read where its index names them | not yet |
+| Qwen/Qwen3-30B-A3B | mixture | Apache-2.0 | opens: fine-tuning | not yet |
+| zai-org/GLM-4.7-Flash, GLM-4.5-Air | mixture | MIT | opens: fine-tuning | not yet |
+| JetBrains/Mellum2.1-12B-A2.5B-Instruct | mixture | Apache-2.0 | opens: fine-tuning | not yet |
+| allenai/OLMoE-1B-7B-0125-Instruct | mixture | Apache-2.0 | opens: fine-tuning | not yet |
+| ibm-granite/granite-3.1-1b-a400m-instruct | mixture | Apache-2.0 | opens: fine-tuning. Its answer is divided by a scale, so only reading its layers through the output table is refused | this model |
 | openai/gpt-oss-20b | mixture | Apache-2.0 | opens: fine-tuning only. Its experts are stored in mxfp4, which a change cannot be stored back into; LoRA sits on its attention, which is stored in bf16, and is merged there, every packed byte posted as it came | not yet: in f32 it needs about 84 GB of a GPU |
-| unsloth/gpt-oss-20b-BF16 (a copy of it in bf16) | mixture | Apache-2.0 | opens: fine-tuning, refusing less or more, shrinking | not yet |
-| deepseek-ai/DeepSeek-V3.2 | mixture | MIT | opens: fine-tuning, refusing less or more, shrinking. Stored as fp8, a block of 128 by 128 to each scale; each change is stored back in fp8 | not yet |
+| unsloth/gpt-oss-20b-BF16 (a copy of it in bf16) | mixture | Apache-2.0 | opens: fine-tuning | not yet |
+| deepseek-ai/DeepSeek-V3.2 | mixture | MIT | opens: fine-tuning. Stored as fp8, a block of 128 by 128 to each scale; each change is stored back in fp8 | not yet |
 | deepseek-ai/DeepSeek-V4-Flash | mixture | MIT | opens: fine-tuning only. Its experts are packed four bits to a byte inside fp8; they are left as they are, and LoRA sits on its other weights, each change stored back in fp8 | not yet |
-| ai-sage/GigaChat4-37B-A4B | mixture | other | opens with its own code (the library has no class for its kind): fine-tuning; stored as fp8; the direct changes are judged when one is asked | not yet |
+| ai-sage/GigaChat4-37B-A4B | mixture | other | opens with its own code (the library has no class for its kind): fine-tuning; stored as fp8 | not yet |
 | LiquidAI/LFM2.5-24B-A2B | mixture with convolutions | other | opens: fine-tuning only. Not a transformer throughout (convolutions) | not yet |
-| Qwen/Qwen3-Coder-Next | hybrid, mixture | Apache-2.0 | opens: fine-tuning, refusing less or more, shrinking | not yet |
-| inclusionAI/Ling-3.1-flash | hybrid, mixture | MIT | opens with its own code: the library knows its kind (bailing_hybrid) but not the class its configuration names. Fine-tuning; stored as fp8; the direct changes are judged when one is asked | not yet |
+| Qwen/Qwen3-Coder-Next | hybrid, mixture | Apache-2.0 | opens: fine-tuning | not yet |
+| inclusionAI/Ling-3.1-flash | hybrid, mixture | MIT | opens with its own code: the library knows its kind (bailing_hybrid) but not the class its configuration names. Fine-tuning; stored as fp8 | not yet |
 | nvidia/NVIDIA-Nemotron-3-Nano-30B-A3B-BF16 | hybrid with state-space layers | other | opens: fine-tuning only. Not a transformer throughout | not yet |
 | LiquidAI/LFM3-1.7B | hybrid with convolutions | other | opens: fine-tuning only. Not a transformer throughout | not yet |
-| Qwen/Qwen3.5-9B, Qwen3.8-27B | hybrid, reads images | Apache-2.0 | opens its language model alone: fine-tuning, refusing less or more, shrinking | its family, on Qwen 3.5 0.8B and 4B |
-| Qwen/Qwen3.5-35B-A3B | hybrid, mixture, reads images | Apache-2.0 | opens its language model alone: fine-tuning, refusing less or more, shrinking | not yet |
+| Qwen/Qwen3.5-9B, Qwen3.8-27B | hybrid, reads images | Apache-2.0 | opens its language model alone: fine-tuning | its family, on Qwen 3.5 0.8B and 4B |
+| Qwen/Qwen3.5-35B-A3B | hybrid, mixture, reads images | Apache-2.0 | opens its language model alone: fine-tuning | not yet |
 | Qwen/Qwen3.8-Flash-Next | hybrid, reads images | other | opens its language model alone: fine-tuning only (its hybrid is not read, and it has four streams). LoRA sits on every linear layer, and a merge changes about 724 tensors, under the 1,024 one change may stage | not yet |
 | moonshotai/Kimi-K2.5 | mixture, reads images | other | opens its language model alone (the library reads its kind, kimi_k2, as DeepSeek-V3's, so none of its own code is needed): fine-tuning only. Its experts are packed in four bits (compressed-tensors), left as they are; LoRA sits on its attention and dense layers, stored in bf16 | not yet |
 | thinkingmachines/Inkling-2-Mini | looped mixture, reads images | Apache-2.0 | refused: stored as NVIDIA modelopt's NVFP4 (with MXFP8), and no official reader opens it: the standard library at its newest version (the pinned 5.24.1) knows its kind but refuses an NVFP4 checkpoint that is already packed, and NVIDIA's `nvidia-modelopt` (0.48.0) restores only a model it saved itself. Nor does transformers' main branch, nor its open pull request for ModelOpt checkpoints (checked 2026-11-29). It names no code of its own, and the refusal says which library would open it. Unpacked it would not fit one 48 GB GPU either | |
-| google/gemma-4-26B-A4B-it | mixture, reads images | Apache-2.0 | opens its language model alone: fine-tuning only. Each layer has a dense MLP and experts side by side, which the direct changes do not read | not yet |
-| google/gemma-4-31B-it | plain, reads images | Apache-2.0 | opens its language model alone: fine-tuning only. Each layer multiplies the whole stream by a stored scale, so the checks the direct changes rest on fail | not yet |
-| google/gemma-3-4b-it | reads images, gated | Gemma | opens in the person's own account once they are granted access, its language model alone: fine-tuning, refusing less or more, shrinking (kind) | its family, on Gemma 3 270M |
-| Qwen/Qwen3-VL-8B-Instruct | reads images | Apache-2.0 | opens its language model alone, under the whole model's output table: fine-tuning, refusing less or more, shrinking | its family, on Qwen3-VL-2B |
-| Qwen/Qwen2.5-VL-7B-Instruct | reads images | Apache-2.0 | opens its language model alone, under the whole model's output table: fine-tuning, refusing less or more, shrinking | this model (teaching) |
+| google/gemma-4-26B-A4B-it | mixture, reads images | Apache-2.0 | opens its language model alone: fine-tuning only. Each layer has a dense MLP and experts side by side, which the direct edits did not read | not yet |
+| google/gemma-4-31B-it | plain, reads images | Apache-2.0 | opens its language model alone: fine-tuning only. Each layer multiplies the whole stream by a stored scale, so the checks the direct edits rested on failed | not yet |
+| google/gemma-3-4b-it | reads images, gated | Gemma | opens in the person's own account once they are granted access, its language model alone: fine-tuning (kind) | its family, on Gemma 3 270M |
+| Qwen/Qwen3-VL-8B-Instruct | reads images | Apache-2.0 | opens its language model alone, under the whole model's output table: fine-tuning | its family, on Qwen3-VL-2B |
+| Qwen/Qwen2.5-VL-7B-Instruct | reads images | Apache-2.0 | opens its language model alone, under the whole model's output table: fine-tuning | this model (teaching) |
 | MiniMaxAI/MiniMax-M3 | mixture, reads images | other | opens whole, by the library's own class for it, since the library cannot read its language model alone: fine-tuning only, on text. LoRA sits on the linear layers text reaches, and every other tensor is posted byte for byte | not yet |
 | LiquidAI/LFM3-VL-2B | reads images | other | opens its language model alone: fine-tuning only. Not a transformer throughout (convolutions) | not yet |
 | zai-org/GLM-5.3-Flash | mixture, reads images | MIT | opens its language model alone, stored as fp8: fine-tuning only (a hybrid of linear attention). Each change is stored back in fp8 | not yet |
 
 ## Totals
 
-Of these 44 models, 43 open: every one of them for fine-tuning. 27 take the direct changes
-too, 12 are fine-tuned only, and for the 4 that only their own code opens, which of the direct
-changes they take is found when one is asked. One of those 4, Nanbeige4.2-3B, opens but was
+Of these 44 models, 43 open: every one of them for fine-tuning. While the direct edits were
+made, 27 took them too, 12 were fine-tuned only, and for the 4 that only their own code
+opens, which they took was to be found when one was asked. One of those 4, Nanbeige4.2-3B, opens but was
 found on a real GPU to answer in no numbers on the engine's version of the library, so it
 cannot be taught as it stands. Each model is counted once, by its main kind:
 
@@ -227,7 +225,7 @@ Diffusion 1, SDXL, SD3, FLUX, Sana and PixArt-Sigma. A gated model was judged by
 | Alpha-VLLM/Lumina-Image-2.0 | Lumina 2: a transformer, flow matching, Gemma 2 | Apache-2.0 | opens; its training is refused when it is looked at: its pipeline turns its transformer's answer round before its scheduler reads it (read in diffusers' code) | |
 | HiDream-ai/HiDream-I1-Full | HiDream: a transformer, four text encoders | MIT | opens; its training is refused when it is looked at: its pipeline turns its transformer's answer round (read in diffusers' code) | |
 | Tencent-Hunyuan/HunyuanDiT-v1.1-Diffusers-Distilled | HunyuanDiT: a transformer of betas, two text encoders | other | opens; its training is refused when it is looked at: its pipeline does not take the step of the noise from its caller (`timesteps`) | |
-| Kwai-Kolors/Kolors-diffusers | Kolors: a UNet, ChatGLM | Apache-2.0 | refused: diffusers' own Kolors pipeline needs the sentencepiece library, which the engine does not carry | |
+| Kwai-Kolors/Kolors-diffusers | Kolors: a UNet, ChatGLM | Apache-2.0 | was refused: diffusers' own Kolors pipeline needs the sentencepiece library, which the engine carries since 2026-12-01; not opened since | |
 | OpenMOSS-Team/MOSS-Image-Base | its own code for its transformer and scheduler | Apache-2.0 | refused when it is opened: its pipeline (MOSSImagePipeline) is not one of diffusers' own, and its index names no file of its own code for it | |
 | MiniMaxAI/MiniMax-H3-Image | its classes are not diffusers' 0.43.0; its index names no scheduler and takes its text encoder from another repository | other | refused: not built as a model that is trained (no scheduler, no text encoder of its own) | |
 | unsloth/Qwen-Image-2.1-FP8 | single files of weights, fp8 and int8 | other | refused: weights with no configuration beside them, as a single file is | |

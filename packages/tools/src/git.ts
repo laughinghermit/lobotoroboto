@@ -85,10 +85,8 @@ export function verbOf(kind: CommitKind, forgot = false): "update" | "delete" | 
   return "update";
 }
 
-/** A commit's hash as git shows it: its first seven letters. Nothing for one without. */
-export function shortHash(hash: string | null | undefined): string | null {
-  return typeof hash === "string" && hash.length >= 7 ? hash.slice(0, 7) : null;
-}
+// A commit's hash as git shows it short: the records' own helper, read here by its users.
+export { shortHash } from "@lobotoroboto/convex/shown";
 
 /**
  * The words the product used before it spoke git, which nothing a person or an agent reads

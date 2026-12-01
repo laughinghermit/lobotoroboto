@@ -8,7 +8,7 @@ for the rules for whoever changes the code, [`AGENTS.md`](../AGENTS.md).
 LobotoRoboto is auditable fine-tuning with LoRA for open models of every kind, done by the
 person's own AI agent (Claude Code first), and kept as a git for the model's weights. Every
 change is a teaching from a data set on the Hugging Face Hub, by a recipe, tested in plain
-words before and after. It is one remote MCP server, which serves its tools and its five skills (Agent Skills
+words before and after. It is one remote MCP server, which serves its tools and its four skills (Agent Skills
 files, the same ones that sit in [`skills/`](../skills)): adding it is the whole setup. The
 agent is the doctor: it looks at a model, decides what to change, writes the tests for that
 change and asks. LobotoRoboto has no doctor of its own. What LobotoRoboto adds is what an
@@ -298,19 +298,30 @@ from the Hub by name, never as a file sent to LobotoRoboto.
 
 ## 7. The window
 
-The window only shows; the agent does. It is a read-only terminal in a desktop browser: one
-face of one letter width, one flat surface, a first line (names) and a status line on every
-screen, and two panes: the person's models, and one page at a time (a model's history, or
-Settings). Nothing opens on top: no pop-up, nothing dims it, no third pane. Small details open
-in place. Nothing is designed for a phone.
+The window only shows; the agent does. It is a premium, minimal single-page app in a desktop
+browser (the owner's word, 2026-12-01: "LobotoRoboto should look more like a SPA minimalist ui
+thats premium, use logo+name when possible", "3 tabs at most", "add Home but basically Home can
+be the logo+name"; they chose a full redesign over the earlier terminal look). One white
+surface in the logo's navy ink, fine rules and much room, and one bar across the top of every
+screen: the logo and the name together at its left, which is Home, then at most three tabs
+(Models, Guide, Settings, fewer where the person cannot use them yet), and the person's name
+at its right. Moving between pages never reloads the page and never redraws the bar. Nothing
+opens on top: no pop-up, nothing dims it, no side pane and no panes to resize. Small details
+open in place. Nothing is designed for a phone.
 
-- **One transcript.** A model's page is its history, read like a chat transcript on the UI
-  SDK's timeline, oldest first, opening at the newest where what waits for the person stands.
-  Each thing asked or done is one line with a mark, "You" or "Agent" before it; more is folded
-  under it; only what stands now is told in full. A change reads as a diff, with a gauge of how
-  it was done and which layers it touched. While a GPU works, the status line says where, at
-  what price, and under a yes with a cap the cap and what was spent. A question waits as words
-  ("Answer it in your agent."), with no buttons.
+- **Home** is what needs the person now: what waits for their answer, told in full and ending
+  "Answer it in your agent.", and the latest change across their models, with its hash, how
+  its tests went and one answer before and after. A person with no model reads there how to
+  connect their agent.
+- **Models** lists the person's models and branches, each with where it stands, grouped by
+  whose repository they come from; the one picked opens its history beneath, on the same page.
+- **One transcript.** A model's history is read like a chat transcript on the UI SDK's
+  timeline, oldest first, opening where what waits for the person stands. Each thing asked or
+  done is one line, "You" or "Agent" before it; more is folded under it; only what stands now
+  is told in full. Each commit is a small rounded square drawn from the logo's face. A change
+  reads as a diff, with a gauge of how it was done and which layers it touched. While a GPU
+  works, the model's page says where, at what price, and under a yes with a cap the cap and
+  what was spent. A question waits as words ("Answer it in your agent."), with no buttons.
 - **Why so little can be pressed.** Anything the agent can do is done there, so a second way in
   the window would say a thing twice. A button exists only for what is the person's alone in
   the window: signing in and out, agreeing to the rules of use, letting an agent in and
@@ -323,13 +334,18 @@ in place. Nothing is designed for a phone.
   change to the design.
 - **Made of the UI SDK's parts.** Whatever is pressed, typed into, opened or moved through is
   one of its parts; nothing it brings is made by hand.
-- **One unit sizes everything**: a hundredth of the window's width, bounded by the browser's
-  size and twice it, so the same screen fills a small laptop and a wide monitor. The measures
-  stand at the top of `apps/web/app/globals.css` and are held by `apps/web/lib/look.test.ts`.
+- **Two faces and one unit.** Geist Sans for every word; Geist Mono only for what a machine
+  names or compares (a model's name, a hash, a data set's name, a diff, a measure before and
+  after, a code to type). One unit sizes everything: a hundredth of the window's width,
+  bounded by the browser's size and twice it, so the same screen fills a small laptop and a
+  wide monitor. Motion is quiet and answers what the person did, and stops under
+  `prefers-reduced-motion`. The measures stand at the top of `apps/web/app/globals.css` and
+  are held by `apps/web/lib/look.test.ts`.
 - **Each colour means one thing**: blue is the person's to press or waits for them, green is
-  done as it should be, amber is what a check found, red cannot be taken back.
+  done as it should be, amber is what a check found, red cannot be taken back. Moving around
+  the window answers nothing: the tabs and the list of models are ink.
 - **The proof, at a glance** (the owner's north, 2026-11-30: change control for AI models).
-  Each commit stands on the history's thread as a node with its short hash, and one line of
+  Each commit stands on the history's thread as a small rounded square with its short hash, and one line of
   marks beside it: its tests, the yes, what it spent, whether it can be reverted. A model's
   counts (tests that pass, that changed, its commits) are said once, at the head of its page;
   the list of models carries a mark, and words only where the person is waited for. The list
@@ -351,7 +367,7 @@ pictures); speech to text; text to speech; image generation; image editing; vide
 time-series forecasting; a robot's policy; and anything else LoRA can fine-tune, by a recipe
 the agent writes. Every training runs by a recipe: a small Python module with `open(model)`
 and `loss(opened, batch, seed)`, and any of `trainable`, `targets`, `rows`, `split`, `batch`, `measure`, `show`,
-`step`, `describe`, `alpha` it needs (`engine/src/lobotoroboto_engine/recipe.py`). The engine
+`step`, `describe`, `alpha`, `peft` (how an adapter kept beside the model is written in PEFT's layout) it needs (`engine/src/lobotoroboto_engine/recipe.py`). The engine
 knows no kind of model there: it maps the module the recipe trains to the tensors of the
 model's files, lays the history over it, attaches LoRA (every linear layer, as PEFT's
 "all-linear", unless the recipe names them), trains, measures the rows held back before and
@@ -662,10 +678,14 @@ plan for those.
 - Not built: Stripe. Kinds other than those the shipped examples cover (section 8) run by a
   recipe the agent writes, in the person's own GPU job; none has been measured on a real
   model here yet.
-- Of the shipped examples, language, image generation, speech to text and video have run on
-  real models on a GPU (`measured.md`); the others (vision-language, embeddings and search
-  ranking, classifiers, text to speech, image editing, time-series forecasting, a robot's
-  policy) are held by tests on tiny models only. The newer ones each say in a sentence what
+- Of the shipped examples, language, vision-language, classifiers (of a text), speech to
+  text, text to speech, image generation, image editing, video and time-series forecasting
+  have each run on one real model on a GPU (`measured.md`), once and briefly; embeddings and
+  search ranking, a robot's policy, and a classifier of each word, of pictures or a reranker
+  are held by tests on tiny models only. A forecaster leaves out a stretch of a series that
+  holds a missing number and says how many it left out, or that every one holds one. On a
+  model stored in bf16, merging rounds the change to bf16 and the check measures what is
+  kept: on SmolVLM it lost 7% of what the adapter gained. The newer ones each say in a sentence what
   they do not train: text to speech trains a model whose own forward takes `labels` its feature
   extractor makes from a clip (SpeechT5's way), and sounds a spectrogram only roughly where no
   vocoder is in the model's folder; a forecaster that needs each step's calendar (the Informer

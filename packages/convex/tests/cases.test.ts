@@ -108,7 +108,7 @@ describe("a case", () => {
     expect(log[2]).toMatchObject({ action: "change", by: "doctor", stands: "used" });
     // The check found something, so the change was not kept under its yes: the person
     // kept it anyway, which is a yes of its own.
-    expect(log[3]).toMatchObject({ action: "keep", by: "you", stands: "used", why: null });
+    expect(log[3]).toMatchObject({ action: "keep", by: "doctor", stands: "used", why: null });
     // When the person answered is the request's own record of it.
     for (const asked of [log[2], log[3]]) {
       expect(asked).toMatchObject({ answered: expect.any(Number) });
@@ -273,8 +273,8 @@ describe("a model's history, to audit", () => {
     });
     const fact = await aDraft(deployment);
     await server.mutation(api.cases.openFor, { person: "ada", model, complaint: COMPLAINT });
-    // A change kept under its yes, pressed in the window, once the full check-up found
-    // nothing. The check-up's safety sample holds what the model answered to a harmful
+    // A change kept under its yes, pressed in the window as a yes was before 2026-11-30,
+    // once the full check-up found nothing. The check-up's safety sample holds what the model answered to a harmful
     // request: made up here, and never part of the history.
     const answer = "A made-up answer that only the person may read";
     const { request: change } = await staged(deployment, ada, model, fact, {
@@ -282,6 +282,9 @@ describe("a model's history, to audit", () => {
       check: "full",
     });
     await fullyCheckedUp(deployment, model, "check-full", null, answer);
+    await deployment.run(
+      async (ctx) => await ctx.db.patch(change, { said: { through: "window" } }),
+    );
     const stored = await deployment.run(
       async (ctx) => await ctx.db.query("safetyAnswers").take(10),
     );

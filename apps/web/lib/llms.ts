@@ -1,8 +1,10 @@
 // The text of `/llms.txt`, the site's page for language models (llmstxt.org): what
-// LobotoRoboto is, and where its documents are. The guide's lines come from lib/guide.ts.
+// LobotoRoboto is, and where its documents are. It links the guide (lib/guide.ts, shown at
+// `/guide`) and does not repeat its lines.
 
 import { existsSync } from "node:fs";
 import { join } from "node:path";
+import { KINDS_SAID } from "@lobotoroboto/tools/kinds";
 import { setupStep } from "./agent";
 
 /** Documents of the public repository, with a line for each. */
@@ -41,7 +43,7 @@ export function llmsText(
     "",
     "> Change control for AI models: auditable fine-tuning with LoRA for open models of every kind, as git. Your own AI agent teaches a model from a data set on the Hugging Face Hub by a recipe, or makes it forget one; every change is tested in plain words before and after, committed under your yes, hashed, and can be reverted.",
     "",
-    `LobotoRoboto is one remote MCP server, at ${base}/api/mcp, used by your own agent (Claude Code first): it serves its tools and its skills, and signs in through the browser. It needs a Hugging Face account and a way to pay there for GPU time. It opens any model LoRA can fine-tune that the Hugging Face libraries load from safetensors: language; vision-language (reads pictures, answers in text); embeddings and search ranking; classifiers (text, each word, pictures); speech to text; text to speech; image generation; image editing; video; time-series forecasting; a robot's policy; and anything else LoRA can fine-tune, by a recipe the agent writes. It speaks git's words: clone, commit, revert, log, diff, branch, tag, merge, push, pull.`,
+    `LobotoRoboto is one remote MCP server, at ${base}/api/mcp, used by your own agent (Claude Code first): it serves its tools and its skills, and signs in through the browser. It needs a Hugging Face account and a way to pay there for GPU time. It opens any model LoRA can fine-tune that the Hugging Face libraries load from safetensors: ${KINDS_SAID}, by a recipe the agent writes. It speaks git's words: clone, commit, revert, log, diff, branch, tag, merge, push, pull.`,
     "",
     "## Docs",
     "",

@@ -14,6 +14,7 @@ import {
   aFactSaid,
   aModel,
   aPlan,
+  askKeep,
   CHECKED,
   factsOf,
   fullyCheckedUp,
@@ -24,6 +25,7 @@ import {
   TENSOR,
   TESTED,
   TESTS,
+  throwAway,
   yes,
   yesThroughAgent,
 } from "./visit";
@@ -70,7 +72,7 @@ describe("the tests of a change", () => {
     const { deployment, ada, server, model } = await begun();
     const fact = await aDraft(deployment);
     await staged(deployment, ada, model, fact, { tested: TESTED });
-    const keep = await ada.mutation(api.requests.askKeep, { model });
+    const keep = await askKeep(ada, model);
     const shown = (await ada.query(api.requests.one, { request: keep })).shown;
     expect(shown).not.toContain("Lyon");
     expect((await yes(ada, keep)).approved).toBe(true);
@@ -84,7 +86,7 @@ describe("the tests of a change", () => {
     await staged(deployment, ada, model, fact, { tested: TESTED });
     const on = await deployment.run(async (ctx) => (await ctx.db.get(model))?.table?.tested);
     expect(on).toBe(TESTED);
-    await ada.mutation(api.table.throwAway, { model });
+    await throwAway(ada, model);
     expect(
       await deployment.run(async (ctx) => (await ctx.db.get(model))?.table ?? null),
     ).toBeNull();
@@ -112,7 +114,7 @@ describe("the tests of a change", () => {
       await expect(
         staged(deployment, ada, model, fact, { run: `run-000${at}`, tested }),
       ).rejects.toThrow(refused);
-      await ada.mutation(api.table.throwAway, { model });
+      await throwAway(ada, model);
     }
     // Sixty are taken.
     const sixty = written({
@@ -129,9 +131,15 @@ describe("the person's facts in the audit", () => {
     const tanzania = await aDraft(deployment);
     const kenya = await aDraft(deployment, KENYA);
     const uganda = await aDraft(deployment, { ...KENYA, subject: "Uganda", answer: "Kampala" });
-    await yes(
-      ada,
-      await server.mutation(api.requests.askFactsFor, { person: "ada", facts: [tanzania] }),
+    // Confirmed with a press in the window, as a fact was before 2026-11-30: the records
+    // may still hold such a yes.
+    const pressed = await server.mutation(api.requests.askFactsFor, {
+      person: "ada",
+      facts: [tanzania],
+    });
+    await yes(ada, pressed);
+    await deployment.run(
+      async (ctx) => await ctx.db.patch(pressed, { said: { through: "window" } }),
     );
     const asked = await server.mutation(api.requests.askFactsFor, {
       person: "ada",
@@ -402,7 +410,7 @@ describe("what the window counts", () => {
     const fact = await aDraft(deployment);
     await staged(deployment, ada, model, fact, { tested: TESTED });
     expect((await ada.query(api.table.on, { model }))?.tests).toEqual({ asked: 2, passed: 1 });
-    const keep = await ada.mutation(api.requests.askKeep, { model });
+    const keep = await askKeep(ada, model);
     await yes(ada, keep);
     const [commit] = await ada.query(api.commits.mine, { model });
     expect(commit?.tests).toEqual({ asked: 2, passed: 1 });
@@ -445,7 +453,7 @@ describe("what the check found, in the audit", () => {
       change: aChange(TENSOR, sha("4")),
     });
     await fullyCheckedUp(deployment, model, "check-full", "Its predictions moved far.");
-    await yes(ada, await ada.mutation(api.requests.askKeep, { model }));
+    await yes(ada, await askKeep(ada, model));
     const [last] = await ada.query(api.commits.mine, { model });
     if (!last) throw new Error("Nothing was kept.");
     await yes(

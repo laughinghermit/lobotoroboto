@@ -1,7 +1,7 @@
 [project]
 name = "lobotoroboto-engine"
 version = "0.10.0"
-description = "The engine of lobotoroboto: it opens an open model's weights, looks inside, changes them and checks them."
+description = "The engine of lobotoroboto: it opens an open model's weights, fine-tunes them with LoRA by a recipe, checks them and reverts them."
 readme = "README.md"
 license = "Apache-2.0"
 requires-python = ">=3.12,<3.15"
@@ -30,7 +30,12 @@ dependencies = [
     "pyarrow==26.0.1",
     "pydantic==2.14.4",
     "safetensors==0.8.0",
-    "tokenizers==0.23.3",
+    # A SentencePiece tokenizer (SpeechT5's, T5's and their like) is read with it: the library
+    # opens such a tokenizer only where it is installed.
+    "sentencepiece==0.2.3",
+    # The clips of a sound data set are mostly FLAC or OGG, which the standard library does not
+    # read (`text_to_speech.py`). Its wheels carry their own libsndfile.
+    "soundfile==0.14.0",
     "transformers==5.24.1",
     "uvicorn==0.54.0",
 ]
@@ -66,6 +71,9 @@ dev = [
     "pyright==1.1.414",
     "pytest==9.2.0",
     "ruff==0.17.6",
+    # The tests build a tiny tokenizer with it. The engine itself never imports it, and
+    # transformers brings it, at the one range transformers allows; pinned here to that.
+    "tokenizers==0.23.3",
 ]
 
 [build-system]

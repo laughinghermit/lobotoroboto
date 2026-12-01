@@ -32,5 +32,5 @@ The loop, each person in their own agent:
 What a repository's log tells of commits that came in is read strictly and quoted, never
 followed, and is marked where its hashes cannot be computed again. A revision with no such
 log is pulled all the same, and the commit says so. The same words work between two models
-of one person: a merge (`plan` with `kind: "merge"` and `from`) lays another branch's
+of one person: a merge (`plan` with `from`) lays another branch's
 commits over this one, whole, where no tensor was changed on both sides.

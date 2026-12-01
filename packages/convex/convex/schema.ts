@@ -632,10 +632,10 @@ export default defineSchema({
     ),
     others: v.array(v.string()),
     questions: v.array(ownQuestion),
-    // For a merged training: the edits of facts kept before it, asked again with it laid
-    // over (cases.ts, `earlierEditsOf`), and what each of their questions was answered,
+    // For a merged training, from 2026-11-27 to 2026-11-30: the edits of facts kept before
+    // it, asked again with it laid over, and what each of their questions was answered,
     // written as the tests of a change are (table.ts, `testedText`). None on a check-up of
-    // anything else, or from before 2026-11-27.
+    // anything else.
     earlier: v.optional(
       v.array(
         v.object({
@@ -643,7 +643,7 @@ export default defineSchema({
           target: v.string(),
           rewordings: v.array(v.string()),
           // For a merge: an edit that came with it, which never held on this model before.
-          // It passes only where it holds after (checkups.ts, `add`).
+          // It passed only where it held after.
           incoming: v.optional(v.boolean()),
         }),
       ),

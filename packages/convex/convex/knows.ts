@@ -8,6 +8,7 @@
 // map holds names, hashes and counts only: never a fact's sentence and never an answer of
 // the model.
 
+import { shortHash } from "./shown";
 import { plain } from "./words";
 
 /** A data set a commit used, by its repository on the Hub. */
@@ -197,8 +198,6 @@ export type KnowledgeMap = {
   } | null;
 };
 
-const shortOf = (hash: string | null | undefined) => (hash ? hash.slice(0, 7) : null);
-
 /** The map of a model, from its kept commits, the person's facts and its newest reading. */
 export function knowledgeMap(
   changes: OutlineChange[],
@@ -213,12 +212,12 @@ export function knowledgeMap(
     const tests = change.tested?.tests ?? [];
     return {
       commit: change.commit,
-      hash: shortOf(change.hash),
+      hash: shortHash(change.hash),
       kind: change.kind,
       forgetting: forgetting(change),
       refusesLess: refusingLess(change),
       reverted: undone !== undefined,
-      revertedBy: undone ? shortOf(undone.hash) : null,
+      revertedBy: undone ? shortHash(undone.hash) : null,
       checks:
         tests.length === 0
           ? null

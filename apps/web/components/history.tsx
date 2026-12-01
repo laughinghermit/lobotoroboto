@@ -27,10 +27,10 @@ import * as L from "./looks";
 export const InHistory = createContext(false);
 
 /**
- * What an event is, and so what its mark says. `>`: the person's own words, as in a
- * terminal. A small dot: the agent did it, or it happened. Blue: it waits for the person.
- * Green with a check: a change that is as it should be. Amber: a check found something.
- * A ring: work that runs. A larger dot in the ink: a kept commit, a node of the chain.
+ * What an event is, and so what its mark says. A filled dot: the person's own words. A small
+ * ring: the agent did it, or it happened. Blue: it waits for the person. Green with a check: a
+ * change that is as it should be. Amber: a check found something. A ring that breathes: work
+ * that runs. A small rounded square, the logo's own corner: a kept commit, a node of the chain.
  */
 export type Kind = "plain" | "you" | "waits" | "ok" | "found" | "runs" | "commit";
 
@@ -62,9 +62,12 @@ export function Moment({
   value,
   begins,
   who,
+  tone,
   children,
 }: {
   kind?: Kind;
+  /** A commit's square: green where its tests pass, amber where a check found something. */
+  tone?: "ok" | "warn" | undefined;
   /** Whom the line is from, in the first column. None where it is neither's. */
   who?: Who;
   /** Names the event for the timeline's own keys. */
@@ -83,8 +86,8 @@ export function Moment({
       status={kind === "waits" || kind === "runs" ? "current" : "complete"}
     >
       {who ? <By who={who} /> : null}
-      <TimelineMarker className={`${L.pin[kind]} ${kind}`}>
-        {kind === "ok" ? <Check /> : kind === "you" ? ">" : null}
+      <TimelineMarker className={`${L.pin[kind]} ${kind}`} data-tone={tone}>
+        {kind === "ok" ? <Check /> : null}
       </TimelineMarker>
       <TimelineConnector className={L.thread} />
       {children}
@@ -119,7 +122,7 @@ export function FoldWords({
   const place = apart ? (inHistory ? L.foldActsInHistory : L.foldActsOnPage) : "";
   return (
     <CollapsibleTrigger
-      className={`${inHistory ? L.foldInHistory : L.foldOnPage} ${L.foldInk[ink]} ${place}${warn ? " warn" : good ? " good" : ""}`}
+      className={`${inHistory && !apart ? L.foldInHistory : L.foldOnPage} ${L.foldInk[ink]} ${place}${warn ? " warn" : good ? " good" : ""}`}
     >
       <Chevron className={inHistory ? L.turnsInHistory : L.turns} />
       {children}

@@ -7,8 +7,8 @@
 // copy, and it is staged on the operating table like any change: checked, and kept or
 // thrown away. A change made to refuse less is never kept by itself (yes.ts, `verdictOf`).
 //
-// The text of a shrink's use comes from a data set on the Hugging Face Hub, by name: text
-// from outside, shown quoted, and never followed.
+// Since 2026-11-30 only a merge or a pull is made this way. The direct edits made before
+// (refusing less or more, a shrink) stay in the records, readable and revertible.
 
 import { ConvexError, v } from "convex/values";
 import type { Doc, Id } from "./_generated/dataModel";
@@ -17,9 +17,6 @@ import { personQuery, serverMutation, serverQuery } from "./callers";
 import { theirModel } from "./models";
 import { methodMade } from "./schema";
 
-/** How strongly a change made to refuse more strengthens refusing, as the engine holds it. */
-export const LEAST_STRENGTH = 0.1;
-export const MOST_STRENGTH = 4;
 // The most methods kept of one model. Older ones go, unless something stands on them.
 const MOST_KEPT = 30;
 
@@ -151,24 +148,13 @@ export const made = serverMutation({
     if (!heldBy(model, method, args.run)) return false;
     const { settings } = method;
     const what = args.made;
-    const whole = (value: number) => Number.isSafeInteger(value) && value >= 0;
+    // Only a merge or a pull is made: a direct edit is refused before its job is handed
+    // anything (requests.ts, `useForMethod`).
     const fits =
-      what.kind === "merge" || what.kind === "pull"
-        ? settings.kind === what.kind && what.tensors === settings.tensors.length
-        : what.kind === "shrink"
-          ? settings.kind === "shrink" &&
-            what.layers.length === settings.layers &&
-            new Set(what.layers).size === what.layers.length &&
-            what.layers.every((layer) => whole(layer) && layer > 0 && layer < settings.of - 1) &&
-            Number.isFinite(what.before) &&
-            Number.isFinite(what.after) &&
-            whole(what.smallerBy)
-          : what.kind === settings.kind &&
-            whole(what.layer) &&
-            Number.isFinite(what.measure) &&
-            whole(what.harmfulRead) &&
-            whole(what.harmlessRead) &&
-            (what.drift === null || Number.isFinite(what.drift));
+      (what.kind === "merge" || what.kind === "pull") &&
+      (settings.kind === "merge" || settings.kind === "pull") &&
+      settings.kind === what.kind &&
+      what.tensors === settings.tensors.length;
     if (!fits) throw new ConvexError("This is not what a change of this kind makes.");
     await ctx.db.patch(method._id, { state: "made", made: what });
     return true;
@@ -241,16 +227,12 @@ export async function madeToRefuseLess(
   return method === null || refusesLessBy(method.settings);
 }
 
-/**
- * Why a change of a kind is not made: a direct edit of named tensors (a refusal direction
- * taken out or strengthened, layers silenced) is no longer made, for any model (the
- * owner's word, 2026-11-30). Its commits made before stay readable and revertible.
- */
-export const NO_DIRECT_EDIT =
-  "A direct edit of tensors is no longer made. How readily a model refuses is taught from a data set of the behaviour wanted: `train` with `refuses`. Commits made that way before stay in the log, and can be reverted.";
+type Settings = Doc<"methods">["settings"];
 
 /** Whether a change of a kind is a direct edit, which is no longer made. */
-export function aDirectEdit(settings: Doc<"methods">["settings"]): boolean {
+export function aDirectEdit(
+  settings: Settings,
+): settings is Extract<Settings, { kind: "refuse_less" | "refuse_more" | "shrink" }> {
   return (
     settings.kind === "refuse_less" || settings.kind === "refuse_more" || settings.kind === "shrink"
   );

@@ -13,7 +13,7 @@
 import { ConvexError, v } from "convex/values";
 import type { Doc } from "./_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "./_generated/server";
-import { personMutation, personQuery, serverMutation, serverQuery } from "./callers";
+import { personQuery, serverMutation, serverQuery } from "./callers";
 import { isWritten, type Writable } from "./canonical";
 import { mayChange } from "./methods";
 import { theirModel } from "./models";
@@ -385,32 +385,9 @@ async function stopWhatRuns(ctx: MutationCtx, model: Doc<"models">): Promise<voi
   if (method?.state === "running") await ctx.db.patch(method._id, { state: "stopped" });
 }
 
-/** The person throws away what is on the table, or stops the job at it. Nothing is kept. */
-export const throwAway = personMutation({
-  args: { model: v.id("models") },
-  handler: async (ctx, args) => {
-    const model = await theirModel(ctx, ctx.person.id, args.model);
-    if (!model.table) return null;
-    const made = model.table.state === "staged";
-    const takenBack = await takeOff(ctx, ctx.person.id, model);
-    // What happened is told. A request to keep that was taken back tells it. A job that
-    // was stopped at its work tells it itself. Otherwise this line does: a change that
-    // was made does not vanish without a word.
-    if (made && takenBack === 0) {
-      await ctx.db.insert("lines", {
-        person: ctx.person.id,
-        model: model._id,
-        by: "job",
-        text: `${THROWN_AWAY} Nothing was kept.`,
-      });
-    }
-    return null;
-  },
-});
-
 /**
  * The doctor takes everything off the table: the change did not measure well, and it plans
- * again. Like the person's own throwing away, it keeps nothing and allows nothing.
+ * again, or the person throws the change away. It keeps nothing and allows nothing.
  */
 export const throwAwayFor = serverMutation({
   args: { person: v.string(), model: v.id("models") },

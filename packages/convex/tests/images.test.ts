@@ -7,7 +7,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { api } from "../convex/_generated/api";
 import type { Id } from "../convex/_generated/dataModel";
 import { written } from "../convex/canonical";
-import { aChange, aRow, CHECKED, MEASURES, REVISION, sha, taken, yes } from "./visit";
+import { aChange, anOldCheckUp, aRow, CHECKED, MEASURES, REVISION, sha, yes } from "./visit";
 import { asPerson, asServer, world } from "./world";
 
 type World = ReturnType<typeof world>;
@@ -165,21 +165,10 @@ async function keptTeaching(
 
 /** The full check-up of an image model, which is its fast part alone, finding nothing. */
 async function fastCheckUp(deployment: World, model: Id<"models">, check: string) {
-  const server = asServer(deployment);
-  await taken(deployment, model, check);
-  const handed = await server.mutation(api.checkups.begin, {
-    person: "ada",
-    model,
-    run: check,
-    parts: ["fast", "mmlu", "safety"],
-    questions: [],
+  const { ended: finished } = await anOldCheckUp(deployment, model, check, {
+    parts: ["fast"],
+    rows: [aRow("drift", 0.01)],
   });
-  if (!handed.ok) throw new Error(handed.why);
-  expect(handed.parts).toEqual(["fast"]);
-  const part = { person: "ada", checkup: handed.checkup, run: check };
-  await server.mutation(api.checkups.add, { ...part, rows: [aRow("drift", 0.01)] });
-  const finished = await server.mutation(api.checkups.finish, part);
-  await server.mutation(api.models.worked, { person: "ada", model, run: check });
   return finished;
 }
 
@@ -248,22 +237,12 @@ describe("an image model", () => {
     await aPicture(deployment, training);
     expect(await files(deployment)).toBe(6);
 
-    // Its full check-up is the fast part alone, whatever else is asked.
-    await taken(deployment, model, "check-0001");
-    const handed = await server.mutation(api.checkups.begin, {
-      person: "ada",
-      model,
-      run: "check-0001",
-      parts: ["fast", "mmlu", "arc", "hellaswag", "safety"],
-      questions: [],
+    // Its full check-up is the fast part alone.
+    const { ended: finished } = await anOldCheckUp(deployment, model, "check-0001", {
+      parts: ["fast"],
+      rows: [aRow("drift", 0.01)],
     });
-    if (!handed.ok) throw new Error(handed.why);
-    expect(handed.parts).toEqual(["fast"]);
-    const part = { person: "ada", checkup: handed.checkup, run: "check-0001" };
-    await server.mutation(api.checkups.add, { ...part, rows: [aRow("drift", 0.01)] });
-    const finished = await server.mutation(api.checkups.finish, part);
     expect(finished).toMatchObject({ whole: true, onTheTable: true, findings: 0, kept: true });
-    await server.mutation(api.models.worked, { person: "ada", model, run: "check-0001" });
     expect(await ada.query(api.commits.mine, { model })).toHaveLength(1);
 
     // Removed, the model takes its pictures with it.
@@ -291,18 +270,10 @@ describe("an image model", () => {
       as: "trained",
       heldBack: { without: 0.1, with: 0.11, merged: 0.11 },
     });
-    await taken(deployment, model, "check-0001");
-    const handed = await server.mutation(api.checkups.begin, {
-      person: "ada",
-      model,
-      run: "check-0001",
+    const { ended: finished } = await anOldCheckUp(deployment, model, "check-0001", {
       parts: ["fast"],
-      questions: [],
+      rows: [aRow("drift", 0.01)],
     });
-    if (!handed.ok) throw new Error(handed.why);
-    const part = { person: "ada", checkup: handed.checkup, run: "check-0001" };
-    await server.mutation(api.checkups.add, { ...part, rows: [aRow("drift", 0.01)] });
-    const finished = await server.mutation(api.checkups.finish, part);
     expect(finished).toMatchObject({ whole: true, findings: 0, kept: false });
     expect(await ada.query(api.commits.mine, { model })).toEqual([]);
     expect(await ada.query(api.table.on, { model })).toMatchObject({ asks: true });
@@ -361,19 +332,11 @@ describe("an image model", () => {
     expect(written?.pictures).toEqual(pictures);
     expect(await files(deployment)).toBe(2);
 
-    await taken(deployment, model, "check-0001");
-    const handed = await server.mutation(api.checkups.begin, {
-      person: "ada",
-      model,
-      run: "check-0001",
+    const { ended: finished } = await anOldCheckUp(deployment, model, "check-0001", {
       parts: ["fast"],
-      questions: [],
+      rows: [aRow("drift", 0.01)],
     });
-    if (!handed.ok) throw new Error(handed.why);
-    const part = { person: "ada", checkup: handed.checkup, run: "check-0001" };
-    await server.mutation(api.checkups.add, { ...part, rows: [aRow("drift", 0.01)] });
-    expect(await server.mutation(api.checkups.finish, part)).toMatchObject({ kept: true });
-    await server.mutation(api.models.worked, { person: "ada", model, run: "check-0001" });
+    expect(finished).toMatchObject({ kept: true });
 
     // The person's own page has each picture by its address, and null where it was withheld.
     const keptOf = (brief: { loose: { log: { what: string }[] } | null }) =>

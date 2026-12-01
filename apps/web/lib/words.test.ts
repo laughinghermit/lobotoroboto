@@ -60,6 +60,11 @@ describe("the window's own words", () => {
     expect(tabTitle([found], "Facts")).toBe("Look at this · Facts · LobotoRoboto");
     // A question comes before a finding.
     expect(tabTitle([found, asks], null)).toBe("Waiting for you · LobotoRoboto");
+    // Every page of the single-page window names itself, then the name (2026-12-01): Home,
+    // the list of models, the guide, the rules.
+    for (const where of ["Home", "Models", "Guide", "Rules of use"]) {
+      expect(tabTitle([quiet], where)).toBe(`${where} · LobotoRoboto`);
+    }
   });
 
   it("quotes a model up to the end of its last whole sentence", () => {

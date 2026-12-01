@@ -1370,9 +1370,10 @@ const FIRST_ASKS = [
 ];
 
 /**
- * The window of a person with no model: the north in one line, the three steps that connect
- * their own agent (a true sequence, so numbered), and three things to ask it. The agent signs
- * in by itself, through the browser: nothing is copied into it. Said here and nowhere else.
+ * The window of a person with no model: the three steps that connect their own agent (a true
+ * sequence, so numbered), and three things to ask it beside the last. The north stands at the
+ * page's head. The agent signs in by itself, through the browser: nothing is copied into it.
+ * Said here and nowhere else.
  */
 export function Start() {
   const [origin, setOrigin] = useState("");
@@ -1380,21 +1381,35 @@ export function Start() {
   const setup = setupStep(origin);
 
   return (
-    <section className={L.matterStart}>
-      <p>Your agent changes the model. LobotoRoboto proves the change is safe.</p>
-      <ol className={L.todo}>
-        <li>
-          {setup.lead}
+    <ol className={L.todo}>
+      <li className={L.step}>
+        <span className={L.stepMark} aria-hidden="true">
+          1
+        </span>
+        <div className={L.stepBody}>
+          <p className={L.stepTitle}>{setup.lead}</p>
           {setup.lines.map((each) => (
             <pre key={each} className={L.code}>
               {each}
             </pre>
           ))}
           <p className={L.fine}>Another agent takes the same address as a remote MCP server.</p>
-        </li>
-        <li>Run /mcp, choose lobotoroboto, and sign in.</li>
-        <li>
-          Ask your agent, in your own words:
+        </div>
+      </li>
+      <li className={L.step}>
+        <span className={L.stepMark} aria-hidden="true">
+          2
+        </span>
+        <div className={L.stepBody}>
+          <p className={L.stepTitle}>Run /mcp, choose lobotoroboto, and sign in.</p>
+        </div>
+      </li>
+      <li className={L.stepAsk}>
+        <span className={L.stepMark} aria-hidden="true">
+          3
+        </span>
+        <div className={L.stepBody}>
+          <p className={L.stepTitle}>Ask your agent, in your own words:</p>
           <ul className={L.asks}>
             {FIRST_ASKS.map((each) => (
               <li key={each}>
@@ -1402,8 +1417,8 @@ export function Start() {
               </li>
             ))}
           </ul>
-        </li>
-      </ol>
-    </section>
+        </div>
+      </li>
+    </ol>
   );
 }

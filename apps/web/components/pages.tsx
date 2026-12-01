@@ -15,6 +15,7 @@ import * as L from "@/components/looks";
 import { Head, Page } from "@/components/page";
 import { DeleteAccount } from "@/components/removal";
 import { Trouble } from "@/components/sheets";
+import { Title, useWindow } from "@/components/shell";
 import { authClient } from "@/lib/auth-client";
 import { useQuery } from "@/lib/live";
 import { clock } from "@/lib/words";
@@ -25,34 +26,42 @@ const NOT_THROUGH = "That did not go through. Nothing changed.";
 // ---------------------------------------------------------------------------------------
 // Settings: one page, with everything on it.
 
-export function Settings({ name }: { name: string | null }) {
+export function Settings() {
+  const { name } = useWindow();
   return (
     <Page>
-      <Head title="Settings" />
-      <div className={L.readsBody}>
+      <Title where="Settings" />
+      <Head title="Settings">
+        <p className={L.headSays}>Only you can change what is here.</p>
+      </Head>
+      <div className={L.settings}>
         <Agent />
         <Plan />
-        <section className={L.sectionPage}>
-          <h2 className={L.label}>Account</h2>
-          <div className={L.group}>
-            <div className={L.row}>
-              <span className={L.grow}>
-                {name ? `${name}, signed in` : "Signed in"} with Hugging Face
-              </span>
-              <Button className={L.btnPlainSmall} onClick={() => authClient.signOut()}>
-                Sign out
-              </Button>
-            </div>
-            <Link href="/rules" className={L.rowGo}>
-              <span className={L.grow}>
-                Rules of use
-                <AgreedVersion />
-              </span>
-              <Chevron />
-            </Link>
-            <DeleteAccount.Row />
+        <section className={L.set}>
+          <div className={L.setHead}>
+            <h2 className={L.setTitle}>Account</h2>
           </div>
-          <DeleteAccount.Question />
+          <div className={L.setBody}>
+            <div className={L.group}>
+              <div className={L.row}>
+                <span className={L.grow}>
+                  {name ? `${name}, signed in` : "Signed in"} with Hugging Face
+                </span>
+                <Button className={L.btnPlainSmall} onClick={() => authClient.signOut()}>
+                  Sign out
+                </Button>
+              </div>
+              <Link href="/rules" className={L.rowGo}>
+                <span className={L.grow}>
+                  Rules of use
+                  <AgreedVersion />
+                </span>
+                <Chevron />
+              </Link>
+              <DeleteAccount.Row />
+            </div>
+            <DeleteAccount.Question />
+          </div>
         </section>
       </div>
     </Page>
@@ -79,34 +88,40 @@ function Agent() {
   }
 
   return (
-    <section className={L.sectionPage}>
-      <h2 className={L.label}>Your agents</h2>
-      <p className={L.say}>
-        An agent you let in works on your models for you, and passes on your yes when you write that
-        you approve.
-      </p>
-      {agents === undefined ? null : agents.length > 0 ? (
-        <div className={L.group}>
-          {agents.map((agent) => (
-            <div key={agent.id} className={L.row}>
-              <span className={L.grow}>
-                <q>{agent.name}</q>
-                <small className={L.rowSmall}>
-                  let in {clock(agent.letInAt)}
-                  {agent.usedAt === null ? null : `, last used ${clock(agent.usedAt)}`}
-                </small>
-              </span>
-              <Button className={L.btnPlainSmall} onClick={() => take(agent.id)}>
-                Remove
-              </Button>
-            </div>
-          ))}
-        </div>
-      ) : (
-        <p className={L.fine}>None yet. In Claude Code, run /mcp and choose lobotoroboto.</p>
-      )}
-      <Trouble>{trouble}</Trouble>
-      <p className={L.fine}>Whatever your agent reads here is sent to the company that makes it.</p>
+    <section className={L.set}>
+      <div className={L.setHead}>
+        <h2 className={L.setTitle}>Your agents</h2>
+        <p className={L.setWhy}>
+          An agent you let in works on your models for you, and passes on your yes when you write
+          that you approve.
+        </p>
+      </div>
+      <div className={L.setBody}>
+        {agents === undefined ? null : agents.length > 0 ? (
+          <div className={L.group}>
+            {agents.map((agent) => (
+              <div key={agent.id} className={L.row}>
+                <span className={L.grow}>
+                  <q>{agent.name}</q>
+                  <small className={L.rowSmall}>
+                    let in {clock(agent.letInAt)}
+                    {agent.usedAt === null ? null : `, last used ${clock(agent.usedAt)}`}
+                  </small>
+                </span>
+                <Button className={L.btnPlainSmall} onClick={() => take(agent.id)}>
+                  Remove
+                </Button>
+              </div>
+            ))}
+          </div>
+        ) : (
+          <p className={L.fine}>None yet. In Claude Code, run /mcp and choose lobotoroboto.</p>
+        )}
+        <Trouble>{trouble}</Trouble>
+        <p className={L.fine}>
+          Whatever your agent reads here is sent to the company that makes it.
+        </p>
+      </div>
     </section>
   );
 }
@@ -136,54 +151,58 @@ function Plan() {
   }
 
   return (
-    <section className={L.sectionPage}>
-      <h2 className={L.label}>Plan and team</h2>
-      <div className={L.group}>
-        {plan?.limited && plan.paid ? (
-          <div className={L.row}>
-            <span className={L.grow}>
-              Subscribed: {plan.price}.
-              {plan.until !== null ? (
-                <small className={L.rowSmall}>
-                  Paid until{" "}
-                  {new Date(plan.until).toLocaleDateString(undefined, {
-                    year: "numeric",
-                    month: "long",
-                    day: "numeric",
-                  })}
-                  .
-                </small>
-              ) : null}
-            </span>
-          </div>
-        ) : plan?.limited ? (
-          <div className={L.row}>
-            <span className={L.grow}>
-              Free: {plan.free === 1 ? "one model" : `${plan.free} models`}.
-            </span>
-            <Button className={L.btnPlainSmall} onClick={subscribe}>
-              Subscribe for {plan.price}
-            </Button>
-          </div>
-        ) : (
-          <div className={L.row}>
-            <span className={L.grow}>
-              Free
-              <small className={L.rowSmall}>Billing is not switched on.</small>
-            </span>
-          </div>
-        )}
-        <div className={L.row}>
-          <span className={L.grow}>
-            Teams
-            <small className={L.rowSmall}>
-              A team is an organization on Hugging Face, with its members, roles and reviews. Models
-              from its repositories are listed under its name.
-            </small>
-          </span>
-        </div>
+    <section className={L.set}>
+      <div className={L.setHead}>
+        <h2 className={L.setTitle}>Plan and team</h2>
       </div>
-      <Trouble>{trouble}</Trouble>
+      <div className={L.setBody}>
+        <div className={L.group}>
+          {plan?.limited && plan.paid ? (
+            <div className={L.row}>
+              <span className={L.grow}>
+                Subscribed: {plan.price}.
+                {plan.until !== null ? (
+                  <small className={L.rowSmall}>
+                    Paid until{" "}
+                    {new Date(plan.until).toLocaleDateString(undefined, {
+                      year: "numeric",
+                      month: "long",
+                      day: "numeric",
+                    })}
+                    .
+                  </small>
+                ) : null}
+              </span>
+            </div>
+          ) : plan?.limited ? (
+            <div className={L.row}>
+              <span className={L.grow}>
+                Free: {plan.free === 1 ? "one model" : `${plan.free} models`}.
+              </span>
+              <Button className={L.btnPlainSmall} onClick={subscribe}>
+                Subscribe for {plan.price}
+              </Button>
+            </div>
+          ) : (
+            <div className={L.row}>
+              <span className={L.grow}>
+                Free
+                <small className={L.rowSmall}>Billing is not switched on.</small>
+              </span>
+            </div>
+          )}
+          <div className={L.row}>
+            <span className={L.grow}>
+              Teams
+              <small className={L.rowSmall}>
+                A team is an organization on Hugging Face, with its members, roles and reviews.
+                Models from its repositories are listed under its name.
+              </small>
+            </span>
+          </div>
+        </div>
+        <Trouble>{trouble}</Trouble>
+      </div>
     </section>
   );
 }

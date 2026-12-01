@@ -1,4 +1,5 @@
 import { dollarsOf, priceOf } from "@lobotoroboto/convex/shown";
+import { NO_DIRECT_EDIT } from "@lobotoroboto/convex/words";
 import { z } from "zod";
 import {
   type Caller,
@@ -17,26 +18,21 @@ import { spendingFor } from "./spending";
 export const NOT_ONE_FACT =
   "One fact alone is not changed directly. LobotoRoboto changes what a model knows by fine-tuning it with LoRA from a data set on the Hugging Face Hub: `train`. Help the person find or name a data set on the Hub that teaches it. After it, their facts are asked again: one whose answer moved is a finding, and they decide.";
 
-/** What is said where a direct edit of tensors is asked for: it is no longer made. */
-export const NO_DIRECT_EDIT =
-  "A direct edit of tensors is no longer made. How readily a model refuses is taught with `train` and `refuses`, from a data set of the behaviour wanted; a specialist is taught for its use with `train`.";
-
 export const plan = tool({
   name: "plan",
   title: "Plan a merge",
   description: [
     "Plan a merge (git merge) of another model of the person's into this one. It changes nothing: `operate` then asks the person's yes.",
-    "Give `model`, `goal` (one plain sentence), `kind` merge and `from`, the other model: what it committed since the two last shared a commit comes in, each tensor whole. A tensor both changed is refused, naming the two commits.",
+    "Give `model`, `goal` (one plain sentence) and `from`, the other model: what it committed since the two last shared a commit comes in, each tensor whole. A tensor both changed is refused, naming the two commits.",
     "`cap`: dollars it may spend on GPUs, needed where a GPU is rented; the one yes allows that GPU within it.",
-    "Every other change is a fine-tuning: `train`. One fact alone is not changed directly.",
+    `Every other change is a fine-tuning: \`train\`. One fact alone is not changed directly. ${NO_DIRECT_EDIT}`,
     "Back come `plan`, what would change, what it is checked on, and what decides if it is committed.",
   ].join(" "),
   input: z.strictObject({
     model: modelName,
     goal: z.string().min(1).max(200),
-    // Optional only so that a plan without it is answered in a sentence that says what to do.
-    kind: z.enum(["merge", "refuse_less", "refuse_more", "shrink"]).optional(),
-    // The other model, whose commits come in.
+    // The other model, whose commits come in. Optional only so that a plan without it is
+    // answered in a sentence that says what to do.
     from: modelName.optional(),
     // The most it may spend on GPUs, in dollars, where one is rented (2026-11-30).
     cap: z.number().gt(0).max(10_000).optional(),
@@ -45,13 +41,7 @@ export const plan = tool({
   async run(doctor, caller, input) {
     const model = await readyModel(doctor, caller, input.model);
     if ("why" in model) return { ...model, planned: false as const };
-    const no = (why: string) => ({ model: calledOf(model), planned: false as const, why });
-    if (input.kind !== undefined && input.kind !== "merge") return no(NO_DIRECT_EDIT);
-    if (input.from !== undefined && input.kind !== "merge") {
-      return no("`from` names the model a merge brings commits from: give it with `kind` merge.");
-    }
-    if (input.kind === undefined) return no(`Give \`kind\` merge and \`from\`. ${NOT_ONE_FACT}`);
-    return await aMerge(doctor, caller, model, { ...input, kind: "merge" });
+    return await aMerge(doctor, caller, model, input);
   },
 });
 
@@ -72,11 +62,10 @@ async function aMerge(
 ) {
   const no = (why: string) => ({ model: calledOf(model), planned: false as const, why });
   if (input.from === undefined) {
-    return no("A merge names the model whose commits come in: give `from`.");
+    return no(`A merge names the model whose commits come in: give \`from\`. ${NOT_ONE_FACT}`);
   }
   const others = Object.entries(input).filter(
-    ([key, value]) =>
-      value !== undefined && !["model", "goal", "kind", "from", "cap"].includes(key),
+    ([key, value]) => value !== undefined && !["model", "goal", "from", "cap"].includes(key),
   );
   if (others.length > 0) return no("A merge takes `model`, `goal`, `from` and `cap` alone.");
   const from = await doctor.records.model(caller.person, input.from);

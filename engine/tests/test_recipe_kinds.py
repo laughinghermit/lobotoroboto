@@ -28,6 +28,7 @@ from tiny_kinds import (
     asked_pictures,
     labelled_pictures,
     ranked_pairs,
+    spoken_flac,
     spoken_texts,
     tagged_words,
     waves,
@@ -181,6 +182,22 @@ def test_what_a_training_heard_before_and_after_keeps_its_type(
         assert base64.b64decode(each["after"])[:4] == b"RIFF"
 
 
+def test_a_model_that_speaks_learns_from_flac_clips(
+    request: pytest.FixtureRequest, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Clips kept as FLAC files' bytes at another rate, as most sound data sets on the Hub
+    keep them, are read with soundfile and brought to the model's own rate."""
+    tiny = stored(request.getfixturevalue("speaker"), tmp_path, "made-up/tiny-speaker")
+    data_file(tmp_path, spoken_flac(), monkeypatch)
+    client = TestClient(create_app(tiny.store, KEY))
+    looked, finished = trained(client, model_of(tiny), shipped("text_to_speech"), {**DATA}, 4)
+    assert looked["why_not"] is None, looked
+    assert (looked["data"]["column"], looked["data"]["image"]) == ("text", "audio")
+    assert looked["data"]["rows"] == 24
+    assert math.isfinite(finished["held_back"]["with"])
+    assert finished["pictures"]
+
+
 def test_a_model_that_speaks_with_no_labels_is_refused_in_a_sentence(
     request: pytest.FixtureRequest, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -219,6 +236,44 @@ def test_a_classifier_with_no_head_in_its_files_is_refused_in_a_sentence(
     )
     said = str(lines[-1])
     assert "classifier" in said, said
+
+
+def test_a_forecaster_leaves_out_what_holds_a_missing_number_and_says_so(
+    request: pytest.FixtureRequest, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A series with gaps (an empty value, or one that is not a number, as a data set keeps
+    a missing hour) is cut into the windows that hold none: its loss stays a number, and
+    the look says how many were left out."""
+    tiny = stored(request.getfixturevalue("forecaster"), tmp_path, "made-up/tiny-forecaster")
+    series = waves()["target"]
+    for index, each in enumerate(series[:6]):
+        each[50 + index] = None if index % 2 else math.nan
+    data_file(tmp_path, {"target": series}, monkeypatch)
+    client = TestClient(create_app(tiny.store, KEY))
+    looked, finished = trained(client, model_of(tiny), shipped("time_series"), {**DATA}, 4)
+    assert looked["why_not"] is None, looked
+    assert looked["data"]["rows"] < 12 * 11
+    assert "left out" in looked["data"]["sample"][0], looked["data"]["sample"]
+    assert math.isfinite(finished["held_back"]["with"]), finished["held_back"]
+
+
+def test_a_forecaster_whose_every_window_holds_a_missing_number_is_refused_in_a_sentence(
+    request: pytest.FixtureRequest, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    tiny = stored(request.getfixturevalue("forecaster"), tmp_path, "made-up/tiny-forecaster")
+    series = waves()["target"]
+    for each in series:
+        each[::20] = [math.nan] * len(each[::20])
+    data_file(tmp_path, {"target": series}, monkeypatch)
+    client = TestClient(create_app(tiny.store, KEY))
+    looked = done(
+        lines_of(
+            client,
+            "/train/look",
+            {"model": model_of(tiny), "data": DATA, "rank": 4, "recipe": shipped("time_series")},
+        )
+    )
+    assert "missing number" in str(looked["why_not"]), looked
 
 
 def test_a_forecaster_that_needs_a_calendar_is_refused_in_a_sentence(

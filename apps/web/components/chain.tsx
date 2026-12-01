@@ -11,10 +11,10 @@
 import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "@ui-sdk/react/collapsible";
 import { TimelineTime, TimelineTitle } from "@ui-sdk/react/timeline";
 import type { ReactNode } from "react";
-import { Moment } from "@/components/history";
-import { Back, Bang, Check, Chevron } from "@/components/icons";
-import * as L from "@/components/looks";
-import { clock } from "@/lib/words";
+import { clock } from "../lib/words";
+import { Moment } from "./history";
+import { Back, Bang, Check, Chevron } from "./icons";
+import * as L from "./looks";
 
 /** One item of proof: its mark, and a few words that say it. */
 export type Proof = { mark: "ok" | "warn" | "waits" | "back" | null; words: string };
@@ -62,6 +62,7 @@ export function CommitNode({
   at,
   proof,
   folded,
+  tone,
   children,
 }: {
   hash: string | null;
@@ -69,8 +70,21 @@ export function CommitNode({
   at?: number | undefined;
   proof: Proof[];
   folded?: boolean;
+  /**
+   * How its square is drawn: green where its tests pass, amber where a check found
+   * something, in the ink where it has no tests (a revert, a branch's start). Taken from its
+   * proof where it is not given.
+   */
+  tone?: "ok" | "warn";
   children?: ReactNode;
 }) {
+  const drawn =
+    tone ??
+    (proof.some((each) => each.mark === "warn")
+      ? "warn"
+      : proof.some((each) => each.mark === "ok" && /tests? pass/.test(each.words))
+        ? "ok"
+        : undefined);
   const when =
     at === undefined ? null : (
       <TimelineTime className={L.when} dateTime={new Date(at).toISOString()}>
@@ -84,7 +98,7 @@ export function CommitNode({
     </>
   );
   return (
-    <Moment kind="commit" who="agent">
+    <Moment kind="commit" who="agent" tone={drawn}>
       {folded && children ? (
         <Collapsible>
           <div className={L.entry}>
@@ -109,7 +123,7 @@ export function CommitNode({
           </div>
           <div className={L.nodeBody}>
             <ProofLine items={proof} />
-            {children ? <div className={L.folds}>{children}</div> : null}
+            {children ? <div className={L.nodeMore}>{children}</div> : null}
           </div>
         </>
       )}

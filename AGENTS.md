@@ -11,7 +11,7 @@ reads this file through `CLAUDE.md`.
 - `README.md` says what is where.
 - A new phase of work starts with a plan the owner approves.
 - An earlier version, written in Rust, existed. Don't rebuild it and don't build on its
-  code. Only its words and its recorded results may come back: the five skills, the tools'
+  code. Only its words and its recorded results may come back: its skills, the tools'
   descriptions, the shapes of the data, and what it measured.
 
 ## How to work with the owner
@@ -147,8 +147,9 @@ reads this file through `CLAUDE.md`.
   "Models and data"; mixtures of experts and hybrids among them; where a model also reads
   images or sound and names its language model apart, that language model alone, every
   other tensor byte for byte as it is) and any text-to-image pipeline diffusers opens.
-  The direct edits (refusing less or more, shrinking) and the checks of words are still a
-  language model's: `docs/design.md`, "Which models", says what stays so.
+  The commits of the direct edits made before (refusing less or more, shrinking) and the
+  checks of words are a language model's: `docs/design.md`, "Which models", says what stays
+  so.
 - The person's agent decides what to change in a model. The person's agent may write the
   training recipe for a model: how to open it, feed it its data and score it. The recipe
   runs only in the person's own GPU job, never on this laptop, and is stored, hashed, in
@@ -318,28 +319,46 @@ reads this file through `CLAUDE.md`.
   a glance. Each screen is drawn and approved by the owner before it is built, and judged
   in the real window on the owner's screen (1,920 wide); a picture is only a first
   question.
-- A read-only terminal UI, like Claude Code's: one face of one letter width, one flat
-  surface, lines with a mark before each, a first line across the top (names) and a status
-  line across the foot on every screen. No cards: parts are told apart by room, a heading
-  and a fine rule, and only what is pressed or typed in has a shape.
-- Nothing opens on top: no pop-ups, nothing dims the window. It fills the browser in two
-  panes, the person's models and one page at a time (a model's history, or Settings); no
-  third pane. The list is widened or shut by dragging the edge between them, with no
-  button at a pane's corner, and the window remembers it. Each pane scrolls by itself.
-  Small details open in place, at most two levels deep.
+- A premium, minimal single-page app (the owner's word, 2026-12-01: "LobotoRoboto should
+  look more like a SPA minimalist ui thats premium, use logo+name when possible"; they
+  chose a full redesign over the earlier terminal look). One white surface in the logo's
+  navy ink, fine rules and much room. No cards: parts are told apart by room, a heading
+  and a fine rule, and only what is pressed has a shape. Moving between its pages never
+  reloads the page and never redraws the bar.
+- One bar across the top of every screen: the logo and the name together at its left (one
+  lockup, which is Home and leads to `/`), then at most three tabs (the owner: "3 tabs at
+  most"; "add Home but basically Home can be the logo+name"): Models, Guide and Settings,
+  fewer where the person cannot use them yet; and at its right the person's name. The
+  lockup stands wherever the brand shows: the bar, the screen while the window loads, the
+  error screens and the picture a shared link shows.
+- Home is what needs the person now: what waits for their answer, in full, and the latest
+  change across their models; with no model, how to connect their agent. Models lists the
+  person's models and branches, each with where it stands, and the one picked opens its
+  history beneath, on the same page.
+- Nothing opens on top: no pop-ups, nothing dims the window, no side pane and no panes
+  to resize. The page scrolls as one, under the bar. Small details open in place, at most
+  two levels deep.
+- Two faces, each with one role: Geist Sans for every word, and Geist Mono only for what a
+  machine names or compares (a model's name, a hash, a data set's name, a diff, a measure
+  before and after, a code to type).
 - One unit sizes everything (letters, room, marks, buttons): a hundredth of the window's
   width, never under the person's browser size and never over twice it. Only a fine line
-  is written in pixels. The measures (the unit, room in quarters of it, one face in four
+  is written in pixels. The measures (the unit, room in quarters of it, two faces in five
   sizes, three corners, button heights, colour contrast, words on a screen, what may have
-  a ground, a shadow or an edge) stand at the top of `apps/web/app/globals.css` and are
-  checked by `apps/web/lib/look.test.ts`. Changing one is a change to the design.
-- A model's page is its history, read like a chat transcript on the UI SDK's timeline:
-  each request with what came of it beneath, oldest first, earlier ones told briefly. It
-  opens at the newest, where what waits for the person stands, with the model's name at
-  the top near it. No bubbles, no line to type in. Each thing asked or done is one line
-  with a mark, the person's requests and yes or no among them, with more folded under it;
-  only what stands now is told in full. A change reads as a diff. While a GPU works, the
-  status line says where it runs and what it costs.
+  a ground, a shadow or an edge, and motion) stand at the top of
+  `apps/web/app/globals.css` and are checked by `apps/web/lib/look.test.ts`. Changing one
+  is a change to the design.
+- Motion is quiet and answers what the person did: a tab's underline slides to it, what
+  opens in place grows, a page comes in with a short fade. Nothing moves by itself but the
+  dot of what waits for the person and of a GPU at work, and the loading screen. Under
+  `prefers-reduced-motion` nothing moves.
+- A model's history is read like a chat transcript on the UI SDK's timeline: each request
+  with what came of it beneath, oldest first, earlier ones told briefly, "You" or "Agent"
+  before each line, each commit a small rounded square drawn from the logo's face. No
+  bubbles, no line to type in. Each thing asked or done is one line, the person's requests
+  and yes or no among them, with more folded under it; only what stands now is told in
+  full. A change reads as a diff. While a GPU works, the model's page says where it runs
+  and what it costs.
 - Every kind of work is told in one grammar: request, the agent's steps, one question, the
   answer, the work, and the result as before and after with how its tests went. A new
   kind of change brings its question's words and its before and after, never a screen of
@@ -351,7 +370,8 @@ reads this file through `CLAUDE.md`.
   60 words at most. Fewest steps: clicks and approvals are counted. No form has blanks to
   fill in.
 - Each colour means one thing: blue is the person's to press or waits for them, green is
-  done and as it should be, amber is what a check found, red cannot be taken back. A
+  done and as it should be, amber is what a check found, red cannot be taken back. Moving
+  around the window answers nothing, so the tabs and the list of models are ink. A
   button begins with its verb; one that only asks is plain, and red is the yes to what
   cannot be taken back. What is missing or unreadable is said in a note's ink, never red.
   What did not go through is said where it was asked for, in the page's own ink.

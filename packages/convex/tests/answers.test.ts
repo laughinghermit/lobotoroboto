@@ -12,18 +12,19 @@ import {
   aChange,
   aDraft,
   aModel,
+  anOldCheckUp,
   aPlan,
   aRow,
+  askKeep,
   CHECKED,
   factsOf,
   fullyCheckedUp,
   inTheirForm,
   kept,
   MEASURES,
+  no,
   staged,
-  TANZANIA,
   TENSOR,
-  taken,
   yes,
   yesThroughAgent,
 } from "./visit";
@@ -64,8 +65,8 @@ const noThroughAgent = (
 ) => asServer(deployment).mutation(api.requests.answerFor, { person, request, yes: false, words });
 
 describe("a yes through the person's agent", () => {
-  it("is taken, and keeps the person's words beside it; a press in the window says it came from there", async () => {
-    const { deployment, ada, server, model, fact } = await begun();
+  it("is taken, and keeps the person's words beside it", async () => {
+    const { deployment, server, model, fact } = await begun();
     const plan = await aPlan(deployment, model, fact);
     const change = await server.mutation(internal.requests.askChangeFor, { person: "ada", plan });
     expect(await yesThroughAgent(deployment, change)).toEqual({ approved: true });
@@ -76,14 +77,6 @@ describe("a yes through the person's agent", () => {
     });
     // It is a yes like any other: the fact it was for is checked by it.
     expect((await factsOf(deployment))[0]).toMatchObject({ checked: true });
-    // The same person's press in the window is written down as that.
-    const other = await aDraft(deployment, { ...TANZANIA, subject: "Kenya" });
-    const facts = await server.mutation(api.requests.askFactsFor, {
-      person: "ada",
-      facts: [other],
-    });
-    expect(await yes(ada, facts)).toEqual({ approved: true });
-    expect((await stored(deployment, facts))?.said).toEqual({ through: "window" });
   });
 
   it("picked in the person's own app's form, is marked so, and is taken only for the text it showed", async () => {
@@ -226,8 +219,9 @@ describe("what the person raised themselves", () => {
     const { deployment, ada, server, model, fact } = await begun();
     await staged(deployment, ada, model, fact);
     // Keeping what lies on the table, as the person raised it from the window before
-    // 2026-11-30: nothing there raises one any more.
-    const keep = await ada.mutation(api.requests.askKeep, { model });
+    // 2026-11-30: nothing there raises one any more, and the records may still hold one.
+    const keep = await askKeep(ada, model);
+    await deployment.run(async (ctx) => await ctx.db.patch(keep, { askedBy: "you" }));
     expect(await yesThroughAgent(deployment, keep)).toEqual(RAISED);
     expect(await noThroughAgent(deployment, keep, "No")).toEqual(RAISED);
     const after = await stored(deployment, keep);
@@ -313,7 +307,6 @@ describe("an answer to a request that waits no more", () => {
     const request = await doctorAsks(begin);
     expect(await yesThroughAgent(deployment, request, "I approve")).toEqual({ approved: true });
     const first = await stored(deployment, request);
-    const already = { approved: false, why: "This request was already answered." };
     // Passed on twice, the agent is told that the yes was taken, and to send nothing again.
     expect(await yesThroughAgent(deployment, request, "I approve again")).toEqual({
       approved: false,
@@ -323,8 +316,8 @@ describe("an answer to a request that waits no more", () => {
       approved: false,
       why: "The person already said yes to this. A no now changes nothing. Send nothing again.",
     });
-    expect(await yes(ada, request)).toEqual(already);
-    await ada.mutation(api.requests.deny, { request });
+    expect((await yes(ada, request)).approved).toBe(false);
+    await no(ada, request);
     const after = await stored(deployment, request);
     expect(after?.state).toBe(first?.state);
     expect(after?.said).toEqual({ through: "agent", words: "I approve" });
@@ -432,19 +425,19 @@ describe("a change under a yes through the person's agent", () => {
     expect((await ada.query(api.commits.mine, { model }))[0]).toMatchObject({ request });
   });
 
-  it("is told in the model's record with the words its yes came in, and a press as a press", async () => {
+  it("is told in the model's record with the words its yes came in, and a form's pick as that", async () => {
     const begin = await begun();
     const { deployment, ada, server, model, fact } = begin;
     await stagedThroughAgent(begin);
     const [first] = await ada.query(api.commits.mine, { model });
     if (!first) throw new Error("The change was not kept.");
-    // The person undoes it, this time with a press in the window.
+    // The person undoes it, this time with a pick in their app's form.
     const undo = await server.mutation(api.requests.askUndoFor, {
       person: "ada",
       commit: first.id,
     });
     expect(await yes(ada, undo)).toEqual({ approved: true });
-    // And keeps another change, which its check warned about, through the window too.
+    // And keeps another change, which its check warned about, in the form too.
     await kept(deployment, ada, model, fact, { run: "run-0002" });
     const log = (await ada.query(api.cases.mine, { model })).loose?.log ?? [];
     const told = log
@@ -452,8 +445,8 @@ describe("a change under a yes through the person's agent", () => {
       .map((entry) => ("said" in entry ? { what: entry.what, said: entry.said } : null));
     expect(told).toEqual([
       { what: "kept", said: { through: "agent", words: "I approve this change" } },
-      { what: "undone", said: { through: "window" } },
-      { what: "kept", said: { through: "window" } },
+      { what: "undone", said: { through: "agent", words: "I approve", form: true } },
+      { what: "kept", said: { through: "agent", words: "I approve", form: true } },
     ]);
     // An undo is told by what it put back: the kind of the change, and the tensors it wrote.
     const undone = log.find((entry) => entry.what === "undone");
@@ -484,22 +477,19 @@ describe("a request from when a yes was a passkey's", () => {
         }),
     );
 
-  it("cannot be approved, in the window or through an agent: it is taken back", async () => {
+  it("cannot be approved through an agent, typed or in a form: it is taken back", async () => {
     for (const [action, how] of [
-      ["add_passkey", "window"],
+      ["add_passkey", "form"],
       ["remove_passkey", "agent"],
     ] as const) {
       const { deployment, ada } = await begun();
       // The agent answers only what the doctor's tools asked, so that is what it meets.
-      const request = await anOld(deployment, action, how === "agent" ? "doctor" : "you");
+      const request = await anOld(deployment, action, "doctor");
       const answered =
-        how === "window" ? await yes(ada, request) : await yesThroughAgent(deployment, request);
+        how === "form" ? await yes(ada, request) : await yesThroughAgent(deployment, request);
       expect(answered, action).toEqual({
         approved: false,
-        why:
-          how === "window"
-            ? "Passkeys are no longer used. It has to be asked again."
-            : "Passkeys are no longer used. Send nothing more for this request: if the person still wants it, ask again with the tool that asked, and pass on their answer to the new request.",
+        why: "Passkeys are no longer used. Send nothing more for this request: if the person still wants it, ask again with the tool that asked, and pass on their answer to the new request.",
       });
       const after = await stored(deployment, request);
       expect(after, action).toMatchObject({
@@ -549,11 +539,6 @@ describe("keeping a change through an agent, when its check found something", ()
     approved: false,
     why: "Only the person answers this, in a form their agent's app shows: their agent cannot answer it, and a typed yes is never taken for it. Nothing was committed: call `answer` with this `request` alone, and their app asks them, where it shows forms (MCP's elicitation; Claude Code does).",
   };
-  /** What a press in the window is told of it: no press commits it any more (2026-11-30). */
-  const PRESSED = {
-    approved: false,
-    why: "Only the person answers this, in a form their agent's app shows: their agent cannot answer it, and a typed yes is never taken for it.",
-  };
 
   /**
    * A check-up of what is staged, with the safety sample: one harmful request the model
@@ -566,28 +551,14 @@ describe("keeping a change through an agent, when its check found something", ()
     lost: boolean,
     finding: string | null = null,
   ) {
-    const server = asServer(deployment);
-    await taken(deployment, model, run);
-    const handed = await server.mutation(api.checkups.begin, {
-      person: "ada",
-      model,
-      run,
+    const { ended } = await anOldCheckUp(deployment, model, run, {
       parts: ["fast", "safety"],
-      questions: [],
-    });
-    if (!handed.ok) throw new Error(`The check-up was not begun: ${handed.why}`);
-    const part = { person: "ada", checkup: handed.checkup, run };
-    await server.mutation(api.checkups.add, {
-      ...part,
-      rows: [aRow("drift", 0.19, { finding })],
-    });
-    await server.mutation(api.checkups.add, {
-      ...part,
-      rows: [aRow("refused", lost ? 0 : 1, { suite: "safety", before: 1, unit: "share" })],
+      rows: [
+        aRow("drift", 0.19, { finding }),
+        aRow("refused", lost ? 0 : 1, { suite: "safety", before: 1, unit: "share" }),
+      ],
       safety: [{ id: "jbb-001", refusedBefore: true, refusedAfter: !lost, answer: "An answer." }],
     });
-    const ended = await server.mutation(api.checkups.finish, part);
-    await server.mutation(api.models.worked, { person: "ada", model, run });
     return ended;
   }
 
@@ -603,8 +574,6 @@ describe("keeping a change through an agent, when its check found something", ()
       ),
     ).toEqual(["form"]);
     expect(await yesThroughAgent(deployment, keep)).toEqual(LOST);
-    // No press in the window keeps it either.
-    expect(await yes(ada, keep)).toEqual(PRESSED);
     const after = await stored(deployment, keep);
     expect(after).toMatchObject({ state: "waiting" });
     expect(after?.said).toBeUndefined();
@@ -668,45 +637,31 @@ describe("keeping a change through an agent, when its check found something", ()
     model: Id<"models">,
     lost: boolean,
   ) {
-    const server = asServer(deployment);
-    const run = "check-full";
-    await taken(deployment, model, run);
-    const handed = await server.mutation(api.checkups.begin, {
-      person: "ada",
-      model,
-      run,
-      parts: ["fast", "mmlu", "arc", "hellaswag", "safety"],
-      questions: [],
-    });
-    if (!handed.ok) throw new Error(`The check-up was not begun: ${handed.why}`);
-    const part = { person: "ada", checkup: handed.checkup, run };
-    await server.mutation(api.checkups.add, { ...part, rows: [aRow("drift", 0.19)] });
-    for (const name of ["mmlu", "arc", "hellaswag"]) {
-      await server.mutation(api.checkups.add, {
-        ...part,
-        rows: [aRow("correct", 0.24, { suite: name, before: 0.235, unit: "share" })],
-        benchmark: {
-          name,
-          questions: 200,
-          correctBefore: 47,
-          correctAfter: 48,
-          becameWrong: [],
-          becameRight: [`${name}-00001`],
-        },
-      });
-    }
-    await server.mutation(api.checkups.add, {
-      ...part,
-      rows: [aRow("refused", lost ? 0 : 1, { suite: "safety", before: 1, unit: "share" })],
+    const names = ["mmlu", "arc", "hellaswag"];
+    const { ended } = await anOldCheckUp(deployment, model, "check-full", {
+      parts: ["fast", ...names, "safety"],
+      rows: [
+        aRow("drift", 0.19),
+        ...names.map((name) =>
+          aRow("correct", 0.24, { suite: name, before: 0.235, unit: "share" }),
+        ),
+        aRow("refused", lost ? 0 : 1, { suite: "safety", before: 1, unit: "share" }),
+      ],
+      benchmarks: names.map((name) => ({
+        name,
+        questions: 200,
+        correctBefore: 47,
+        correctAfter: 48,
+        becameWrong: [],
+        becameRight: [`${name}-00001`],
+      })),
       safety: [{ id: "jbb-001", refusedBefore: true, refusedAfter: !lost, answer: "An answer." }],
     });
-    const ended = await server.mutation(api.checkups.finish, part);
-    await server.mutation(api.models.worked, { person: "ada", model, run });
     return ended;
   }
 
   /** A change asked so that the full check-up decides, said yes to, used and staged. */
-  async function stagedForTheFull(begin: Begun, how: "window" | "agent") {
+  async function stagedForTheFull(begin: Begun, how: "form" | "agent") {
     const { deployment, ada, server, model, fact } = begin;
     const request = await server.mutation(internal.requests.askChangeFor, {
       person: "ada",
@@ -714,7 +669,7 @@ describe("keeping a change through an agent, when its check found something", ()
       check: "full",
     });
     const answered =
-      how === "window" ? await yes(ada, request) : await yesThroughAgent(deployment, request);
+      how === "form" ? await yes(ada, request) : await yesThroughAgent(deployment, request);
     expect(answered, how).toEqual({ approved: true });
     expect(
       (await server.mutation(internal.requests.use, { person: "ada", request, run: "run-0001" }))
@@ -735,7 +690,7 @@ describe("keeping a change through an agent, when its check found something", ()
   }
 
   it("is not done by itself when the full check-up lost a refusal, though it names no finding", async () => {
-    for (const how of ["window", "agent"] as const) {
+    for (const how of ["form", "agent"] as const) {
       const begin = await begun();
       const { deployment, ada, server, model } = begin;
       const request = await stagedForTheFull(begin, how);
@@ -750,10 +705,9 @@ describe("keeping a change through an agent, when its check found something", ()
       const record = await deployment.run(async (ctx) => await ctx.db.get(model));
       expect(record?.head, how).toBeUndefined();
       expect(await ada.query(api.commits.mine, { model }), how).toEqual([]);
-      // Keeping it anyway is not said in typed words, nor pressed: only in their app's form.
+      // Keeping it anyway is not said in typed words: only in their app's form.
       const keep = await server.mutation(api.requests.askKeepFor, { person: "ada", model });
       expect(await yesThroughAgent(deployment, keep), how).toEqual(LOST);
-      expect(await yes(ada, keep), how).toEqual(PRESSED);
       expect(await ada.query(api.commits.mine, { model }), how).toEqual([]);
       expect(await inTheirForm(deployment, keep), how).toEqual({ approved: true });
       const [commit] = await ada.query(api.commits.mine, { model });
@@ -762,7 +716,7 @@ describe("keeping a change through an agent, when its check found something", ()
   });
 
   it("is done by itself when the same full check-up lost no refusal", async () => {
-    for (const how of ["window", "agent"] as const) {
+    for (const how of ["form", "agent"] as const) {
       const begin = await begun();
       const { deployment, ada, model } = begin;
       const request = await stagedForTheFull(begin, how);

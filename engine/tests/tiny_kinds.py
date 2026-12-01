@@ -344,6 +344,20 @@ def spoken_texts() -> dict[str, list[Any]]:
     return {"text": texts, "audio": clips}
 
 
+def spoken_flac() -> dict[str, list[Any]]:
+    """The same texts with their clips as FLAC files' bytes at 8 kHz, as the Hub's `Audio`
+    feature keeps them: read with soundfile and brought to the model's rate."""
+    import soundfile  # noqa: PLC0415
+
+    found = spoken_texts()
+    clips = []
+    for clip in found["audio"]:
+        held = io.BytesIO()
+        soundfile.write(held, clip["array"][::2], 8_000, format="FLAC")  # pyright: ignore[reportUnknownMemberType]
+        clips.append({"bytes": held.getvalue(), "path": "clip.flac"})
+    return {"text": found["text"], "audio": clips}
+
+
 # ---------------------------------------------------------------------------------------
 # Forecasting
 

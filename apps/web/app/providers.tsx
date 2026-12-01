@@ -4,6 +4,8 @@ import { ConvexBetterAuthProvider } from "@convex-dev/better-auth/react";
 import { ConvexReactClient } from "convex/react";
 import { type ReactNode, useState } from "react";
 import { Caught } from "@/components/caught";
+import { Lockup } from "@/components/lockup";
+import * as L from "@/components/looks";
 import { authClient } from "@/lib/auth-client";
 
 const address = process.env.NEXT_PUBLIC_CONVEX_URL;
@@ -18,9 +20,10 @@ export function Providers({ children }: { children: ReactNode }) {
   );
   if (!convex) {
     return (
-      <main>
-        <h1>LobotoRoboto</h1>
-        <p>
+      <main className={L.alone}>
+        <title>Not set up · LobotoRoboto</title>
+        <Lockup large />
+        <p className={L.aloneSays}>
           This computer is not set up yet. Run <code>pnpm run setup:local</code>, then start it
           again.
         </p>

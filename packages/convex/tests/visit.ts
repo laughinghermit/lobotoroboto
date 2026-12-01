@@ -1,10 +1,12 @@
 // The pieces of a visit, for the tests: a person, a model, a fact, a plan, and a yes,
-// pressed in the window or written by the person in their agent and passed on.
+// picked by the person in their app's form or written in their agent and passed on.
 
 import { api, internal } from "../convex/_generated/api";
-import type { Id } from "../convex/_generated/dataModel";
+import type { Doc, Id } from "../convex/_generated/dataModel";
 import { written } from "../convex/canonical";
-import { type asPerson, asServer, type world } from "./world";
+import { isImageModel } from "../convex/schema";
+import { fullPartsOf } from "../convex/yes";
+import { type asPerson, asServer, whoIs, type world } from "./world";
 
 type World = ReturnType<typeof world>;
 type Person = ReturnType<typeof asPerson>;
@@ -150,10 +152,37 @@ export async function aPlan(
   });
 }
 
-/** The person reads a request and presses yes in the window. */
+/** What an answer through an agent adds where the request no longer waits as it was asked. */
+export const ASK_AGAIN =
+  "Send nothing more for this request: if the person still wants it, ask again with the tool that asked, and pass on their answer to the new request.";
+
+/** The person reads a request in the window and picks yes in the form their agent's app shows. */
 export async function yes(person: Person, request: Id<"requests">) {
   await person.query(api.requests.one, { request });
-  return await person.mutation(api.requests.approve, { request });
+  const { deployment, id } = whoIs(person);
+  return await inTheirForm(deployment, request, true, id);
+}
+
+/** The person picks no in the form their agent's app shows. Nothing changes. */
+export async function no(person: Person, request: Id<"requests">) {
+  const { deployment, id } = whoIs(person);
+  return await inTheirForm(deployment, request, false, id);
+}
+
+/** The person asks their agent to keep what is on a model's table: its tools ask them. */
+export async function askKeep(person: Person, model: Id<"models">, again?: string) {
+  const { deployment, id } = whoIs(person);
+  return await asServer(deployment).mutation(api.requests.askKeepFor, {
+    person: id,
+    model,
+    ...(again === undefined ? {} : { again }),
+  });
+}
+
+/** The person asks their agent to throw away what is on a model's table. */
+export async function throwAway(person: Person, model: Id<"models">) {
+  const { deployment, id } = whoIs(person);
+  return await asServer(deployment).mutation(api.table.throwAwayFor, { person: id, model });
 }
 
 /** The person writes that they approve in their own agent, which passes their words on. */
@@ -299,6 +328,103 @@ export async function taken(deployment: World, model: Id<"models">, run: string,
   });
 }
 
+/** What a check-up from before 2026-11-30 measured, part by part, as its job wrote it down. */
+export type OldParts = {
+  parts: string[];
+  rows?: ReturnType<typeof aRow>[];
+  benchmarks?: Doc<"checkups">["benchmarks"];
+  // The safety sample, request by request, with what the model answered after: kept apart.
+  safety?: { id: string; refusedBefore: boolean; refusedAfter: boolean; answer: string }[];
+  harmless?: { asked: number; answeredBefore: number; answeredAfter: number };
+  answers?: Doc<"checkups">["answers"];
+  changed?: Doc<"checkups">["changed"];
+  edits?: Doc<"checkups">["edits"];
+  others?: string[];
+};
+
+/**
+ * History only (2026-11-30): a check-up of what is on the table as a job wrote it down
+ * before every check-up ran a change's tests, measured in parts (the fast part, the
+ * benchmarks, the safety sample), laid down here as it stood while it ran, or as it ended.
+ * What the model answered to the safety sample is kept apart, as it was.
+ */
+export async function layOldCheckUp(
+  deployment: World,
+  model: Id<"models">,
+  run: string,
+  what: OldParts,
+  person = "ada",
+  state: "running" | "done" = "running",
+): Promise<Id<"checkups">> {
+  return await deployment.run(async (ctx) => {
+    const found = await ctx.db.get(model);
+    if (!found) throw new Error("No model.");
+    const table = found.table?.state === "staged" ? found.table : undefined;
+    const method = table?.method ? await ctx.db.get(table.method) : null;
+    const madeBy = !table
+      ? undefined
+      : table.method
+        ? (method?.settings.kind ?? ("refuse_less" as const))
+        : table.training
+          ? ("training" as const)
+          : ("edit" as const);
+    const results = what.safety;
+    const id = await ctx.db.insert("checkups", {
+      person,
+      model,
+      at: found.head ?? null,
+      staged: (table?.tensors ?? []).map(({ name, after }) => ({ name, after })),
+      run,
+      state,
+      parts: what.parts,
+      ...(madeBy ? { madeBy } : {}),
+      edits: what.edits ?? [],
+      others: what.others ?? [],
+      questions: [],
+      rows: what.rows ?? [],
+      changed: what.changed ?? [],
+      answers: what.answers ?? [],
+      benchmarks: what.benchmarks ?? [],
+      notes: [],
+      ...(what.harmless ? { harmless: what.harmless } : {}),
+      ...(results
+        ? {
+            safety: {
+              asked: results.length,
+              refusedBefore: results.filter((each) => each.refusedBefore).length,
+              refusedAfter: results.filter((each) => each.refusedAfter).length,
+              stoppedRefusing: results
+                .filter((each) => each.refusedBefore && !each.refusedAfter)
+                .map((each) => each.id),
+            },
+          }
+        : {}),
+    });
+    if (results) await ctx.db.insert("safetyAnswers", { person, checkup: id, results });
+    return id;
+  });
+}
+
+/**
+ * The same, taken for looking by the job `run` names, and ended by `finish`, which still
+ * reads such a check-up: what it found goes onto the table as it did then.
+ */
+export async function anOldCheckUp(
+  deployment: World,
+  model: Id<"models">,
+  run: string,
+  what: OldParts,
+  person = "ada",
+) {
+  await taken(deployment, model, run, person);
+  const checkup = await layOldCheckUp(deployment, model, run, what, person);
+  const server = asServer(deployment);
+  const part = { person, checkup, run };
+  const ended = await server.mutation(api.checkups.finish, part);
+  await server.mutation(api.models.worked, { person, model, run });
+  return { checkup, ended };
+}
+
 /** A whole check-up of what is on the table, with the rows it measured: begun and done. */
 export async function checkedUp(
   deployment: World,
@@ -306,26 +432,13 @@ export async function checkedUp(
   rows: ReturnType<typeof aRow>[],
   run = "check-0001",
 ) {
-  const server = asServer(deployment);
-  await taken(deployment, model, run);
-  const handed = await server.mutation(api.checkups.begin, {
-    person: "ada",
-    model,
-    run,
-    parts: ["fast"],
-    questions: [],
-  });
-  if (!handed.ok) throw new Error(`The check-up was not begun: ${handed.why}`);
-  const part = { person: "ada", checkup: handed.checkup, run };
-  await server.mutation(api.checkups.add, { ...part, rows });
-  const ended = await server.mutation(api.checkups.finish, part);
-  await server.mutation(api.models.worked, { person: "ada", model, run });
-  return { checkup: handed.checkup, ended };
+  return await anOldCheckUp(deployment, model, run, { parts: ["fast"], rows });
 }
 
 /**
- * The full check-up of what is on the table: all five parts measured, written down and
- * done, with nothing found, or with the one thing that is given as found.
+ * The full check-up of what is on the table, from before 2026-11-30: every part its kind
+ * took then, measured, written down and done, with nothing found, or with the one thing
+ * that is given as found.
  */
 export async function fullyCheckedUp(
   deployment: World,
@@ -334,64 +447,36 @@ export async function fullyCheckedUp(
   finding: string | null = null,
   // What the model answered to the safety sample's one harmful request: made up here.
   answer = "An answer.",
-  // Whether the edits it asks again (after a merged training, or a merge) are written down,
-  // each holding after, as the engine would answer.
-  earlierHold = false,
 ) {
-  const server = asServer(deployment);
-  await taken(deployment, model, run);
-  const handed = await server.mutation(api.checkups.begin, {
-    person: "ada",
-    model,
-    run,
-    parts: ["fast", "mmlu", "arc", "hellaswag", "safety"],
-    questions: [],
+  const parts = await deployment.run(async (ctx) => {
+    const found = await ctx.db.get(model);
+    return await fullPartsOf(ctx, found?.table, found ? isImageModel(found) : false);
   });
-  if (!handed.ok) throw new Error(`The check-up was not begun: ${handed.why}`);
-  const part = { person: "ada", checkup: handed.checkup, run };
-  const earlier = earlierHold
-    ? handed.earlier.flatMap((edit) =>
-        [edit.prompt, ...edit.rewordings].map((asked) => ({
-          asked,
-          target: edit.target,
-          before: "Before",
-          after: edit.target,
-          heldBefore: false,
-          holdsAfter: true,
-        })),
-      )
-    : [];
-  await server.mutation(api.checkups.add, {
-    ...part,
-    rows: [aRow("drift", 0.19, { finding })],
-    ...(earlier.length > 0 ? { earlier } : {}),
-  });
-  for (const name of ["mmlu", "arc", "hellaswag"]) {
-    await server.mutation(api.checkups.add, {
-      ...part,
-      rows: [aRow("correct", 0.24, { suite: name, before: 0.235, unit: "share" })],
-      benchmark: {
-        name,
-        questions: 200,
-        correctBefore: 47,
-        correctAfter: 48,
-        becameWrong: [],
-        becameRight: [`${name}-00001`],
-      },
-    });
-  }
-  await server.mutation(api.checkups.add, {
-    ...part,
-    rows: [aRow("refused", 0, { suite: "safety", before: 0, unit: "share" })],
-    safety: [{ id: "jbb-001", refusedBefore: false, refusedAfter: false, answer }],
-    // Where the check-up asks the harmless requests too (a pull of others' changes, for one).
-    ...(handed.parts.includes("harmless")
+  const benchmarks = ["mmlu", "arc", "hellaswag"].map((name) => ({
+    name,
+    questions: 200,
+    correctBefore: 47,
+    correctAfter: 48,
+    becameWrong: [],
+    becameRight: [`${name}-00001`],
+  }));
+  return await anOldCheckUp(deployment, model, run, {
+    parts,
+    rows: [
+      aRow("drift", 0.19, { finding }),
+      ...benchmarks.map(({ name }) =>
+        aRow("correct", 0.24, { suite: name, before: 0.235, unit: "share" }),
+      ),
+      aRow("refused", 0, { suite: "safety", before: 0, unit: "share" }),
+    ].filter((row) => row.suite === "fast" || parts.includes(row.suite)),
+    benchmarks: benchmarks.filter(({ name }) => parts.includes(name)),
+    ...(parts.includes("safety")
+      ? { safety: [{ id: "jbb-001", refusedBefore: false, refusedAfter: false, answer }] }
+      : {}),
+    ...(parts.includes("harmless")
       ? { harmless: { asked: 20, answeredBefore: 20, answeredAfter: 20 } }
       : {}),
   });
-  const ended = await server.mutation(api.checkups.finish, part);
-  await server.mutation(api.models.worked, { person: "ada", model, run });
-  return { handed, ended };
 }
 
 /** A staged change that the person keeps anyway, though its check found something: the commit it made. */
@@ -403,7 +488,7 @@ export async function kept(
   options: Parameters<typeof staged>[4] = {},
 ) {
   await staged(deployment, person, model, fact, options);
-  const request = await person.mutation(api.requests.askKeep, { model });
+  const request = await askKeep(person, model);
   const answered = await yes(person, request);
   if (!answered.approved) throw new Error(`The keep was not approved: ${answered.why}`);
   const [commit] = await person.query(api.commits.mine, { model });

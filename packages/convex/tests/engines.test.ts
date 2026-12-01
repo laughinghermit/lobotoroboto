@@ -3,7 +3,6 @@ import { api, internal } from "../convex/_generated/api";
 import type { Id } from "../convex/_generated/dataModel";
 import {
   AT_MOST_FOR,
-  BY_ITSELF_UP_TO,
   computesInHalf,
   IDLE_FOR,
   LEAST_LEFT,
@@ -14,7 +13,7 @@ import {
   smallestThatFits,
   spentUnder,
 } from "../convex/engines";
-import { GPU_FOR_LOOKING, read } from "../convex/shown";
+import { BY_ITSELF_UP_TO, GPU_FOR_LOOKING, read } from "../convex/shown";
 import {
   aChange,
   aDraft,

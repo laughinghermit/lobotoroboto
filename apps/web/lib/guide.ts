@@ -1,7 +1,7 @@
 // What a person can say to their agent, as a cheat sheet like git's commands, in the order of
 // the north (the owner's word, 2026-11-30: change control for AI models): prove, undo, work
-// as a team, change, start. One source: the window's page `/guide` and the site's `/llms.txt`
-// both read it, so nothing is said twice. Each entry is a sentence to say, what LobotoRoboto
+// as a team, change, start. One source: the window's page `/guide` reads it, and the site's
+// `/llms.txt` links that page, so nothing is said twice. Each entry is a sentence to say, what LobotoRoboto
 // then does, and its verb: git's word where git has one (`packages/tools/src/git.ts`), its
 // own plain word where git has none. How LobotoRoboto is added to an agent is said once, on
 // the first screen of a person with no model (lib/agent.ts): not here.

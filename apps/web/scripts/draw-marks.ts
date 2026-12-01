@@ -1,8 +1,9 @@
 // Draws the mark's images from its one drawing (app/icon.svg), so that none is drawn twice by
 // hand: the browser's icons at 32 and 48, transparent outside the face's rounded outline; the
 // home screen's at 180, on white, the face to its edge (iOS fills what is transparent and
-// rounds the corners itself); and the picture a shared link shows, 1200 by 630, the large
-// mark, the north and the address, in the window's own face. The mark is never redrawn
+// rounds the corners itself); and the picture a shared link shows, 1200 by 630: the lockup
+// (the mark and the name together, as the window's bar has them), the north and the address,
+// in the window's own face, Geist Sans. The mark is never redrawn
 // (memory: the final drawing of 2026-11-29); every image is cropped to its own outline.
 //
 //   node scripts/draw-marks.ts      (from apps/web; it needs a Chrome, as the browser checks do)
@@ -20,12 +21,12 @@ const large = small
   .replace('stroke-width="52"', 'stroke-width="44"')
   .replaceAll('r="38"', 'r="34"')
   .replace('stroke-width="42"', 'stroke-width="36"');
-// The window's own face, from the package it ships in.
-const fonts = new URL("../node_modules/geist/dist/fonts/geist-mono/", import.meta.url).pathname;
+// The window's own face for words, from the package it ships in.
+const fonts = new URL("../node_modules/geist/dist/fonts/geist-sans/", import.meta.url).pathname;
 const inline = (file: string) =>
   `data:font/ttf;base64,${readFileSync(`${fonts}${file}`).toString("base64")}`;
-const face = inline("GeistMono-Regular.ttf");
-const strong = inline("GeistMono-SemiBold.ttf");
+const face = inline("Geist-Regular.ttf");
+const strong = inline("Geist-SemiBold.ttf");
 
 const browser = await chromium.launch({ channel: "chrome", headless: true });
 try {
@@ -56,17 +57,18 @@ try {
     "apple-icon.png",
     false,
   );
-  // A shared link's picture: the window's own face and colours, on its ground.
+  // A shared link's picture: the lockup, the north and the address, in the window's own face
+  // and colours, on its ground.
   const card = `
     <style>
       @font-face { font-family: g; src: url("${face}"); font-weight: 400; }
       @font-face { font-family: g; src: url("${strong}"); font-weight: 600; }
-      body { font-family: g, monospace; }
+      body { font-family: g, sans-serif; }
     </style>
-    <div style="width:1200px;height:630px;background:#fff;box-sizing:border-box;padding:96px;display:flex;flex-direction:column;justify-content:center;gap:40px;color:#0f1524">
-      ${sized(large, 168)}
-      <div style="font-size:56px;line-height:68px;font-weight:600;letter-spacing:-0.024em">Change control for AI models.</div>
-      <div style="font-size:32px;line-height:40px;color:#5a6274">lobotoroboto.com</div>
+    <div style="width:1200px;height:630px;background:#fff;box-sizing:border-box;padding:96px;display:flex;flex-direction:column;justify-content:center;gap:44px;color:#0f1524">
+      <div style="display:flex;align-items:center;gap:28px;font-size:60px;line-height:64px;font-weight:600;letter-spacing:-0.02em">${sized(small, 96)}LobotoRoboto</div>
+      <div style="font-size:76px;line-height:80px;font-weight:600;letter-spacing:-0.035em">Change control for AI models.</div>
+      <div style="font-size:32px;line-height:40px;color:#454c5e">lobotoroboto.com</div>
     </div>`;
   await draw(card, 1200, 630, "opengraph-image.png", false);
   await draw(card, 1200, 630, "twitter-image.png", false);

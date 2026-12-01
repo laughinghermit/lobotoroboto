@@ -3,19 +3,23 @@ import { api, internal } from "../convex/_generated/api";
 import type { Id } from "../convex/_generated/dataModel";
 import { written } from "../convex/canonical";
 import {
+  ASK_AGAIN,
   aChange,
   aDraft,
   aModel,
   aPlan,
+  askKeep,
   CHECKED,
   FOUND,
   kept,
   MEASURES,
+  no,
   OTHER_TENSOR,
   recorded,
   sha,
   staged,
   TENSOR,
+  throwAway,
   yes,
 } from "./visit";
 import { asPerson, asServer, world } from "./world";
@@ -76,7 +80,7 @@ describe("the operating table", () => {
 
   it("takes no result that arrives after the person threw the change away", async () => {
     const { ada, model, stage } = await atTheTable();
-    await ada.mutation(api.table.throwAway, { model });
+    await throwAway(ada, model);
     await expect(stage([aChange()])).rejects.toThrow("Its result is not staged.");
     expect(await ada.query(api.table.on, { model })).toBeNull();
   });
@@ -89,7 +93,7 @@ describe("the operating table", () => {
     const fact = await aDraft(deployment);
     const plan = await aPlan(deployment, model, fact);
     const request = await server.mutation(internal.requests.askChangeFor, { person: "ada", plan });
-    await ada.mutation(api.requests.deny, { request });
+    await no(ada, request);
     await server.mutation(internal.requests.use, { person: "ada", request, run: "run-0001" });
     await expect(
       server.mutation(api.table.stage, {
@@ -140,7 +144,7 @@ describe("the operating table", () => {
     // down as nothing. No name of bytes is taken from the job for it.
     await staged(deployment, ada, model, fact);
     expect((await ada.query(api.table.on, { model }))?.tensors).toEqual([recorded(null)]);
-    await yes(ada, await ada.mutation(api.requests.askKeep, { model }));
+    await yes(ada, await askKeep(ada, model));
     // A second change of the same tensor starts from what the first one made it.
     const plan = await aPlan(deployment, model, fact);
     const request = await server.mutation(internal.requests.askChangeFor, { person: "ada", plan });
@@ -238,7 +242,7 @@ describe("the operating table", () => {
     // Said again by the same job after a restart, it is the same answer.
     expect(await stage(FOUND)).toBe("asks");
     // Checked as it was staged, keeping it anyway can be asked for at once.
-    expect(await ada.mutation(api.requests.askKeep, { model })).toBeTruthy();
+    expect(await askKeep(ada, model)).toBeTruthy();
   });
 
   it("is cleared at once when the job's own check found nothing: the change is kept", async () => {
@@ -299,43 +303,6 @@ describe("the operating table", () => {
     expect((await again.ada.query(api.table.on, { model: again.model }))?.state).toBe("staged");
   });
 
-  it("says that a change was thrown away, once: by the request it takes back, or by a line", async () => {
-    const deployment = world();
-    const ada = asPerson(deployment);
-    const server = asServer(deployment);
-    const model = await aModel(deployment);
-    const fact = await aDraft(deployment);
-    const lines = async () =>
-      (await ada.query(api.models.one, { model })).lines.map((line) => `${line.by}: ${line.text}`);
-
-    // No request to keep it waited: a line says that it was thrown away.
-    await staged(deployment, ada, model, fact);
-    await ada.mutation(api.table.throwAway, { model });
-    expect(await lines()).toEqual(["job: The change was thrown away. Nothing was kept."]);
-
-    // A request to keep it waited: taking that back says it, and no line says it twice.
-    await staged(deployment, ada, model, fact, { run: "run-0002" });
-    const keep = await ada.mutation(api.requests.askKeep, { model });
-    await ada.mutation(api.table.throwAway, { model });
-    expect(await lines()).toHaveLength(1);
-    expect(await server.query(api.requests.state, { person: "ada", request: keep })).toMatchObject({
-      state: "withdrawn",
-      why: "The change was thrown away.",
-    });
-
-    // A job stopped at its work says so itself: the table adds nothing.
-    const plan = await aPlan(deployment, model, fact);
-    const asked = await server.mutation(internal.requests.askChangeFor, { person: "ada", plan });
-    expect((await yes(ada, asked)).approved).toBe(true);
-    await server.mutation(internal.requests.use, {
-      person: "ada",
-      request: asked,
-      run: "run-0003",
-    });
-    await ada.mutation(api.table.throwAway, { model });
-    expect(await lines()).toHaveLength(1);
-  });
-
   it("is cleared when the person throws the change away, and the question to keep it goes too", async () => {
     const deployment = world();
     const ada = asPerson(deployment);
@@ -343,8 +310,8 @@ describe("the operating table", () => {
     const model = await aModel(deployment);
     const fact = await aDraft(deployment);
     await staged(deployment, ada, model, fact);
-    const keep = await ada.mutation(api.requests.askKeep, { model });
-    await ada.mutation(api.table.throwAway, { model });
+    const keep = await askKeep(ada, model);
+    await throwAway(ada, model);
     expect(await ada.query(api.table.on, { model })).toBeNull();
     expect(await server.query(api.requests.state, { person: "ada", request: keep })).toEqual({
       action: "keep",
@@ -354,7 +321,7 @@ describe("the operating table", () => {
     });
     expect(await yes(ada, keep)).toEqual({
       approved: false,
-      why: "This question was taken back. The change was thrown away.",
+      why: `This question was taken back. The change was thrown away. ${ASK_AGAIN}`,
     });
     expect(await ada.query(api.commits.mine, { model })).toEqual([]);
   });
@@ -376,9 +343,7 @@ describe("the operating table", () => {
     await stage([aChange()]);
     const bob = asPerson(deployment, "bob", "Bob");
     await expect(bob.query(api.table.on, { model })).rejects.toThrow("That model is not here.");
-    await expect(bob.mutation(api.table.throwAway, { model })).rejects.toThrow(
-      "That model is not here.",
-    );
+    await expect(throwAway(bob, model)).rejects.toThrow("That model is not here.");
     await expect(
       asServer(deployment).mutation(api.table.stage, {
         person: "bob",

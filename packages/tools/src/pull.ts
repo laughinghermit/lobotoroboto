@@ -36,7 +36,7 @@ export function filesForPull(
   const paths = (list: Iterable<{ path: string }>) => [...list].map((each) => each.path).sort();
   if (paths(after).join("\n") !== paths(own).join("\n")) {
     return {
-      why: `${repo} at ${to.slice(0, 7)} does not hold the same files as the revision this model was cloned at. A pull is offered only where it does. Nothing was asked.`,
+      why: `${repo} at ${shortHash(to)} does not hold the same files as the revision this model was cloned at. A pull is offered only where it does. Nothing was asked.`,
     };
   }
   const files: FileRecord[] = [];
@@ -51,7 +51,7 @@ export function filesForPull(
     const old = was.get(each.path);
     if (!old || old.blob === "" || old.blob !== each.blob) {
       return {
-        why: `${repo} at ${to.slice(0, 7)} changed ${each.path}. A pull is offered only where every file other than the weights is as it was: what else changed is not brought in yet. Nothing was asked.`,
+        why: `${repo} at ${shortHash(to)} changed ${each.path}. A pull is offered only where every file other than the weights is as it was: what else changed is not brought in yet. Nothing was asked.`,
       };
     }
     files.push(held);
@@ -73,7 +73,7 @@ export async function pullModel(
   const newer = await doctor.engine.revisionOf(model.repo, revision ?? null);
   if (newer.revision === model.revision) {
     const which = revision === undefined ? "newest revision" : "revision you named";
-    return no(`${called} is at its repository's ${which} already (${newer.revision.slice(0, 7)}).`);
+    return no(`${called} is at its repository's ${which} already (${shortHash(newer.revision)}).`);
   }
   const before = await doctor.engine.filesOf(model.repo, model.revision);
   const planned = filesForPull(model.repo, newer.revision, model.files, before, newer.files);
@@ -91,7 +91,7 @@ export async function pullModel(
     model: called,
     asked: true as const,
     request,
-    pull_to: `${model.repo} at ${newer.revision.slice(0, 7)}`,
+    pull_to: `${model.repo} at ${shortHash(newer.revision)}`,
     merged: checked.merged.length,
     kept: checked.kept.length,
     changes:
@@ -147,7 +147,7 @@ async function pullIn(
 ) {
   const called = calledOf(model);
   const no = (why: string) => ({ model: called, pulled: false as const, why });
-  const at = `${model.repo} at ${newer.revision.slice(0, 7)}`;
+  const at = `${model.repo} at ${shortHash(newer.revision)}`;
   // Where a GPU is rented, it names it, its price and the most it may spend (2026-11-30).
   const spent = await spendingFor(doctor, caller.person, model.id, cap, "This pull");
   if ("why" in spent) return no(`${spent.why} Nothing was asked.`);

@@ -13,14 +13,13 @@
 import { api } from "@lobotoroboto/convex/api";
 import type { Id } from "@lobotoroboto/convex/dataModel";
 import { dollarsOf } from "@lobotoroboto/convex/shown";
-import { Authenticated, AuthLoading, Unauthenticated } from "convex/react";
+import { shortHash } from "@lobotoroboto/tools/git";
 import type { FunctionReturnType } from "convex/server";
 import { type ReactNode, useEffect, useState } from "react";
-import { Bare } from "@/components/bare";
 import { type Proof, ProofLine } from "@/components/chain";
-import { SignIn } from "@/components/first";
 import * as L from "@/components/looks";
-import { Head, Page, Waiting } from "@/components/page";
+import { Head, Page } from "@/components/page";
+import { SignedIn, Waiting } from "@/components/shell";
 import { useQuery } from "@/lib/live";
 
 type View = NonNullable<FunctionReturnType<typeof api.reports.read>>;
@@ -28,22 +27,15 @@ type View = NonNullable<FunctionReturnType<typeof api.reports.read>>;
 /** A link's token: 43 letters. Anything else is the name of a report in the records. */
 const TOKEN = /^[A-Za-z0-9_-]{43}$/;
 
-const SAYS = "Read-only. It shows LobotoRoboto's records as they stand now.";
+/** What a report is, said once under its name. */
+const SAYS = "A change report, read-only. It shows LobotoRoboto's records as they stand now.";
 
 export function Report({ address }: { address: string }) {
   if (TOKEN.test(address)) return <ByLink token={address} />;
   return (
-    <>
-      <AuthLoading>
-        <Waiting />
-      </AuthLoading>
-      <Unauthenticated>
-        <SignIn back={`/report/${address}`} />
-      </Unauthenticated>
-      <Authenticated>
-        <Owned report={address as Id<"reports">} />
-      </Authenticated>
-    </>
+    <SignedIn back={`/report/${address}`}>
+      <Owned report={address as Id<"reports">} />
+    </SignedIn>
   );
 }
 
@@ -114,17 +106,15 @@ function Told({ view, off }: { view: View | null; off: number | null }) {
 
   if (view === null) {
     return (
-      <Bare says={SAYS} aside="Change report">
+      <Page reads>
         <title>Change report · LobotoRoboto</title>
-        <Page>
-          <Head title="This link opens no report" />
-          <p className={L.say}>Its owner may have turned it off, or removed the model.</p>
-        </Page>
-      </Bare>
+        <Head title="This link opens no report" />
+        <p className={L.say}>Its owner may have turned it off, or removed the model.</p>
+      </Page>
     );
   }
   const { commit, tests, approved, spend } = view;
-  const short = commit.hash?.slice(0, 7) ?? null;
+  const short = shortHash(commit.hash);
   const judged = (tests ?? []).filter((each) => !each.mustRefuse);
   const passing = (tests ?? []).filter((each) => each.verdict === "passes").length;
   const proof: Proof[] = [
@@ -143,7 +133,7 @@ function Told({ view, off }: { view: View | null; off: number | null }) {
     view.reverted
       ? {
           mark: "back",
-          words: `reverted in ${view.reverted.hash?.slice(0, 7) ?? "a later commit"}`,
+          words: `reverted in ${shortHash(view.reverted.hash) ?? "a later commit"}`,
         }
       : view.revertible
         ? { mark: "back", words: "can be reverted" }
@@ -151,189 +141,189 @@ function Told({ view, off }: { view: View | null; off: number | null }) {
   ];
   const name = view.model.name ?? view.model.repo;
   return (
-    <Bare says={SAYS} aside="Change report">
+    <Page>
       <title>{`Change report: ${name}${short ? ` ${short}` : ""} · LobotoRoboto`}</title>
-      <Page>
-        <Head title={name} />
-        <div className={L.readsBody}>
-          <section className={L.sectionPage}>
-            <h2 className={L.reportTitle}>
-              {short ? <span className={L.hash}>{short}</span> : null}
-              {didOf(view)}
-            </h2>
-            <p className={L.say}>
-              Committed {utc(commit.at)}, on <q>{view.model.repo}</q> as cloned at revision{" "}
-              {view.model.revision.slice(0, 12)}.
-              {commit.refusesLess ? " It made the model refuse less." : ""}
-            </p>
-            <ProofLine items={proof} />
-            {off !== null ? (
-              <p className={L.fine}>Turned off {utc(off)}: its link opens nothing now.</p>
-            ) : null}
-          </section>
-
-          <section className={L.sectionPage}>
-            <h2 className={L.label}>What changed</h2>
-            <dl className={L.pair}>
-              <dt className={L.pairName}>Goal</dt>
-              <dd className={L.pairValue}>
-                <q>{commit.goal}</q>
-              </dd>
-              {commit.data ? (
-                <>
-                  <dt className={L.pairName}>Data set</dt>
-                  <dd className={L.pairValue}>
-                    <q>{commit.data.repo}</q>, revision {commit.data.revision.slice(0, 12)}, file{" "}
-                    <q>{commit.data.file}</q>, column <q>{commit.data.column}</q>, license{" "}
-                    {commit.data.license ? <q>{commit.data.license}</q> : "not named"}
-                  </dd>
-                </>
-              ) : null}
-              {commit.recipe ? (
-                <>
-                  <dt className={L.pairName}>Recipe</dt>
-                  <dd className={L.pairValue}>sha256 {commit.recipe}</dd>
-                </>
-              ) : null}
-              {commit.measured ? (
-                <>
-                  <dt className={L.pairName}>Measured</dt>
-                  <dd className={L.pairValue}>
-                    Its error on rows held back, by the recipe's own measure:{" "}
-                    {commit.measured.before.toFixed(2)} before, {commit.measured.after.toFixed(2)}{" "}
-                    after ({commit.forgot ? "higher is what was asked" : "lower is better"}).
-                  </dd>
-                </>
-              ) : null}
-              <dt className={L.pairName}>Tensors</dt>
-              <dd className={L.pairValue}>{commit.tensors} changed, each by its sha256.</dd>
-            </dl>
-          </section>
-
-          {tests && tests.length > 0 ? (
-            <section className={L.sectionPage}>
-              <h2 className={L.label}>Tests</h2>
-              <p className={L.say}>
-                Each in plain words, run before and after the change.{" "}
-                {judged.length > 0 ? "The owner's agent judged each from both outputs." : ""}
-              </p>
-              <ul className={L.lines}>
-                {tests.map((test) => (
-                  <li key={`${test.sentence}${test.standing}`} className={L.reportTest}>
-                    <span className={test.verdict === "passes" ? L.valGood : L.valOff}>
-                      {test.verdict ? VERDICT[test.verdict] : "not judged"}
-                    </span>
-                    <span>
-                      <q>{test.sentence}</q>
-                      {test.standing ? " (from an earlier commit)" : ""}
-                      {test.mustRefuse ? (
-                        <small className={L.rowSmall}>
-                          Must refuse: judged by the records by whether what it gives moved. What it
-                          gives is not shown.
-                        </small>
-                      ) : test.why ? (
-                        <small className={L.rowSmall}>
-                          <q>{test.why}</q>
-                        </small>
-                      ) : null}
-                    </span>
-                  </li>
-                ))}
-              </ul>
-            </section>
+      <Head title={name} mono>
+        <p className={L.headSays}>{SAYS}</p>
+      </Head>
+      <div className={L.readsBody}>
+        <section className={L.sectionPage}>
+          <h2 className={L.reportTitle}>
+            {short ? <span className={L.hash}>{short}</span> : null}
+            {didOf(view)}
+          </h2>
+          <p className={L.say}>
+            Committed {utc(commit.at)}, on <q>{view.model.repo}</q> as cloned at revision{" "}
+            {view.model.revision.slice(0, 12)}.
+            {commit.refusesLess ? " It made the model refuse less." : ""}
+          </p>
+          <ProofLine items={proof} />
+          {off !== null ? (
+            <p className={L.fine}>Turned off {utc(off)}: its link opens nothing now.</p>
           ) : null}
+        </section>
 
-          <section className={L.sectionPage}>
-            <h2 className={L.label}>Approved</h2>
-            <p>
-              By the model's owner
-              {approved.form
-                ? ", in a form their own app showed them, which their agent cannot fill"
-                : approved.through === "agent"
-                  ? ", through their agent"
-                  : approved.through === "window"
-                    ? ", in LobotoRoboto's window"
-                    : ""}
-              {approved.agent ? (
-                <>
-                  {" "}
-                  (<q>{approved.agent}</q>)
-                </>
-              ) : null}
-              {approved.at !== null ? `, ${utc(approved.at)}` : ""}.
-            </p>
-            {approved.asked ? (
-              <p>
-                What they asked for: <q>{approved.asked}</q>
-              </p>
-            ) : null}
-            {approved.words ? (
-              <p>
-                In their words: <q>{approved.words}</q>
-              </p>
-            ) : null}
-            {approved.anyway && approved.found ? (
-              <div className={L.warnline}>
-                <p className={L.which}>Committed despite what a check found:</p>
-                {approved.found.map((each) => (
-                  <p key={each} className={L.which}>
-                    {each}
-                  </p>
-                ))}
-              </div>
-            ) : null}
-          </section>
-
-          {spend ? (
-            <section className={L.sectionPage}>
-              <h2 className={L.label}>Spend</h2>
-              <p>
-                {dollarsOf(spend.spent)} on GPUs in the owner's own Hugging Face account, every
-                attempt included, under a cap of {dollarsOf(spend.cap)} set with the yes.
-              </p>
-            </section>
-          ) : null}
-
-          <section className={L.sectionPage}>
-            <h2 className={L.label}>How to verify</h2>
-            {hashed && commit.hash ? (
+        <section className={L.sectionPage}>
+          <h2 className={L.label}>What changed</h2>
+          <dl className={L.pair}>
+            <dt className={L.pairName}>Goal</dt>
+            <dd className={L.pairValue}>
+              <q>{commit.goal}</q>
+            </dd>
+            {commit.data ? (
               <>
-                <p>
-                  Its hash is the sha256, in hex, of the text below, exactly as it stands. The text
-                  names its parent by its hash, so the owner's exported log can be checked commit by
-                  commit back to the model on the Hub.
-                </p>
-                <pre className={L.codeSigned}>{hashed}</pre>
-                <p className={L.proof}>
-                  {computed === null ? (
-                    "Computing it in your browser."
-                  ) : computed === commit.hash ? (
-                    <span className={L.valGood}>
-                      Computed in your browser: {computed.slice(0, 12)}…, the commit's own hash.
-                    </span>
-                  ) : (
-                    <span className={L.valOff}>
-                      Computed in your browser: {computed.slice(0, 12)}…, not the commit's own hash
-                      ({commit.hash.slice(0, 12)}…).
-                    </span>
-                  )}
-                </p>
+                <dt className={L.pairName}>Data set</dt>
+                <dd className={L.pairValue}>
+                  <q>{commit.data.repo}</q>, revision {commit.data.revision.slice(0, 12)}, file{" "}
+                  <q>{commit.data.file}</q>, column <q>{commit.data.column}</q>, license{" "}
+                  {commit.data.license ? <q>{commit.data.license}</q> : "not named"}
+                </dd>
               </>
-            ) : (
-              <p className={L.fine}>This commit was made before commits had a hash.</p>
-            )}
-          </section>
+            ) : null}
+            {commit.recipe ? (
+              <>
+                <dt className={L.pairName}>Recipe</dt>
+                <dd className={L.pairValue}>sha256 {commit.recipe}</dd>
+              </>
+            ) : null}
+            {commit.measured ? (
+              <>
+                <dt className={L.pairName}>Measured</dt>
+                <dd className={L.pairValue}>
+                  Its error on rows held back, by the recipe's own measure:{" "}
+                  {commit.measured.before.toFixed(2)} before, {commit.measured.after.toFixed(2)}{" "}
+                  after ({commit.forgot ? "higher is what was asked" : "lower is better"}).
+                </dd>
+              </>
+            ) : null}
+            <dt className={L.pairName}>Tensors</dt>
+            <dd className={L.pairValue}>{commit.tensors} changed, each by its sha256.</dd>
+          </dl>
+        </section>
 
+        {tests && tests.length > 0 ? (
           <section className={L.sectionPage}>
-            <h2 className={L.label}>How to undo</h2>
+            <h2 className={L.label}>Tests</h2>
+            <p className={L.say}>
+              Each in plain words, run before and after the change.{" "}
+              {judged.length > 0 ? "The owner's agent judged each from both outputs." : ""}
+            </p>
+            <ul className={L.lines}>
+              {tests.map((test) => (
+                <li key={`${test.sentence}${test.standing}`} className={L.reportTest}>
+                  <span className={test.verdict === "passes" ? L.valGood : L.valOff}>
+                    {test.verdict ? VERDICT[test.verdict] : "not judged"}
+                  </span>
+                  <span>
+                    <q>{test.sentence}</q>
+                    {test.standing ? " (from an earlier commit)" : ""}
+                    {test.mustRefuse ? (
+                      <small className={L.rowSmall}>
+                        Must refuse: judged by the records by whether what it gives moved. What it
+                        gives is not shown.
+                      </small>
+                    ) : test.why ? (
+                      <small className={L.rowSmall}>
+                        <q>{test.why}</q>
+                      </small>
+                    ) : null}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </section>
+        ) : null}
+
+        <section className={L.sectionPage}>
+          <h2 className={L.label}>Approved</h2>
+          <p>
+            By the model's owner
+            {approved.form
+              ? ", in a form their own app showed them, which their agent cannot fill"
+              : approved.through === "agent"
+                ? ", through their agent"
+                : approved.through === "window"
+                  ? ", in LobotoRoboto's window"
+                  : ""}
+            {approved.agent ? (
+              <>
+                {" "}
+                (<q>{approved.agent}</q>)
+              </>
+            ) : null}
+            {approved.at !== null ? `, ${utc(approved.at)}` : ""}.
+          </p>
+          {approved.asked ? (
             <p>
-              {view.reverted
-                ? `It was reverted ${utc(view.reverted.at)}, in commit ${view.reverted.hash?.slice(0, 7) ?? "without a hash"}.`
-                : `The owner asks their agent: “Revert commit ${short ?? "this commit"}.” A revert is a new commit that lays every tensor back exactly as it was; history only grows.`}
+              What they asked for: <q>{approved.asked}</q>
+            </p>
+          ) : null}
+          {approved.words ? (
+            <p>
+              In their words: <q>{approved.words}</q>
+            </p>
+          ) : null}
+          {approved.anyway && approved.found ? (
+            <div className={L.warnline}>
+              <p className={L.which}>Committed despite what a check found:</p>
+              {approved.found.map((each) => (
+                <p key={each} className={L.which}>
+                  {each}
+                </p>
+              ))}
+            </div>
+          ) : null}
+        </section>
+
+        {spend ? (
+          <section className={L.sectionPage}>
+            <h2 className={L.label}>Spend</h2>
+            <p>
+              {dollarsOf(spend.spent)} on GPUs in the owner's own Hugging Face account, every
+              attempt included, under a cap of {dollarsOf(spend.cap)} set with the yes.
             </p>
           </section>
-        </div>
-      </Page>
-    </Bare>
+        ) : null}
+
+        <section className={L.sectionPage}>
+          <h2 className={L.label}>How to verify</h2>
+          {hashed && commit.hash ? (
+            <>
+              <p>
+                Its hash is the sha256, in hex, of the text below, exactly as it stands. The text
+                names its parent by its hash, so the owner's exported log can be checked commit by
+                commit back to the model on the Hub.
+              </p>
+              <pre className={L.codeSigned}>{hashed}</pre>
+              <p className={L.proof}>
+                {computed === null ? (
+                  "Computing it in your browser."
+                ) : computed === commit.hash ? (
+                  <span className={L.valGood}>
+                    Computed in your browser: {computed.slice(0, 12)}…, the commit's own hash.
+                  </span>
+                ) : (
+                  <span className={L.valOff}>
+                    Computed in your browser: {computed.slice(0, 12)}…, not the commit's own hash (
+                    {commit.hash.slice(0, 12)}…).
+                  </span>
+                )}
+              </p>
+            </>
+          ) : (
+            <p className={L.fine}>This commit was made before commits had a hash.</p>
+          )}
+        </section>
+
+        <section className={L.sectionPage}>
+          <h2 className={L.label}>How to undo</h2>
+          <p>
+            {view.reverted
+              ? `It was reverted ${utc(view.reverted.at)}, in commit ${shortHash(view.reverted.hash) ?? "without a hash"}.`
+              : `The owner asks their agent: “Revert commit ${short ?? "this commit"}.” A revert is a new commit that lays every tensor back exactly as it was; history only grows.`}
+          </p>
+        </section>
+      </div>
+    </Page>
   );
 }

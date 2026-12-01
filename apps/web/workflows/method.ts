@@ -17,6 +17,7 @@
 
 import { api } from "@lobotoroboto/convex/api";
 import type { Id } from "@lobotoroboto/convex/dataModel";
+import { NO_DIRECT_EDIT } from "@lobotoroboto/convex/words";
 import {
   checkedOfMethod,
   type FileRecord,
@@ -49,15 +50,8 @@ type Work = {
   };
   method: {
     id: string;
+    // A merge: the other model's tensors to lay over, whole, as the records settled them.
     settings:
-      | { kind: "refuse_less" }
-      | { kind: "refuse_more"; strength: number }
-      | {
-          kind: "shrink";
-          data: { repo: string; revision: string; file: string; column: string };
-          layers: number;
-        }
-      // A merge: the other model's tensors to lay over, whole, as the records settled them.
       | {
           kind: "merge";
           tensors: { name: string; after: string; dtype: string; shape: number[] }[];
@@ -250,9 +244,7 @@ async function make(
     }
     // A direct edit of tensors is no longer made (2026-11-30): the records refuse a yes to
     // one, and a job that finds one makes nothing.
-    throw new FatalError(
-      "A direct edit of tensors is no longer made. How readily a model refuses is taught from a data set: `train` with `refuses`.",
-    );
+    throw new FatalError(NO_DIRECT_EDIT);
   } catch (error) {
     if (error instanceof EngineStopped && !wanted) return "stopped";
     // The engine said no, and why. Trying again would get the same answer.

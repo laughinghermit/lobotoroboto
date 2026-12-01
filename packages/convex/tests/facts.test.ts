@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { api, internal } from "../convex/_generated/api";
 import {
+  ASK_AGAIN,
   aDraft,
   aFactSaid,
   aModel,
@@ -153,7 +154,7 @@ describe("checking a fact", () => {
     });
     expect(await yes(ada, request)).toEqual({
       approved: false,
-      why: "What this request is about has changed. It has to be asked again.",
+      why: `What this request is about has changed. ${ASK_AGAIN}`,
     });
     expect((await factsOf(deployment))[0]).toMatchObject({
       answer: "Dar es Salaam",
@@ -251,14 +252,8 @@ describe("checking a fact", () => {
     await expect(
       server.mutation(api.facts.writeFor, { person: "ada", ...TANZANIA, answer: "Dar es Salaam" }),
     ).rejects.toThrow("The list already says something about the capital of Tanzania.");
-    // It may ask, and asking is not checking: a press in the window is the person's alone.
-    const request = await server.mutation(api.requests.askFactsFor, {
-      person: "ada",
-      facts: [fact],
-    });
-    await expect(server.mutation(api.requests.approve, { request })).rejects.toThrow(
-      "This is for a person, signed in to the window.",
-    );
+    // It may ask, and asking is not checking: the person's own answer is.
+    await server.mutation(api.requests.askFactsFor, { person: "ada", facts: [fact] });
     expect((await factsOf(deployment))[0]?.checked).toBe(false);
   });
 });

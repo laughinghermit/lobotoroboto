@@ -13,7 +13,6 @@
 
 import { api } from "@lobotoroboto/convex/api";
 import type { Id } from "@lobotoroboto/convex/dataModel";
-import type { OwnQuestion } from "@lobotoroboto/tools";
 import { convexAsServer } from "@/lib/server/as-server";
 import { EngineStopped, type Starting } from "@/lib/server/engine";
 import { LOST, type Lost, letGo, lookingAs } from "@/lib/server/looking";
@@ -25,9 +24,6 @@ export type CheckUp = {
   model: string;
   /** The name under which the model was taken for looking, before this job was started. */
   run: string;
-  /** What was asked for. Every check-up since 2026-11-30 runs its tests: ["tests"]. */
-  parts: string[];
-  questions: OwnQuestion[];
 };
 
 const { tell, watching } = lookingAs("check-up");

@@ -272,18 +272,31 @@ export function faultPage(why: string): Response {
       ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[char] ?? char,
   );
   return new Response(
-    `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>LobotoRoboto</title><main><h1>LobotoRoboto</h1><p>${text}</p><p>Start it again from your agent.</p></main></html>`,
+    `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Start it again · LobotoRoboto</title><style>${FAULT_STYLE}</style><main><p class="lockup">${LOCKUP_SVG}LobotoRoboto</p><h1>${text}</h1><p>Start it again from your agent.</p></main></html>`,
     {
       status: 400,
       headers: {
         "Content-Type": "text/html; charset=utf-8",
         "Cache-Control": "no-store",
-        "Content-Security-Policy": "default-src 'none'; frame-ancestors 'none'",
+        // Nothing is fetched and nothing runs: the one stylesheet is let in by its own hash.
+        "Content-Security-Policy": `default-src 'none'; style-src '${FAULT_STYLE_HASH}'; frame-ancestors 'none'`,
         "X-Frame-Options": "DENY",
       },
     },
   );
 }
+
+/**
+ * The lockup as the fault page draws it, with nothing fetched: the mark inline (its drawing,
+ * app/icon.svg, in the logo's own colours) beside the name, as the window's bar has them.
+ */
+const LOCKUP_SVG =
+  '<svg width="28" height="28" viewBox="34 34 444 444" aria-hidden="true"><rect x="60" y="60" width="392" height="392" rx="124" fill="#ffffff" stroke="#0f1524" stroke-width="52"/><circle cx="190" cy="236" r="38" fill="#0f1524"/><circle cx="322" cy="236" r="38" fill="#0f1524"/><path d="M 196 328 Q 256 362 316 328" fill="none" stroke="#0f1524" stroke-width="42" stroke-linecap="round"/></svg>';
+
+/** The fault page's one stylesheet: the window's ground, ink and room, in the system's face. */
+const FAULT_STYLE =
+  "html{font-size:clamp(100%,1vw,200%)}body{margin:0;background:#fff;color:#0f1524;font:400 1rem/1.5rem ui-sans-serif,system-ui,sans-serif;-webkit-font-smoothing:antialiased}main{min-height:100dvh;box-sizing:border-box;display:grid;align-content:center;justify-items:start;gap:1rem;padding:0 5rem;max-width:48rem}.lockup{display:flex;align-items:center;gap:.5rem;font-weight:600;letter-spacing:-.02em;margin:0 0 1rem}h1{font-size:1.9375rem;line-height:2.25rem;font-weight:600;letter-spacing:-.02em;margin:0}p{margin:0;color:#454c5e}";
+const FAULT_STYLE_HASH = `sha256-${createHash("sha256").update(FAULT_STYLE).digest("base64")}`;
 
 // ---------------------------------------------------------------------------------------
 // A client's own document (a Client ID Metadata Document).

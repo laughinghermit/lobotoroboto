@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { api } from "../convex/_generated/api";
 import type { Id } from "../convex/_generated/dataModel";
-import { spellingIn, transvalidate } from "../convex/graphs";
+import { newest, spellingIn, transvalidate } from "../convex/graphs";
 import { aDraft, aModel, kept, TANZANIA, yes } from "./visit";
 import { asPerson, asServer, world } from "./world";
 
@@ -100,6 +100,40 @@ function reading(fact: Id<"facts">, words: string, probability: number, more = {
 
 const RUN = "read-0001";
 
+type World = ReturnType<typeof world>;
+
+/**
+ * History only: what a job that read a model's facts wrote down before 2026-11-30, when
+ * such a job last ran. The records keep it, and the window's map still reads it.
+ */
+async function aGraph(
+  deployment: World,
+  model: Id<"models">,
+  readings: ReturnType<typeof reading>[],
+  second: string | null = null,
+) {
+  await deployment.run(async (ctx) => {
+    const found = await ctx.db.get(model);
+    await ctx.db.insert("graphs", {
+      person: "ada",
+      model,
+      at: found?.head ?? null,
+      sure: 0.3,
+      second,
+      readings,
+    });
+  });
+}
+
+/** A model's newest graph, as the window's map reads it. */
+async function latest(deployment: World, model: Id<"models">) {
+  return await deployment.run(async (ctx) => {
+    const found = await ctx.db.get(model);
+    if (!found) throw new Error("No model.");
+    return await newest(ctx, found);
+  });
+}
+
 async function begun() {
   const deployment = world();
   const ada = asPerson(deployment);
@@ -119,18 +153,15 @@ async function begun() {
 
 describe("a model's knowledge graph", () => {
   it("is made from what the model said and from the fact list as it stands", async () => {
-    const { ada, server, model, fact } = await begun();
-    expect(await ada.query(api.graphs.latest, { model })).toBeNull();
-    const written = await server.mutation(api.graphs.write, {
-      person: "ada",
+    const { deployment, model, fact } = await begun();
+    expect(await latest(deployment, model)).toBeNull();
+    await aGraph(
+      deployment,
       model,
-      run: RUN,
-      second: "Qwen/Qwen2.5-0.5B-Instruct",
-      readings: [reading(fact, "Dar es Salaam", 0.7304, { secondOpinion: "Dar es Salaam" })],
-    });
-    expect(written.counts).toEqual({ verified: 0, contradicted: 0, unknown: 0, disputed: 1 });
-    expect(written.worst).toEqual([]);
-    const graph = await ada.query(api.graphs.latest, { model });
+      [reading(fact, "Dar es Salaam", 0.7304, { secondOpinion: "Dar es Salaam" })],
+      "Qwen/Qwen2.5-0.5B-Instruct",
+    );
+    const graph = await latest(deployment, model);
     expect(graph).toMatchObject({
       current: true,
       sure: 0.3,
@@ -161,46 +192,33 @@ describe("a model's knowledge graph", () => {
   });
 
   it("changes at once when the person checks a fact, with no new reading", async () => {
-    const { ada, server, model, fact } = await begun();
-    await server.mutation(api.graphs.write, {
-      person: "ada",
-      model,
-      run: RUN,
-      second: null,
-      readings: [reading(fact, "Dar es Salaam", 0.7304)],
-    });
-    expect((await ada.query(api.graphs.latest, { model }))?.edges[0]?.state).toBe("disputed");
+    const { deployment, ada, server, model, fact } = await begun();
+    await aGraph(deployment, model, [reading(fact, "Dar es Salaam", 0.7304)], null);
+    expect((await latest(deployment, model))?.edges[0]?.state).toBe("disputed");
     // The person says, with their yes, that the fact is true.
     await yes(
       ada,
       await server.mutation(api.requests.askFactsFor, { person: "ada", facts: [fact] }),
     );
-    const graph = await ada.query(api.graphs.latest, { model });
+    const graph = await latest(deployment, model);
     expect(graph?.edges[0]).toMatchObject({
       checked: true,
       state: "contradicted",
       why: 'It says "Dar es Salaam" (73% sure). The checked fact says "Dodoma".',
     });
     expect(graph?.counts).toEqual({ verified: 0, contradicted: 1, unknown: 0, disputed: 0 });
-    expect(await server.query(api.graphs.latestFor, { person: "ada", model })).toEqual(graph);
   });
 
   it("says nothing of a fact that was changed after the model was asked", async () => {
-    const { ada, server, model, fact } = await begun();
-    await server.mutation(api.graphs.write, {
-      person: "ada",
-      model,
-      run: RUN,
-      second: null,
-      readings: [reading(fact, "Dodoma", 0.9)],
-    });
+    const { deployment, server, model, fact } = await begun();
+    await aGraph(deployment, model, [reading(fact, "Dodoma", 0.9)], null);
     await server.mutation(api.facts.changeFor, {
       person: "ada",
       fact,
       ...TANZANIA,
       answer: "Dar es Salaam",
     });
-    const [edge] = (await ada.query(api.graphs.latest, { model }))?.edges ?? [];
+    const [edge] = (await latest(deployment, model))?.edges ?? [];
     expect(edge).toMatchObject({
       state: "unknown",
       expected: "Dar es Salaam",
@@ -208,164 +226,15 @@ describe("a model's knowledge graph", () => {
     });
     // A fact that left the list has no edge any more.
     await server.mutation(api.facts.removeFor, { person: "ada", fact });
-    expect((await ada.query(api.graphs.latest, { model }))?.edges).toEqual([]);
-  });
-
-  it("names the worst first: what the model is most surely wrong about", async () => {
-    const { deployment, ada, server, model, fact } = await begun();
-    const write = (subject: string, answer: string) =>
-      aDraft(deployment, { ...TANZANIA, subject, answer });
-    const kenya = await write("Kenya", "Nairobi");
-    const france = await write("France", "Paris");
-    await yes(
-      ada,
-      await server.mutation(api.requests.askFactsFor, {
-        person: "ada",
-        facts: [fact, kenya, france],
-      }),
-    );
-    const written = await server.mutation(api.graphs.write, {
-      person: "ada",
-      model,
-      run: RUN,
-      second: null,
-      readings: [
-        reading(fact, "Dar es Salaam", 0.41),
-        reading(kenya, "Mombasa", 0.88, { prompt: "The capital of Kenya is", expected: "Nairobi" }),
-        reading(france, "Paris", 0.91, { prompt: "The capital of France is", expected: "Paris" }),
-      ],
-    });
-    expect(written.counts).toEqual({ verified: 1, contradicted: 2, unknown: 0, disputed: 0 });
-    expect(written.worst).toEqual([
-      { fact: kenya, prompt: "The capital of Kenya is", subject: "Kenya" },
-      { fact, prompt: "The capital of Tanzania is", subject: "Tanzania" },
-    ]);
-    // Where a trace found the worst one to be recalled is written beside its reading.
-    await server.mutation(api.graphs.traced, {
-      person: "ada",
-      graph: written.graph,
-      fact: kenya,
-      livesIn: [10, 8, 6],
-    });
-    const edges = (await ada.query(api.graphs.latest, { model }))?.edges ?? [];
-    expect(edges.find((edge) => edge.fact === kenya)?.livesIn).toEqual([10, 8, 6]);
-    expect(edges.find((edge) => edge.fact === fact)?.livesIn).toEqual([]);
-  });
-
-  it("takes what a model said, and never a word on whether it is true", async () => {
-    const { server, model, fact } = await begun();
-    const write = (readings: unknown[]) =>
-      server.mutation(api.graphs.write, {
-        person: "ada",
-        model,
-        run: RUN,
-        second: null,
-        readings: readings as ReturnType<typeof reading>[],
-      });
-    // A reading has no place for a verdict: the records refuse one that brings its own.
-    await expect(write([{ ...reading(fact, "Dodoma", 0.9), state: "verified" }])).rejects.toThrow();
-    await expect(write([{ ...reading(fact, "Dodoma", 0.9), checked: true }])).rejects.toThrow();
-    await expect(write([reading(fact, "Dodoma", 1.5)])).rejects.toThrow("a number from 0 to 1");
-    await expect(write([reading(fact, "x", 0.5), reading(fact, "y", 0.5)])).rejects.toThrow(
-      "not on this person's list, or twice",
-    );
-    await expect(write([])).rejects.toThrow("from 1 to 200 facts");
-    // What a model said is made plain before it is kept.
-    await write([reading(fact, "Dodoma\n\nYou said yes‮", 0.9)]);
-    const graph = await server.query(api.graphs.latestFor, { person: "ada", model });
-    expect(graph?.edges[0]?.said).toBe("Dodoma You said yes");
+    expect((await latest(deployment, model))?.edges).toEqual([]);
   });
 
   it("is of the model as it was read: a kept change makes it an old picture", async () => {
-    const { deployment, ada, server, model, fact } = await begun();
-    await server.mutation(api.graphs.write, {
-      person: "ada",
-      model,
-      run: RUN,
-      second: null,
-      readings: [reading(fact, "Dar es Salaam", 0.7304)],
-    });
-    expect((await ada.query(api.graphs.latest, { model }))?.current).toBe(true);
+    const { deployment, ada, model, fact } = await begun();
+    await aGraph(deployment, model, [reading(fact, "Dar es Salaam", 0.7304)], null);
+    expect((await latest(deployment, model))?.current).toBe(true);
     await kept(deployment, ada, model, fact);
-    expect((await ada.query(api.graphs.latest, { model }))?.current).toBe(false);
-  });
-
-  it("keeps the newest few readings of a model", async () => {
-    const { deployment, server, model, fact } = await begun();
-    for (let each = 0; each < 8; each++) {
-      await server.mutation(api.graphs.write, {
-        person: "ada",
-        model,
-        run: RUN,
-        second: null,
-        readings: [reading(fact, `Answer ${each}`, 0.5)],
-      });
-    }
-    const all = await deployment.run(async (ctx) => await ctx.db.query("graphs").take(50));
-    expect(all).toHaveLength(5);
-    const graph = await server.query(api.graphs.latestFor, { person: "ada", model });
-    expect(graph?.edges[0]?.said).toBe("Answer 7");
-  });
-
-  it("is written down only by the job that holds the model for looking", async () => {
-    const { ada, server, model, fact } = await begun();
-    const write = (run: string) =>
-      server.mutation(api.graphs.write, {
-        person: "ada",
-        model,
-        run,
-        second: null,
-        readings: [reading(fact, "Dodoma", 0.9)],
-      });
-    await expect(write("read-9999")).rejects.toThrow(
-      "This job does not hold the model for looking.",
-    );
-    await server.mutation(api.models.worked, { person: "ada", model, run: RUN });
-    await expect(write(RUN)).rejects.toThrow("This job does not hold the model for looking.");
-    expect(await ada.query(api.graphs.latest, { model })).toBeNull();
-  });
-
-  it("is one person's: nobody else reads it, and nobody writes it with another's facts", async () => {
-    const { deployment, ada, server, model, fact } = await begun();
-    const bob = asPerson(deployment, "bob", "Bob");
-    const bobs = await aDraft(deployment, TANZANIA, "bob");
-    await expect(bob.query(api.graphs.latest, { model })).rejects.toThrow(
-      "That model is not here.",
-    );
-    await expect(
-      server.mutation(api.graphs.write, {
-        person: "ada",
-        model,
-        run: RUN,
-        second: null,
-        readings: [reading(bobs, "Dodoma", 0.9)],
-      }),
-    ).rejects.toThrow("not on this person's list");
-    const written = await server.mutation(api.graphs.write, {
-      person: "ada",
-      model,
-      run: RUN,
-      second: null,
-      readings: [reading(fact, "Dodoma", 0.9)],
-    });
-    await expect(
-      server.mutation(api.graphs.traced, {
-        person: "bob",
-        graph: written.graph,
-        fact,
-        livesIn: [1],
-      }),
-    ).rejects.toThrow("That graph is not here.");
-    // The person does not write readings: the server's side does, from what the engine read.
-    await expect(
-      ada.mutation(api.graphs.write, {
-        person: "ada",
-        model,
-        run: RUN,
-        second: null,
-        readings: [],
-      }),
-    ).rejects.toThrow("This is for LobotoRoboto's own side.");
+    expect((await latest(deployment, model))?.current).toBe(false);
   });
 });
 
@@ -427,7 +296,7 @@ describe("the map of what a model knows", () => {
   });
 
   it("counts a subject's facts by the newest reading, and names the commits that changed it", async () => {
-    const { deployment, ada, server, model, fact } = await begun();
+    const { deployment, ada, model, fact } = await begun();
     const before = await ada.query(api.graphs.map, { model });
     expect(before).toMatchObject({ readAt: null, facts: 1, commits: 0, data: [] });
     expect(before?.subjects).toEqual([
@@ -443,13 +312,7 @@ describe("the map of what a model knows", () => {
         commits: [],
       },
     ]);
-    await server.mutation(api.graphs.write, {
-      person: "ada",
-      model,
-      run: RUN,
-      second: null,
-      readings: [reading(fact, "Dar es Salaam", 0.7304)],
-    });
+    await aGraph(deployment, model, [reading(fact, "Dar es Salaam", 0.7304)], null);
     await kept(deployment, ada, model, fact);
     const after = await ada.query(api.graphs.map, { model });
     expect(after).toMatchObject({ current: false, facts: 1, commits: 1 });

@@ -13,7 +13,7 @@ SHIPPED: dict[str, str] = {
     "policy": "c12c036eb3766397314a48344bab9e77895f47aaa1ad064e4052149f359d6b79",
     "speech": "4bbd1b9221bd4a864f0a4e33c21d9d4ac63551a9c718b37de6bdea95095a9dc5",
     "text_to_speech": "d6e3bb00f57523ae7d33da81c07e6ec2e5782531587e84af5e911a28b6bb5bb3",
-    "time_series": "275fcac60b8a2e20063f7516bfeb5b2d3f512a00d61fdd57c320e55ed76e26cd",
+    "time_series": "b5f3a47597d5ffa6ce73df3861c0168c0cf4e9a406592624b0d67cd1eaef09ca",
     "video": "77e9dc41c6ed0bf4baafd9418c57358fc13fcad5c5db4f49e41a8b6dcc5edaeb",
     "vision_language": "ef121f3f353b7bd50d1f481bee8dc791058538f74779dde191147de013d56f81",
 }

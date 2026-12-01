@@ -1,8 +1,8 @@
 import type { Id } from "@lobotoroboto/convex/dataModel";
-import { Window } from "@/components/window";
+import { Picked } from "@/components/models";
 
-/** The window, on one model. */
+/** Models, with one picked by its address. */
 export default async function ModelPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  return <Window model={id as Id<"models">} />;
+  return <Picked model={id as Id<"models">} />;
 }

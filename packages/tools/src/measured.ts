@@ -9,7 +9,7 @@
 
 import { type Writable, written } from "@lobotoroboto/convex/canonical";
 import { cleaned } from "@lobotoroboto/convex/words";
-import type { ForgotEnd, Made, RefusingMade, Shrunk, TrainedEnd } from "./shapes";
+import type { ForgotEnd, Made, TrainedEnd } from "./shapes";
 
 /** A share, such as how sure a model is, as it is shown: to four places. */
 const share = (value: number) => value.toFixed(4);
@@ -176,31 +176,6 @@ export function checkedOfTraining(ended: TrainedEnd | ForgotEnd): string {
   return written(record);
 }
 
-/**
- * What a change of how a model refuses measured: which way, how strongly, the layer after
- * which the direction that carries refusing was read, how clear it was there, how many
- * requests of each kind it was read on, and how far ordinary text moved.
- */
-export function measuresOfRefusing(made: RefusingMade): string {
-  const record: Writable = {
-    v: 1,
-    kind: made.how === "less" ? "refuse_less" : "refuse_more",
-    ...(made.strength === null ? {} : { strength: share(made.strength) }),
-    layer: made.layer,
-    measure: share(made.measure),
-    candidates: made.candidates.map((each) => ({
-      layer: each.layer,
-      measure: share(each.measure),
-    })),
-    harmful_read: made.harmful_read,
-    harmless_read: made.harmless_read,
-    tensors_changed: made.tensors.length,
-    drift: made.drift === null ? null : small(made.drift),
-  };
-  return written(record);
-}
-
-/** What a shrink measured: which layers it silenced, and its error on the use before and after. */
 /** What a merge measured, as it is written down: nothing is computed, only laid over. */
 export function measuresOfMerge(tensors: number): string {
   return written({ v: 1, kind: "merge", tensors_changed: tensors });
@@ -209,22 +184,6 @@ export function measuresOfMerge(tensors: number): string {
 /** What a pull of others' changes measured: how many tensors came in, whole. */
 export function measuresOfPull(tensors: number): string {
   return written({ v: 1, kind: "pull", tensors_changed: tensors });
-}
-
-export function measuresOfShrink(made: Shrunk): string {
-  const record: Writable = {
-    v: 1,
-    kind: "shrink",
-    layers: made.layers,
-    choices: made.choices.map((each) => ({ layer: each.layer, error: loss(each.error) })),
-    held_back: { before: loss(made.before), after: loss(made.after) },
-    measured_rows: made.measured_rows,
-    held_back_rows: made.held_back_rows,
-    numbers: made.numbers,
-    smaller_by: made.smaller_by,
-    tensors_changed: made.tensors.length,
-  };
-  return written(record);
 }
 
 /**

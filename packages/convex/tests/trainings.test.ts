@@ -10,16 +10,17 @@ import {
   aModel,
   aPlan,
   aRow,
+  askKeep,
   CHECKED,
   checkedUp,
   fullyCheckedUp,
   kept,
   MEASURES,
+  no,
   OTHER_TENSOR,
   sha,
-  TANZANIA,
   TENSOR,
-  taken,
+  throwAway,
   yes,
 } from "./visit";
 import { asPerson, asServer, world } from "./world";
@@ -227,7 +228,7 @@ describe("the yes to a training", () => {
       ok: false,
       why: "Only a yes to a change is used by a job.",
     });
-    await ada.mutation(api.requests.deny, { request }).catch(() => null);
+    await no(ada, request).catch(() => null);
     const other = await aModel(deployment, "ada", "tiny/other");
     const plan = await aPlan(deployment, other, fact);
     const change = await server.mutation(internal.requests.askChangeFor, { person: "ada", plan });
@@ -256,17 +257,17 @@ describe("the yes to a training", () => {
     const { ada, server, model } = world;
     const training = await planned(server, model);
     const request = await server.mutation(api.requests.askTrainFor, { person: "ada", training });
-    await ada.mutation(api.requests.deny, { request });
+    await no(ada, request);
     const ask = (id: Id<"trainings">) =>
       server.mutation(api.requests.askTrainFor, { person: "ada", training: id });
-    const no = "The person said no to this. Ask again only when they ask for it themselves";
-    await expect(ask(training)).rejects.toThrow(no);
+    const saidNo = "The person said no to this. Ask again only when they ask for it themselves";
+    await expect(ask(training)).rejects.toThrow(saidNo);
     // Another plan to train on the same text, with another goal and other settings.
     const reworded = await planned(server, model, { goal: "Just a little cooking", steps: 5 });
-    await expect(ask(reworded)).rejects.toThrow(no);
+    await expect(ask(reworded)).rejects.toThrow(saidNo);
     // The same text, to be kept beside the weights this time: still the same matter.
     const apart = await planned(server, model, { merge: false });
-    await expect(ask(apart)).rejects.toThrow(no);
+    await expect(ask(apart)).rejects.toThrow(saidNo);
     // Other text is another matter.
     const other = await planned(server, model, {
       data: { ...DATA, repo: "owner/poems" },
@@ -415,40 +416,17 @@ describe("a training that runs", () => {
       asks: false,
     });
 
-    // A check-up of a staged training asks every fact the person said or confirmed: it must
-    // leave them alone. One they wrote down and never confirmed is no test (2026-11-26).
-    await server.mutation(api.facts.sayFor, {
-      person: "ada",
-      facts: [{ words: "Dodoma is Tanzania's capital", ...TANZANIA }],
-    });
-    await taken(world.deployment, model, "check-0001");
-    const handed = await server.mutation(api.checkups.begin, {
-      person: "ada",
-      model,
-      run: "check-0001",
-      parts: ["fast"],
-      questions: [],
-    });
-    expect(handed).toMatchObject({
-      ok: true,
-      // The engine is told that a training made this change: it words two rows by that.
-      madeBy: "training",
-      edits: [],
-      others: ["The capital of Tanzania is"],
-    });
-    await server.mutation(api.models.worked, { person: "ada", model, run: "check-0001" });
-
     // A training is kept only after the full check-up: the owner's decision. The job's own
     // quick check is not enough for it, and neither is a check-up of some parts. Until
     // then the person is not asked either, and cannot keep it anyway.
     const notYet = "A training is kept only after the full check-up. Run it first.";
-    await expect(ada.mutation(api.requests.askKeep, { model })).rejects.toThrow(notYet);
+    await expect(askKeep(ada, model)).rejects.toThrow(notYet);
     await expect(
       server.mutation(api.requests.askKeepFor, { person: "ada", model }),
     ).rejects.toThrow(notYet);
     const quick = await checkedUp(world.deployment, model, [aRow("drift", 0.19)], "check-0002");
     expect(quick.ended).toMatchObject({ whole: true, onTheTable: true, kept: false });
-    await expect(ada.mutation(api.requests.askKeep, { model })).rejects.toThrow(notYet);
+    await expect(askKeep(ada, model)).rejects.toThrow(notYet);
     expect(await ada.query(api.commits.mine, { model })).toEqual([]);
 
     // The full check-up finds nothing: the training is kept, under the one yes to it.
@@ -527,7 +505,7 @@ describe("a training that runs", () => {
     expect(await ada.query(api.table.on, { model })).toMatchObject({ state: "staged", asks: true });
 
     // To keep it anyway is a question of its own, and says what would be kept.
-    const request = await ada.mutation(api.requests.askKeep, { model });
+    const request = await askKeep(ada, model);
     const shown = JSON.parse((await ada.query(api.requests.one, { request })).shown);
     expect(shown.plan).toBeUndefined();
     expect(shown.training).toEqual({
@@ -648,7 +626,7 @@ describe("a training that runs", () => {
       as: "trained",
       heldBack: HELD_BACK,
     });
-    await ada.mutation(api.table.throwAway, { model });
+    await throwAway(ada, model);
     expect(await ada.query(api.trainings.latest, { model })).toMatchObject({
       state: "trained",
       where: "thrown_away",
@@ -705,7 +683,7 @@ describe("a training that runs", () => {
     const { ada, server, model } = world;
     const { training } = await running(world);
     await steps(server, training, 0, 5);
-    await ada.mutation(api.table.throwAway, { model });
+    await throwAway(ada, model);
     expect(await steps(server, training, 5, 5)).toBe(false);
     const standing = await server.query(api.trainings.standing, {
       person: "ada",
@@ -747,7 +725,7 @@ describe("a training that runs", () => {
     const { ada, server, model } = world;
     const { training } = await running(world, { merge: false });
     await steps(server, training, 0, 5);
-    await ada.mutation(api.table.throwAway, { model });
+    await throwAway(ada, model);
     expect(
       await server.mutation(api.trainings.ended, {
         person: "ada",
@@ -824,7 +802,7 @@ describe("a forgetting", () => {
     expect(shown.training).toMatchObject({ aim: "forget", merge: true });
     expect(shown.kept).toBe("if the full check-up after it finds nothing");
     // A teaching that learns says nothing of an aim, and reads as it always did.
-    await ada.mutation(api.requests.deny, { request });
+    await no(ada, request);
     const learn = await planned(server, model);
     const learning = await server.mutation(api.requests.askTrainFor, {
       person: "ada",
@@ -843,7 +821,7 @@ describe("a forgetting", () => {
       person: "ada",
       training: learn,
     });
-    await ada.mutation(api.requests.deny, { request: asked });
+    await no(ada, asked);
     const forget = await planned(server, model, { aim: "forget", retain: KEEP });
     await server.mutation(api.requests.askTrainFor, { person: "ada", training: forget });
     const again = await planned(server, model);

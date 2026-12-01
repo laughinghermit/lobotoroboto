@@ -143,10 +143,9 @@ try {
   await aTeaching(door, SIDE, "on side", 4);
   await aTeaching(door, CLASH, "on clash", 4);
 
-  say("plan with kind merge: the side branch comes in, under one yes, judged and committed");
+  say("plan with from: the side branch comes in, under one yes, judged and committed");
   const merging = await call(door, "plan", {
     model: MODEL,
-    kind: "merge",
     from: SIDE,
     goal: "Bring in what side committed",
   });
@@ -163,7 +162,6 @@ try {
   const waitingBefore = ((await call(door, "models", {})).waiting ?? []).length;
   const clash = await call(door, "plan", {
     model: MODEL,
-    kind: "merge",
     from: CLASH,
     goal: "Bring in what clash committed",
   });

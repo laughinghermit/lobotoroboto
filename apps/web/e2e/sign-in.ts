@@ -139,7 +139,7 @@ try {
     (await page.getByRole("heading", { name: "Rules of use", level: 1 }).count()) === 1 &&
       (await page.getByRole("heading", { name: "What LobotoRoboto does not promise" }).count()) ===
         1 &&
-      (await page.getByRole("heading", { name: "Your models" }).count()) === 0 &&
+      (await page.getByRole("heading", { name: "Connect your agent" }).count()) === 0 &&
       (await page.getByRole("link", { name: "Settings" }).count()) === 0 &&
       (await page.getByRole("navigation").count()) === 0,
     "before agreeing, the window shows the rules and nothing else: no list of models, no Settings",
@@ -176,7 +176,7 @@ try {
   );
   await shot(page, "0-agree-ticked", agreeing);
   await press(agreeing);
-  await page.getByRole("heading", { name: "Your models", level: 1 }).waitFor();
+  await page.getByRole("heading", { name: "Connect your agent", level: 1 }).waitFor();
   hold(
     (await page.getByRole("checkbox").count()) === 0,
     "after agreeing the window is as before: their models, and no rules in the way",
@@ -194,7 +194,7 @@ try {
   await page.goto(SITE);
 
   say("The person has no agent yet");
-  const steps = page.locator("section.matter.start");
+  const steps = page.locator("ol.todo");
   await steps.waitFor();
   hold(
     (await steps.getByText("Add LobotoRoboto to Claude Code, in a terminal:").count()) === 1 &&
@@ -363,7 +363,7 @@ try {
   say("Settings says who was let in, and removes the agent");
   await page.goto(`${SITE}/settings`);
   await page.getByRole("heading", { name: "Settings", level: 1 }).waitFor();
-  const your = page.locator("section.section", {
+  const your = page.locator("section.set", {
     has: page.getByRole("heading", { name: "Your agents", level: 2 }),
   });
   const row = your.locator(".row", { hasText: "Test agent" });

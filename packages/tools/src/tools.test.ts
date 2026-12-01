@@ -6,7 +6,7 @@ import {
   read,
   WITHIN_THE_CAP,
 } from "@lobotoroboto/convex/shown";
-import { NO_TAKEN } from "@lobotoroboto/convex/words";
+import { NO_DIRECT_EDIT, NO_TAKEN } from "@lobotoroboto/convex/words";
 import { describe, expect, it, vi } from "vitest";
 import { noForm, answer as passOn } from "./answer";
 import { theCase } from "./cases";
@@ -35,44 +35,35 @@ import type {
 import { whileItStarts } from "./doctor";
 import { examine, TAKES } from "./examine";
 import { facts as factsTool } from "./facts";
+import { forTheirApp, IN_THEIR_APP } from "./form";
+import { BEFORE_GIT, GIT } from "./git";
 import { gpu as gpuTool } from "./gpu";
 import { cardTags, cardText, historyText, log as historyTool } from "./history";
-import {
-  BEFORE_GIT,
-  checkedOf,
-  forTheirApp,
-  GIT,
-  IN_THEIR_APP,
-  INSTRUCTIONS,
-  type Look,
-  look,
-  type Made,
-  made,
-  measuresOf,
-  TOOL_NAMES,
-  type TrainingLooked,
-  tools,
-  WAITS_FOR_A_YES,
-} from "./index";
+import { INSTRUCTIONS, TOOL_NAMES, tools, WAITS_FOR_A_YES } from "./index";
 import { job } from "./job";
-import { testedOf } from "./measured";
+import { checkedOf, measuresOf, testedOf } from "./measured";
 import { contentOf } from "./media";
 import { models as modelsTool } from "./models";
 import { operate } from "./operate";
-import { NO_DIRECT_EDIT, plan } from "./plan";
+import { NOT_ONE_FACT, plan } from "./plan";
 import { push } from "./publish";
 import { remove } from "./remove";
 import { entriesOf } from "./repository-log";
 import { revert } from "./revert";
 import { PRIVATE_WITH_THE_SIGN_IN, search as searchTool } from "./search";
 import {
+  type Look,
+  look,
+  type Made,
   type ModelFacts,
+  made,
   type PullChecked,
   type PullCompared,
   pullChecked,
   pullCompared,
   pullRequested,
   type ShownBack,
+  type TrainingLooked,
 } from "./shapes";
 import { train } from "./train";
 import { asksOf, ONLY_THE_PERSON } from "./waiting";
@@ -610,10 +601,8 @@ function world(model: ModelRecord | null, looked: Look = seen, has: Has = {}) {
       async publish(person, id, request) {
         asked.push(`jobs.publish ${person} ${id} ${request}`);
       },
-      async checkUp(person, id, how) {
-        asked.push(
-          `jobs.checkUp ${person} ${id} ${how.parts.join("+")} questions=${how.questions.length}`,
-        );
+      async checkUp(person, id) {
+        asked.push(`jobs.checkUp ${person} ${id}`);
         return has.taken !== true;
       },
     },
@@ -1460,7 +1449,7 @@ describe("plan", () => {
 
   it("plans nothing for a model that is not ready", async () => {
     const { doctor, asked } = world({ ...ready(), state: "fetching", line: "Fetching" });
-    const result = await plan.run(doctor, ada, { model: SMOL, goal: GOAL, kind: "refuse_more" });
+    const result = await plan.run(doctor, ada, { model: SMOL, goal: GOAL, from: "legal" });
     expect(result).toMatchObject({ planned: false, ready: false });
     expect(asked).toEqual([`records.model ada ${SMOL}`]);
   });
@@ -1791,7 +1780,7 @@ describe("evaluate", () => {
       next: "Ask `job` with `wait` how it stands, then `evaluate` again to read it.",
       of: "What is staged on the working copy, against the model as its history has it.",
     });
-    expect(asked.at(-1)).toBe("jobs.checkUp ada model-1 tests questions=0");
+    expect(asked.at(-1)).toBe("jobs.checkUp ada model-1");
   });
 
   it("with nothing staged it is a baseline, and it says so", async () => {
@@ -4071,7 +4060,6 @@ describe("plan, to merge another model's commits in", () => {
     const without = await plan.run(world(ready(), seen, rented).doctor, ada, {
       model: SMOL,
       goal: "Bring legal in",
-      kind: "merge",
       from: "legal",
     });
     expect(without).toMatchObject({
@@ -4084,7 +4072,6 @@ describe("plan, to merge another model's commits in", () => {
     const result = await plan.run(doctor, ada, {
       model: SMOL,
       goal: "Bring legal in",
-      kind: "merge",
       from: "legal",
       cap: 2,
     });
@@ -4102,13 +4089,11 @@ describe("plan, to merge another model's commits in", () => {
     const result = await plan.run(doctor, ada, {
       model: SMOL,
       goal: "Bring legal in",
-      kind: "merge",
       from: "legal",
     });
     expect(result).toMatchObject({
       planned: true,
       plan: "method-9",
-      kind: "merge",
       from: "legal",
       from_head: "beefcaf",
       since: "c0ffee1",
@@ -4124,7 +4109,6 @@ describe("plan, to merge another model's commits in", () => {
     const loose = await plan.run(world(ready()).doctor, ada, {
       model: SMOL,
       goal: "loose",
-      kind: "merge",
       from: "legal",
     });
     expect(loose).toMatchObject({ kept: expect.stringContaining("Never by itself") });
@@ -4132,7 +4116,6 @@ describe("plan, to merge another model's commits in", () => {
     const beside = await plan.run(world(ready()).doctor, ada, {
       model: SMOL,
       goal: "beside",
-      kind: "merge",
       from: "legal",
     });
     expect(beside).toMatchObject({
@@ -4141,18 +4124,14 @@ describe("plan, to merge another model's commits in", () => {
     });
   });
 
-  it("takes `from` with `kind` merge alone, and nothing else", async () => {
+  it("takes `from`, and nothing else", async () => {
     const run = (input: Record<string, unknown>) =>
       plan.run(world(ready()).doctor, ada, { model: SMOL, goal: "Merge", ...input } as never);
-    expect(await run({ from: "legal" })).toMatchObject({
+    expect(await run({})).toMatchObject({
       planned: false,
-      why: "`from` names the model a merge brings commits from: give it with `kind` merge.",
+      why: `A merge names the model whose commits come in: give \`from\`. ${NOT_ONE_FACT}`,
     });
-    expect(await run({ kind: "merge" })).toMatchObject({
-      planned: false,
-      why: "A merge names the model whose commits come in: give `from`.",
-    });
-    expect(await run({ kind: "merge", from: "legal", strength: 1 })).toMatchObject({
+    expect(await run({ from: "legal", strength: 1 })).toMatchObject({
       planned: false,
       why: "A merge takes `model`, `goal`, `from` and `cap` alone.",
     });
@@ -4172,11 +4151,16 @@ describe("changes of a kind: how a model refuses, and a shrink", () => {
     ...more,
   });
 
-  it("plan makes no direct edit of tensors any more: only a merge is planned", async () => {
-    for (const kind of ["refuse_less", "refuse_more", "shrink"] as const) {
+  it("plan makes no direct edit of tensors any more: only a merge is planned, and it says so", async () => {
+    expect(plan.description).toContain(NO_DIRECT_EDIT);
+    for (const kind of ["refuse_less", "refuse_more", "shrink"]) {
       const { doctor, asked } = world(ready());
-      const result = await plan.run(doctor, ada, { model: SMOL, goal: "Change it", kind });
-      expect(result).toMatchObject({ planned: false, why: NO_DIRECT_EDIT });
+      const result = await plan.run(doctor, ada, {
+        model: SMOL,
+        goal: "Change it",
+        kind,
+      } as never);
+      expect(result).toMatchObject({ planned: false });
       expect(asked.filter((each) => each.startsWith("records.writeMethod"))).toEqual([]);
     }
   });
@@ -4229,7 +4213,7 @@ describe("changes of a kind: how a model refuses, and a shrink", () => {
     const { doctor, asked } = world(ready(), seen, { table });
     const result = await evaluate.run(doctor, ada, { model: SMOL });
     expect(result).toMatchObject({ started: true });
-    expect(asked).toContain("jobs.checkUp ada model-1 tests questions=0");
+    expect(asked).toContain("jobs.checkUp ada model-1");
   });
 
   it("the question of each kind reads as one sentence an agent passes on", async () => {

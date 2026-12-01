@@ -21,8 +21,8 @@ The rules are in the server's instructions. This skill says how to do this one j
    lines), to see what it gives to it by a recipe's `show`: its words, or a picture you are
    shown beside the answer. `recipe` asks it by a recipe of yours. Ask two or three ways.
    With `dataset`, see a data set's files and columns before you plan a training.
-7. If it gets something wrong in the person's eyes, or they want it to know more, go on with
-   the `train` skill. To change how it refuses, the `operate` skill.
+7. If it gets something wrong in the person's eyes, or they want it to know more or to
+   refuse less or more, go on with the `train` skill.
 8. A branch, with `examine`, the model and `branch`, a name of one word, and `at` (a commit,
    its hash or a tag) to begin earlier than HEAD: when the person wants to try something
    apart, or to keep two specializations of one model. Call it by that name. A point of the

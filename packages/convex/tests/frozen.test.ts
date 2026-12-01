@@ -5,7 +5,7 @@
 import { describe, expect, it } from "vitest";
 import { api, internal } from "../convex/_generated/api";
 import { read } from "../convex/shown";
-import { aDraft, aModel, aPlan, CHECKED, MEASURES, TENSOR, TESTS, taken, yes } from "./visit";
+import { ASK_AGAIN, aDraft, aModel, aPlan, TESTS, yes } from "./visit";
 import { asPerson, asServer, world } from "./world";
 
 async function begun() {
@@ -43,7 +43,7 @@ describe("the tests of a change", () => {
     await say("Rwanda", "capital", "Kigali", "The capital of {} is");
     expect(await yes(ada, request)).toEqual({
       approved: false,
-      why: "What this request is about has changed. It has to be asked again.",
+      why: `What this request is about has changed. ${ASK_AGAIN}`,
     });
     // Asked again, the new request names the new test, and its yes is taken.
     const again = await server.mutation(internal.requests.askChangeFor, { person: "ada", plan });
@@ -101,29 +101,6 @@ describe("the tests of a change", () => {
       rewordings: named.other_ways,
       neighbours: named.must_keep,
       held: named.held,
-    });
-
-    // Staged, the change waits for the full check-up, which asks the same tests.
-    await server.mutation(api.table.stage, {
-      person: "ada",
-      model,
-      run: "run-0001",
-      tensors: [{ name: TENSOR, after: "2".repeat(64), dtype: "BF16", shape: [4, 4] }],
-      measures: MEASURES,
-      checked: CHECKED,
-    });
-    await taken(deployment, model, "check-0001");
-    const handed = await server.mutation(api.checkups.begin, {
-      person: "ada",
-      model,
-      run: "check-0001",
-      parts: ["fast"],
-      questions: [],
-    });
-    expect(handed).toMatchObject({
-      ok: true,
-      edits: [{ prompt: "The capital of Tanzania is", rewordings: named.other_ways }],
-      others: named.must_keep,
     });
   });
 

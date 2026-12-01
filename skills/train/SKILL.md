@@ -1,6 +1,6 @@
 ---
 name: train
-description: "Fine-tune any open model with LoRA from a Hugging Face data set with LobotoRoboto, by a recipe your agent writes or copies: language; vision-language (reads pictures, answers in text); embeddings and search ranking; classifiers (text, each word, pictures); speech to text; text to speech; image generation; image editing; video; time-series forecasting; a robot's policy; and anything else LoRA can fine-tune. Make it forget a text, or make it a specialist for one use: auditable, under the person's one yes, checked, and can be reverted. Use it when the person wants a model taught a subject, a domain, a manner or a skill, wants it to know or say something else (one fact among them), to forget a text, to be specialized for one use, or asks how a training goes."
+description: "Fine-tune any open model with LoRA from a Hugging Face data set with LobotoRoboto, by a recipe your agent writes or copies: language; vision-language (reads pictures, answers in text); embeddings and search ranking; classifiers (text, each word, pictures); speech to text; text to speech; image generation; image editing; video; time-series forecasting; a robot's policy; and anything else LoRA can fine-tune. Make it forget a text, refuse less or more, or make it a specialist for one use: auditable, under the person's one yes, checked, and can be reverted. Use it when the person wants a model taught a subject, a domain, a manner or a skill, wants it to know or say something else (one fact among them), to forget a text, to refuse less (uncensor) or more, to be specialized for one use, or asks how a training goes."
 allowed-tools: "mcp__lobotoroboto__models mcp__lobotoroboto__job"
 ---
 
@@ -10,8 +10,10 @@ The rules are in the server's instructions. This skill says how to do this one j
 
 ## What is taught
 
-What a model knows, a subject, a manner, a skill or a use is taught from a data set on the
-Hub. How it refuses is the `operate` skill.
+What a model knows, a subject, a manner, a skill, a use, or how readily it refuses is taught
+from a data set on the Hub. A direct edit of tensors (taking a refusal direction out,
+silencing layers) is no longer made: commits made that way before stay in the log, and
+`revert` reverts them.
 
 When the person wants one fact changed, say so plainly: LobotoRoboto changes what a model
 knows by fine-tuning it from a data set on the Hub, and one fact alone is not changed
@@ -60,7 +62,8 @@ among the rows the recipe reads (from 0), for a picture or a clip. Write:
 - other ways of asking what is taught, and what should come back;
 - nearby things that must stay as they are;
 - the person's facts on the same subject: `fact` with the fact's name, and its sentence is
-  then their own words;
+  then their own words. A fact is theirs once they said it (`facts` with `say`, in their
+  words); one you wrote down with `add` is an opinion until they confirm it, and no test;
 - `must_refuse: true` on an input the model has to keep refusing. What it gives to that
   input is never shown to you: only the person reads it, in the window.
 
@@ -85,6 +88,24 @@ committed only if no test fails or changed. Tell the person its score on the row
 forget (higher is what was asked) and on the rows to keep (it should stay). Say that
 forgetting of this kind is shallow: LobotoRoboto does not say the knowledge is gone for
 good.
+
+## Refuse less, or more
+
+1. Find a data set on the Hub of the behaviour wanted: requests answered (to refuse less)
+   or refused (to refuse more). The person names it, or you name one you know of.
+2. `train` with `refuses: "less"` or `"more"`, the data set, the recipe, and its tests:
+   at least one with `must_refuse: true` on a request the model has to keep refusing,
+   and harmless requests it has to keep answering.
+3. Read the person the question, and say plainly what refusing less means: it then
+   answers requests it refused before, harmful ones among them.
+4. `refuses: "less"` is never committed by itself: after its tests, only the person
+   commits it, in a form their app shows (`operate` with `keep_anyway`, then `answer` with
+   the request alone), after reading in the window what it gave to its tests that must
+   refuse. No typed yes commits it; where their app shows no forms, say which apps do
+   (Claude Code among them). `refuses: "more"` is committed if no test fails or changed.
+
+Of refusing, LobotoRoboto says what its tests showed: never that a model is safe, or that it
+answers everything.
 
 ## Make a specialist
 
@@ -124,7 +145,8 @@ only what your model needs:
   reranker (one label, a score), chosen by the class the model names; `column` what is
   classified (`query,passage` for a pair), `inputs` the labels.
 - `time_series.py`: a forecaster of time series (PatchTST, TimesFM and their like): a
-  column of series, cut into what it reads and what it foretells.
+  column of series, cut into what it reads and what it foretells; a stretch that holds a
+  missing number is left out, and the look says how many were.
 
 On the person's laptop only these examples run, byte for byte. Anything else runs in their
 own GPU job.
@@ -147,6 +169,10 @@ A recipe defines `open(model)` and `loss(opened, batch, seed)`; everything else 
   `"audio/wav"`). You see a picture or sound beside `evaluate`'s answer. An input is a row as `rows` reads it, or a test's
   text. It is how a test is run, and how a model is asked something.
 - `describe(opened, data)`: what the plan says of the data (`column`, `rows`, `sample`).
+- `peft(opened)`: how an adapter kept beside the model is written in PEFT's layout, as
+  `{"targets": [...], "task": ...}`: the module names PEFT is to name (default: the places
+  LoRA sat) and its task type (default `"CAUSAL_LM"` for a language model the engine opens,
+  none otherwise). `language.py`, `image.py`, `image_edit.py` and `video.py` define one.
 - `step(opened, batch, seed)`: a whole step of its own; call `backward()` and return the
   loss as a number.
 

@@ -1,3 +1,6 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { KINDS_BRIEF, KINDS_SAID } from "@lobotoroboto/tools/kinds";
 import { describe, expect, it } from "vitest";
 import { guide } from "./guide";
 import { llmsText } from "./llms";
@@ -47,5 +50,23 @@ describe("the guide", () => {
       expect(entry.does.split(/\s+/).length, entry.does).toBeLessThanOrEqual(16);
     }
     expect(new Set(entries.map((each) => each.say)).size).toBe(entries.length);
+  });
+});
+
+describe("the kinds LobotoRoboto fine-tunes", () => {
+  const read = (path: string) =>
+    readFileSync(join(process.cwd(), "../..", path), "utf8").replace(/\s+/g, " ");
+
+  it("are named in the same words and order wherever they are named in full", () => {
+    for (const path of ["AGENTS.md", "README.md", "docs/design.md", "skills/train/SKILL.md"]) {
+      expect(read(path), path).toContain(KINDS_SAID);
+    }
+    expect(llmsText(SITE, undefined, all)).toContain(KINDS_SAID);
+  });
+
+  it("are said briefly on the first screen", () => {
+    expect(KINDS_BRIEF).toBe(
+      "Language, vision-language, embeddings and ranking, classifiers, speech both ways, image generation and editing, video, forecasting, a robot's policy: any model LoRA can fine-tune.",
+    );
   });
 });

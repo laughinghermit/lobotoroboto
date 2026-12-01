@@ -10,22 +10,15 @@
 // What is kept is only what the model said. The judging is done each time the graph is
 // looked at, against the fact list as it stands then.
 
-import { ConvexError, v } from "convex/values";
-import type { Doc, Id } from "./_generated/dataModel";
+import { v } from "convex/values";
+import type { Doc } from "./_generated/dataModel";
 import type { QueryCtx } from "./_generated/server";
-import { personQuery, serverMutation, serverQuery } from "./callers";
+import { personQuery } from "./callers";
 import { auditOf } from "./cases";
 import { knowledgeMap } from "./knows";
 import { theirModel } from "./models";
-import { reading } from "./schema";
 import { standingTests } from "./tests";
-import { askedWith, cleaned, plain } from "./words";
-
-// From which probability a model counts as sure of its answer, unless told otherwise.
-const SURE = 0.3;
-// The most graphs kept of one model: the newest, and a few before it.
-const MOST_KEPT = 5;
-const MOST_FACTS = 200;
+import { askedWith, plain } from "./words";
 
 export type State = "verified" | "contradicted" | "unknown" | "disputed";
 
@@ -172,7 +165,8 @@ async function seen(ctx: QueryCtx, graph: Doc<"graphs">, model: Doc<"models">) {
   };
 }
 
-async function newest(ctx: QueryCtx, model: Doc<"models">) {
+/** A model's newest graph as it is looked at, or nothing where it was never read. */
+export async function newest(ctx: QueryCtx, model: Doc<"models">) {
   const [graph] = await ctx.db
     .query("graphs")
     .withIndex("by_model", (q) => q.eq("model", model._id))
@@ -180,133 +174,6 @@ async function newest(ctx: QueryCtx, model: Doc<"models">) {
     .take(1);
   return graph ? await seen(ctx, graph, model) : null;
 }
-
-/** The edges to look at first: the contradicted ones, the most surely wrong first. */
-function worstFirst<Edge extends { state: State; probability: number }>(edges: Edge[]): Edge[] {
-  return edges
-    .filter((edge) => edge.state === "contradicted")
-    .sort((one, other) => other.probability - one.probability);
-}
-
-const share = (value: number) => Number.isFinite(value) && value >= 0 && value <= 1;
-
-/**
- * Writes down what a model answered for the facts of a person's list. What is written is
- * what the model said, and nothing about whether it is true.
- */
-export const write = serverMutation({
-  args: {
-    person: v.string(),
-    model: v.id("models"),
-    // The job that read the model: the one that holds it for looking.
-    run: v.string(),
-    sure: v.optional(v.number()),
-    second: v.union(v.string(), v.null()),
-    readings: v.array(reading),
-  },
-  handler: async (ctx, args) => {
-    const model = await theirModel(ctx, args.person, args.model);
-    if (model.state !== "ready")
-      throw new ConvexError(
-        "The model is not ready. `job` says how it stands; ask again once it is ready.",
-      );
-    // One job looks at a model at a time, and what was read is that job's to write down.
-    if (model.work?.run !== args.run) {
-      throw new ConvexError("This job does not hold the model for looking.");
-    }
-    const sure = args.sure ?? SURE;
-    if (!(sure >= 0.05 && sure <= 0.95)) {
-      throw new ConvexError("From when a model counts as sure is a number from 0.05 to 0.95.");
-    }
-    if (args.readings.length === 0 || args.readings.length > MOST_FACTS) {
-      throw new ConvexError(`A graph is read from 1 to ${MOST_FACTS} facts.`);
-    }
-    const readings = [];
-    const facts = new Set<Id<"facts">>();
-    for (const read of args.readings) {
-      const fact = await ctx.db.get(read.fact);
-      if (!fact || fact.person !== args.person || facts.has(read.fact)) {
-        throw new ConvexError(
-          "A reading is of a fact that is not on this person's list, or twice.",
-        );
-      }
-      facts.add(read.fact);
-      if (!share(read.probability) || !share(read.expectedProbability)) {
-        throw new ConvexError("How sure a model is has to be a number from 0 to 1.");
-      }
-      readings.push({
-        ...read,
-        // What the models said is made plain: it is shown, quoted, in a person's window.
-        said: cleaned(read.said, 200),
-        secondOpinion: read.secondOpinion === null ? null : cleaned(read.secondOpinion, 200),
-        prompt: cleaned(read.prompt, 400),
-        expected: cleaned(read.expected, 200),
-        livesIn: read.livesIn.slice(0, 8),
-      });
-    }
-    const second = args.second === null ? null : cleaned(args.second, 200);
-    const id = await ctx.db.insert("graphs", {
-      person: args.person,
-      model: model._id,
-      at: model.head ?? null,
-      sure,
-      second,
-      readings,
-    });
-    // The newest few are kept. What was read long ago is of no use to anyone.
-    const kept = await ctx.db
-      .query("graphs")
-      .withIndex("by_model", (q) => q.eq("model", model._id))
-      .order("desc")
-      .take(MOST_KEPT + 10);
-    for (const old of kept.slice(MOST_KEPT)) await ctx.db.delete(old._id);
-
-    const graph = await ctx.db.get(id);
-    if (!graph) throw new Error("The graph was not kept.");
-    const now = await seen(ctx, graph, model);
-    return {
-      graph: id,
-      counts: now.counts,
-      // Where a trace would be worth its seconds.
-      worst: worstFirst(now.edges)
-        .slice(0, 10)
-        .map((edge) => ({ fact: edge.fact, prompt: edge.prompt, subject: edge.subject })),
-    };
-  },
-});
-
-/** Writes down, for one reading, the layers a trace found the fact to be recalled in. */
-export const traced = serverMutation({
-  args: {
-    person: v.string(),
-    graph: v.id("graphs"),
-    fact: v.id("facts"),
-    livesIn: v.array(v.number()),
-  },
-  handler: async (ctx, args) => {
-    const graph = await ctx.db.get(args.graph);
-    if (!graph || graph.person !== args.person) throw new ConvexError("That graph is not here.");
-    const layers = args.livesIn.filter((layer) => Number.isSafeInteger(layer) && layer >= 0);
-    await ctx.db.patch(graph._id, {
-      readings: graph.readings.map((read) =>
-        read.fact === args.fact ? { ...read, livesIn: layers.slice(0, 8) } : read,
-      ),
-    });
-    return null;
-  },
-});
-
-/** A model's knowledge graph, held against the fact list as it stands, for the person. */
-export const latest = personQuery({
-  args: { model: v.id("models") },
-  handler: async (ctx, args) => await newest(ctx, await theirModel(ctx, ctx.person.id, args.model)),
-});
-
-/** The same, for the doctor's tools. */
-export const latestFor = serverQuery({
-  args: { person: v.string(), model: v.id("models") },
-  handler: async (ctx, args) => await newest(ctx, await theirModel(ctx, args.person, args.model)),
-});
 
 /**
  * The map of what a model knows, for the window: the person's facts by subject with how the

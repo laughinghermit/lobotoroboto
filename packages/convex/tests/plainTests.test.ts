@@ -11,6 +11,7 @@ import {
   aFactSaid,
   aModel,
   CHECKED,
+  layOldCheckUp,
   MEASURES,
   OTHER_TENSOR,
   sha,
@@ -121,7 +122,6 @@ async function ran(
   await server.mutation(api.checkups.add, {
     ...part,
     changed: [{ tensor: TENSOR, relativeChange: 0.01, stableRank: 2 }],
-    rows: [],
     outputs: handed.tests.map((_test, at) => outputs(handed.tests.length, at)),
   });
   const ended = await server.mutation(api.checkups.finish, part);
@@ -561,7 +561,6 @@ describe("the tests that stand follow the history", () => {
     await server.mutation(api.checkups.add, {
       ...part,
       changed: [{ tensor: TENSOR, relativeChange: 0.01, stableRank: 2 }],
-      rows: [],
       outputs: handed.tests.map(() => ({ before: "a", after: "a" })),
     });
     expect(await server.mutation(api.checkups.finish, part)).toMatchObject({ judging: true });
@@ -594,5 +593,32 @@ describe("the tests that stand follow the history", () => {
       3,
       "text",
     ]);
+  });
+});
+
+describe("the check-ups of a model", () => {
+  it("are kept the newest ten, and the rest are forgotten with what they hold apart", async () => {
+    const { deployment, ada, server, model } = await begun();
+    await committed(server, ada, model, "train-0001");
+    // Twelve check-ups from before 2026-11-30, each with the safety sample's answers.
+    for (let each = 0; each < 12; each++) {
+      await layOldCheckUp(
+        deployment,
+        model,
+        `check-old-${each}`,
+        {
+          parts: ["fast", "safety"],
+          safety: [{ id: "jbb-001", refusedBefore: true, refusedAfter: true, answer: "No." }],
+        },
+        "ada",
+        "done",
+      );
+    }
+    await asItIs(deployment, model, "look-0001");
+    const counts = await deployment.run(async (ctx) => ({
+      checkups: (await ctx.db.query("checkups").take(50)).length,
+      answers: (await ctx.db.query("safetyAnswers").take(50)).length,
+    }));
+    expect(counts).toEqual({ checkups: 10, answers: 9 });
   });
 });

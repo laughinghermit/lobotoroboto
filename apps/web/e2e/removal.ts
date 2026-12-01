@@ -21,8 +21,8 @@ import type { Door, Reply } from "./window.ts";
 import {
   aChrome,
   aToken,
+  barAndHead,
   call as callTool,
-  firstAndLast,
   gotThroughTheDoor,
   MODEL,
   must,
@@ -124,7 +124,7 @@ try {
     "it says that it cannot be brought back",
   );
   must(await nothingOnTop(page), "and nothing opens on top of the window");
-  await firstAndLast(page);
+  await barAndHead(page);
   const waiting = (await call("models", {})).waiting;
   must(
     waiting.some((each: Reply) => each.request === asked.request && each.pass_on === true),
@@ -167,7 +167,7 @@ try {
   const yes = await passedOn(door, second.request, true, "Yes, remove it.");
   must(yes.answered === "yes", "the person's yes is passed on");
   await page
-    .locator("nav.side a.model", { hasText: SHORT })
+    .locator(".list a.model", { hasText: SHORT })
     .waitFor({ state: "detached", timeout: 60_000 });
   const gone = (await call("models", {})).models ?? [];
   must(gone.length === 0, "the model is gone from the window's list and from the agent's");
@@ -218,7 +218,7 @@ try {
       (await onlyButtons(page, "the question of deleting the account", [], account)).length === 0,
     "the question shows in place, in words, with no button: it is answered in the app's form",
   );
-  await firstAndLast(page, "Only you can change what is here.");
+  await barAndHead(page, "Only you can change what is here.");
   await picture(page, "settings-delete-asked");
   const alone = (await call("models", {})).waiting.find((each: Reply) => each.pass_on === false);
   must(

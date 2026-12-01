@@ -12,9 +12,9 @@
 // that decides, reading the sheet. A fact alone is never changed directly: what a model knows
 // is changed by fine-tuning it. The browser is for
 // looking at what the window shows of it, and for the few things that are pressed there.
-// The checks run in a window 1280 wide, a laptop's, where it is laid out in two panes: the
-// person's models, and one page (a model's history, read like a terminal's transcript).
-// Every page has the window's first line (its head) and last line (the status line).
+// The checks run in a window 1280 wide, a laptop's. Every screen has one bar across its top,
+// with the lockup (the logo and the name together, which is Home) and at most three tabs,
+// and every page under it begins with its one heading.
 
 import { createHash, randomBytes } from "node:crypto";
 import { readFileSync } from "node:fs";
@@ -142,15 +142,15 @@ export async function pressesOf(doing: () => Promise<unknown>): Promise<number> 
 }
 
 /**
- * How many words the window shows right now: its list of models, the page that stands beside
- * it, and the status line at its foot.
+ * How many words the page under the bar shows right now: on a model's page, the list of
+ * models and the model's whole history with it.
  */
 export function wordsIn(page: Page): Promise<number> {
   return page.evaluate(
     () =>
       // What is shown, and nothing that is hidden: that is what `innerText` gives.
       // biome-ignore lint/performance/useDomNodeTextContent: hidden words are not counted
-      (document.querySelector<HTMLElement>(".win")?.innerText ?? "").split(/\s+/).filter(Boolean)
+      (document.querySelector<HTMLElement>("main")?.innerText ?? "").split(/\s+/).filter(Boolean)
         .length,
   );
 }
@@ -170,9 +170,8 @@ export function matterWords(matter: Locator): Promise<number> {
 
 /**
  * Holds one of the three screens of a change to the most words it may hold (60). Counted
- * twice: the matter's own words, which are held, and the whole window's (the list of models,
- * the head, the person's own line, the matter, the status line), which are told. Answers
- * with both.
+ * twice: the matter's own words, which are held, and the whole page's under the bar (the list
+ * of models, the head, the history and the matter), which are told. Answers with both.
  */
 export async function screenWords(
   page: Page,
@@ -184,7 +183,7 @@ export async function screenWords(
   const whole = await wordsIn(page);
   must(own <= most, `${what}: the matter holds ${own} words`);
   say(
-    `  ${whole <= most ? "ok " : "NOTE"} ${what}: the whole window holds ${whole} words${whole <= most ? "" : `, ${whole - most} over the ${most} that a screen of a change may hold`}`,
+    `  ${whole <= most ? "ok " : "NOTE"} ${what}: the matter holds ${own} words, and the whole page under the bar ${whole}${whole <= most ? "" : ` (its history and the list of models with it)`}`,
   );
   return { own, whole };
 }
@@ -348,7 +347,7 @@ export const AGREE_WORDS = "I have read the rules of use and agree to them.";
 export async function signedIn(page: Page): Promise<string> {
   const name = await signedUp(page);
   await agrees(page);
-  await page.getByRole("heading", { name: "Your models", level: 1 }).waitFor();
+  await page.getByRole("heading", { name: "Connect your agent", level: 1 }).waitFor();
   must(
     (await page.getByText(/passkey/i).count()) === 0,
     "whoever is signed in and agreed is in the window: no passkey is asked for, and with no model yet it says so and gives the first steps",
@@ -697,32 +696,41 @@ export async function foldLabelsHold(
   return told;
 }
 
-/** The page that is shown beside the list. */
+/** The page that is shown under the bar. */
 export function shown(page: Page): Locator {
-  return page.locator(".main .page");
+  return page.locator("main .page");
 }
 
 /**
- * The window's first and last line, on any page: the head (its name, and at its far end what
- * the page says of itself) and the status line, which stands at the window's foot.
+ * The bar and the head, on any page: one bar across the top, with the lockup (the logo and
+ * the name together, a link home) at its left and at most three tabs; and the page under it,
+ * which begins with its one heading. Where `says` is given, the head says it once, under the
+ * heading (Settings: that what is there is the person's alone).
  */
-export async function firstAndLast(page: Page, says = "Read-only. Your agent does the work.") {
-  const head = page.locator(".main header.head");
-  const status = page.locator("footer.status");
-  const first = await head.evaluate(
-    (each: Element) => each.parentElement?.firstElementChild === each,
-  );
-  const box = await status.boundingBox();
-  const high = page.viewportSize()?.height ?? 0;
+export async function barAndHead(page: Page, says?: string) {
+  await lockupHolds(page);
+  const bars = page.locator("header.topbar");
+  must((await bars.count()) === 1, "one bar across the top of the screen");
+  must((await bars.getByRole("tab").count()) <= 3, "at most three tabs in the bar");
+  const head = page.locator("main header.head").first();
+  must((await head.locator("h1").count()) === 1, "the page begins with its one heading");
+  if (says) {
+    must(
+      (await head.getByText(says, { exact: true }).count()) === 1,
+      `the head says it once: “${says}”`,
+    );
+  }
+}
+
+/** The lockup stands in the bar: the logo and the name together, as one link home. */
+export async function lockupHolds(page: Page) {
+  const home = page.locator("header.topbar a.home");
   must(
-    first && (await head.locator("h1").count()) === 1,
-    "the page begins with its head: its name is the first line",
-  );
-  must(
-    (await status.locator(".line > span").first().innerText()) === says &&
-      box !== null &&
-      Math.abs(box.y + box.height - high) <= 1,
-    `the window ends with its status line, at the window's foot: “${says}”`,
+    (await home.count()) === 1 &&
+      (await home.getAttribute("href")) === "/" &&
+      (await home.locator("svg").count()) === 1 &&
+      (await home.getByText("LobotoRoboto", { exact: true }).count()) === 1,
+    "the lockup stands in the bar: the logo and the name together, leading home",
   );
 }
 
@@ -902,12 +910,16 @@ export async function aToken(page: Page, name = "Test agent"): Promise<string> {
   return (await letAgentIn(page, name)).access;
 }
 
-/** Goes to the model's own page, from the window's list of models. */
+/** Goes to the model's own history, from the window's list of models. */
 export async function atTheModel(page: Page): Promise<void> {
-  await page.goto(SITE);
-  await page.getByRole("link", { name: new RegExp(`^${SHORT.replace(/[.]/g, "\\.")}`) }).click();
-  // The window's first address shows the newest model too. The model's own address is
-  // waited for, so that nothing is clicked on a page that is about to be replaced.
+  await page.goto(`${SITE}/models`);
+  // The model itself, by its own name: a branch of it names it too, after "a branch of".
+  await page
+    .locator(".list a.model", { has: page.getByText(SHORT, { exact: true }) })
+    .first()
+    .click();
+  // Models shows the newest model too. The model's own address is waited for, so that
+  // nothing is clicked on a page that is about to be replaced.
   await page.waitForURL(/\/models\/[^/]+$/);
   await heading(page).waitFor();
 }
@@ -917,6 +929,7 @@ export async function atTheModel(page: Page): Promise<void> {
  * its row in the list. Nothing is pressed.
  */
 export async function seesTheModel(page: Page): Promise<void> {
+  if (!new URL(page.url()).pathname.startsWith("/models")) await page.goto(`${SITE}/models`);
   await heading(page).waitFor({ timeout: 60_000 });
-  await page.locator("nav.side a.model", { hasText: SHORT }).first().waitFor();
+  await page.locator(".list a.model", { hasText: SHORT }).first().waitFor({ timeout: 60_000 });
 }

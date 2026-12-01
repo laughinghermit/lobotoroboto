@@ -11,9 +11,11 @@ import schema from "../convex/schema";
 import { BUCKET_MAY_STAY, DELETED, REMOVED, read, type Shown } from "../convex/shown";
 import { anAgent } from "./letIn";
 import {
+  ASK_AGAIN,
   aDraft,
   aFactSaid,
   aModel,
+  askKeep,
   deleteTheAccount,
   kept,
   REVISION,
@@ -475,7 +477,7 @@ describe("removing a model", () => {
     const answered = await yes(ada, request);
     expect(answered).toEqual({
       approved: false,
-      why: "Work is under way on this model. Stop it first. It has to be asked again.",
+      why: `Work is under way on this model. Stop it first. ${ASK_AGAIN}`,
     });
     expect(await modelsOf(deployment)).toHaveLength(1);
   });
@@ -525,7 +527,7 @@ describe("removing a model", () => {
     ).toBeNull();
     // The yes stays, as the record of it, and no longer names the model.
     const record = await deployment.run(async (ctx) => await ctx.db.get(request));
-    expect(record).toMatchObject({ state: "used", said: { through: "window" } });
+    expect(record).toMatchObject({ state: "used", said: { through: "agent", form: true } });
     expect(record?.model).toBeUndefined();
     // The person's facts are theirs, and stay. So do the agents they let in and the other
     // model.
@@ -635,11 +637,10 @@ describe("deleting an account", () => {
     expect(DELETED).toContain("It cannot be brought back.");
     // On a laptop there is no bucket, and nothing is said of one.
     expect(await shown(ada, request)).not.toHaveProperty("storage");
-    // Neither words typed in their agent nor a press in the window delete it.
+    // Words typed in their agent do not delete it.
     const typed = await yesThroughAgent(deployment, request);
     expect(typed.approved).toBe(false);
     expect(typed.approved ? "" : typed.why).toContain("Nothing was deleted");
-    expect((await yes(ada, request)).approved).toBe(false);
     expect(await modelsOf(deployment)).toHaveLength(2);
     // The window raises it no more (2026-11-30): only the agent's tools do.
     expect(Object.keys(api.requests)).not.toContain("askDeleteAccount");
@@ -954,9 +955,7 @@ describe("a person whose account is being deleted", () => {
       await expect(ada.mutation(api.agents.answer, { handle: "x", allow: true })).rejects.toThrow(
         "This account is being deleted.",
       );
-      await expect(ada.mutation(api.requests.askKeep, { model })).rejects.toThrow(
-        "This account is being deleted.",
-      );
+      await expect(askKeep(ada, model)).rejects.toThrow("This account is being deleted.");
       await expect(
         server.mutation(api.models.begin, {
           person,

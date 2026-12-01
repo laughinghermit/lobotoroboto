@@ -6,7 +6,9 @@ series where the library maps it, else the class its configuration names. Each s
 the data (a column whose rows are lists of numbers, or of lists of numbers, one for each
 channel) is cut into windows: as many numbers as the model reads (`context_length`), then
 as many as it foretells (`prediction_length`, or `horizon_length`). The loss is the model's
-own, given the numbers that came next (`future_values`); every linear layer is trained.
+own, given the numbers that came next (`future_values`); every linear layer is trained. A
+window that holds a missing number (empty, or not a number) is left out, and the look says
+how many were; where every one holds one, it says so instead of training.
 
 Forecasters differ in what they are handed. This one hands what they read from a series
 alone: the numbers seen, those to come, and which were observed. A forecaster that also
@@ -21,6 +23,7 @@ import inspect
 import types
 from typing import Any
 
+import numpy
 import torch
 import transformers
 from transformers import AutoConfig, AutoModelForTimeSeriesPrediction
@@ -125,32 +128,78 @@ def _why_not(opened: Any) -> str | None:
 
 def describe(opened: Any, given: Data) -> dict[str, object]:
     column = _column(given)
-    series = given.column_values(column)
+    given.column_values(column)  # a column the file does not have is said first
     why = _why_not(opened)
     if why is not None:
         return {"column": column, "why_not": why}
+    found, left_out = _windows(opened, given)
+    whole = opened.seen + opened.ahead
+    if left_out and not found:
+        return {
+            "column": column,
+            "why_not": (
+                f"Every stretch of {whole} numbers in a row in the column {column} holds a "
+                "missing number (empty, or not a number), so there is nothing to learn from: "
+                "choose series without gaps, or a data set where they were filled."
+            ),
+        }
+    told = (
+        [
+            f"{left_out} stretches of {whole} numbers in a row are left out: each holds a "
+            "missing number (empty, or not a number)."
+        ]
+        if left_out
+        else []
+    )
     return {
         "column": column,
-        "rows": len(rows(opened, given)),
-        "sample": [_said(_numbers(each)[: opened.seen]) for each in series[:3]],
+        "rows": len(found),
+        "sample": told + [_said(window[0][-SHOWN:]) for window in found[:3]],
     }
 
 
-def rows(opened: Any, given: Data) -> list[Window]:
-    # Each series cut into windows that overlap by half a forecast, at most 64 from one.
+def _gaps(numbers: list[Any]) -> Any:
+    """How many missing numbers (empty, or not a number) come before each step of a series,
+    and one more count at its end: a window holds none where the two counts at its ends
+    are the same."""
+    held = numpy.array(
+        [[None] if each is None else each for each in numbers]
+        if any(isinstance(each, list | tuple) for each in numbers)
+        else numbers,
+        dtype=numpy.float64,
+    )
+    missing = ~numpy.isfinite(held.reshape(len(numbers), -1)).all(axis=1)
+    return numpy.concatenate(([0], numpy.cumsum(missing)))
+
+
+def _windows(opened: Any, given: Data) -> tuple[list[Window], int]:
+    """Each series cut into windows that overlap by half a forecast, at most 64 from one,
+    and how many were left out because they hold a missing number."""
     whole = opened.seen + opened.ahead
     step = max(opened.ahead // 2, 1)
     found: list[Window] = []
+    left_out = 0
     for series in given.column_values(_column(given)):
         numbers = _numbers(series)
         starts = list(range(0, len(numbers) - whole + 1, step))
-        if len(starts) > MOST_WINDOWS:
-            starts = starts[:: len(starts) // MOST_WINDOWS + 1]
+        if not starts:
+            continue
+        gaps = _gaps(numbers)
+        whole_ones = [at for at in starts if gaps[at + whole] == gaps[at]]
+        left_out += len(starts) - len(whole_ones)
+        if len(whole_ones) > MOST_WINDOWS:
+            whole_ones = whole_ones[:: len(whole_ones) // MOST_WINDOWS + 1]
         found += [
             (numbers[at : at + opened.seen], numbers[at + opened.seen : at + whole])
-            for at in starts
+            for at in whole_ones
         ]
-    return found
+    return found, left_out
+
+
+def rows(opened: Any, given: Data) -> list[Window]:
+    # Windows that hold a missing number are left out: a forecaster learns nothing from one,
+    # and its loss would not be a number. `describe` says how many.
+    return _windows(opened, given)[0]
 
 
 def _laid(opened: Any, numbers: list[list[Any]]) -> torch.Tensor:

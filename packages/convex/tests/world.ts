@@ -72,9 +72,21 @@ function agreeing<Caller extends object>(
   });
 }
 
+// Who a person's caller is, and in which deployment: what answers in their agent need.
+const callers = new WeakMap<object, { deployment: World; id: string }>();
+
+/** The deployment and the name of a person's caller, made by `asPerson` or `asPersonAlone`. */
+export function whoIs(person: object): { deployment: World; id: string } {
+  const found = callers.get(person);
+  if (!found) throw new Error("Not a person's caller.");
+  return found;
+}
+
 /** The deployment as one person, signed in to the window, who has agreed to the rules. */
 export function asPerson(deployment: World, id = "ada", name = "Ada") {
-  return agreeing(deployment, asPersonAlone(deployment, id, name), () => id);
+  const caller = agreeing(deployment, asPersonAlone(deployment, id, name), () => id);
+  callers.set(caller, { deployment, id });
+  return caller;
 }
 
 /** The deployment as the server's side, for people who have agreed to the rules. */
@@ -87,7 +99,9 @@ export function asServer(deployment: World) {
 
 /** The deployment as one person, who has agreed to nothing yet. */
 export function asPersonAlone(deployment: World, id = "ada", name = "Ada") {
-  return deployment.withIdentity({ issuer: PERSONS, subject: id, name });
+  const caller = deployment.withIdentity({ issuer: PERSONS, subject: id, name });
+  callers.set(caller, { deployment, id });
+  return caller;
 }
 
 /** The deployment as the server's side, agreeing for nobody. */
