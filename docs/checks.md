@@ -28,8 +28,8 @@ How to run the project's tests, from the quick ones to the long ones by hand.
     samples and the safety sample), about 9 minutes.
   - `pnpm run e2e:training`: twenty steps of training on text from the Hub, the full
     check-up that decides whether it is committed, then reverted, about 12 minutes.
-  - `pnpm run e2e:kinds`: a model made to refuse less (with the person's press that commits
-    it), made to forget a text, and shrunk, each committed and reverted, with the gauge of
+  - `pnpm run e2e:kinds`: a model made to refuse less (with the person's answer in their
+    app's form that commits it), made to forget a text, and shrunk, each committed and reverted, with the gauge of
     each held, about 20 minutes and a second model of about 1 GB. `KINDS_ONLY=bc` leaves
     out the first. It prints counts and never what a model answered to a harmful request.
   - `pnpm run e2e:branches`: a branch, a tag, a branch begun at an older commit, a merge

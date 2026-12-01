@@ -15,6 +15,7 @@ import time
 from typing import Any
 
 import pytest
+from conftest import LANGUAGE_RECIPE
 from fastapi.testclient import TestClient
 
 from lobotoroboto_engine import hub
@@ -59,7 +60,9 @@ def test_a_lora_learns_the_kind_of_text_it_is_trained_on(real_store: LocalStore)
         "files": [{"path": f.path, "size": f.size, "sha256": f.sha256} for f in files],
     }
     looked, _seconds = _done(
-        client, "/train/look", {"model": model, "data": TRAINING_DATA, "rank": 8}
+        client,
+        "/train/look",
+        {"model": model, "data": TRAINING_DATA, "rank": 8, "recipe": LANGUAGE_RECIPE},
     )
     assert looked["why_not"] is None
     assert looked["data"]["revision"] == TRAINING_DATA["revision"]
@@ -76,8 +79,22 @@ def test_a_lora_learns_the_kind_of_text_it_is_trained_on(real_store: LocalStore)
         ),
     )
 
-    plain, _seconds = _done(client, "/say", {"model": model, "prompt": "The capital of France is"})
-    asked = {"model": model, "data": TRAINING_DATA, "rank": 8, "learning_rate": 0.001}
+    plain, _seconds = _done(
+        client,
+        "/show",
+        {
+            "model": model,
+            "recipe": LANGUAGE_RECIPE,
+            "inputs": [{"text": "The capital of France is"}],
+        },
+    )
+    asked = {
+        "model": model,
+        "data": TRAINING_DATA,
+        "rank": 8,
+        "learning_rate": 0.001,
+        "recipe": LANGUAGE_RECIPE,
+    }
     start = {"step": 0, "adapter": None, "optimizer": None}
     trained, seconds = _done(client, "/train/steps", {**asked, "from": start, "steps": 20})
     assert trained["step"] == 20
@@ -104,13 +121,28 @@ def test_a_lora_learns_the_kind_of_text_it_is_trained_on(real_store: LocalStore)
     assert all(each["dtype"] == "BF16" for each in finished["staged"])
 
     # The open model answers as it did before the training.
-    again, _seconds = _done(client, "/say", {"model": model, "prompt": "The capital of France is"})
+    again, _seconds = _done(
+        client,
+        "/show",
+        {
+            "model": model,
+            "recipe": LANGUAGE_RECIPE,
+            "inputs": [{"text": "The capital of France is"}],
+        },
+    )
     assert again == plain
     # The merged tensors, laid over the model, still let it answer.
     merged = {
         **model,
         "tensors": [{"name": each["name"], "sha256": each["after"]} for each in finished["staged"]],
     }
-    said, _seconds = _done(client, "/say", {"model": merged, "prompt": "The capital of France is"})
-    assert len(said["next"]) == 5
-    assert said["continuation"].strip()
+    said, _seconds = _done(
+        client,
+        "/show",
+        {
+            "model": merged,
+            "recipe": LANGUAGE_RECIPE,
+            "inputs": [{"text": "The capital of France is"}],
+        },
+    )
+    assert said["outputs"][0]["before"]["output"].strip()

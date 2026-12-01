@@ -25,7 +25,7 @@ const SHA256 = /^[0-9a-f]{64}$/;
 // The most models one person may hold, and the most lines shown beside one.
 export const MOST_MODELS = 50;
 const MOST_SHOWN = 50;
-// What kind of job looks at a model: "diagnose", "check-up".
+// What kind of job looks at a model: "check-up".
 const KIND = /^[a-z][a-z-]{0,39}$/;
 
 /**
@@ -40,7 +40,7 @@ export async function theirModel(
 ): Promise<Doc<"models">> {
   const found = await ctx.db.get(model);
   if (!found || found.person !== person || found.going !== undefined) {
-    throw new ConvexError("That model is not here.");
+    throw new ConvexError("That model is not here. `models` lists the person's models by name.");
   }
   return found;
 }
@@ -129,6 +129,9 @@ export const one = personQuery({
 });
 
 /** Notes that a model is being fetched for a person. Asking twice names the same model. */
+/** The longest record of a model's raw facts: a configuration trimmed, and a little more. */
+const MOST_ABOUT = 60_000;
+
 export const begin = serverMutation({
   args: {
     person: v.string(),
@@ -144,6 +147,8 @@ export const begin = serverMutation({
     access: v.optional(access),
     // Only its own code opens it: a plain fact, kept in its record and told in its log.
     runsOwnCode: v.optional(v.literal(true)),
+    // Its raw facts, as the tools wrote them from the look (2026-11-30).
+    about: v.optional(v.string()),
   },
   handler: async (ctx, args) => {
     // Nothing is brought in for a person whose account is being deleted.
@@ -164,6 +169,9 @@ export const begin = serverMutation({
     }
     if (args.layers !== undefined && (!Number.isSafeInteger(args.layers) || args.layers < 1)) {
       throw new ConvexError("A model's layers are a whole number above nothing.");
+    }
+    if (args.about !== undefined && args.about.length > MOST_ABOUT) {
+      throw new ConvexError(`A model's facts are kept to ${MOST_ABOUT} characters.`);
     }
     // The model brought in from the Hub, and not a copy of it, which has the same name there.
     const already = (
@@ -194,6 +202,10 @@ export const begin = serverMutation({
       }
       if (args.runsOwnCode && already.runsOwnCode !== true) {
         await ctx.db.patch(already._id, { runsOwnCode: true });
+      }
+      // Its facts as the look at its revision read them, where they were not kept before.
+      if (args.about !== undefined && already.about === undefined) {
+        await ctx.db.patch(already._id, { about: args.about });
       }
       return already._id;
     }
@@ -294,7 +306,10 @@ export const working = serverMutation({
   },
   handler: async (ctx, args) => {
     const model = await theirModel(ctx, args.person, args.model);
-    if (model.state !== "ready") throw new ConvexError("The model is not ready.");
+    if (model.state !== "ready")
+      throw new ConvexError(
+        "The model is not ready. `job` says how it stands; ask again once it is ready.",
+      );
     if (!KIND.test(args.kind)) throw new ConvexError("A job's kind is a word in small letters.");
     // A job whose GPU the person stopped does not take the model again.
     if (model.stoppedRun === args.run) return false;
@@ -354,6 +369,8 @@ function forTheEngine(model: Doc<"models">) {
     overlays: overlaysOf(model),
     // How many layers it has, where that is known: the tools tell layers "of N".
     ...(model.layers === undefined ? {} : { layers: model.layers }),
+    // Its raw facts, as the tools wrote them from the look at its revision.
+    ...(model.about === undefined ? {} : { about: model.about }),
     // A job that is looking at the model right now, and how that goes.
     work: model.work ? { kind: model.work.kind, line: model.work.line } : null,
   };

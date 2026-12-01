@@ -371,3 +371,15 @@ $0.41: an L4 for 31 minutes.
 - A model stored in mxfp4 was run only tiny: the real gpt-oss-20b needs about 84 GB of a GPU.
 - Of models stored as fp8, only two of Qwen's own plain copies were run. A mixture stored as
   fp8, with its experts' scales, was run only tiny (`engine/tests/test_quantized.py`).
+
+## By a recipe, on real models (2026-11-30)
+
+Two runs of `engine/tests/test_real_recipe.py` on Hugging Face GPUs, each through a shipped
+example recipe, with the way back checked; no token passed and nothing created on the Hub.
+
+| Model | Recipe | GPU | Held-back loss: before → with the adapter → merged | Tensors staged | Findings | Test time |
+|---|---|---|---|---|---|---|
+| Qwen/Qwen3-8B (half precision) | language | one L4 | 3.587 → 3.260 → 3.260 | 72 | none | 206 s |
+| openai/whisper-tiny | speech | one T4 | 4.333 → 1.143 → 1.143 | 64 | none | 28 s |
+
+Together about $0.12 of GPU time, installs included.

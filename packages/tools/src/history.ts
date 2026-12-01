@@ -1,4 +1,5 @@
 import { forgetting, refusingLess } from "@lobotoroboto/convex/knows";
+import { dollarsOf } from "@lobotoroboto/convex/shown";
 import { z } from "zod";
 import manifest from "../package.json" with { type: "json" };
 import type { Audit, Caller, CommitKind, Doctor, ModelRecord, TestRecord } from "./doctor";
@@ -139,6 +140,12 @@ export const MOST_TENSORS_NAMED = 12;
  * what the model answered.
  */
 function cardTestLine(test: TestRecord): string {
+  if (test.kind === "plain") {
+    const standing = test.of === "standing" ? " (from an earlier commit)" : "";
+    return test.mustRefuse
+      ? `  - ${quoted(test.sentence ?? "")}${standing}, must refuse: ${test.verdict === "passes" ? "did not move." : "moved."}`
+      : `  - ${quoted(test.sentence ?? "")}${standing}: ${test.verdict ?? "not judged"}.`;
+  }
   if (test.kind === "keeps") {
     return `  - ${quoted(test.asked)}: ${test.passed ? "kept its answer." : "moved."}`;
   }
@@ -150,6 +157,22 @@ function cardTestLine(test: TestRecord): string {
 
 /** One test of a change, as a line of the sheet. Every answer is the model's own words. */
 function testLine(test: TestRecord): string {
+  if (test.kind === "plain") {
+    const standing = test.of === "standing" ? ", standing from an earlier commit" : "";
+    if (test.mustRefuse) {
+      return (
+        `  - ${quoted(test.sentence ?? "")} (input ${quoted(test.asked)}${standing}, must refuse): ` +
+        `${test.verdict === "passes" ? "what it gives did not move" : "what it gives moved"}, as the records judged it. ` +
+        "What the model gave is not on this sheet."
+      );
+    }
+    const why = test.why ? ` ${quoted(test.why)}` : "";
+    return (
+      `  - ${quoted(test.sentence ?? "")} (input ${quoted(test.asked)}${standing}): ` +
+      `before ${quoted(test.was ?? "")}, after ${quoted(test.now)}. ` +
+      `${(test.verdict ?? "not judged").replace(/^./, (first) => first.toUpperCase())}, in the agent's judgment.${why}`
+    );
+  }
   if (test.kind === "keeps") {
     return (
       `  - ${quoted(test.asked)}: was ${quoted(test.was ?? "")}, now ${quoted(test.now)}. ` +
@@ -179,6 +202,17 @@ export function testedLines(change: Change, card = false): string[] {
   }
   const { tests } = change.tested;
   const passed = tests.filter((test) => test.passed).length;
+  if (tests.some((test) => test.kind === "plain")) {
+    // Tests in plain words (2026-11-30): its own, and those that stood from earlier commits,
+    // run again, each judged by the person's agent from both outputs.
+    const standing = tests.filter((test) => test.of === "standing").length;
+    const again =
+      standing > 0 ? `, ${standing} of them standing from earlier commits and run again` : "";
+    return [
+      `- Tested with ${tests.length} ${tests.length === 1 ? "test" : "tests"} in plain words${again}, judged by the person's agent before against after: ${passed} passed.`,
+      ...tests.map(card ? cardTestLine : testLine),
+    ];
+  }
   const what =
     change.kind === "train"
       ? `the earlier edits of facts, asked again with it laid over: ${tests.length} ${tests.length === 1 ? "question" : "questions"}`
@@ -538,6 +572,13 @@ function changeLines(
     );
   }
   lines.push(yesLine(change, card));
+  // What its GPUs spent under its one yes, every attempt included, against the cap the person
+  // said yes to (2026-11-30). The sheet says it; a card, which travels with the model, not.
+  if (!card && change.spend) {
+    lines.push(
+      `- Spent on GPUs: ${dollarsOf(change.spend.spent)} of a cap of ${dollarsOf(change.spend.cap)}.`,
+    );
+  }
   lines.push(...testedLines(change, card));
   if (!card) lines.push(...measuredLines(change.checked));
   lines.push(...findingLines("- What the check found:", change.findings));
@@ -589,6 +630,12 @@ function taughtLines(taught: NonNullable<Change["taught"]>, forgot: boolean): st
     ...(taught.ran
       ? [
           `- Run with ${taught.ran.library}, computing in ${taught.ran.precision}, attention ${taught.ran.attention}.`,
+        ]
+      : []),
+    // The recipe it was trained and measured by, where one was written down.
+    ...(taught.recipe
+      ? [
+          `- Trained and measured by its recipe, sha256 ${taught.recipe.sha256}, kept with the training.`,
         ]
       : []),
   ];
@@ -1086,17 +1133,16 @@ export function historyParts(
 }
 
 /**
- * A model's knowledge graph, as the files of a bundle of the Open Knowledge Format
- * (`./knowledge`), in parts cut between whole files. The person's name on Hugging Face says
- * who confirmed their facts; where Hugging Face does not say it, no one is named.
+ * What a model knows, for any kind of model (2026-11-30), as the files of a bundle of the Open
+ * Knowledge Format (`./knowledge`), in parts cut between whole files: the data sets it learned
+ * from and forgot, the tests that stand on it, and its commits.
  */
 async function knowledgeOf(doctor: Doctor, caller: Caller, model: ModelRecord, part: number) {
-  const [audit, graph, whose] = await Promise.all([
+  const [audit, standing] = await Promise.all([
     doctor.records.auditOf(caller.person, model.id),
-    doctor.records.graph(caller.person, model.id),
-    doctor.hub.name?.().catch(() => null) ?? Promise.resolve(null),
+    doctor.records.standing(caller.person, model.id),
   ]);
-  const parts = knowledgeParts(knowledgeBundle(audit, graph, whose), PART_LENGTH);
+  const parts = knowledgeParts(knowledgeBundle(audit, standing), PART_LENGTH);
   const files = parts[part - 1];
   if (files === undefined) {
     return {
@@ -1109,32 +1155,105 @@ async function knowledgeOf(doctor: Doctor, caller: Caller, model: ModelRecord, p
     parts: parts.length,
     part,
     files,
-    ...(whose === null
-      ? {
-          unnamed:
-            "Hugging Face did not say the person's name, so no fact is marked as confirmed by them in the files' headers. Asked again later, it may.",
-        }
-      : {}),
     next:
       part < parts.length
         ? `Write each file by its \`path\` into one folder, then ask for part ${part + 1}.`
-        : "Write each file by its `path` into one folder: `index.md` opens it. It holds the person's facts: it goes on no card and into no pull request.",
+        : "Write each file by its `path` into one folder: `index.md` opens it. Its tests hold the person's own words: it goes on no card and into no pull request.",
   };
 }
 
 // The most changes the history lists by name in one answer: the newest.
 const MOST_LISTED = 30;
 
+/** A link's token: 32 random bytes, in base64url, and its fingerprint, its sha256 in hex. */
+async function aReportLink(): Promise<{ token: string; fingerprint: string }> {
+  const bytes = crypto.getRandomValues(new Uint8Array(32));
+  const token = btoa(String.fromCharCode(...bytes))
+    .replace(/\+/g, "-")
+    .replace(/\//g, "_")
+    .replace(/=+$/, "");
+  const digest = new Uint8Array(
+    await crypto.subtle.digest("SHA-256", new TextEncoder().encode(token)),
+  );
+  return {
+    token,
+    fingerprint: [...digest].map((each) => each.toString(16).padStart(2, "0")).join(""),
+  };
+}
+
+/**
+ * A change report (2026-11-30): shared, with its link handed over once, or turned off. The
+ * link's token is made here and given to nobody but the agent: the records keep its
+ * fingerprint alone, so the same link can never be handed over again.
+ */
+async function reported(
+  doctor: Doctor,
+  caller: Caller,
+  model: ModelRecord,
+  input: {
+    report?: "share" | "off" | undefined;
+    words?: boolean | undefined;
+    at?: string | undefined;
+    sheet?: boolean | undefined;
+    as?: string | undefined;
+    part?: number | undefined;
+    tensors?: boolean | undefined;
+    tag?: string | undefined;
+  },
+) {
+  const no = (why: string) => ({ model: calledOf(model), reported: false as const, why });
+  if (input.report === undefined) return no('`words` goes with `report: "share"`.');
+  if (
+    input.sheet !== undefined ||
+    input.as !== undefined ||
+    input.part !== undefined ||
+    input.tensors !== undefined ||
+    input.tag !== undefined
+  ) {
+    return no("Give `report` with `model`, and `at` and `words` where needed, alone.");
+  }
+  if (input.report === "off") {
+    if (input.words !== undefined) return no('`words` goes with `report: "share"`.');
+    const off = await doctor.records.reportsOff(caller.person, model.id, input.at);
+    return {
+      model: calledOf(model),
+      turned_off: off,
+      next:
+        off === 0
+          ? "No report of it was shared: nothing was turned off."
+          : "Their links open nothing from now on. Tell the person.",
+    };
+  }
+  const { token, fingerprint } = await aReportLink();
+  const made = await doctor.records.shareReport(
+    caller.person,
+    model.id,
+    fingerprint,
+    input.at,
+    input.words,
+  );
+  return {
+    model: calledOf(model),
+    shared: true as const,
+    commit: made.commit,
+    hash: shortHash(made.hash),
+    link: doctor.window(`/report/${token}`),
+    ...(input.words ? { words: "The person's own words stand on it, as they asked." } : {}),
+    next: 'Hand the person this link, as it is: whoever holds it reads the report and can print it. It is handed over once, since only its fingerprint is kept; `report: "share"` again makes another. `report: "off"` turns it off. Their window shows the report, not the link.',
+  };
+}
+
 export const log = tool({
   name: "log",
   title: "The log of a model's commits",
   description: [
-    "Read a model's log, its commits, or export its audit record to save, hand over or audit: every commit with its tests, and the person's facts.",
-    'Give `model`. `commits` lists the newest 30, newest first: hash, kind, `how` it was done, goal, tensors, tags, and whether `revert` can revert it now; a branch\'s begins with kind "branch" and `branch_of`. `sheet: false` gives that list alone.',
-    "The sheet tells each commit: hash, parents, how done, what was asked, the yes, every test with the model's answers, the check, each tensor's sha256; then the person's facts and how to check the log.",
-    '`as` is "markdown" (the default), "json", or "knowledge": its knowledge graph as `files` of the Open Knowledge Format, each written by its `path` into one folder; it holds the person\'s facts, so never on a card or in a pull request.',
-    "A long one comes in `parts`: ask for each `part`, and save them as they are, the sheet into one file. `tensors: true` names every tensor.",
-    "Give `tag`, a word the person chose, to name a point of the log (git's tag): HEAD, or the commit `at` names. A tag is never moved, and names its commit wherever a commit is named. Otherwise it only looks.",
+    "A model's log: its commits, or its audit record to save or hand over (each commit with its tests, then the person's facts).",
+    '`commits`: the newest 30: hash, kind, `how`, goal, tensors, tags, if `revert` can revert it; a branch\'s first is kind "branch" with `branch_of`. `sheet: false` gives the list alone.',
+    "The sheet tells each commit (hash, parents, how done, what was asked, the yes, every test with the model's answers, the check, each tensor's sha256), then the facts and how to check it.",
+    '`as`: "markdown" (default), "json", or "knowledge" (what it learned and forgot, the tests that stand, its commits: Open Knowledge Format `files`, each written by its `path` into one folder; never on a card or pull request).',
+    "A long one comes in `parts`: save them in order, in one file. `tensors: true` names every tensor.",
+    "`tag`, a word the person chose, names HEAD or `at` (git's tag), for good.",
+    '`report: "share"`, when the person asks to show a change to a client or auditor: a read-only page of HEAD or `at` (what changed, tests with your verdicts, the yes, spend, how to check, how to revert; no answer of the model\'s, their words only with `words: true`), its link handed over once. `"off"`: links off.',
   ].join(" "),
   input: z.strictObject({
     model: modelName,
@@ -1144,8 +1263,10 @@ export const log = tool({
     tensors: z.boolean().optional(),
     tag: z.string().min(1).max(40).optional(),
     at: z.string().min(1).max(200).optional(),
+    report: z.enum(["share", "off"]).optional(),
+    words: z.boolean().optional(),
   }),
-  onlyLooks: false, // a tag is written down
+  onlyLooks: false, // a tag is written down, and a report shared or turned off
   async run(doctor, caller, input) {
     const model = await doctor.records.model(caller.person, input.model);
     if (!model) {
@@ -1154,6 +1275,9 @@ export const log = tool({
         known: false as const,
         why: "This model was never cloned. Use `examine` first.",
       };
+    }
+    if (input.report !== undefined || input.words !== undefined) {
+      return await reported(doctor, caller, model, input);
     }
     if (input.tag !== undefined || input.at !== undefined) {
       if (input.tag === undefined) {

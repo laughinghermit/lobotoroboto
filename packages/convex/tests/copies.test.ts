@@ -8,7 +8,18 @@ import { COPY } from "../convex/copies";
 import { read, type ShownRemoveModel } from "../convex/shown";
 import { ONE_IS_FREE } from "../convex/subscriptions";
 import { COPY_NOT_UNDONE, WORK_UNDER_WAY } from "../convex/yes";
-import { aChange, aFactSaid, aModel, kept, REVISION, sha, staged, TENSOR, yes } from "./visit";
+import {
+  aChange,
+  aFactSaid,
+  aModel,
+  deleteTheAccount,
+  kept,
+  REVISION,
+  sha,
+  staged,
+  TENSOR,
+  yes,
+} from "./visit";
 import { asPerson, asServer, world } from "./world";
 
 type World = ReturnType<typeof world>;
@@ -380,9 +391,8 @@ describe("what a copy is refused with", () => {
   });
 
   it("nothing for a person whose account is being deleted", async () => {
-    const { deployment, ada, source } = await copied();
-    const request = await ada.mutation(api.requests.askDeleteAccount, {});
-    expect((await yes(ada, request)).approved).toBe(true);
+    const { deployment, source } = await copied();
+    expect((await deleteTheAccount(deployment)).approved).toBe(true);
     await expect(copyOf(deployment, source, "another")).rejects.toThrow();
   });
 });
@@ -484,9 +494,8 @@ describe("removing a model that a copy shares with", () => {
   });
 
   it("goes with every other model when the account is deleted", async () => {
-    const { deployment, ada, server } = await copied();
-    const request = await ada.mutation(api.requests.askDeleteAccount, {});
-    expect((await yes(ada, request)).approved).toBe(true);
+    const { deployment, server } = await copied();
+    expect((await deleteTheAccount(deployment)).approved).toBe(true);
     const owed = await server.query(api.removal.owedFor, { person: "ada" });
     expect(owed.flatMap((row) => row.originals)).toEqual([
       { repo: "tiny/model", revision: REVISION },

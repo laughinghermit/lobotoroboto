@@ -20,7 +20,13 @@ export function Mark({
   const inset = 34 + stroke / 2;
   const side = 512 - 2 * inset;
   return (
-    <svg className={className} width={size} height={size} viewBox="0 0 512 512" aria-hidden="true">
+    <svg
+      className={className}
+      width={size}
+      height={size}
+      viewBox="34 34 444 444"
+      aria-hidden="true"
+    >
       <rect
         x={inset}
         y={inset}

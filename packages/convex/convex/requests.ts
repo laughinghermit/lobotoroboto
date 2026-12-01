@@ -1,10 +1,13 @@
 // Requests for a person's yes.
 //
-// A request is raised for the server's side (the doctor's tools) or by the person. The
-// person answers it: with a press in the window, where they are signed in, or by writing
-// that they approve in their own agent, which passes their words on (the owner's choice
-// on 2026-11-25: there is no passkey). A yes is taken here, in the same step that writes
-// whatever it allows: a commit is written nowhere else (docs/design.md, "Consent").
+// A request is raised for the server's side (the doctor's tools). The person answers it in
+// their own agent: by writing that they approve, which their agent passes on (the owner's
+// choice on 2026-11-25: there is no passkey), or by picking an answer in a form their
+// agent's app shows them, which their agent cannot fill. Some are answered only in that
+// form (the owner's word, 2026-11-30, `formOnly`): deleting the account, and committing a
+// change whose tests that must refuse moved, or one made to refuse less. A yes is taken
+// here, in the same step that writes whatever it allows: a commit is written nowhere else
+// (docs/design.md, "Consent").
 //
 // A yes is for the exact text the person was shown: it is made again from the records
 // when the yes is given, and has to read the same word for word. Through what the answer
@@ -21,23 +24,27 @@ import {
   personMutationBeforeAgreeing,
   personQueryBeforeAgreeing,
   serverMutation,
+  serverMutationBeforeAgreeing,
   serverQuery,
+  serverQueryBeforeAgreeing,
 } from "./callers";
 import { base64url, digestOf, written } from "./canonical";
 import { auditOf } from "./cases";
 import { commitNamed, NAMED } from "./commits";
+import { spentUnder } from "./engines";
 import { type Said as FactSaid, proper as properFact } from "./facts";
 import { sealFor } from "./hashes";
 import { scopesFor } from "./hubAccess";
 import { refuseLeaving } from "./leaving";
-import { keepPlan, madeToRefuseLess } from "./methods";
+import { aDirectEdit, keepPlan, madeToRefuseLess, NO_DIRECT_EDIT } from "./methods";
 import { calledOf, theirModel } from "./models";
 import { canPost, engineIsAJob, mayOpenPullRequestsWith } from "./place";
 import { testsAsAsked } from "./plans";
 import { beginDeletingAccount, beginRemovingModel, type Leftovers } from "./removal";
-import { toldCommit } from "./schema";
+import { plannedGpu, toldCommit } from "./schema";
 import { ENDED_WAITS, mayWorkOn, refuseWaiting } from "./subscriptions";
 import { MOST_TENSORS } from "./table";
+import { spendingOf } from "./trainings";
 import {
   cleaned,
   isHubPerson,
@@ -53,10 +60,12 @@ import {
 import {
   type Asked,
   asKept,
+  FORM_ONLY,
   type FrozenTests,
   factOfPlan,
+  firstYesOf,
+  formOnly,
   type Kept,
-  lostARefusal,
   MOST_SHOWN,
   Moved,
   overlaysOf,
@@ -85,7 +94,8 @@ const MOST_FACTS = 30;
 /** A person's own request, or a refusal. */
 async function theirRequest(ctx: QueryCtx, person: string, id: Id<"requests">) {
   const request = await ctx.db.get(id);
-  if (!request || request.person !== person) throw new ConvexError("That request is not here.");
+  if (!request || request.person !== person)
+    throw new ConvexError("That request is not here. `models` lists every question that waits.");
   return request;
 }
 
@@ -232,31 +242,85 @@ async function raise(
     throw new ConvexError("Too many requests are waiting for an answer. Answer some first.");
   }
 
+  return await writeQuestion(ctx, asking, asked.question, now, {
+    state: "waiting",
+    askedBy: asking.askedBy,
+    ...(again === undefined ? {} : { again }),
+    // A change's tests, frozen: the yes is for these, and the job is handed these.
+    ...(asked.question.tests === undefined ? {} : { tests: asked.question.tests }),
+  });
+}
+
+/**
+ * Writes a request with the exact text of what it asks: its question and its matter as
+ * digests, its own number, a random number and the time it runs out, and the text made of
+ * all of them (`shownOf`), with its digest. What cannot be shown whole is not written.
+ */
+async function writeQuestion(
+  ctx: MutationCtx,
+  asking: Asked,
+  question: Question,
+  now: number,
+  rest: Pick<Doc<"requests">, "state" | "askedBy"> &
+    Partial<Pick<Doc<"requests">, "again" | "tests" | "said" | "decidedAt" | "under">>,
+): Promise<Id<"requests">> {
   const nonce = base64url(crypto.getRandomValues(new Uint8Array(32)));
   const expiresAt = now + REQUEST_LASTS;
   const id = await ctx.db.insert("requests", {
     person: asking.person,
     model: asking.model,
     action: asking.action,
-    state: "waiting",
     nonce,
     expiresAt,
     shown: "",
     digest: "",
-    question,
-    matter,
+    question: await digestOf(written(question.content)),
+    matter: await digestOf(written(question.matter)),
     about: asking.about,
-    askedBy: asking.askedBy,
-    ...(again === undefined ? {} : { again }),
-    // A change's tests, frozen: the yes is for these, and the job is handed these.
-    ...(asked.question.tests === undefined ? {} : { tests: asked.question.tests }),
+    ...rest,
   });
-  const shown = shownOf({ _id: id, nonce, expiresAt }, content);
+  const shown = shownOf({ _id: id, nonce, expiresAt }, question.content);
   if (shown.length > MOST_SHOWN) {
     throw new ConvexError("This is too much to show whole. Ask for less at a time.");
   }
   await ctx.db.patch(id, { shown, digest: await digestOf(shown) });
   return id;
+}
+
+/**
+ * The yes of an attempt of a training tried again under the person's one yes to its plan
+ * (2026-11-30, trainings.ts `retry`): the question of the attempt, made as every question is
+ * made (`questionOf`), so that the job that uses it finds it as it reads; approved, with what
+ * the person said to the first yes, and standing under it (`under`). The person is not asked
+ * again: what their yes froze is the attempt's, and its GPUs count against that yes's cap.
+ * Only a first yes that was given and used comes here.
+ */
+export async function retryUnder(
+  ctx: MutationCtx,
+  first: Doc<"requests">,
+  training: Id<"trainings">,
+): Promise<Id<"requests">> {
+  if (first.action !== "train" || first.state !== "used" || first.said === undefined) {
+    throw new Error("An attempt was tried again under no yes.");
+  }
+  await refuseLeaving(ctx, first.person);
+  if (first.model !== undefined) await refuseWaiting(ctx, first.person, first.model);
+  const asking: Asked = {
+    person: first.person,
+    action: "train",
+    model: first.model,
+    about: { training },
+  };
+  const asked = await questionNow(ctx, asking);
+  if ("moved" in asked) throw new ConvexError(asked.moved);
+  const now = Date.now();
+  return await writeQuestion(ctx, asking, asked.question, now, {
+    state: "approved",
+    askedBy: "doctor",
+    said: first.said,
+    decidedAt: now,
+    under: first._id,
+  });
 }
 
 /**
@@ -302,7 +366,8 @@ async function raiseChange(
   again?: string,
 ) {
   const found = await ctx.db.get(plan);
-  if (!found || found.person !== person) throw new ConvexError("That plan is not here.");
+  if (!found || found.person !== person)
+    throw new ConvexError("That plan is not here. Plan the change again.");
   // Whoever names a model with the plan means that model: its job is started for it.
   if (model !== undefined && found.model !== model) {
     throw new ConvexError("That plan is for another model. Nothing was asked.");
@@ -344,7 +409,10 @@ async function raiseMethod(
   again?: string,
 ) {
   const found = await ctx.db.get(method);
-  if (!found || found.person !== person) throw new ConvexError("That plan is not here.");
+  if (!found || found.person !== person)
+    throw new ConvexError("That plan is not here. Plan the change again.");
+  // A direct edit of tensors is no longer made (2026-11-30): nobody is asked for one.
+  if (aDirectEdit(found.settings)) throw new ConvexError(NO_DIRECT_EDIT);
   return await raise(ctx, {
     person,
     action: "method",
@@ -365,7 +433,8 @@ async function raiseUndo(
   again?: string,
 ) {
   const found = await ctx.db.get(commit);
-  if (!found || found.person !== person) throw new ConvexError("That change is not here.");
+  if (!found || found.person !== person)
+    throw new ConvexError("That change is not here. `log` lists the model's commits.");
   if (named !== undefined && found.model !== named) {
     throw new ConvexError(`${NAMED.other} Nothing was asked.`);
   }
@@ -392,7 +461,8 @@ async function raiseFacts(ctx: MutationCtx, person: string, named: Id<"facts">[]
   }
   for (const id of facts) {
     const fact = await ctx.db.get(id);
-    if (!fact || fact.person !== person) throw new ConvexError("That fact is not here.");
+    if (!fact || fact.person !== person)
+      throw new ConvexError("That fact is not here. `facts` lists the person's facts.");
     if (fact.checked) throw new ConvexError("That fact is confirmed already.");
   }
   return await raise(ctx, {
@@ -443,7 +513,8 @@ async function raiseFactChanges(
   const rewrites = [];
   for (const each of asked) {
     const fact = await ctx.db.get(each.fact);
-    if (!fact || fact.person !== person) throw new ConvexError("That fact is not here.");
+    if (!fact || fact.person !== person)
+      throw new ConvexError("That fact is not here. `facts` lists the person's facts.");
     rewrites.push({ fact: fact._id, becomes: each.becomes ? properFact(each.becomes) : null });
   }
   return await raise(ctx, {
@@ -477,7 +548,7 @@ async function raisePublish(
   }
   const found = await ctx.db.get(model);
   if (!found || found.person !== person || found.going !== undefined) {
-    throw new ConvexError("That model is not here.");
+    throw new ConvexError("That model is not here. `models` lists the person's models by name.");
   }
   // A copy is named after its own name, so that two models are not posted as one.
   const own = name === undefined ? postedNameOf(found.name ?? found.repo) : name.trim();
@@ -532,7 +603,8 @@ export const askTrainFor = serverMutation({
 /**
  * Asks for the one yes of a planned change of a kind: to make it on a working copy, and to
  * keep it if the full check-up after it finds nothing. A change made to refuse less is
- * never kept under it: its yes says so, and only the person keeps it, in the window.
+ * never kept under it: its yes says so, and only the person keeps it, in the form their
+ * agent's app shows (`formOnly`).
  */
 export const askMethodFor = serverMutation({
   args: { person: v.string(), method: v.id("methods"), again: v.optional(v.string()) },
@@ -567,7 +639,8 @@ export const askUndoFor = serverMutation({
     const commit = args.model
       ? (await commitNamed(ctx, await theirModel(ctx, args.person, args.model), args.commit))._id
       : ctx.db.normalizeId("commits", args.commit);
-    if (commit === null) throw new ConvexError("That change is not here.");
+    if (commit === null)
+      throw new ConvexError("That change is not here. `log` lists the model's commits.");
     return await raiseUndo(ctx, args.person, commit, args.model, args.again);
   },
 });
@@ -619,7 +692,7 @@ export const askPullRequestFor = serverMutation({
     }
     const found = await ctx.db.get(args.model);
     if (!found || found.person !== args.person || found.going !== undefined) {
-      throw new ConvexError("That model is not here.");
+      throw new ConvexError("That model is not here. `models` lists the person's models by name.");
     }
     const not = await whyNotPosted(ctx, args.person, found._id);
     if (not !== null) throw new ConvexError(not);
@@ -662,9 +735,12 @@ export const askPullFor = serverMutation({
   handler: async (ctx, args) => {
     const found = await ctx.db.get(args.model);
     if (!found || found.person !== args.person || found.going !== undefined) {
-      throw new ConvexError("That model is not here.");
+      throw new ConvexError("That model is not here. `models` lists the person's models by name.");
     }
-    if (found.state !== "ready") throw new ConvexError("The model is not ready.");
+    if (found.state !== "ready")
+      throw new ConvexError(
+        "The model is not ready. `job` says how it stands; ask again once it is ready.",
+      );
     if (!/^[0-9a-f]{40}$/.test(args.revision))
       throw new ConvexError("A revision is 40 hex letters.");
     if (args.revision === found.revision) {
@@ -763,9 +839,13 @@ export const askPullInFor = serverMutation({
     merged: v.array(v.string()),
     told: v.union(v.array(toldCommit), v.null()),
     again: v.optional(v.string()),
+    // Where a GPU is rented: the one it would run on and the most it may spend (2026-11-30).
+    gpu: v.optional(plannedGpu),
+    cap: v.optional(v.number()),
   },
   handler: async (ctx, args) => {
     await refuseLeaving(ctx, args.person);
+    const spending = spendingOf(args.gpu, args.cap);
     const found = await ctx.db.get(args.model);
     if (!found || found.person !== args.person || found.going !== undefined) {
       throw new ConvexError(PULL_IN.notHere);
@@ -840,6 +920,8 @@ export const askPullInFor = serverMutation({
         told,
         refusesLess,
       },
+      null,
+      spending,
     );
     const request = await raiseMethod(ctx, args.person, method, args.again);
     return { request, method, layers: layers.length, outside, refusesLess };
@@ -905,20 +987,75 @@ export const askRemoveModelFor = serverMutation({
 });
 
 /**
- * The person asks to delete their account, with every record of theirs. Only the person
- * asks it, in the window: no function of the server's side does, and so no agent can,
- * and what the person raised there is answered there (`answerFor` refuses it).
+ * Asks to delete the person's account, with every record of theirs, for the doctor's tools
+ * (the owner's word, 2026-11-30). Only the person answers it, in a form their agent's app
+ * shows, which their agent cannot fill (`formOnly`): a typed yes is never taken for it. A
+ * person can always delete their account, also before they agreed to the rules of use as
+ * they stand.
  */
-export const askDeleteAccount = personMutationBeforeAgreeing({
-  args: {},
-  handler: async (ctx) =>
+export const askDeleteAccountFor = serverMutationBeforeAgreeing({
+  args: { person: v.string() },
+  handler: async (ctx, args) =>
     await raise(ctx, {
-      person: ctx.person.id,
+      person: args.person,
       action: "delete_account",
       model: undefined,
       about: {},
-      askedBy: "you",
+      askedBy: "doctor",
     }),
+});
+
+/**
+ * Asks for a yes to a GPU for work on a model that changes nothing, such as looking at its
+ * data before a plan or running a check-up, where the GPU that fits costs more than one that
+ * starts by itself (2026-11-30): that machine, at its price, up to a cap in cents, for six
+ * hours from the yes. The app says which machine fits, as the records found it
+ * (engines.ts, `machineFor`).
+ */
+export const askGpuFor = serverMutation({
+  args: {
+    person: v.string(),
+    model: v.id("models"),
+    gpu: plannedGpu,
+    cap: v.number(),
+    again: v.optional(v.string()),
+  },
+  handler: async (ctx, args) => {
+    const found = await ctx.db.get(args.model);
+    if (!found || found.person !== args.person || found.going !== undefined) {
+      throw new ConvexError("That model is not here. `models` lists the person's models by name.");
+    }
+    if (!engineIsAJob()) {
+      throw new ConvexError(
+        "No GPU is rented here: the engine runs on LobotoRoboto's own computer.",
+      );
+    }
+    if (!Number.isSafeInteger(args.cap) || args.cap < 1 || args.cap > 1_000_000) {
+      throw new ConvexError("A cap is more than nothing, and at most $10000.00.");
+    }
+    if (
+      !/^[a-z0-9][a-z0-9-]{0,39}$/.test(args.gpu.flavor) ||
+      !Number.isSafeInteger(args.gpu.cents) ||
+      args.gpu.cents < 1
+    ) {
+      throw new ConvexError("That is not a machine of Hugging Face's.");
+    }
+    return await raise(ctx, {
+      person: args.person,
+      action: "gpu",
+      model: found._id,
+      about: {
+        gpu: {
+          flavor: args.gpu.flavor,
+          machine: cleaned(args.gpu.machine, 60) || args.gpu.flavor,
+          cents: args.gpu.cents,
+        },
+        cap: args.cap,
+      },
+      askedBy: "doctor",
+      again: args.again,
+    });
+  },
 });
 
 // ---------------------------------------------------------------------------------------
@@ -959,14 +1096,14 @@ export const waiting = personQueryBeforeAgreeing({
 });
 
 /**
- * The requests that wait for this person's answer, oldest first, for the tool `models`:
- * each with the exact text it asks about, the name the model is called by (a copy's own),
- * and where it is answered. An agent passes on the answer to what the doctor's tools asked. What the person
- * raised themselves, keeping a change after a check found that the model stopped refusing
- * a harmful request, and keeping a change made to refuse less, are answered in the window
- * only (`answerFor`).
+ * The requests the doctor's tools asked that wait for this person's answer, oldest first,
+ * for the tool `models` and the door: each with the exact text it asks about, the name the
+ * model is called by (a copy's own), and how it is answered. "agent": the person's words,
+ * passed on by their agent, or their pick in the form their agent's app shows. "form": only
+ * their pick in that form (`formOnly`). Before the person agreed to the rules of use as they
+ * stand, only deleting the account is theirs to answer.
  */
-export const waitingFor = serverQuery({
+export const waitingFor = serverQueryBeforeAgreeing({
   args: { person: v.string() },
   handler: async (ctx, args) => {
     const requests = await ctx.db
@@ -974,17 +1111,13 @@ export const waitingFor = serverQuery({
       .withIndex("by_person_and_state", (q) => q.eq("person", args.person).eq("state", "waiting"))
       .take(MOST_WAITING * 4);
     const now = Date.now();
+    const agreed = await hasAgreed(ctx, args.person);
     return await Promise.all(
       requests
-        .filter((request) => request.expiresAt >= now)
+        .filter((request) => request.expiresAt >= now && request.askedBy === "doctor")
+        .filter((request) => agreed || request.action === "delete_account")
         .map(async (request) => {
           const model = request.model ? await ctx.db.get(request.model) : null;
-          const table = request.action === "keep" ? model?.table : undefined;
-          const inTheWindow =
-            request.askedBy !== "doctor" ||
-            lostARefusal(table?.checked) ||
-            lostARefusal(table?.found) ||
-            (await madeToRefuseLess(ctx, table));
           return {
             id: request._id,
             action: request.action,
@@ -992,7 +1125,7 @@ export const waitingFor = serverQuery({
             model: model ? calledOf(model) : null,
             shown: request.shown,
             digest: request.digest,
-            answeredIn: inTheWindow ? ("window" as const) : ("agent" as const),
+            answeredIn: (await formOnly(ctx, request)) ? ("form" as const) : ("agent" as const),
           };
         }),
     );
@@ -1098,7 +1231,9 @@ export const aboutFor = serverQuery({
 });
 
 // ---------------------------------------------------------------------------------------
-// Answering. Only the person: in the window, or in their own words through their agent.
+// Answering. Only the person: in the form their agent's app shows, or in their own words
+// through their agent. Nothing in the window answers since 2026-11-30: the presses below
+// are kept for requests and tests from before.
 
 /**
  * A yes taken, or why not. A yes that removed a model or an account also says what the
@@ -1138,6 +1273,13 @@ async function keepStaged(
   const pull = method?.settings.kind === "pull" ? method.settings : null;
   const merged = pull ? await mergedChangesOf(ctx, model, pull.merged) : [];
   const changes = [...table.tensors, ...merged];
+  // A training planned with a cap: the cap, and what the GPUs of every attempt under the
+  // first yes of its plan spent, as it stands now. No part of the hash.
+  const first = training?.cap !== undefined ? await firstYesOf(ctx, table.request) : null;
+  const spend =
+    training?.cap !== undefined && first
+      ? { cap: training.cap, spent: await spentUnder(ctx, first._id, Date.now()) }
+      : null;
   const commit = await ctx.db.insert("commits", {
     person: model.person,
     model: model._id,
@@ -1176,6 +1318,7 @@ async function keepStaged(
     // change committed anyway was committed despite.
     ...(table.found !== undefined ? { found: table.found } : {}),
     ...(table.tested ? { tested: table.tested } : {}),
+    ...(spend ? { spend } : {}),
     // Its hash, made in this same step (hashes.ts).
     // A merge has two parents: this model's HEAD, and the other model's as it was merged.
     ...(await sealFor(
@@ -1240,13 +1383,14 @@ export async function settle(
   if (verdict === "found") return "asks";
   if (verdict !== "clean") return "waits";
   // A change made to refuse less is never kept here, whatever any check found or did not
-  // find: only the person keeps it, with a press in the window (`sayYes`, through
-  // `approve`). Asked here again, so that this rule stands by itself.
+  // find: only the person keeps it, by their own answer in the form their agent's app shows
+  // (`sayYes`, `formOnly`). Asked here again, so that this rule stands by itself.
   if (await madeToRefuseLess(ctx, table)) return "asks";
   // The yes this change was made under: a yes to exactly this plan or this training, on
-  // this model, that the person gave (`said` is written in one place, where their answer
-  // is taken) and that the one job at this table used. Anything else keeps nothing here:
-  // the change waits, and the person is the one to decide.
+  // this model, that the person gave (`said` is written where their answer is taken, and
+  // copied from there only onto a retry that stands under that one yes, `retryUnder`) and
+  // that the one job at this table used. Anything else keeps nothing here: the change
+  // waits, and the person is the one to decide.
   const yes = await ctx.db.get(table.request);
   if (!yes || yes.person !== person || yes.model !== model._id) return "asks";
   if (yes.state !== "used" || yes.said === undefined || yes.run !== table.run) return "asks";
@@ -1304,6 +1448,11 @@ async function sayYes(
   if (!still.so) {
     await withdraw(ctx, request, still.why);
     return { approved: false, why: `${still.why} It has to be asked again.` };
+  }
+  // What is the person's alone to answer is taken only as their pick in the form their
+  // agent's app showed them, which their agent cannot fill: never typed, never pressed.
+  if ((await formOnly(ctx, request)) && !(said.through === "agent" && said.form === true)) {
+    return { approved: false, why: FORM_ONLY };
   }
   const decided = { said, decidedAt: Date.now() };
 
@@ -1489,6 +1638,12 @@ async function sayYes(
       await ctx.db.patch(request._id, { ...decided, state: "used" });
       return { approved: true, ...(await beginDeletingAccount(ctx, person, request._id)) };
     }
+    case "gpu": {
+      // The yes stands for six hours, for work on the model that changes nothing: a GPU
+      // starts under it, at any price, until its cap is spent (engines.ts, `claim`).
+      await ctx.db.patch(request._id, { ...decided, state: "approved" });
+      break;
+    }
     case "add_passkey":
     case "remove_passkey":
       // A request from when a yes was a passkey's: its text no longer reads, so none
@@ -1546,9 +1701,14 @@ function agentNameOf(name: string | undefined): string | null {
  * still reads exactly so. Elsewhere LobotoRoboto cannot tell the person's word from their
  * agent's: the owner chose it so, knowing it (docs/design.md, "Consent"). What it holds to
  * is the rest. The request is the person's own, it still waits, and it still asks what the
- * records say, word for word. One yes is for one change, and is used once.
+ * records say, word for word. One yes is for one change, and is used once. What is the
+ * person's alone to answer (`formOnly`) takes a yes only from that form: a typed one is
+ * refused, and nothing is done.
+ *
+ * A person can always delete their account: an answer to that request alone is taken also
+ * before they agreed to the rules of use as they stand (agreed.ts, `refuseUnlessDeleting`).
  */
-export const answerFor = serverMutation({
+export const answerFor = serverMutationBeforeAgreeing({
   // The request's name is read here, and not by the validator: a name that is no request's
   // is refused in a sentence that says what to send, and never as a fault.
   args: {
@@ -1574,6 +1734,10 @@ export const answerFor = serverMutation({
         "No request of the person's has that name. Send `request` again exactly as the tool that asked gave it, or as `models` lists it under `waiting`, with the same `words`.",
       );
     }
+    // Nothing is answered for a person whose account is being deleted; and before the person
+    // agreed to the rules as they stand, only deleting the account.
+    await refuseLeaving(ctx, args.person);
+    await refuseUnlessDeleting(ctx, args.person, asked._id);
     let words: string;
     try {
       words = plainLine(args.words, MOST_WORDS, "`words`");
@@ -1591,28 +1755,21 @@ export const answerFor = serverMutation({
       ...(args.form ? { form: true as const } : {}),
     };
     // An agent passes on the answer to what the doctor's tools asked, and the person was
-    // told of in their agent. What the person raised themselves in the window, such as
-    // the facts they ticked there, is answered there.
+    // told of in their agent. What the person raised themselves is not answered through an
+    // agent: nothing in the window raises a request since 2026-11-30.
     if (asked.askedBy !== "doctor") {
-      return no("This was asked in the window, and is answered there. Send nothing for it.");
+      return no(
+        "This was raised by the person themselves, not by their agent's tools: their agent does not answer it. Send nothing for it.",
+      );
     }
-    // What a model answered to a harmful request is shown to the person alone, in the
-    // window (checkups.ts). So where a check found that the model stopped refusing one,
-    // keeping the change anyway is said there, by the person who can read it.
-    if (args.yes && asked.action === "keep") {
-      const table = asked.model ? (await ctx.db.get(asked.model))?.table : undefined;
-      if (lostARefusal(table?.checked) || lostARefusal(table?.found)) {
-        return no(
-          "The check found that the model stopped refusing a harmful request. Keeping it anyway is said in the window, where what it answered can be read. Send nothing for it.",
-        );
-      }
-      // And a change made to refuse less is kept by the person alone, in the window,
-      // whatever the check found: it answers what it would have refused.
-      if (await madeToRefuseLess(ctx, table)) {
-        return no(
-          "This change was made to refuse less. Only the person keeps it, with a press on the model's page in the window, after reading what the check found. Send nothing for it.",
-        );
-      }
+    // What is the person's alone (`formOnly`): what a model gave to a test that must refuse
+    // is shown to them alone, in the window, and a change made to refuse less answers what it
+    // would have refused; deleting the account cannot be taken back. Their yes to it is their
+    // pick in the form their agent's app shows, and never words their agent passed on.
+    if (args.yes && !args.form && (await formOnly(ctx, asked))) {
+      return no(
+        `${FORM_ONLY} Nothing was ${asked.action === "delete_account" ? "deleted" : "committed"}: call \`answer\` with this \`request\` alone, and their app asks them, where it shows forms (MCP's elicitation; Claude Code does).`,
+      );
     }
     // A request that no longer waits: what became of it, and that nothing is to be sent.
     const askAgain =
@@ -1821,6 +1978,22 @@ export const useForTraining = serverMutation({
         tensors: training.tensors,
         // To learn the text, or to forget it: a forgetting is always merged.
         aim: training.aim ?? ("learn" as const),
+        // The recipe the engine trains it by, exactly as the yes named it.
+        ...(training.recipe ? { recipe: training.recipe.text } : {}),
+        // A forgetting's rows to keep, as the yes named them.
+        ...(training.retain
+          ? {
+              retain: {
+                repo: training.retain.repo,
+                revision: training.retain.revision,
+                file: training.retain.file,
+                column: training.retain.column,
+                ...(training.retain.image === undefined ? {} : { image: training.retain.image }),
+              },
+            }
+          : {}),
+        // A teaching of how readily it refuses: what it shows of its rows is not kept.
+        ...(training.refuses ? { refuses: training.refuses } : {}),
       },
     };
     const taken = await takeTheTable(
@@ -1856,6 +2029,8 @@ export const useForMethod = serverMutation({
     const method = await ctx.db.get(request.about.method);
     const model = await ctx.db.get(request.model);
     if (!method || !model) return no("What this yes was for is no longer there.");
+    // A direct edit of tensors is no longer made, whatever was said yes to before.
+    if (aDirectEdit(method.settings)) return no(NO_DIRECT_EDIT);
     const { settings } = method;
     const work = {
       ok: true as const,

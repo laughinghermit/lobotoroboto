@@ -13,7 +13,7 @@ export const models = tool({
     "Start here: list the person's models, every question that waits for their answer, and what to do first. Call it at the start of a session, and to find a request again when the session that asked is gone.",
     "Give nothing.",
     'Back come `models` (each by its name on the Hub, or a branch by its own name with `branch_of`, with `state` "fetching", "ready" or "failed", `access` "public", "gated" or "private", and a `line` where there is more to say), `waiting` (each `request` with its `model` and `asks`, one sentence that says what is asked), `subscription` where LobotoRoboto\'s plan holds, and `next`.',
-    "Read a question's `asks` to the person before you pass on their answer with `answer`. One with `pass_on: false` is the person's alone: tell them where it is answered.",
+    "Read a question's `asks` to the person before you pass on their answer with `answer`. One with `pass_on: false` is the person's alone, in a form their app shows: `answer` with its `request` alone.",
     "Subscribing is the person's own, in a browser: in Settings in the window. No tool subscribes.",
   ].join(" "),
   input: z.strictObject({}),
@@ -31,7 +31,7 @@ export const models = tool({
       toPass > 0
         ? `${toPass === 1 ? "A question waits" : `${toPass} questions wait`} for the person. Read each \`asks\` to them, wait for their own answer, and pass it on with \`answer\`.`
         : waiting.length > 0
-          ? "Tell the person what waits for them in the window, and where. You cannot answer it."
+          ? "What waits is the person's alone, in a form their app shows: read them each `asks`, then call `answer` with its `request` alone. You cannot answer it."
           : found.length === 0
             ? "The person has no model yet. Ask which one to work on: `search` finds one, and `examine` brings it in."
             : "Nothing waits. Ask the person what they want of a model, and note it with `case` and `complaint`.";

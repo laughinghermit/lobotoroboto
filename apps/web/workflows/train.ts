@@ -34,13 +34,24 @@ import { createHook, getWorkflowMetadata, sleep } from "workflow";
 import { convexAsServer } from "@/lib/server/as-server";
 import {
   callEngineOrStarting,
+  EngineNotHad,
+  EngineRefused,
   EngineStopped,
   isStarting,
   type Starting,
 } from "@/lib/server/engine";
+import { SKILL_FILES } from "@/lib/server/skills.generated";
+import { runTests } from "./tests";
 import { untilUp } from "./until-up";
 
 export type Train = { person: string; model: string; request: string };
+
+/**
+ * What the engine refused, in its own words: a recipe's error among them, which the
+ * person's agent reads, fixes and starts again from. Or why no engine could be had (a GPU
+ * above the price under no cap, a cap that is spent), in the records' words. Nothing was kept.
+ */
+type Refusal = { refused: string };
 
 /** What a job is handed with the yes: the training as the records have it. */
 type Work = {
@@ -60,6 +71,13 @@ type Work = {
     merge: boolean;
     // To learn the text, or to forget it. A forgetting is always merged.
     aim: "learn" | "forget";
+    // The recipe it is trained by, as the yes named it. Left out by a training from before
+    // recipes: the shipped example for its model is used.
+    recipe?: string;
+    // A forgetting's rows to keep, as the yes named them.
+    retain?: { repo: string; revision: string; file: string; column: string; image?: string };
+    // A teaching of how readily it refuses: what it shows of its rows is not kept.
+    refuses?: "less" | "more";
   };
 };
 
@@ -125,6 +143,9 @@ async function spendTheYes(
         learningRate: used.training.learningRate,
         merge: used.training.merge,
         aim: used.training.aim,
+        ...(used.training.recipe ? { recipe: used.training.recipe } : {}),
+        ...(used.training.retain ? { retain: used.training.retain } : {}),
+        ...(used.training.refuses ? { refuses: used.training.refuses } : {}),
       },
     },
   };
@@ -141,8 +162,12 @@ function asTrained(work: Work, attention: "eager" | "sdpa" | null) {
     data: work.training.data,
     rank: work.training.rank,
     learning_rate: Number(work.training.learningRate),
-    // A forgetting says so at every call. A teaching that learns is told as it always was.
-    ...(work.training.aim === "forget" ? { aim: "forget" } : {}),
+    recipe: work.training.recipe ?? exampleFor(work),
+    // A forgetting says so at every call, with its rows to keep. A teaching that learns is
+    // told as it always was.
+    ...(work.training.aim === "forget"
+      ? { aim: "forget", ...(work.training.retain ? { retain: work.training.retain } : {}) }
+      : {}),
     ...(attention ? { attention } : {}),
   };
 }
@@ -156,7 +181,7 @@ async function someSteps(
   job: Train,
   run: string,
   work: Work,
-): Promise<"goes on" | "enough" | "lost" | Starting> {
+): Promise<"goes on" | "enough" | "reserve" | "lost" | Refusal | Starting> {
   "use step";
   const convex = await convexAsServer();
   const model = job.model as Id<"models">;
@@ -165,7 +190,7 @@ async function someSteps(
 
   const at = await where();
   if (!at.held) return "lost";
-  if (at.enough) return "enough";
+  if (at.enough) return at.reserved ? "reserve" : "enough";
   // The first time it is asked, whether the training is still wanted is asked of the records.
   let asked = 0;
   let wanted = true;
@@ -213,11 +238,12 @@ async function someSteps(
     });
   } catch (error) {
     if (error instanceof EngineStopped) return "lost";
+    if (error instanceof EngineRefused) return { refused: error.reason };
     throw error;
   }
   const now = await where();
   if (!now.held) return "lost";
-  return now.enough ? "enough" : "goes on";
+  return now.enough ? (now.reserved ? "reserve" : "enough") : "goes on";
 }
 
 /**
@@ -231,7 +257,7 @@ async function finish(
   run: string,
   work: Work,
   starting: string | null,
-): Promise<{ steps: number; better: boolean } | "lost" | Starting> {
+): Promise<{ steps: number; better: boolean } | "lost" | Refusal | Starting> {
   "use step";
   const convex = await convexAsServer();
   const model = job.model as Id<"models">;
@@ -287,12 +313,25 @@ async function finish(
     ended = answered;
   } catch (error) {
     if (error instanceof EngineStopped) return "lost";
+    if (error instanceof EngineRefused) return { refused: error.reason };
     throw error;
   }
   // An image model's pictures, before and after, go into the records' own storage, each
-  // a small JPEG, and are named to the records with the end of the training.
+  // a small JPEG, and are named to the records with the end of the training. Of a teaching
+  // of how readily it refuses, nothing it showed of its rows is kept: they may be requests
+  // it is to refuse, and what it gave to them is never kept or told.
+  const refusing = work.training.refuses !== undefined;
   const pictures =
-    "kind" in ended && ended.kind === "image" ? await stored(job, run, work, ended) : undefined;
+    !refusing && "pictures" in ended && (ended.pictures?.length ?? 0) > 0
+      ? await stored(job, run, work, ended)
+      : undefined;
+  // A merge that moved no stored number has nothing to stage: the agent is told what to change.
+  if (work.training.merge && ended.staged.length === 0) {
+    return {
+      refused:
+        "Its merge changed no tensor of the model as it is stored: what it learned is smaller than the stored numbers' steps. Train for more steps or at a higher learning rate (`train` with `retry`, under the same yes).",
+    };
+  }
   if (work.training.merge) {
     await convex.mutation(api.table.stage, {
       person: job.person,
@@ -318,7 +357,7 @@ async function finish(
       : "rows" in ended
         ? {
             rows: { trained: ended.rows.trained, heldBack: ended.rows.held_back },
-            answers: ended.answers,
+            ...(refusing ? {} : { answers: ended.answers }),
             ...(pictures ? { pictures } : {}),
           }
         : {}),
@@ -399,15 +438,111 @@ function didWhatWasAsked(work: Work, held: { without: number; with: number }): b
   return work.training.aim === "forget" ? held.with > held.without : held.with < held.without;
 }
 
-/** What a training held back, as the job says it: an image model's pictures, or the text. */
-function heldBackOf(work: Work): string {
-  return work.training.data.image === undefined
-    ? "the text that was held back"
-    : "the pictures that were held back";
+/** What a training held back, as the job says it. */
+function heldBackOf(_work: Work): string {
+  return "the rows that were held back";
+}
+
+/**
+ * The shipped example a training from before recipes is trained by: the one for its
+ * model's files, as it always was trained.
+ */
+function exampleFor(work: Work): string {
+  const pictures = work.model.files.some((file) => file.path === "model_index.json");
+  return SKILL_FILES[`train/recipes/${pictures ? "image" : "language"}.py`] ?? "";
+}
+
+/** What became of a staged training's tests once they ran. */
+type Tested = { judging: boolean; findings: number; kept: boolean; tests: number };
+
+/**
+ * Runs the tests of the training it just staged, at once, on the GPU it trained on: its own
+ * and every test that stands from the earlier changes, each before and with the change laid
+ * over (tests.ts). Then the check-up waits for the person's agent to judge each one.
+ */
+async function testsOfChange(
+  job: Train,
+  run: string,
+  work: Work,
+): Promise<Tested | "lost" | Refusal | Starting> {
+  "use step";
+  const convex = await convexAsServer();
+  const model = job.model as Id<"models">;
+  const handed = await convex.mutation(api.checkups.beginForChange, {
+    person: job.person,
+    model,
+    run,
+  });
+  if (!handed.ok) return "lost";
+  const training = work.training.id as Id<"trainings">;
+  let ran: Awaited<ReturnType<typeof runTests>>;
+  try {
+    ran = await runTests(
+      {
+        person: job.person,
+        model: job.model,
+        run,
+        onLine: async () => undefined,
+        // Thrown away in the meantime: the call is ended, and nothing is written.
+        stillWanted: async () =>
+          (await convex.query(api.trainings.standing, { person: job.person, training, run })).mine,
+      },
+      {
+        checkup: handed.checkup,
+        model: handed.model,
+        staged: handed.staged,
+        recipe: handed.recipe,
+        attention: handed.attention,
+        tests: handed.tests,
+      },
+    );
+  } catch (error) {
+    // No engine could be had for the tests, as when the plan's cap is spent: said as it is.
+    if (error instanceof EngineNotHad) return { refused: error.reason };
+    throw error;
+  }
+  if (ran === "lost") return "lost";
+  if (isStarting(ran)) return ran;
+  const ended = await convex.mutation(api.checkups.finish, {
+    person: job.person,
+    checkup: handed.checkup,
+    run,
+  });
+  return {
+    judging: "judging" in ended && ended.judging === true,
+    findings: ended.findings,
+    kept: ended.kept,
+    tests: handed.tests.length,
+  };
+}
+
+/** What the job says of a staged training's tests. */
+function testsSaid(tested: Tested | "lost" | null): string {
+  if (tested === null) return "Its tests could not be run: run them with `evaluate`.";
+  if (tested === "lost") return "It was taken off the table.";
+  const many = tested.tests === 1 ? "Its test ran" : `Its ${tested.tests} tests ran`;
+  if (tested.judging) return `${many}, and wait for the agent to judge each one.`;
+  if (tested.kept) return `${many}, and nothing failed: it is committed.`;
+  return tested.findings > 0
+    ? `${many}, and something was found: nothing is committed, and you decide.`
+    : `${many}.`;
+}
+
+/**
+ * Takes what this job staged off the table, where it still lies there under this job's own
+ * yes: its tests could not be run, so nothing of it is committed, and nothing waits.
+ */
+async function takeBack(job: Train): Promise<void> {
+  "use step";
+  const convex = await convexAsServer();
+  const model = job.model as Id<"models">;
+  const table = await convex.query(api.table.onFor, { person: job.person, model });
+  if (table?.request !== job.request) return;
+  await convex.mutation(api.table.throwAwayFor, { person: job.person, model });
 }
 
 /** Says that the training came to nothing, and gives the table back if it is still held. */
-async function giveUp(job: Train, run: string, work: Work): Promise<void> {
+async function giveUp(job: Train, run: string, work: Work, why?: string): Promise<void> {
   "use step";
   const convex = await convexAsServer();
   await convex.mutation(api.trainings.ended, {
@@ -415,6 +550,7 @@ async function giveUp(job: Train, run: string, work: Work): Promise<void> {
     training: work.training.id as Id<"trainings">,
     run,
     as: "failed",
+    ...(why ? { why } : {}),
   });
   await convex.mutation(api.table.release, {
     person: job.person,
@@ -452,25 +588,58 @@ export async function train(job: Train): Promise<void> {
   const { work } = used;
   try {
     // A few steps at a time, until every step is taken or it is asked to end.
-    let how: "goes on" | "enough" | "lost" = "goes on";
+    let how: "goes on" | "enough" | "reserve" | "lost" | Refusal = "goes on";
     for (let calls = 0; how === "goes on" && calls <= work.training.steps; calls++) {
       // Waiting for a GPU to come up takes no call of these.
       how = await untilUp(() => someSteps(job, run, work));
     }
+    // Under a cap, the steps end before what is kept for the tests after them is spent.
+    const reserved = how === "reserve";
     const ended =
-      how === "enough" ? await untilUp((starting) => finish(job, run, work, starting)) : "lost";
+      how === "enough" || how === "reserve"
+        ? await untilUp((starting) => finish(job, run, work, starting))
+        : typeof how === "object"
+          ? how
+          : "lost";
+    if (typeof ended === "object" && "refused" in ended) {
+      await giveUp(job, run, work, ended.refused);
+      await tell(job, `The training could not be finished: ${ended.refused} Nothing was changed.`);
+      return;
+    }
     if (ended === "lost") {
       await giveUp(job, run, work);
       await tell(job, "The training was stopped and taken off the table. Nothing was kept.");
       return;
     }
+    // Merged and staged: its tests run at once, on the GPU it trained on.
+    let tested: Tested | "lost" | null = null;
+    if (work.training.merge) {
+      let ran: Tested | "lost" | Refusal | null;
+      try {
+        ran = await untilUp(() => testsOfChange(job, run, work));
+      } catch {
+        ran = null;
+      }
+      // No engine could be had to run them, as when the plan's cap is spent: nothing of it
+      // is committed, and what it staged is taken back.
+      if (ran !== null && typeof ran === "object" && "refused" in ran) {
+        await takeBack(job);
+        await tell(job, `The training could not be finished: ${ran.refused} Nothing was changed.`);
+        return;
+      }
+      tested = ran;
+    }
+    // How many steps it took, and where it stopped short to keep its cap for its tests.
+    const took = reserved
+      ? `${ended.steps} of its ${work.training.steps} steps: it stopped there, so that the rest of its cap pays for its tests`
+      : `${ended.steps} steps`;
     if (work.training.aim === "forget") {
       const forgot = ended.better
         ? "It predicts the text that was held back worse than before, as was asked."
         : "It does not predict the text that was held back worse than before.";
       await tell(
         job,
-        `The forgetting took ${ended.steps} steps. ${forgot} It is merged into a working copy and waits for the full check-up. It is kept if that finds nothing.`,
+        `The forgetting took ${took}. ${forgot} It is merged into a working copy. ${testsSaid(tested)}`,
       );
       return;
     }
@@ -480,8 +649,8 @@ export async function train(job: Train): Promise<void> {
     await tell(
       job,
       work.training.merge
-        ? `The training took ${ended.steps} steps. ${learned} What it learned is merged into a working copy and waits for the full check-up. It is kept if that finds nothing.`
-        : `The training took ${ended.steps} steps. ${learned} The adapter is kept beside the weights. The model is as it was.`,
+        ? `The training took ${took}. ${learned} What it learned is merged into a working copy. ${testsSaid(tested)}`
+        : `The training took ${took}. ${learned} The adapter is kept beside the weights. The model is as it was.`,
     );
   } catch {
     await giveUp(job, run, work);

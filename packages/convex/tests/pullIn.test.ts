@@ -14,6 +14,7 @@ import {
   aDraft,
   aModel,
   fullyCheckedUp,
+  inTheirForm,
   kept,
   REVISION,
   sha,
@@ -241,11 +242,12 @@ describe("a pull that brings in others' changes", () => {
     expect(ended).toMatchObject({ kept: false });
     const table = await server.query(api.table.onFor, { person: "ada", model });
     expect(table).toMatchObject({ state: "staged", asks: true });
-    // An agent's yes does not commit it: only the person's press in the window does.
+    // An agent's typed yes does not commit it, nor a press in the window: only the person's
+    // pick in the form their agent's app shows (2026-11-30).
     const keep = await server.mutation(api.requests.askKeepFor, { person: "ada", model });
     expect(await yesThroughAgent(deployment, keep)).toMatchObject({ approved: false });
-    const again = await server.mutation(api.requests.askKeepFor, { person: "ada", model });
-    expect((await yes(asPerson(deployment), again)).approved).toBe(true);
+    expect((await yes(asPerson(deployment), keep)).approved).toBe(false);
+    expect((await inTheirForm(deployment, keep)).approved).toBe(true);
     // From then on it is labelled as refusing less: its commit, and a branch made of it.
     const [newest] = await asPerson(deployment).query(api.commits.mine, { model });
     expect(newest).toMatchObject({ kind: "pull", refusesLess: true });

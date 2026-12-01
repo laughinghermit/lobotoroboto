@@ -110,7 +110,7 @@ function Agree() {
                 {AGREE_WORDS}
               </label>
               <div className={L.acts}>
-                <Button className={L.btnPlain} disabled={!ticked || going} onClick={press}>
+                <Button className={L.btnBlue} disabled={!ticked || going} onClick={press}>
                   Agree and continue
                 </Button>
                 {/* The way out for someone who will not agree: nobody is held here. */}

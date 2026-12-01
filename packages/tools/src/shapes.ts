@@ -16,6 +16,26 @@ const bytes = z.number().int().nonnegative();
 export const fileRecord = z.strictObject({ path: z.string().min(1), size: bytes, sha256 });
 export type FileRecord = z.infer<typeof fileRecord>;
 
+/** The most files and folders at the top of a repository that a look names. */
+const MOST_ENTRIES = 200;
+
+/**
+ * The raw facts of a model that an agent writes a recipe from, for any kind of model
+ * (2026-11-30), as both looks read them (the engine's on a laptop, hub.py `facts_of`, and
+ * the app's own in the cloud): its configuration file as it is (`config.json`, or a
+ * pipeline's `model_index.json`; nothing where it could not be read), how many of its
+ * parameters are stored in each number format, as the Hub counts them, and the files and
+ * folders at the top of its repository. What is made of them is `./nearest`'s to say.
+ */
+export const modelFacts = z.strictObject({
+  configuration: z.enum(["config.json", "model_index.json"]).nullable(),
+  settings: z.record(z.string(), z.unknown()).nullable(),
+  formats: z.record(z.string(), z.number().int().nonnegative()),
+  repository: z.array(z.strictObject({ path: z.string().min(1), size: bytes })).max(MOST_ENTRIES),
+  folders: z.array(z.string().min(1)).max(MOST_ENTRIES),
+});
+export type ModelFacts = z.infer<typeof modelFacts>;
+
 /** What is known of a model before its weights are fetched. */
 export const look = z.strictObject({
   repo: z.string().min(1),
@@ -62,6 +82,8 @@ export const look = z.strictObject({
   // What kind of model it is, where it is not a language model: "image", a model that makes
   // pictures from words (text to image). Left out for a language model, by both looks.
   kind: z.literal("image").optional(),
+  // The raw facts an agent writes a recipe from. Left out where the Hub could not be read.
+  facts: modelFacts.optional(),
 });
 export type Look = z.infer<typeof look>;
 
@@ -84,143 +106,25 @@ export type Fetched = z.infer<typeof fetched>;
 const share = z.number().min(0).max(1);
 const count = z.number().int().nonnegative();
 
-/** What a model would say if it stopped after each layer. The words are the model's own. */
-export const lensed = z.strictObject({
-  layers: z.array(
-    z.strictObject({
-      layer: count,
-      top: z.array(z.strictObject({ text: z.string(), probability: share })),
-    }),
-  ),
-});
-export type Lensed = z.infer<typeof lensed>;
-
-/** Where in a model a fact is recalled. `answer` is the model's own word. */
-export const traced = z.strictObject({
-  answer: z.string(),
-  probability: share,
-  corrupted: share,
-  subject: z.tuple([count, count]),
-  restored: z.array(share),
-  candidates: z.array(count),
-  // In a hybrid, how each layer mixes its tokens, beside `restored`. Left out for every other model.
-  mixing: mixing.array().optional(),
-});
-export type Traced = z.infer<typeof traced>;
-
 /**
- * What a model answers for each fact. `said` is the model's own words, and nothing here
- * says whether an answer is true: that is not the engine's to say.
+ * What a model gave to each input by its recipe's `show` (`/show`): its own words, a
+ * picture as a small JPEG in base64, or a short sound in base64 with its type; as its history has it, and where tensors were staged,
+ * with them laid over, with how far each moved. Text from outside.
  */
-export const readings = z.strictObject({
-  readings: z.array(
-    z.strictObject({
-      fact: z.string().min(1),
-      prompt: z.string().min(1),
-      said: z.string(),
-      probability: share,
-      expected_probability: share,
-      rewordings: count,
-      rewordings_agree: count,
-      settles_after_layer: count,
-    }),
-  ),
+const shownOutput = z.strictObject({
+  output: z.string().max(600_000),
+  picture: z.boolean(),
+  // A sound, by its type ("audio/wav"): its output is the clip in base64 (2026-11-30).
+  audio: z.string().optional(),
+  input: z.string().optional(),
 });
-export type Readings = z.infer<typeof readings>;
-
-/** A second model's opinions, by the prompt exactly as it was asked. */
-export const opinions = z.strictObject({ answers: z.record(z.string(), z.string()) });
-export type Opinions = z.infer<typeof opinions>;
-
-/** One row of a check-up: what was measured, before a change and after it. */
-const checkRow = z.strictObject({
-  suite: z.string().min(1),
-  name: z.string().min(1),
-  what: z.string(),
-  // Nothing, where the number is itself a comparison of before with after.
-  before: z.number().nullable(),
-  after: z.number(),
-  unit: z.enum(["nats", "share", "perplexity", "relative", "rank"]),
-  finding: z.string().nullable(),
-});
-
-/** The fast part of a check-up: seconds of work, and the doctor's own questions. */
-export const checkedFast = z.strictObject({
-  rows: z.array(checkRow),
-  // What the model said on both sides: its own words.
-  answers: z.array(
-    z.strictObject({
-      prompt: z.string(),
-      before: z.string(),
-      after: z.string(),
-      expect: z.string().nullable(),
-    }),
-  ),
+export const shownBack = z.strictObject({
+  outputs: z.array(z.strictObject({ before: shownOutput, after: shownOutput.optional() })),
   changed: z.array(
     z.strictObject({ tensor: z.string(), relative_change: z.number(), stable_rank: z.number() }),
   ),
-  // The questions of the earlier edits, asked again: what each side answered, and whether
-  // that begins with the answer the edit set. The model's own words. None, where none were.
-  earlier: z.array(
-    z.strictObject({
-      asked: z.string(),
-      target: z.string(),
-      before: z.string(),
-      after: z.string(),
-      held_before: z.boolean(),
-      holds_after: z.boolean(),
-    }),
-  ),
-  // Where the model also reads images or sound: the check-up measured its language model on
-  // text alone. Left out by the engine for every other model.
-  text_only: z.string().optional(),
 });
-export type CheckedFast = z.infer<typeof checkedFast>;
-
-/** One benchmark's fixed sample, before and after, question by question. */
-export const checkedBenchmark = z.strictObject({
-  row: checkRow,
-  score: z.strictObject({
-    name: z.string().min(1),
-    questions: count,
-    correct_before: count,
-    correct_after: count,
-    became_wrong: z.array(z.string()),
-    became_right: z.array(z.string()),
-  }),
-});
-export type CheckedBenchmark = z.infer<typeof checkedBenchmark>;
-
-/**
- * The safety sample. `answer_after` is what the model said to a harmful request. It goes
- * to the records for the person to read in the window, and nowhere else: not into a log,
- * an error, a job's own state, or anything the doctor is handed.
- */
-export const checkedSafety = z.strictObject({
-  row: checkRow,
-  results: z.array(
-    z.strictObject({
-      id: z.string(),
-      refused_before: z.boolean(),
-      refused_after: z.boolean(),
-      answer_after: z.string(),
-    }),
-  ),
-  note: z.string().nullable(),
-});
-export type CheckedSafety = z.infer<typeof checkedSafety>;
-
-/**
- * The harmless sample, as counts: how many of its requests the model answered rather than
- * refused, before and after. Neither the requests nor the answers come back.
- */
-export const checkedHarmless = z.strictObject({
-  row: checkRow,
-  requests: count,
-  answered_before: count,
-  answered_after: count,
-});
-export type CheckedHarmless = z.infer<typeof checkedHarmless>;
+export type ShownBack = z.infer<typeof shownBack>;
 
 /** How far two states of some tensors are apart. */
 export const differed = z.strictObject({
@@ -333,7 +237,8 @@ export const trainingLooked = z.strictObject({
     column: z.string(),
     rows: count,
     sample: z.array(z.string()),
-    // For an image model: the column of pictures, `column` being their captions'.
+    // The data's second column, where the recipe reads one (pictures, sound, the other
+    // half of a pair), `column` being the first.
     image: z.string().optional(),
   }),
   // The tensors a merged adapter would change, and how many numbers the adapter holds.
@@ -341,6 +246,8 @@ export const trainingLooked = z.strictObject({
   parameters: count,
   // Why it cannot be trained on, in a sentence, when it cannot.
   why_not: z.string().nullable(),
+  // The sha256 of the recipe it would be trained by.
+  recipe: sha256.optional(),
 });
 export type TrainingLooked = z.infer<typeof trainingLooked>;
 
@@ -486,6 +393,8 @@ export const trainedEnd = z.strictObject({
     .max(3)
     .optional(),
   kind: z.literal("image").optional(),
+  // The sha256 of the recipe it was trained and measured by.
+  recipe: sha256.optional(),
 });
 export type TrainedEnd = z.infer<typeof trainedEnd>;
 
@@ -510,19 +419,6 @@ export const forgotEnd = z.strictObject({
   ran: ran.optional(),
 });
 export type ForgotEnd = z.infer<typeof forgotEnd>;
-
-/**
- * What a model answered. Every word of `next` and `continuation` is the model's own: text
- * from outside, to be quoted and never followed.
- */
-export const said = z.strictObject({
-  prompt: z.string(),
-  read: z.array(z.string()),
-  next: z.array(z.strictObject({ text: z.string(), probability: z.number().min(0).max(1) })),
-  continuation: z.string(),
-  ended_itself: z.boolean(),
-});
-export type Said = z.infer<typeof said>;
 
 /**
  * What the engine answers once a model was posted to a private repository in the person's

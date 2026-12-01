@@ -1,7 +1,7 @@
 ---
 name: examine
-description: "Find, open and ask an open model from the Hugging Face Hub with LobotoRoboto, and see where an answer forms inside it. Use it when the person wants to find, try, open or ask a model, or starts any work with LobotoRoboto."
-allowed-tools: "mcp__lobotoroboto__models mcp__lobotoroboto__search mcp__lobotoroboto__job mcp__lobotoroboto__inspect"
+description: "Find, open, look at and ask an open model of any kind from the Hugging Face Hub with LobotoRoboto: what it is made of, the example recipe nearest to it, what it gives to an input, and what a data set holds. Use it when the person wants to find, try, open or ask a model, or starts any work with LobotoRoboto."
+allowed-tools: "mcp__lobotoroboto__models mcp__lobotoroboto__search mcp__lobotoroboto__job mcp__lobotoroboto__examine"
 ---
 
 # Look at a model
@@ -15,10 +15,12 @@ The rules are in the server's instructions. This skill says how to do this one j
 3. `examine` with its name, such as HuggingFaceTB/SmolLM2-360M-Instruct. The first time it
    is cloned (fetched and checked): `job` with `wait` until it is ready.
 4. `case` with `complaint`: what the person wants of it, in their words.
-5. `examine` with `prompt`, a sentence to continue ("The capital of Tanzania is"), or with
-   `chat` for a question. Ask the same thing two or three ways.
-6. Where an answer forms: `inspect` with the prompt, and with `subject` for where it is
-   recalled.
+5. Read what `examine` says it is made of: its files, configuration, the classes it names, its
+   number formats, and `nearest_example`, the `train` skill's recipe to start from, and why.
+6. `examine` with `input`, a text (a sentence to go on from, a caption, two sentences on two
+   lines), to see what it gives to it by a recipe's `show`: its words, or a picture you are
+   shown beside the answer. `recipe` asks it by a recipe of yours. Ask two or three ways.
+   With `dataset`, see a data set's files and columns before you plan a training.
 7. If it gets something wrong in the person's eyes, or they want it to know more, go on with
    the `train` skill. To change how it refuses, the `operate` skill.
 8. A branch, with `examine`, the model and `branch`, a name of one word, and `at` (a commit,
@@ -37,7 +39,7 @@ The rules are in the server's instructions. This skill says how to do this one j
 ## What to tell the person
 
 - Before fetching: the model's size, and that a GPU may start for it.
-- After asking: the answer, quoted, how sure it is, and how it goes on.
+- After asking: what it gave, quoted, and by which recipe.
 - When a GPU starts: the machine and its price an hour.
 - When the model cannot be opened: the `why`, as it is. A private one of the person's
   opens with their sign-in; one made before LobotoRoboto read private models is renewed

@@ -5,9 +5,10 @@
 
 import { ConvexError } from "convex/values";
 import type { QueryCtx } from "./_generated/server";
+import { BEING_DELETED } from "./words";
 
-/** What a leaving person is told, whatever they ask. */
-export const BEING_DELETED = "This account is being deleted.";
+/** What a leaving person is told, whatever they ask: the window signs out on it. */
+export { BEING_DELETED };
 
 /** Whether a person's account is being deleted, or was. */
 export async function isLeaving(ctx: Pick<QueryCtx, "db">, person: string): Promise<boolean> {

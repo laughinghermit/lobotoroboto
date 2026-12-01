@@ -1,7 +1,7 @@
-// Tells the job that waits on a request that the person has answered it: in the window,
-// or in their own words through their agent. If no job waits on a request for a training,
-// a change of a kind or a posting, as when the person asked for it themselves,
-// one is started.
+// Tells the job that waits on a request that the person has answered it: in the form their
+// agent's app shows, or in their own words through their agent. If no job waits on a
+// request for a training, a change of a kind or a posting, as when the person asked for it
+// themselves, one is started.
 //
 // After a yes that removed a model or an account, the job that cleans up outside the
 // records is started the same way (`cleanUpAfter`).

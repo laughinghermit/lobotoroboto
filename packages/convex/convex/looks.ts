@@ -25,7 +25,10 @@ export const record = serverMutation({
   },
   handler: async (ctx, args) => {
     const model = await theirModel(ctx, args.person, args.model);
-    if (model.state !== "ready") throw new ConvexError("That model is not ready yet.");
+    if (model.state !== "ready")
+      throw new ConvexError(
+        "That model is not ready yet. `job` says how it stands; ask again once it is ready.",
+      );
     if (
       args.prompt.length > LONGEST_PROMPT ||
       args.continuation.length > LONGEST_ANSWER ||

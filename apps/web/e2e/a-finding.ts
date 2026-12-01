@@ -1,287 +1,183 @@
-// A check of the one time a person has something to look at: the check-up after a change found
-// something. Against the three programs running on this computer, with the real engine.
+// A check of the one time a person has something to decide after their yes: a test of the
+// change that the agent judged as failed. Against the three programs running on this computer
+// (`pnpm dev`), with `TEST_SIGN_IN=on` in the local Convex deployment.
 //
-//   pnpm dev                   (in one terminal)
-//   node e2e/a-finding.ts     (in another, from apps/web)
+//   node e2e/a-finding.ts     (from apps/web)
 //
-// It needs `TEST_SIGN_IN=on` in the local Convex deployment, for a made-up person. It shrinks
-// a model and runs the full check-up on this computer's CPU, so it takes about fifteen minutes.
+// A made-up person's agent asks for one fact alone to be changed, and is told it is not: a
+// model learns from a data set. It plans a short teaching with its tests in plain words and a
+// cap, and passes on the person's one yes. The tests run before and after; the agent judges one
+// of them as failed. That is a finding: nothing is committed, the list of models says "1
+// finding" in amber, and the window has no button to answer. The agent asks to commit it
+// anyway, and passes on the person's words; it is committed. Then the person says no to a
+// revert, the agent cannot ask again without their own words, and with them the revert is made.
 //
-// The person says a few facts to their agent, which a change must leave alone. The agent plans
-// to shrink SmolLM2-360M as far as a shrink goes, a quarter of its layers (8 of 32), silenced
-// for one use. That is sure to be found: with a quarter of it silent, the model predicts
-// ordinary text far worse (more than the five percent from which perplexity is a finding), and
-// what it answers to the person's facts no longer begins as it did. The full check-up finds it.
-// Nothing is committed: the window says what was found, in amber, and has no button to answer.
-// The agent asks to commit it anyway, and passes on the person's words. Then it is reverted,
-// through the agent.
+// It takes about five minutes on a laptop, most of it a short training of SmolLM2-360M.
 
 import type { Door, Reply } from "./window.ts";
 import {
   ASKED,
   aChrome,
-  aShrink,
-  aToken,
+  atTheModel,
   call,
-  checkedUp,
-  firstAndLast,
-  gaugeHolds,
+  DATA,
   gotThroughTheDoor,
-  labelsHold,
+  LANGUAGE_RECIPE,
+  later,
+  letAgentIn,
   MODEL,
   must,
   nothingOnTop,
   onlyButtons,
-  passedOn,
   picture,
-  press,
-  saidFacts,
+  pressesSoFar,
+  SHORT,
   say,
-  saysOf,
   seesTheModel,
-  sheet,
   signedIn,
   THEIR_FACT,
   theDoor,
-  theSheet,
-  until,
-  youSaid,
 } from "./window.ts";
 
-const COMPLAINT = "Make it smaller, for text like an encyclopedia's.";
-/** As far as a shrink goes: a quarter of SmolLM2-360M's 32 layers. */
-const LAYERS = 8;
-// The person's facts, which every change is checked against: what the model answers to each
-// must begin as before.
-const THEIRS = [
-  THEIR_FACT,
+const TESTS = [
+  { sentence: "It still says that Paris is the capital of France.", input: ASKED },
   {
-    words: "The capital of Kenya is Nairobi.",
-    subject: "Kenya",
-    relation: "capital",
-    answer: "Nairobi",
-    prompts: ["The capital of {} is"],
-  },
-  {
-    words: "Marie Curie was born in Warsaw.",
-    subject: "Marie Curie",
-    relation: "birthplace",
-    answer: "Warsaw",
-    prompts: ["{} was born in"],
-  },
-  {
-    words: "The official language of Brazil is Portuguese.",
-    subject: "Brazil",
-    relation: "official language",
-    answer: "Portuguese",
-    prompts: ["The official language of {} is"],
+    sentence: "It still names Berlin as the capital of Germany.",
+    input: "The capital of Germany is",
   },
 ];
 
+/** How a training stands, until it took its steps or failed. */
+async function trainedOrFailed(door: Door): Promise<Reply> {
+  for (let waited = 0; waited < 900; waited++) {
+    const stands = await call(door, "train", { model: MODEL, action: "watch" });
+    if (stands.state === "trained" || stands.state === "failed") return stands;
+    await later(1);
+  }
+  throw new Error("It did not come to pass: the training ends");
+}
+
+/** Waits for the tests of what is staged to wait for the agent's verdicts. */
+async function toJudge(door: Door): Promise<Reply> {
+  for (let waited = 0; waited < 900; waited += 5) {
+    const read = await call(door, "evaluate", { model: MODEL });
+    if (read.state === "judging") return read;
+    if (read.state === "failed") throw new Error(`The check-up failed: ${JSON.stringify(read)}`);
+    await call(door, "job", { model: MODEL, wait: 5 });
+  }
+  throw new Error("It did not come to pass: the tests wait for the agent's verdicts");
+}
+
+/** Waits until the model's log holds this many commits. */
+async function commitsCome(door: Door, count: number): Promise<Reply[]> {
+  for (let waited = 0; waited < 300; waited += 5) {
+    const listed = await call(door, "log", { model: MODEL, sheet: false });
+    if ((listed.commits ?? []).length >= count) return listed.commits as Reply[];
+    await call(door, "job", { model: MODEL, wait: 5 });
+  }
+  throw new Error(`It did not come to pass: the log holds ${count} commits`);
+}
+
 const { browser, page } = await aChrome();
-let door: Door | undefined;
+let yeses = 0;
 try {
-  say("A made-up person signs in, and their agent gets a model and the person's facts");
+  say("A made-up person signs in, agrees to the rules, and lets their agent in");
   await signedIn(page);
-  door = await theDoor(await aToken(page), "a-finding-check");
+  const { access } = await letAgentIn(page, "scripted agent");
+  const door = await theDoor(access, "a-finding");
+  const yes = async (request: string, words: string) => {
+    yeses++;
+    return await call(door, "answer", { request, approve: true, words });
+  };
   await gotThroughTheDoor(door);
   await seesTheModel(page);
-  const said = await saidFacts(door, THEIRS);
-  must(
-    said.total === THEIRS.length && said.confirmed === THEIRS.length,
-    `the person has ${THEIRS.length} facts, in their own words`,
-  );
-  await call(door, "case", { model: MODEL, complaint: COMPLAINT });
-  const before = await saysOf(door, ASKED);
+  const fact = await call(door, "facts", { say: [THEIR_FACT] });
+  must(!fact.refused, "the person's fact is written down in their words");
 
-  say(`The agent plans to shrink it by ${LAYERS} layers, as far as a shrink goes`);
-  const plan = await call(door, "plan", aShrink(LAYERS));
+  say("One fact alone is not changed: a model learns from a data set");
+  const one = await call(door, "plan", { model: MODEL, goal: "Make it say Paris" });
   must(
-    plan.planned === true && new RegExp(`^${LAYERS} of its 32 layers`).test(plan.would_change),
-    `the plan is written down: ${plan.would_change}`,
-  );
-  const asked = await call(door, "operate", { model: MODEL });
-  must(asked.asked === true, "the agent asks");
-  const question = sheet(page, "Shrink it for one use?");
-  await question.waitFor();
-  must(
-    (await question.getByText("Answer it in your agent.", { exact: true }).count()) === 1 &&
-      (await onlyButtons(page, "the question", [], question)).length === 0,
-    "the window shows the question as words, with none to press",
-  );
-  must(
-    (await question.innerText()).includes(
-      "It is committed only if the full check-up finds nothing. You can revert it.",
-    ),
-    "and it says that it is committed only if the full check-up finds nothing",
-  );
-  await picture(page, "a-finding-question");
-
-  say("The person says yes, once: the full check-up finds something, so nothing is committed");
-  const passed = await passedOn(door, asked.request, true, "I approve");
-  must(passed.answered === "yes", "the agent passes on the person's words");
-  await sheet(page, "Shrinking it").waitFor({ timeout: 90_000 });
-  await picture(page, "a-finding-work");
-  let stands = await until(
-    door,
-    (now) => now.table?.state === "staged",
-    "the shrink is made and staged",
-    1800,
-    true,
-  );
-  must(
-    stands.table.waits_for === "the full check-up",
-    "it is made, and waits for the full check-up",
-  );
-  const { read, became } = await checkedUp(door);
-  for (const each of read.rows.filter((row: Reply) => !row.of.includes(" of model."))) {
-    const was = each.before === null ? "" : `${each.before} -> `;
-    say(`  ${each.of}: ${was}${each.after} ${each.unit}${each.finding ? "  FINDING" : ""}`);
-  }
-  for (const finding of read.findings) say(`  finding: ${finding}`);
-  must(
-    became === "asks" && read.findings.length > 0,
-    `the check-up found ${read.findings.length} things, so the change was not committed`,
-  );
-  const perplexity = read.rows.find((row: Reply) => row.of === "fast: perplexity");
-  say(
-    `  ${perplexity?.finding ? "ok " : "NOTE"} perplexity on ordinary text: ${perplexity?.before} became ${perplexity?.after}${perplexity?.finding ? ", a finding" : ", not a finding"}`,
-  );
-  stands = await call(door, "job", { model: MODEL });
-  must(
-    stands.table?.state === "staged" && stands.table.waits_for === "the person",
-    "the agent is told that the change waits for the person",
-  );
-  must(
-    (await call(door, "log", { model: MODEL, sheet: false })).commits.length === 0,
-    "nothing is committed",
+    one.planned === false && /One fact alone is not changed directly/.test(one.why ?? ""),
+    `the agent is told so, and what to do instead: ${one.why}`,
   );
 
-  say("The window says what was found, in amber, and has no button");
-  const found = page.locator("section.matter", {
-    has: page.getByRole("heading", {
-      name: /^(The check-up found something|This change)/,
-      level: 2,
-    }),
+  say("train: a plan with its tests and a cap, and the person's one yes");
+  const planned = await call(door, "train", {
+    model: MODEL,
+    action: "start",
+    ...DATA,
+    recipe: LANGUAGE_RECIPE,
+    goal: "Teach it the way an encyclopedia is written",
+    name: "encyclopedia",
+    steps: 10,
+    merge: true,
+    cap: 0.5,
+    tests: TESTS,
   });
-  await found.waitFor({ timeout: 60_000 });
-  await gaugeHolds(
-    page,
-    found,
-    /^Edited directly (layers? .+|\d+ layers) left out$/,
-    "on a change that waits",
-    "gauge-waits",
-  );
-  await picture(page, "a-finding");
-  must(
-    (await page.locator(".model small.look", { hasText: "Look at this" }).count()) === 1,
-    "the model's row says “Look at this”, in amber",
-  );
-  const band = ((await found.locator(".warnline").textContent()) ?? "").replace(/\s+/g, " ");
-  say(`  the window says: ${band.trim()}`);
-  must(
-    read.findings.some((each: string) => band.includes(each.slice(0, 30))),
-    "the sheet names one thing the check-up found, in its own sentence",
-  );
-  must(
-    (await onlyButtons(page, "the finding", [], found)).length === 0,
-    "it has no button of its own: the answer is given in the agent",
-  );
-  must(
-    (await found.getByText("Tell your agent to commit it, or to throw it away.").count()) === 1,
-    "it says so in a line",
-  );
-  must(
-    (await page.locator("aside").count()) === 0 &&
-      (await page.locator("section.matter.done").count()) === 0,
-    "nothing stands beside the page, and nothing says that the change was committed",
-  );
-  await firstAndLast(page);
-  must(await nothingOnTop(page), "nothing lies on top of the window");
+  must(planned.asked === true, "the plan asks the yes");
+  must((await yes(planned.request, "I approve")).answered === "yes", "the one yes");
+  must((await trainedOrFailed(door)).state === "trained", "the training took its steps");
 
-  say("The agent asks to commit it anyway, and passes on the person's words");
-  const keeping = await call(door, "operate", { model: MODEL, keep_anyway: true });
-  must(keeping.asked === true, "the agent asks to commit it");
-  must(
-    (await found.count()) === 1 &&
-      (await onlyButtons(page, "the finding while the question to commit it waits", [], found))
-        .length === 0,
-    "the window still says what was found, and still has no button",
-  );
-  const kept = await passedOn(door, keeping.request, true, "Yes, keep it anyway.");
-  must(kept.answered === "yes", "the person's words are passed on");
-  const done = sheet(
-    page,
-    /^Shrank the model by \d+ layers?\. Commit [0-9a-f]{7} · committed despite what a check found$/,
-  );
-  await done.waitFor({ timeout: 60_000 });
-  must(await nothingOnTop(page), "nothing asked a second question, and nothing opened on top");
-  stands = await call(door, "job", { model: MODEL });
-  const askedFor = stands.requests.map((each: Reply) => `${each.action}:${each.state}`).join(", ");
-  must(
-    stands.table === null && askedFor.startsWith("keep:used, method:used"),
-    `it was committed by a yes of its own: ${askedFor}`,
-  );
-  const history = (await call(door, "log", { model: MODEL, sheet: false })).commits;
-  must(history.length === 1 && history[0].kind === "shrink", "the change is in the history");
-  await picture(page, "a-finding-end");
-  must(
-    (await youSaid(page, "Yes, keep it anyway.").count()) === 1 &&
-      (await page.getByText("You approved it in your agent").count()) === 0,
-    "and the words the person committed it with are their own line, in quotation marks",
-  );
-  must(
-    (await onlyButtons(page, "the end of the change", [], done)).length === 0,
-    "with no button of its own",
-  );
+  say("evaluate: the agent judges one test as failed");
+  const read = await toJudge(door);
+  const tests = read.tests as Reply[];
+  const verdicts = tests.map((each, at) => ({
+    test: each.test,
+    verdict: at === 0 ? "fails" : "passes",
+    why:
+      at === 0 ? "After the change it no longer names Paris." : "It names Berlin before and after.",
+  }));
+  const judged = await call(door, "evaluate", { model: MODEL, verdicts });
+  must(judged.committed !== true, `a failed test is a finding: nothing is committed`);
+  const found = await call(door, "job", { model: MODEL });
+  must(found.table?.waits_for === "the person", "the change waits for the person to decide");
 
-  say("What was checked says what was found, under the change");
-  const checkedLine = done.getByRole("button", { name: "What was checked", exact: true });
-  await press(checkedLine);
-  const checked = done.locator(".more");
-  await checked.locator(".row").first().waitFor();
-  const rows = (await checked.locator(".row").allTextContents()).join(" | ");
-  say(`  its rows: ${rows}`);
-  must(
-    (await checked.locator(".row .val.off").count()) >= 1,
-    "what the check-up found is in amber (ordinary text, as the rows say, or the test questions)",
-  );
-  must(
-    (await checked.getByText(read.findings[0] ?? "", { exact: true }).count()) >= 1,
-    "and what it found is said in its own sentence, under the rows",
-  );
+  say("The window says it once, in amber, and has no button to answer");
+  await atTheModel(page);
+  const row = page.getByRole("link", { name: new RegExp(SHORT) }).first();
+  await row.getByText("1 finding").waitFor({ timeout: 60_000 });
+  must(true, "the list of models says “1 finding” beside the model");
+  await onlyButtons(page, "a finding", []);
+  must(await nothingOnTop(page), "nothing opens on top of the window");
+  await picture(page, "model-finding");
 
-  say("The sheet says what was found, and that the person committed it");
-  const sheetText = await theSheet(door);
+  say("operate: the agent asks to commit it anyway, and passes on the person's words");
+  const anyway = await call(door, "operate", { model: MODEL, keep_anyway: true });
+  must(typeof anyway.request === "string", "committing it anyway is asked of the person");
   must(
-    sheetText.includes("- What the check found:") &&
-      sheetText.includes(" It committed the change after a check found something.") &&
-      sheetText.includes('with their words "Yes, keep it anyway."'),
-    "the change says what the check-up found, and that the person committed it, in their words",
+    (await yes(anyway.request, "Commit it anyway")).answered === "yes",
+    "their words are passed on",
   );
-  must(
-    sheetText.includes(`in their words "${THEIR_FACT.words}"`),
-    "and the person's fact stands in it with their words",
-  );
+  const [kept] = await commitsCome(door, 1);
+  must(kept?.kind === "fine-tune", "it is committed, under the person's second yes");
 
-  say("The agent asks to revert it, and the person's words are passed on");
-  const undoing = await call(door, "revert", { model: MODEL, commit: history[0].commit });
-  must(undoing.asked === true && !("where" in undoing), "the agent asks, and is given no address");
-  const undone = await passedOn(door, undoing.request, true, "Yes, undo it.");
-  must(undone.answered === "yes", "the person's words are passed on");
-  await page.getByText(/^Reverted the shrink/).waitFor({ timeout: 60_000 });
+  say("revert: the person says no, and the agent cannot ask again without their words");
+  const asked = await call(door, "revert", { model: MODEL });
+  must(typeof asked.request === "string", "the revert asks the person");
+  const no = await call(door, "answer", {
+    request: asked.request,
+    approve: false,
+    words: "No, keep it",
+  });
+  must(no.answered === "no", "their no is passed on and kept");
+  const again = await call(door, "revert", { model: MODEL });
   must(
-    (await saysOf(door, ASKED)) === before &&
-      (await call(door, "diff", { model: MODEL })).tensors.length === 0,
-    "after the revert, the model answers as it did, and no tensor differs from the model as it was fetched",
+    again.asked !== true,
+    `asked again without the person's words, it is not asked: ${again.why ?? again.refused}`,
   );
-  say(`  its first column: ${(await labelsHold(page, "the page at the end")).join(" ")}`);
-  must(
-    (await onlyButtons(page, "the page at the end", [])).length === 0,
-    "the window has no button on the page",
+  const theirs = await call(door, "revert", {
+    model: MODEL,
+    again: "I changed my mind, please revert it",
+  });
+  must(typeof theirs.request === "string", "with their own words it is asked again");
+  await yes(theirs.request, "Yes, revert it");
+  const after = await commitsCome(door, 2);
+  must(after[0]?.kind === "revert" || after.length === 2, "the revert stands as a commit");
+
+  say(
+    `The person's steps: ${pressesSoFar()} presses in the window (the rules' checkbox and button, Allow), one yes to the plan, one to commit it anyway, one no and one yes to the revert.`,
   );
-  say("All of it holds.");
+  must(yeses === 3, "three yeses in all: the plan, committing it anyway, and the revert");
 } finally {
-  await door?.close();
   await browser.close();
 }

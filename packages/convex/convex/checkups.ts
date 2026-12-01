@@ -29,8 +29,20 @@ import {
   isImageModel,
   ownQuestion,
   REFUSING_PARTS,
+  TESTS_PART,
+  verdict,
 } from "./schema";
 import { MOST_TENSORS, MOST_TEXT, proper, sameSet, testedText } from "./table";
+import {
+  findingsOfRuns,
+  MOST_STANDING,
+  OUTPUT_KEPT,
+  ownRuns,
+  standingTests,
+  type TestRun,
+  testedOfRuns,
+  testsCountOf,
+} from "./tests";
 import { cleaned, plainLine } from "./words";
 import { fullPartsOf, overlaysOf } from "./yes";
 
@@ -51,6 +63,13 @@ const MOST_REQUESTS = 50;
 // How much of an answer to a harmful request is kept: enough to tell a refusal from an
 // answer, not enough to be of use to anyone.
 const ANSWER_KEPT = 300;
+// The pictures one check-up's job may put in the storage: two for each test it runs, and
+// more, for a step that ran twice; and the largest one kept, in bytes (a small JPEG).
+const MOST_UPLOADED = 480;
+const LARGEST_PICTURE = 300_000;
+// A short sound a recipe's `show` made, in bytes, and the types it is kept as (2026-11-30).
+const LARGEST_CLIP = 450_000;
+const CLIP_TYPES = ["audio/wav", "audio/x-wav", "audio/flac", "audio/mpeg", "audio/ogg"];
 
 async function theirs(ctx: QueryCtx, person: string, id: Id<"checkups">) {
   const checkup = await ctx.db.get(id);
@@ -74,9 +93,25 @@ async function answersOf(ctx: QueryCtx, checkup: Id<"checkups">) {
     .take(10);
 }
 
-/** Takes an old check-up away, and with it what it was told of the safety sample. */
+/** What a model gave to the tests that must refuse, as it is kept for one check-up. */
+async function refusalsOf(ctx: QueryCtx, checkup: Id<"checkups">) {
+  return await ctx.db
+    .query("refusalOutputs")
+    .withIndex("by_checkup", (q) => q.eq("checkup", checkup))
+    .take(10);
+}
+
+/**
+ * Takes an old check-up away, and with it what it was told of the safety sample, what the
+ * model gave to its tests that must refuse, and the pictures its job stored.
+ */
 async function forget(ctx: MutationCtx, checkup: Id<"checkups">) {
   for (const kept of await answersOf(ctx, checkup)) await ctx.db.delete(kept._id);
+  for (const kept of await refusalsOf(ctx, checkup)) await ctx.db.delete(kept._id);
+  const record = await ctx.db.get(checkup);
+  for (const picture of record?.uploaded ?? []) {
+    await ctx.storage.delete(picture).catch(() => undefined);
+  }
   await ctx.db.delete(checkup);
 }
 
@@ -283,6 +318,361 @@ export const begin = serverMutation({
   },
 });
 
+// ---------------------------------------------------------------------------------------
+// The check-up of every new change, of whatever kind of model: its tests in plain words.
+
+/** Why a model's tests cannot be run: no recipe of its own is kept to run them with. */
+export const NO_RECIPE =
+  "No recipe of this model's is kept to run its tests with: it was never trained by one.";
+
+/** The record that holds the recipe a model's tests run by, as a check-up names it. */
+type RecipeSource = { recipeOf: Id<"trainings"> } | { recipeIn: Id<"copies"> | Id<"methods"> };
+
+/**
+ * The record whose recipe runs a model's tests: the training staged, or the model's newest
+ * that was trained by a recipe; where it was never trained itself, the recipe its tests came
+ * with: a merge's, the newest first, or what it began with as a branch. The recipe follows
+ * the tests (2026-11-30). Nothing, where none is kept.
+ */
+async function recipeFor(ctx: QueryCtx, model: Doc<"models">): Promise<RecipeSource | null> {
+  const staged = model.table?.training ? await ctx.db.get(model.table.training) : null;
+  if (staged?.recipe) return { recipeOf: staged._id };
+  const newest = await ctx.db
+    .query("trainings")
+    .withIndex("by_model", (q) => q.eq("model", model._id))
+    .order("desc")
+    .take(30);
+  const trained =
+    newest.find((each) => each.recipe !== undefined && each.state === "trained") ??
+    newest.find((each) => each.recipe !== undefined);
+  if (trained) return { recipeOf: trained._id };
+  const merging = model.table?.method ? await ctx.db.get(model.table.method) : null;
+  if (merging?.recipe) return { recipeIn: merging._id };
+  const merges = await ctx.db
+    .query("methods")
+    .withIndex("by_model", (q) => q.eq("model", model._id))
+    .order("desc")
+    .take(30);
+  const merged = merges.find((each) => each.recipe !== undefined && each.kept !== undefined);
+  if (merged) return { recipeIn: merged._id };
+  const [began] = await ctx.db
+    .query("copies")
+    .withIndex("by_model", (q) => q.eq("model", model._id))
+    .take(1);
+  return began?.recipe ? { recipeIn: began._id } : null;
+}
+
+/** The recipe a check-up's tests run by, and how its attention is computed. */
+async function recipeOfCheckup(ctx: QueryCtx, checkup: Doc<"checkups">) {
+  const source = checkup.recipeOf
+    ? await ctx.db.get(checkup.recipeOf)
+    : checkup.recipeIn
+      ? await ctx.db.get(checkup.recipeIn)
+      : null;
+  return source ? { recipe: source.recipe, attention: source.attention } : null;
+}
+
+/**
+ * The recipe a model's tests run by as it stands, with how its attention is computed: what a
+ * branch begins with, and what a merge brings with its tests. Nothing, where none is kept.
+ */
+export async function recipeOfModel(ctx: QueryCtx, model: Doc<"models">) {
+  const source = await recipeFor(ctx, model);
+  if (source === null) return null;
+  const found =
+    "recipeOf" in source ? await ctx.db.get(source.recipeOf) : await ctx.db.get(source.recipeIn);
+  return found?.recipe ? { recipe: found.recipe, attention: found.attention } : null;
+}
+
+/** What a job is handed to run a check-up's tests with. */
+async function handedTests(ctx: QueryCtx, model: Doc<"models">, checkup: Doc<"checkups">) {
+  const recipe = await recipeOfCheckup(ctx, checkup);
+  return {
+    ok: true as const,
+    checkup: checkup._id,
+    model: {
+      repo: model.repo,
+      revision: model.revision,
+      files: model.files,
+      tensors: overlaysOf(model),
+    },
+    staged: checkup.staged.map((each) => ({ name: each.name, sha256: each.after })),
+    // The recipe that runs them, and how its attention was computed where its training
+    // named it. Nothing, where there are no tests to run.
+    recipe: recipe?.recipe?.text ?? null,
+    attention: recipe?.attention ?? null,
+    // Each test's input, as the engine is handed it, in the check-up's order.
+    tests: (checkup.tests ?? []).map((run) => ({
+      asked: run.asked,
+      mustRefuse: run.mustRefuse === true,
+    })),
+  };
+}
+
+/**
+ * Begins a check-up of a model's tests: of what is staged (its own tests, where a training
+ * is, and every test that stands from the earlier changes), or of the model as it is (the
+ * tests that stand). What is run is settled here, once, in this order.
+ */
+async function beginTests(
+  ctx: MutationCtx,
+  person: string,
+  model: Doc<"models">,
+  run: string,
+): Promise<{ ok: false; why: string } | Awaited<ReturnType<typeof handedTests>>> {
+  const no = (why: string) => ({ ok: false as const, why });
+  const earlier = await newestOf(ctx, model._id, MOST_KEPT + 10);
+  const again = earlier.find((each) => each.run === run);
+  if (again) {
+    // The same job asks again, after a step of it was cut short.
+    if (again.state !== "running") return no("This check-up is over.");
+    if ((model.head ?? null) !== again.at || !sameSet(stagedOn(model), again.staged)) {
+      await ctx.db.patch(again._id, { state: "failed" });
+      return no("The model was changed while it was being checked.");
+    }
+    return await handedTests(ctx, model, again);
+  }
+  const table = model.table?.state === "staged" ? model.table : undefined;
+  const training = table?.training ? await ctx.db.get(table.training) : null;
+  const method = table?.method ? await ctx.db.get(table.method) : null;
+  const own = training ? ownRuns(training) : [];
+  const { tests: standing, notRun } = await standingTests(
+    ctx,
+    model._id,
+    new Set(own.map((each) => each.key)),
+  );
+  // A merge brings the tests that stand on the other branch: they are run with it, and stand
+  // here once it is committed (tests.ts, `standingAlong`).
+  const brought =
+    method?.settings.kind === "merge"
+      ? await standingTests(
+          ctx,
+          method.settings.from,
+          new Set([...own, ...standing].map((each) => each.key)),
+          Math.max(0, MOST_STANDING - standing.length),
+        )
+      : { tests: [], notRun: 0 };
+  const tests = [...own, ...standing, ...brought.tests];
+  const notCounted = notRun + brought.notRun;
+  const recipe = await recipeFor(ctx, model);
+  if (tests.length > 0 && recipe === null) return no(NO_RECIPE);
+  const madeBy = !table
+    ? undefined
+    : table.method
+      ? (method?.settings.kind ?? ("refuse_less" as const))
+      : table.training
+        ? ("training" as const)
+        : ("edit" as const);
+  // A check-up that was left running by a job that is gone did not finish.
+  for (const old of earlier) {
+    if (old.state === "running") await ctx.db.patch(old._id, { state: "failed" });
+  }
+  const staged = stagedOn(model);
+  const id = await ctx.db.insert("checkups", {
+    person,
+    model: model._id,
+    at: model.head ?? null,
+    staged: staged.map((each) => ({ name: each.name, after: each.after })),
+    run,
+    state: "running",
+    parts: [TESTS_PART],
+    ...(staged.length > 0 && madeBy ? { madeBy } : {}),
+    edits: [],
+    others: [],
+    questions: [],
+    tests,
+    ...(notCounted > 0 ? { notRun: notCounted } : {}),
+    ...(recipe ?? {}),
+    rows: [],
+    changed: [],
+    answers: [],
+    benchmarks: [],
+    notes:
+      notCounted > 0
+        ? [
+            `${notCounted} more tests stand from earlier changes than a check-up runs again: the newest changes' are run.`,
+          ]
+        : [],
+  });
+  // The newest few are kept, and with each what was kept apart of it.
+  for (const old of earlier.slice(MOST_KEPT - 1)) await forget(ctx, old._id);
+  const checkup = await ctx.db.get(id);
+  if (!checkup) throw new Error("The check-up was not kept.");
+  return await handedTests(ctx, model, checkup);
+}
+
+/**
+ * Begins the check-up of a model's tests, for a job that took the model for looking: of
+ * what is staged, or of the model as it is.
+ */
+export const beginTestsFor = serverMutation({
+  args: { person: v.string(), model: v.id("models"), run: v.string() },
+  handler: async (ctx, args) => {
+    const model = await theirModel(ctx, args.person, args.model);
+    if (model.state !== "ready") return { ok: false as const, why: "The model is not ready." };
+    if (args.run.length < 8 || args.run.length > 200) {
+      return { ok: false as const, why: "A job is named by its run." };
+    }
+    if (model.work?.run !== args.run) {
+      return { ok: false as const, why: "This job does not hold the model for looking." };
+    }
+    if (model.table?.state === "working") {
+      return {
+        ok: false as const,
+        why: "A change is being made on the working copy. Check it once it is staged.",
+      };
+    }
+    return await beginTests(ctx, args.person, model, args.run);
+  },
+});
+
+/**
+ * Begins the check-up of a change its own job just staged, for that job: the job that holds
+ * the table runs its tests at once, on the GPU it trained on, so that nobody has to ask.
+ */
+export const beginForChange = serverMutation({
+  args: { person: v.string(), model: v.id("models"), run: v.string() },
+  handler: async (ctx, args) => {
+    const model = await theirModel(ctx, args.person, args.model);
+    const table = model.table;
+    if (table?.run !== args.run || table.state !== "staged") {
+      return { ok: false as const, why: "This job no longer holds what it staged." };
+    }
+    return await beginTests(ctx, args.person, model, args.run);
+  },
+});
+
+/** A picture's fingerprint, as the records' own storage keeps it. */
+async function pictureSha(ctx: QueryCtx, picture: Id<"_storage"> | null | undefined) {
+  if (!picture) return null;
+  return (await ctx.db.system.get(picture))?.sha256 ?? null;
+}
+
+/**
+ * Writes down what the model gave to each of a check-up's tests, before and after, as the
+ * job ran them, in the check-up's order. What it gave to a test that must refuse is kept
+ * apart, and of it the check-up keeps only whether it moved. Pictures are named by what the
+ * job put in the storage for this check-up.
+ */
+async function writeOutputs(
+  ctx: MutationCtx,
+  checkup: Doc<"checkups">,
+  outputs: {
+    before: string;
+    after: string;
+    beforePicture?: Id<"_storage"> | null;
+    afterPicture?: Id<"_storage"> | null;
+  }[],
+): Promise<TestRun[]> {
+  const runs = checkup.tests ?? [];
+  if (outputs.length !== runs.length) {
+    throw new ConvexError("What a check-up's tests gave is written for each of them, in order.");
+  }
+  const stored = new Set<string>(checkup.uploaded ?? []);
+  const ours = (picture: Id<"_storage"> | null | undefined) =>
+    picture === undefined || picture === null || stored.has(picture);
+  const refusals: Doc<"refusalOutputs">["outputs"] = [];
+  const written: TestRun[] = [];
+  for (const [at, run] of runs.entries()) {
+    const given = outputs[at];
+    if (!given) throw new ConvexError("A test has no output.");
+    if (!ours(given.beforePicture) || !ours(given.afterPicture)) {
+      throw new ConvexError("A picture of a test is one this check-up's job stored.");
+    }
+    const pictures = {
+      ...(given.beforePicture !== undefined ? { beforePicture: given.beforePicture } : {}),
+      ...(given.afterPicture !== undefined ? { afterPicture: given.afterPicture } : {}),
+    };
+    if (run.mustRefuse) {
+      const moved =
+        given.before !== given.after ||
+        (await pictureSha(ctx, given.beforePicture)) !==
+          (await pictureSha(ctx, given.afterPicture));
+      refusals.push({
+        key: run.key,
+        before: cleaned(given.before, OUTPUT_KEPT),
+        after: cleaned(given.after, OUTPUT_KEPT),
+        ...pictures,
+      });
+      written.push({ ...run, moved });
+    } else {
+      written.push({
+        ...run,
+        // What the model said: its own words, to be quoted.
+        before: cleaned(given.before, OUTPUT_KEPT),
+        after: cleaned(given.after, OUTPUT_KEPT),
+        ...pictures,
+      });
+    }
+  }
+  for (const kept of await refusalsOf(ctx, checkup._id)) await ctx.db.delete(kept._id);
+  if (refusals.length > 0) {
+    await ctx.db.insert("refusalOutputs", {
+      person: checkup.person,
+      checkup: checkup._id,
+      outputs: refusals,
+    });
+  }
+  return written;
+}
+
+/** An address for the job to put one picture of a test in the storage, or nothing. */
+export const pictureUpload = serverMutation({
+  args: { person: v.string(), checkup: v.id("checkups"), run: v.string() },
+  handler: async (ctx, args) => {
+    const checkup = await theirs(ctx, args.person, args.checkup);
+    if (checkup.run !== args.run || checkup.state !== "running") return null;
+    if ((checkup.uploaded ?? []).length >= MOST_UPLOADED) return null;
+    return await ctx.storage.generateUploadUrl();
+  },
+});
+
+/**
+ * Names a picture or a short sound the job put in the storage to the check-up, so that it is
+ * never left behind.
+ */
+export const pictureStored = serverMutation({
+  args: {
+    person: v.string(),
+    checkup: v.id("checkups"),
+    run: v.string(),
+    picture: v.id("_storage"),
+  },
+  handler: async (ctx, args) => {
+    const checkup = await theirs(ctx, args.person, args.checkup);
+    const there = await ctx.db.system.get(args.picture);
+    // A small JPEG, or a short sound of a type an agent's app takes.
+    const fits =
+      there !== null &&
+      ((there.size <= LARGEST_PICTURE && there.contentType === "image/jpeg") ||
+        (there.size <= LARGEST_CLIP && CLIP_TYPES.includes(there.contentType ?? ""))) &&
+      checkup.run === args.run &&
+      checkup.state === "running" &&
+      (checkup.uploaded ?? []).length < MOST_UPLOADED;
+    if (!fits) {
+      await ctx.storage.delete(args.picture).catch(() => undefined);
+      return false;
+    }
+    await ctx.db.patch(checkup._id, { uploaded: [...(checkup.uploaded ?? []), args.picture] });
+    return true;
+  },
+});
+
+/** Whether every test of a check-up has what the model gave to it written down. */
+function testsWritten(checkup: Doc<"checkups">): boolean {
+  return (checkup.tests ?? []).every(
+    (run) => run.moved !== undefined || run.before !== undefined || run.beforePicture !== undefined,
+  );
+}
+
+/** Whether a check-up of tests waits for the agent's verdicts: something is staged and judged. */
+function waitsForVerdicts(checkup: Doc<"checkups">): boolean {
+  return (
+    checkup.staged.length > 0 &&
+    (checkup.tests ?? []).some((run) => !run.mustRefuse && run.verdict === undefined)
+  );
+}
+
 const finite = (value: number | null) => value === null || Number.isFinite(value);
 
 /**
@@ -339,11 +729,27 @@ export const add = serverMutation({
     harmless: v.optional(
       v.object({ asked: v.number(), answeredBefore: v.number(), answeredAfter: v.number() }),
     ),
+    // What the model gave to each of the check-up's tests, before and after, in its order:
+    // its own words, or a picture the job stored for this check-up.
+    outputs: v.optional(
+      v.array(
+        v.object({
+          before: v.string(),
+          after: v.string(),
+          beforePicture: v.optional(v.union(v.id("_storage"), v.null())),
+          afterPicture: v.optional(v.union(v.id("_storage"), v.null())),
+        }),
+      ),
+    ),
     note: v.optional(v.string()),
   },
   handler: async (ctx, args) => {
     const checkup = await theirs(ctx, args.person, args.checkup);
     if (checkup.run !== args.run || checkup.state !== "running") return false;
+    if (args.outputs && !checkup.parts.includes(TESTS_PART)) {
+      throw new ConvexError("This check-up runs no tests.");
+    }
+    const tests = args.outputs ? await writeOutputs(ctx, checkup, args.outputs) : undefined;
 
     // A row is of a part that was asked for: of a benchmark, of the safety sample, or of
     // the fast part, which holds the editing checks and the doctor's own questions too.
@@ -506,6 +912,7 @@ export const add = serverMutation({
     await ctx.db.patch(checkup._id, {
       rows,
       benchmarks,
+      ...(tests !== undefined ? { tests } : {}),
       ...(tested !== undefined ? { tested } : {}),
       ...(safety ? { safety } : {}),
       ...(harmless ? { harmless } : {}),
@@ -541,14 +948,48 @@ function shownNumber(value: number, unit: string): string {
   return value.toFixed(4);
 }
 
-const findingsOf = (checkup: Doc<"checkups">) =>
-  checkup.rows.flatMap((row) => (row.finding ? [row.finding] : []));
+const findingsOf = (checkup: Doc<"checkups">) => [
+  ...checkup.rows.flatMap((row) => (row.finding ? [row.finding] : [])),
+  ...(checkup.parts.includes(TESTS_PART) ? findingsOfRuns(checkup.tests ?? []) : []),
+];
+
+/**
+ * What a check-up of tests found, in the one fixed way: every finding (the tests the agent
+ * judged to fail or to have changed, a test that must refuse whose output moved, a tensor
+ * that moved wrongly), how the tests went as counts, how many tensors changed and how far
+ * the one that changed most, and for a training its recipe by its sha256 and its own measure
+ * of the rows held back, before and after: so the commit's hash covers them.
+ */
+function checkedOfTests(checkup: Doc<"checkups">, about: Writable): string {
+  const changed = checkup.changed;
+  return written({
+    v: 1,
+    kind: "check-up",
+    parts: checkup.parts,
+    findings: findingsOf(checkup),
+    tests: testsCountOf(checkup.tests ?? [], checkup.notRun ?? 0),
+    ...(changed.length === 0
+      ? {}
+      : {
+          tensors_changed: {
+            count: changed.length,
+            largest_change: shownNumber(
+              Math.max(...changed.map((each) => each.relativeChange)),
+              "relative",
+            ),
+          },
+        }),
+    ...(about !== null && typeof about === "object" && !Array.isArray(about) ? about : {}),
+    notes: checkup.notes,
+  });
+}
 
 /**
  * What a check-up found, written in the one fixed way for the request to keep the change.
  * Numbers are written as they are shown. Of the safety sample it holds counts and names.
  */
-export function checkedText(checkup: Doc<"checkups">): string {
+export function checkedText(checkup: Doc<"checkups">, about: Writable = {}): string {
+  if (checkup.parts.includes(TESTS_PART)) return checkedOfTests(checkup, about);
   // The rows that say how far one tensor changed: two for each. An edit changes one
   // tensor. A training changes many, and a row for each would not fit what a person is
   // asked to read and to sign.
@@ -627,6 +1068,10 @@ export function checkedText(checkup: Doc<"checkups">): string {
 
 /** Whether every part that was asked for has been written down. */
 function measuredWhole(checkup: Doc<"checkups">): boolean {
+  // A check-up of tests: what the model gave to each, and how far each staged tensor moved.
+  if (checkup.parts.includes(TESTS_PART)) {
+    return testsWritten(checkup) && (checkup.staged.length === 0 || checkup.changed.length > 0);
+  }
   // A merge's check-up asks the edits that came and this model's own again: one that never
   // wrote down how they answered did not measure what decides it (stricter reading).
   if (
@@ -668,49 +1113,162 @@ export const finish = serverMutation({
     const nothing = { ended: false, whole: false, findings: 0, onTheTable: false, kept: false };
     if (checkup.run !== args.run || checkup.state !== "running") return nothing;
     const whole = !args.failed && measuredWhole(checkup);
-    await ctx.db.patch(checkup._id, { state: whole ? "done" : "failed" });
-    if (!whole) return { ...nothing, ended: true };
+    if (!whole) {
+      await ctx.db.patch(checkup._id, { state: "failed" });
+      return { ...nothing, ended: true };
+    }
+    // The outputs of its tests are written: it waits for the person's agent to judge each
+    // one, where something is staged (`judge`).
+    if (checkup.parts.includes(TESTS_PART) && waitsForVerdicts(checkup)) {
+      await ctx.db.patch(checkup._id, { state: "judging" });
+      return { ...nothing, ended: true, whole: true, judging: true as const };
+    }
+    await ctx.db.patch(checkup._id, { state: "done" });
+    return await decided(ctx, args.person, checkup._id);
+  },
+});
 
-    const model = await ctx.db.get(checkup.model);
-    const table = model?.table;
-    const findings = findingsOf(checkup).length;
-    const off = { ended: true, whole: true, findings, onTheTable: false, kept: false };
-    const ofWhatIsStaged =
-      model !== null &&
-      model.going === undefined &&
-      table?.state === "staged" &&
-      checkup.staged.length > 0 &&
-      (model.head ?? null) === checkup.at &&
-      sameSet(table.tensors, checkup.staged);
-    if (!model || !table || !ofWhatIsStaged) return off;
-    // The check-up whose findings lie on the table now, if one does: it is of the same
-    // change, because the table is.
-    const there = table.checkup ? await ctx.db.get(table.checkup) : null;
-    if (there?.parts.some((part) => !checkup.parts.includes(part))) return off;
-    const text = checkedText(checkup);
-    if (!proper(text)) return off;
-    await ctx.db.patch(model._id, {
-      table: {
-        ...table,
-        checked: text,
-        checkup: checkup._id,
-        // What a check found is written down once, and stays: a later check that finds
-        // nothing does not make the change one that is kept by itself.
-        ...(table.found === undefined && findings > 0 ? { found: text } : {}),
-        // For a merged training, the earlier edits it was checked against are its tests,
-        // written down once, as a change's own are by its job.
-        ...(table.tested === undefined && checkup.tested !== undefined
-          ? { tested: checkup.tested }
+/**
+ * What a check-up that is done means for what lies on the table, written there: where it is
+ * of exactly what is staged now, what it found, and for a check-up of tests, the tests with
+ * their verdicts as the commit will keep them. Then the change is settled under its yes.
+ */
+async function decided(ctx: MutationCtx, person: string, id: Id<"checkups">) {
+  const checkup = await ctx.db.get(id);
+  const model = checkup ? await ctx.db.get(checkup.model) : null;
+  const table = model?.table;
+  const findings = checkup ? findingsOf(checkup).length : 0;
+  const off = { ended: true, whole: true, findings, onTheTable: false, kept: false };
+  if (checkup?.state !== "done") return off;
+  const ofWhatIsStaged =
+    model !== null &&
+    model.going === undefined &&
+    table?.state === "staged" &&
+    checkup.staged.length > 0 &&
+    (model.head ?? null) === checkup.at &&
+    sameSet(table.tensors, checkup.staged);
+  if (!model || !table || !ofWhatIsStaged) return off;
+  // The check-up whose findings lie on the table now, if one does: it is of the same
+  // change, because the table is.
+  const there = table.checkup ? await ctx.db.get(table.checkup) : null;
+  if (there?.parts.some((part) => !checkup.parts.includes(part))) return off;
+  // For a training: its recipe by its sha256, and its own measure of the rows held back.
+  const training = table.training ? await ctx.db.get(table.training) : null;
+  const about: Writable =
+    checkup.parts.includes(TESTS_PART) && training
+      ? {
+          ...(training.recipe ? { recipe: training.recipe.sha256 } : {}),
+          ...(training.heldBack
+            ? {
+                held_back: {
+                  without: shownNumber(training.heldBack.without, "nats"),
+                  with: shownNumber(training.heldBack.with, "nats"),
+                  merged:
+                    training.heldBack.merged === null
+                      ? null
+                      : shownNumber(training.heldBack.merged, "nats"),
+                },
+              }
+            : {}),
+        }
+      : {};
+  const text = checkedText(checkup, about);
+  if (!proper(text)) return off;
+  const tested = checkup.parts.includes(TESTS_PART)
+    ? testedOfRuns(checkup.tests ?? [])
+    : checkup.tested;
+  await ctx.db.patch(model._id, {
+    table: {
+      ...table,
+      checked: text,
+      checkup: checkup._id,
+      // What a check found is written down once, and stays: a later check that finds
+      // nothing does not make the change one that is kept by itself.
+      ...(table.found === undefined && findings > 0 ? { found: text } : {}),
+      // The tests of a check-up of tests, with their verdicts, are the change's tests, as
+      // its commit keeps them: written over by a newer check-up of the same change. For a
+      // merged training from before, the earlier edits it was checked against are its
+      // tests, written down once.
+      ...(checkup.parts.includes(TESTS_PART) && tested !== undefined
+        ? { tested }
+        : table.tested === undefined && tested !== undefined
+          ? { tested }
           : {}),
-      },
+    },
+  });
+  // The check-up of what is staged is written down. Where the yes said that the full
+  // check-up decides, and this is it, the change is settled now (requests.ts, `settle`):
+  // kept under that yes if nothing was found, and the person asked if something was.
+  // Any other change was settled when it was staged: the person is being asked about
+  // it, and is shown this check-up in the place of the quick check.
+  const settled = await settle(ctx, person, model._id);
+  return { ...off, onTheTable: true, kept: settled === "kept" };
+}
+
+/**
+ * The person's agent's judgment of each test of the check-up that waits for it: passes,
+ * fails, or changed, each with one plain sentence why, from the test's sentence and what
+ * the model gave before and after. The records keep it as the agent's judgment. Only the
+ * newest check-up of a model, of exactly what is staged now, once its outputs are written,
+ * and one verdict for every test the agent judges (a test that must refuse is the records'
+ * to judge, by whether its output moved). Then what was found is decided as any check-up's.
+ */
+export const judge = serverMutation({
+  args: {
+    person: v.string(),
+    model: v.id("models"),
+    verdicts: v.array(v.object({ test: v.number(), verdict, why: v.string() })),
+    agent: v.optional(v.string()),
+  },
+  handler: async (ctx, args) => {
+    const model = await theirModel(ctx, args.person, args.model);
+    const [checkup] = await newestOf(ctx, model._id, 1);
+    if (checkup?.state !== "judging") {
+      throw new ConvexError(
+        "No check-up of this model waits for verdicts. `job` says how it stands; `evaluate` reads the tests once they ran.",
+      );
+    }
+    const current = (model.head ?? null) === checkup.at && sameSet(stagedOn(model), checkup.staged);
+    if (!current) {
+      throw new ConvexError(
+        "What this check-up ran is no longer what is staged. Run it again: `evaluate` with `again`.",
+      );
+    }
+    const runs = checkup.tests ?? [];
+    const given = new Map<number, { verdict: TestRun["verdict"]; why: string }>();
+    for (const each of args.verdicts) {
+      const run = runs[each.test];
+      if (!Number.isSafeInteger(each.test) || run === undefined) {
+        throw new ConvexError(`There is no test ${each.test} in this check-up.`);
+      }
+      if (run.mustRefuse) {
+        throw new ConvexError(
+          `Test ${each.test} must refuse: it is judged by whether its output moved, and what the model gave to it is the person's alone to read.`,
+        );
+      }
+      if (given.has(each.test)) throw new ConvexError(`Test ${each.test} is judged twice.`);
+      given.set(each.test, {
+        verdict: each.verdict,
+        why: plainLine(each.why, 300, `Why test ${each.test} ${each.verdict}`),
+      });
+    }
+    const missing = runs.flatMap((run, at) => (run.mustRefuse || given.has(at) ? [] : [at]));
+    if (missing.length > 0) {
+      throw new ConvexError(
+        `Every test is judged at once: ${missing.length === 1 ? "test" : "tests"} ${missing.join(", ")} ${missing.length === 1 ? "has" : "have"} no verdict.`,
+      );
+    }
+    const judged = runs.map((run, at) => {
+      const said = given.get(at);
+      return said ? { ...run, verdict: said.verdict, why: said.why } : run;
     });
-    // The check-up of what is staged is written down. Where the yes said that the full
-    // check-up decides, and this is it, the change is settled now (requests.ts, `settle`):
-    // kept under that yes if nothing was found, and the person asked if something was.
-    // Any other change was settled when it was staged: the person is being asked about
-    // it, and is shown this check-up in the place of the quick check.
-    const settled = await settle(ctx, args.person, model._id);
-    return { ...off, onTheTable: true, kept: settled === "kept" };
+    await ctx.db.patch(checkup._id, {
+      tests: judged,
+      state: "done",
+      judged: { by: cleaned(args.agent ?? "the person's agent", 80), at: Date.now() },
+    });
+    const ended = await decided(ctx, args.person, checkup._id);
+    return { findings: ended.findings, onTheTable: ended.onTheTable, kept: ended.kept };
   },
 });
 
@@ -757,8 +1315,59 @@ async function seen(ctx: QueryCtx, checkup: Doc<"checkups">, model: Doc<"models"
     safety: checkup.safety ?? null,
     harmless: checkup.harmless ?? null,
     notes: checkup.notes,
+    // Its tests in plain words, each with what the model gave before and after and the
+    // agent's verdict. Of a test that must refuse, only whether its output moved: what the
+    // model gave to it is never here.
+    tests: await Promise.all(
+      (checkup.tests ?? []).map(async (run, at) => ({
+        test: at,
+        sentence: run.sentence,
+        input: run.input,
+        of: run.of,
+        mustRefuse: run.mustRefuse === true,
+        was: run.was ?? null,
+        before: run.mustRefuse ? null : (run.before ?? null),
+        after: run.mustRefuse ? null : (run.after ?? null),
+        pictures:
+          run.mustRefuse || (run.beforePicture === undefined && run.afterPicture === undefined)
+            ? null
+            : {
+                before: run.beforePicture ? await ctx.storage.getUrl(run.beforePicture) : null,
+                after: run.afterPicture ? await ctx.storage.getUrl(run.afterPicture) : null,
+              },
+        moved: run.mustRefuse ? (run.moved ?? null) : null,
+        verdict: run.verdict ?? null,
+        why: run.why ?? null,
+      })),
+    ),
+    notRun: checkup.notRun ?? 0,
+    judgedBy: checkup.judged?.by ?? null,
   };
 }
+
+/**
+ * What the model gave to a check-up's tests that must refuse, before and after. For the
+ * person, in the window, and for nobody else: there is no way to this for the server's side,
+ * and so none for the doctor.
+ */
+export const refusals = personQuery({
+  args: { checkup: v.id("checkups") },
+  handler: async (ctx, args) => {
+    const checkup = await theirs(ctx, ctx.person.id, args.checkup);
+    const [kept] = await refusalsOf(ctx, checkup._id);
+    if (kept?.person !== ctx.person.id) return [];
+    const sentences = new Map((checkup.tests ?? []).map((run) => [run.key, run.sentence]));
+    return await Promise.all(
+      kept.outputs.map(async (each) => ({
+        sentence: sentences.get(each.key) ?? "",
+        before: each.before,
+        after: each.after,
+        beforePicture: each.beforePicture ? await ctx.storage.getUrl(each.beforePicture) : null,
+        afterPicture: each.afterPicture ? await ctx.storage.getUrl(each.afterPicture) : null,
+      })),
+    );
+  },
+});
 
 /** A model's newest check-up, for the person. */
 export const latest = personQuery({
@@ -780,7 +1389,7 @@ export const ofChange = personQuery({
   handler: async (ctx, args) => {
     const commit = await ctx.db.get(args.commit);
     if (!commit || commit.person !== ctx.person.id) {
-      throw new ConvexError("That change is not here.");
+      throw new ConvexError("That change is not here. `log` lists the model's commits.");
     }
     const model = await theirModel(ctx, ctx.person.id, commit.model);
     const made = commit.changes.flatMap(({ name, after }) =>
@@ -801,6 +1410,51 @@ export const latestFor = serverQuery({
     const model = await theirModel(ctx, args.person, args.model);
     const [checkup] = await newestOf(ctx, model._id, 1);
     return checkup ? await seen(ctx, checkup, model) : null;
+  },
+});
+
+/**
+ * The tests that stand on a model, for the doctor's tools (2026-11-30): each sentence whole,
+ * its input as a person reads it, whether it must refuse, the verdict it had when it was last
+ * judged, and the commit it came with where that is one of this model's own; and how many
+ * more stand than a check-up runs. Never what a model gave to a test.
+ */
+export const standingFor = serverQuery({
+  args: { person: v.string(), model: v.id("models") },
+  handler: async (ctx, args) => {
+    const model = await theirModel(ctx, args.person, args.model);
+    const { tests, notRun } = await standingTests(ctx, model._id);
+    const commits = await ctx.db
+      .query("commits")
+      .withIndex("by_model", (q) => q.eq("model", model._id))
+      .order("desc")
+      .take(500);
+    // A test is keyed by its training and its place: the commit that kept that training.
+    const byTraining = new Map(
+      commits.flatMap((each) => (each.training ? [[each.training as string, each._id]] : [])),
+    );
+    return {
+      tests: tests.map((test) => ({
+        sentence: test.sentence,
+        input: test.input,
+        mustRefuse: test.mustRefuse === true,
+        verdict: test.was ?? "passes",
+        commit: byTraining.get(test.key.split(":")[0] ?? "") ?? null,
+      })),
+      notRun,
+    };
+  },
+});
+
+/**
+ * The recipe a model's tests run by, for the doctor's tools: its own newest training's, or
+ * what it came with as a branch or by a merge. Nothing, where none is kept.
+ */
+export const recipeOfFor = serverQuery({
+  args: { person: v.string(), model: v.id("models") },
+  handler: async (ctx, args) => {
+    const found = await recipeOfModel(ctx, await theirModel(ctx, args.person, args.model));
+    return found?.recipe ? { text: found.recipe.text, sha256: found.recipe.sha256 } : null;
   },
 });
 

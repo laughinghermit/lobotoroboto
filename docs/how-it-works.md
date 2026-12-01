@@ -40,9 +40,9 @@ abliterating), or refuse more. Shrink it for one use, by silencing the layers th
 least, which are left out when the model is posted. Each one is planned, asked, answered by
 the person in their own words, made by a job, checked before and after, committed or thrown
 away, and can be reverted. A model made to refuse less is never committed by a check: only
-the person's own press in the window commits it, after they read what the check counted,
-and its history and its card on Hugging Face say plainly what it is. It is for language
-models only, for the time being.
+the person's own answer in the form their agent's app shows commits it, after they read in
+the window what it gave to its tests that must refuse, and its history and its card on
+Hugging Face say plainly what it is. It is for language models only, for the time being.
 
 One fact alone is not changed directly. LobotoRoboto changes what a model knows by
 fine-tuning it from a data set on the Hub, and the agent can help the person find or name a
@@ -87,16 +87,18 @@ before and after.
 
 ## The tools
 
-Nineteen, as plain functions in `packages/tools`: `models`, `search`, `examine`, `case`,
-`facts`, `diagnose`, `inspect`, `plan`, `operate`, `answer`, `revert`, `job`, `log`, `diff`,
+Seventeen, as plain functions in `packages/tools`: `models`, `search`, `examine`, `case`,
+`facts`, `plan`, `operate`, `answer`, `revert`, `job`, `log`, `diff`,
 `evaluate`, `train`, `push`, `remove`, `gpu`. By what they are for:
 
 - Where things stand: `models`, `job`, `case`, `log` (the log of a model's commits as one
   sheet to audit; with `tag` and `at` it names a commit).
-- Finding, cloning and asking a model: `search`, `examine` (with `branch` and `at` it
-  starts a branch; with `pull` it brings in what others merged on the model's repository),
-  `inspect`.
-- What it knows: `facts`, `diagnose`.
+- Finding, cloning and asking a model of any kind: `search`, `examine` (what it is made of
+  and the example recipe nearest to it; with `input` what it gives by its recipe's `show`;
+  with `dataset` a data set's columns; with `branch` and `at` it starts a branch; with
+  `pull` it brings in what others merged on the model's repository).
+- What it is held to: `facts` (the person's facts, the tests of every change), and `log`
+  with `as: "knowledge"` (what it learned from and forgot, and the tests that stand).
 - Changing it: `train` (teach, forget, specialize), `plan` (refuse less or more, shrink, or
   a merge with `from`), `operate`, `answer`, `revert`.
 - Checking it: `evaluate`, `diff`.

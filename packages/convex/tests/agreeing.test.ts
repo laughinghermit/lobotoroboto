@@ -57,15 +57,36 @@ describe("before a person has agreed", () => {
     expect(
       await asServerAlone(deployment).query(api.engines.cancelsFor, { person: "ada" }),
     ).toEqual([]);
-    await ada.mutation(api.requests.askDeleteAccount, {});
+    // Deleting the account is asked by their agent's tools, and answered through it, also
+    // before they agreed: a person can always delete it (2026-11-30).
+    const server = asServerAlone(deployment);
+    const request = await server.mutation(api.requests.askDeleteAccountFor, { person: "ada" });
     const waiting = await ada.query(api.requests.waiting, {});
     expect(waiting.map((each) => each.action)).toEqual(["delete_account"]);
-    const [asked] = waiting;
-    if (!asked) throw new Error("no question");
-    expect((await ada.query(api.requests.one, { request: asked.id })).action).toBe(
-      "delete_account",
+    const listed = await server.query(api.requests.waitingFor, { person: "ada" });
+    expect(listed.map((each) => [each.action, each.answeredIn])).toEqual([
+      ["delete_account", "form"],
+    ]);
+    expect((await ada.query(api.requests.one, { request })).action).toBe("delete_account");
+    // A typed yes is never taken for it; a typed no is.
+    const typed = await server.mutation(api.requests.answerFor, {
+      person: "ada",
+      request,
+      yes: true,
+      words: "I approve",
+    });
+    expect(typed.approved).toBe(false);
+    const no = await server.mutation(api.requests.answerFor, {
+      person: "ada",
+      request,
+      yes: false,
+      words: "No",
+    });
+    expect(no).toEqual({ approved: false, why: "The person said no. Nothing changed." });
+    // Nothing else is answered before agreeing.
+    await expect(server.query(api.requests.state, { person: "ada", request })).rejects.toThrow(
+      NOT_AGREED,
     );
-    await ada.mutation(api.requests.deny, { request: asked.id });
   });
 
   it("refuses agreeing to an old or unknown version, and to nothing that was not shown", async () => {

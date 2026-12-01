@@ -18,6 +18,7 @@ import { isWritten, type Writable } from "./canonical";
 import { mayChange } from "./methods";
 import { theirModel } from "./models";
 import { settle, withdrawWaiting } from "./requests";
+import { countsOfKept, keptTests, testedTextOfRuns } from "./tests";
 import { cleaned, isPlain, SHA256 } from "./words";
 import { asKept, factOfPlan, foundNothing, sameSet, verdictOf } from "./yes";
 
@@ -89,6 +90,8 @@ const TEST_KINDS = new Set(["follows", "keeps"]);
  * sixty at most. `was` is the answer before, for "keeps" only.
  */
 export function testedText(text: string): boolean {
+  // The tests in plain words of a change since 2026-11-30, with the agent's verdicts.
+  if (testedTextOfRuns(text)) return true;
   if (text === "" || text.length > MOST_TESTED_TEXT || !isWritten(text)) return false;
   const record = JSON.parse(text) as Writable;
   if (!plainThroughout(record)) return false;
@@ -119,6 +122,8 @@ export function testedText(text: string): boolean {
  */
 export function testCounts(tested: string | undefined): { asked: number; passed: number } | null {
   if (tested === undefined || !testedText(tested)) return null;
+  const plainWords = keptTests(tested);
+  if (plainWords !== null) return countsOfKept(plainWords);
   const { tests } = JSON.parse(tested) as { tests: { passed: boolean }[] };
   return { asked: tests.length, passed: tests.filter((each) => each.passed).length };
 }
@@ -202,7 +207,8 @@ export const stage = serverMutation({
     const training = table.training ? await ctx.db.get(table.training) : null;
     const method = table.method ? await ctx.db.get(table.method) : null;
     const named = plan?.tensors ?? training?.tensors;
-    if (!named && !method) throw new ConvexError("The plan is no longer there.");
+    if (!named && !method)
+      throw new ConvexError("The plan is no longer there. Plan the change again.");
     if (method) {
       // What was made is written down first, by this job, and the tensors are held to it.
       if (method.state !== "made" || method.run !== args.run || !method.made) {

@@ -93,13 +93,13 @@ def test_a_call_that_is_answered_counts_as_work_and_one_without_the_key_does_not
     }
     clock.now = 59
     # Somebody without the key: turned away, and the engine is no less idle for it.
-    assert client.post("/say", json={"model": model, "prompt": "Hello"}).status_code == 401
+    assert client.post("/show", json={"model": model}).status_code == 401
     clock.now = 60
     assert idleness.is_over()
     # A real call: while its lines go out the engine is at work, and afterwards the time
     # without work starts again from the call's end.
     with client.stream(
-        "POST", "/say", json={"model": model, "prompt": "Hello"}, headers={"x-engine-key": KEY}
+        "POST", "/show", json={"model": model}, headers={"x-engine-key": KEY}
     ) as response:
         lines = [json.loads(line) for line in response.iter_lines() if line]
     assert "done" in lines[-1]

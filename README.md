@@ -5,13 +5,14 @@
 **[lobotoroboto.com](https://lobotoroboto.com)** · [Design](docs/design.md) ·
 [How it works](docs/how-it-works.md) · [Apache-2.0](LICENSE)
 
-Auditable fine-tuning with LoRA for open language models, done by your own AI agent (Claude
-Code first). Your agent teaches a model from a data set on the Hugging Face Hub, and every
-change is tested against your own facts, committed under your yes, and can be reverted. It
-is a git for a model's weights, and speaks git's own words: clone, commit, staged, revert,
-log, diff, branch, tag, merge, push, pull. There is no commit without a check and your yes,
-and history only grows. Every commit has a hash chained to its parent, so the log can be
-checked.
+Change control for AI models. Your agent changes the model; LobotoRoboto proves the change is
+safe. Your own AI agent (Claude Code first) fine-tunes an open model with LoRA from a data set
+on the Hugging Face Hub, and every change is tested in plain words before and after, committed
+under your one yes, and can be reverted. It is a git for a model's weights, and speaks git's
+own words: clone, commit, staged, revert, log, diff, branch, tag, merge, push, pull. There is
+no commit without its tests and your yes, and history only grows. Every commit has a hash
+chained to its parent, so the log can be checked, and a change report your agent shares lets
+a client or an auditor read one change's proof at a link only you hand out.
 
 | | |
 |---|---|
@@ -39,8 +40,21 @@ whole record for audit, and `revert` takes any commit back.
 
 ## Which models
 
-If LoRA can fine-tune an open language model in safetensors, LobotoRoboto supports it,
-whether or not it was measured on a real copy first:
+Any model LoRA can fine-tune, small to big: language, image, video, speech and embeddings,
+robotics and world models, and anything else the Hugging Face libraries load from
+safetensors. Every training runs by a recipe, a small Python module that opens the model,
+feeds it its data and scores it; your agent copies one of the examples that ship with the
+`train` skill (language, image, speech, text embedding, a robot's policy) or writes its own,
+and it runs in your own GPU job. LobotoRoboto keeps the rest: LoRA, the check before and
+after on rows held back, your yes, the commit with the recipe's hash, and the way back byte
+for byte. On a GPU a language model computes in the half precision it is stored in, so
+the smallest machine that holds about 2.5 bytes a parameter is chosen (an 8B model: one
+L4); a recipe that opens its model with accelerate's `device_map` is spread over all of a
+machine's GPUs, while the language and image examples open on one.
+
+Measured kinds: language models on real copies (below), image models on real copies
+([docs/measured.md](docs/measured.md)); speech, text embedding and a robot's policy at tiny
+scale in the engine's tests. For language models, the language example opens:
 
 | Kind | Examples that open |
 |---|---|
@@ -141,7 +155,7 @@ A model's files never touch Vercel or Convex: they stay in your Hugging Face acc
 | `apps/web` | The window, the door for an agent (`/api/mcp`), the agent's sign-in, and the jobs (`workflows/`) |
 | `packages/convex` | Every record and every rule, as Convex functions |
 | `packages/tools` | The nineteen tools of the door, as plain functions |
-| `engine` | Opens a model, looks inside, changes it and checks it |
+| `engine` | Opens a model, runs its recipe, changes it by LoRA and checks it |
 | `skills` | The five skills, as Agent Skills folders: the door serves them, and they can be copied by hand |
 | `scripts` | `setup-local`, `ask-hf-app` and `cloud-values` |
 | `docs` | The design, and one page a subject |

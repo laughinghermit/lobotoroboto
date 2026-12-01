@@ -12,9 +12,12 @@ const faces = [GeistMono];
 // A tab's name is said by the window itself, because it changes with what waits for the
 // person (components/window.tsx). So none is given here: two would stand in each other's
 // way.
+// Where the site stands, so that a shared link's picture (app/opengraph-image.png) is named
+// by its whole address.
 export const metadata: Metadata = {
+  metadataBase: new URL(process.env.NEXT_PUBLIC_SITE_URL ?? "https://lobotoroboto.com"),
   description:
-    "Auditable fine-tuning of open language models with LoRA, done by your own AI agent.",
+    "Change control for AI models: your agent changes the model, LobotoRoboto proves the change is safe.",
 };
 
 export default function RootLayout({ children }: { children: ReactNode }) {

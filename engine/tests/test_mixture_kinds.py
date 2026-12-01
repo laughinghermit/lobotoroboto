@@ -17,16 +17,23 @@ from typing import Any, cast
 
 import pytest
 import torch
-from conftest import REVISION, Tiny, records_of, tokenizer_in
+from conftest import (
+    FORGOTTEN_TEXTS,
+    KEPT_TEXTS,
+    REVISION,
+    Tiny,
+    by_recipe,
+    records_of,
+    tokenizer_in,
+)
 from transformers import AutoModelForCausalLM
 from transformers.models.auto.configuration_auto import CONFIG_MAPPING
 
 from lobotoroboto_engine import posting
-from lobotoroboto_engine.language import inside, opening, refusing, shrinking, training
+from lobotoroboto_engine.language import inside, opening, training
 from lobotoroboto_engine.language.data import Column
 from lobotoroboto_engine.language.opening import Opened, open_model
 from lobotoroboto_engine.language.tensors import Overlay
-from lobotoroboto_engine.refusal import Refused
 from lobotoroboto_engine.store import LocalStore
 from lobotoroboto_engine.work import Telling
 
@@ -217,90 +224,6 @@ def _opened(tiny: Tiny) -> Opened:
     return open_model(tiny.store, tiny.repo, tiny.revision, tiny.files)
 
 
-@pytest.mark.parametrize("kind", list(WORKING))
-def test_a_current_kind_passes_every_check_and_is_changed(
-    kind: str, built: dict[str, Path], tmp_path: Path
-) -> None:
-    tiny = _tiny(kind, built, tmp_path)
-    opened = _opened(tiny)
-    found = inside.parts(opened)
-    mixed = [index for index, layer in enumerate(found.layers) if layer.mixture is not None]
-    assert mixed
-    checked = inside.checked(opened)
-    assert (
-        checked.chained,
-        checked.silences,
-        checked.projects,
-        checked.embeds,
-        checked.apart,
-        checked.routes,
-    ) == (True,) * 6
-    ids, _first, _last = inside.locate(opened, "The capital of France is", "France")
-    batch = torch.tensor([ids])
-
-    # Refusing less: nothing is left along the direction in any layer's stream.
-    direction: torch.Tensor = torch.randn(found.width, generator=torch.Generator().manual_seed(7))
-    direction = direction / float(cast(torch.Tensor, torch.linalg.vector_norm(direction)))
-    own = inside.tensors_of(opened)
-    kept = {name: each.detach().clone() for name, each in own.items()}
-    try:
-        with torch.no_grad():
-            for name, numbers in refusing.rewritten_tensors(opened, direction, "less", None):
-                own[name].copy_(numbers)
-        streams, _logits = inside.streams(opened, torch.tensor([[1, 5, 9, 30, 2, 7]]))
-    finally:
-        with torch.no_grad():
-            for name, earlier in kept.items():
-                own[name].copy_(earlier)
-    for stream in streams:
-        assert float((stream @ direction).abs().max()) < 1e-3 * float(stream.abs().max())
-
-    # A shrink, posted without its silent layer, answers as the working model does.
-    texts = ["The capital of France is Paris. The capital of Germany is Berlin. " * 6] * 12
-    made = shrinking.make(
-        opened, tiny.store, Column("text", tuple(texts)), count=1, telling=quiet()
-    )
-    overlays = [Overlay(each.name, each.after) for each in made.tensors]
-    into = tiny.store.root / "posted"
-    posting.build(
-        tiny.store,
-        repo=tiny.repo,
-        revision=tiny.revision,
-        files=tiny.files,
-        overlays=overlays,
-        into=into,
-        telling=quiet(),
-    )
-    assert json.loads((into / "config.json").read_text())["num_hidden_layers"] == 3
-    working = open_model(tiny.store, tiny.repo, tiny.revision, tiny.files, overlays=overlays)
-    with torch.no_grad():
-        expected = inside.logits_of(working, batch)
-    loaded: Any = AutoModelForCausalLM.from_pretrained(
-        into, use_safetensors=True, local_files_only=True, dtype=torch.float32
-    )
-    with torch.no_grad():
-        posted = loaded.eval()(input_ids=batch, use_cache=False).logits.float()
-    assert torch.allclose(posted, expected, atol=1e-3)
-
-
-@pytest.mark.parametrize("kind", list(REFUSED))
-def test_a_kind_that_cannot_be_read_is_refused_its_direct_changes_in_a_sentence(
-    kind: str, built: dict[str, Path], tmp_path: Path
-) -> None:
-    opened = _opened(_tiny(kind, built, tmp_path))
-    for change in (
-        lambda: inside.parts(opened),
-        lambda: refusing.writers_of(opened, "less"),
-        lambda: shrinking.refuse(opened, 1),
-    ):
-        with pytest.raises(Refused) as refused:
-            change()
-        assert REFUSED[kind] in refused.value.reason
-        assert "fine-tune" in refused.value.reason
-        if "transformer" in REFUSED[kind]:
-            assert f"This model ({kind})" in refused.value.reason
-
-
 @pytest.mark.parametrize("kind", [*REFUSED, *REFUSED_BY_A_CHECK])
 def test_a_kind_that_cannot_be_changed_directly_is_fine_tuned_merged_and_posted(
     kind: str, built: dict[str, Path], tmp_path: Path
@@ -311,19 +234,9 @@ def test_a_kind_that_cannot_be_changed_directly_is_fine_tuned_merged_and_posted(
     assert training.places_of(opened)
     texts = ["The capital of France is Paris. The capital of Germany is Berlin. " * 6] * 12
     column = Column("text", tuple(texts))
-    stepped = training.steps(
-        opened,
-        tiny.store,
-        column,
-        rank=4,
-        learning_rate=1e-2,
-        start=training.Start(0, None, None),
-        count=3,
-        telling=quiet(),
-    )
-    finished = training.finish(
-        opened, tiny.store, column, rank=4, adapter=stepped.adapter, merge=True, telling=quiet()
-    )
+    run = by_recipe(tiny, list(column.texts), rank=4)
+    stepped = run.steps(rank=4, learning_rate=1e-2, count=3)
+    finished = run.finish(stepped.adapter, rank=4, merge=True)
     held = finished.held_back
     assert held["with"] is not None
     assert held["without"] is not None
@@ -360,34 +273,11 @@ def test_a_kind_that_cannot_be_changed_directly_is_fine_tuned_merged_and_posted(
 def test_a_kind_that_cannot_be_changed_directly_forgets_and_is_merged(
     kind: str, built: dict[str, Path], tmp_path: Path
 ) -> None:
-    from test_forgetting import FORGET, ORDINARY  # noqa: PLC0415
-
     tiny = _tiny(kind, built, tmp_path)
     opened = _opened(tiny)
-    column = Column("text", tuple(FORGET))
-    stepped = training.forget_steps(
-        opened,
-        tiny.store,
-        column,
-        ORDINARY,
-        rank=4,
-        learning_rate=1e-2,
-        start=training.Start(0, None, None),
-        count=3,
-        ceiling=None,
-        hold=None,
-        telling=quiet(),
-    )
-    done = training.forget_finish(
-        opened,
-        tiny.store,
-        column,
-        ORDINARY,
-        rank=4,
-        adapter=stepped.adapter,
-        merge=True,
-        telling=quiet(),
-    )
+    column = Column("text", tuple(FORGOTTEN_TEXTS))
+    run = by_recipe(tiny, list(column.texts), rank=4)
+    done = run.forget(KEPT_TEXTS, rank=4, learning_rate=1e-2, count=3)
     assert done.held_back["with"] > done.held_back["without"]
     assert done.staged
     assert {each.name for each in done.staged} <= {
@@ -432,43 +322,15 @@ def test_where_no_structure_is_found_the_adapter_sits_where_peft_puts_all_linear
 
     texts = ["The capital of France is Paris. The capital of Germany is Berlin. " * 6] * 12
     column = Column("text", tuple(texts))
-    stepped = training.steps(
-        opened,
-        tiny.store,
-        column,
-        rank=2,
-        learning_rate=5e-2,
-        start=training.Start(0, None, None),
-        count=3,
-        telling=quiet(),
-    )
-    done = training.finish(
-        opened, tiny.store, column, rank=2, adapter=stepped.adapter, merge=False, telling=quiet()
-    )
+    run = by_recipe(tiny, list(column.texts), rank=2)
+    stepped = run.steps(rank=2, learning_rate=5e-2, count=3)
+    done = run.finish(stepped.adapter, rank=2, merge=False)
     kept = tiny.store.peft(stepped.adapter)
     again = _opened(tiny)
     read: Any = PeftModel.from_pretrained(again.model, str(kept))
     read.eval()
-    _train, held = training.split(training.rows_of(opened, column.texts))
-    read_back = training.held_back_loss(replace(again, model=read), held, quiet())
+    read_back = run.measure(replace(again, model=read))
     assert read_back == pytest.approx(done.held_back["with"], rel=1e-5)
-
-
-@pytest.mark.parametrize("kind", list(REFUSED_BY_A_CHECK))
-def test_a_kind_whose_check_fails_is_refused_every_change_in_the_checks_sentence(
-    kind: str, built: dict[str, Path], tmp_path: Path
-) -> None:
-    opened = _opened(_tiny(kind, built, tmp_path))
-    for each in (
-        lambda: refusing.writers_of(opened, "less"),
-        lambda: shrinking.refuse(opened, 1),
-        lambda: inside.needs(opened, "chained", "silences", "apart", "routes"),
-    ):
-        with pytest.raises(Refused, match="LobotoRoboto cannot do this to this model"):
-            each()
-    with pytest.raises(Refused) as refused:
-        shrinking.refuse(opened, 1)
-    assert REFUSED_BY_A_CHECK[kind] in refused.value.reason
 
 
 def test_a_configuration_without_a_silent_layer_says_each_layer_as_it_is_now(

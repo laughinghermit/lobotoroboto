@@ -26,11 +26,7 @@ import pyarrow.parquet
 import torch
 from PIL import Image
 
-from lobotoroboto_engine.language import benchmarks
-from lobotoroboto_engine.language.benchmarks import DataFile
-from lobotoroboto_engine.language.data import LARGEST, SAMPLE, SAMPLE_CHARACTERS
 from lobotoroboto_engine.refusal import Refused
-from lobotoroboto_engine.store import LocalStore, inside
 
 # The most pictures read from one file.
 MOST_PICTURES = 2_000
@@ -156,25 +152,6 @@ def read_pictures(path: Path, file: str, caption: str | None, image: str | None)
             f"The columns {picture} and {words} of {file} hold no picture with a caption."
         )
     return Pictures(picture, words, tuple(images), tuple(captions))
-
-
-def pictures_of(
-    store: LocalStore, data: DataFile, caption: str, image: str | None = None
-) -> Pictures:
-    """The pictures and captions of a data file, fetched once into the store at its
-    revision."""
-    if not data.file.endswith(".parquet"):
-        raise Refused(ONLY_PARQUET)
-    inside(store.root / "datasets" / data.repo / data.revision, data.file)
-    path = benchmarks.data_file(store, data)
-    if path.stat().st_size > LARGEST:
-        raise Refused(f"{data.file} is larger than the 100 MB this version reads.")
-    return read_pictures(path, data.file, caption, image)
-
-
-def sample(pictures: Pictures) -> tuple[str, ...]:
-    """The first captions, cut short: text from outside, to be quoted."""
-    return tuple(text[:SAMPLE_CHARACTERS] for text in pictures.captions[:SAMPLE])
 
 
 def decoded(held: bytes, side: int) -> torch.Tensor:

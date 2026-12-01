@@ -30,7 +30,7 @@ import io
 import math
 import re
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 from typing import Any, cast
 
 import torch
@@ -40,21 +40,13 @@ from diffusers.schedulers.scheduling_flow_match_euler_discrete import (
     FlowMatchEulerDiscreteScheduler,
 )
 
-from lobotoroboto_engine.answers import only_where_said
 from lobotoroboto_engine.image import data as pictures_data
 from lobotoroboto_engine.image import pipeline as pipelines
 from lobotoroboto_engine.image.data import Pictures
 from lobotoroboto_engine.image.opening import ImageOpened
-from lobotoroboto_engine.language import data
-from lobotoroboto_engine.language.checkup import staged_over
-from lobotoroboto_engine.language.opening import kept
-from lobotoroboto_engine.language.tensors import Changed, Overlay
 from lobotoroboto_engine.language.training import (
     FEWEST_ROWS,
-    MOST_TENSORS,
     Adam,
-    Finished,
-    LookedData,
     NotANumber,
     Place,
     Start,
@@ -62,12 +54,9 @@ from lobotoroboto_engine.language.training import (
     adapted,
     adapter_of,
     keep_adapter,
-    keep_for_peft,
     keep_optimizer,
-    merged,
     new_adapter,
     optimizer_of,
-    parameters_of,
 )
 from lobotoroboto_engine.refusal import Refused
 from lobotoroboto_engine.store import LocalStore
@@ -83,8 +72,6 @@ LARGEST_SIDE = 512
 # The side of the pictures made before and after, in pixels, and in how many steps.
 PICTURE_SIDE = 256
 PICTURE_STEPS = 20
-# How many held-back captions a finished training makes a picture of, before and after.
-PICTURES = 3
 # The JPEG quality the pictures are kept at: small files.
 JPEG_QUALITY = 80
 # The seeds every random number is drawn from: a step's from `STEP_SEED` and its number, a
@@ -94,60 +81,6 @@ HELD_SEED = 1_000_000
 PICTURE_SEED = 0
 # At how many fixed steps of the noise schedule each held-back picture is measured.
 HELD_STEPS = 4
-
-# What is said of an image model whose training is not built.
-TRAINS_ONLY = pipelines.TRAINS_ONLY
-DIRECT_FOR_LANGUAGE = (
-    "This is an image model. Only fine-tuning with LoRA, from pictures and their "
-    "captions, is done to it. Forgetting is not: diffusers and PEFT give no standard way "
-    "to teach an image model in reverse. Putting one answer right, refusing less or more "
-    "and shrinking are for language models."
-)
-# Said with a check-up of an image model: its checks of words do not apply.
-WORDS_DO_NOT_APPLY = (
-    "This is an image model: the checks of words (neutral text, facts, benchmarks, the "
-    "safety sample) do not apply to it and were not run. What it learned is measured on the "
-    "pictures held back from its training."
-)
-
-
-@dataclass(frozen=True)
-class ImageLookedData(LookedData):
-    """What a training of an image model would read: as for text, and the column of its
-    pictures. `column` is the column of captions."""
-
-    image: str = ""
-
-
-@dataclass(frozen=True)
-class ImageLooked:
-    """What a training would read and change, and why it cannot be done, when it cannot."""
-
-    data: ImageLookedData
-    tensors: tuple[str, ...]
-    parameters: int
-    why_not: str | None
-
-
-@dataclass(frozen=True)
-class Pictured:
-    """A picture the model made of one held-back caption, before the training and after,
-    each a small JPEG in base64, made from the same seed, or empty where the model's own
-    safety checker withheld it. The caption is the data set's: text from outside. The
-    pictures are the model's answers."""
-
-    caption: str
-    before: str
-    after: str
-
-
-@dataclass(frozen=True)
-class ImageFinished(Finished):
-    """What a training of an image model came to: as for text, with the pictures it made of
-    a few held-back captions in the place of how it went on from text."""
-
-    pictures: tuple[Pictured, ...] = ()
-    kind: str | None = only_where_said()
 
 
 # ---------------------------------------------------------------------------------------
@@ -193,16 +126,6 @@ def places_of(opened: ImageOpened) -> list[Place]:
     return found
 
 
-def too_many(places: Sequence[Place]) -> str | None:
-    """Why a merge here cannot be checked, or nothing."""
-    if len(places) <= MOST_TENSORS:
-        return None
-    return (
-        f"A merge would change {len(places)} tensors, more than the {MOST_TENSORS} a "
-        "check-up takes: this model has too many layers for this version to merge."
-    )
-
-
 def too_few(pictures: Pictures) -> str | None:
     """Why the pictures are too few to train on, or nothing."""
     if len(pictures.images) >= FEWEST_ROWS:
@@ -231,68 +154,6 @@ def side_of(opened: ImageOpened) -> int:
 
 # ---------------------------------------------------------------------------------------
 # Looking before anyone is asked
-
-
-def look(
-    opened: ImageOpened,
-    store: LocalStore,
-    listing: data.Listing,
-    *,
-    file: str | None,
-    column: str | None,
-    image: str | None,
-    rank: int,
-    telling: Telling,
-) -> ImageLooked:
-    """Looks at what a training would read and change. Fetches the data file into the
-    store, once, and changes nothing."""
-    places = places_of(opened)
-    found = ImageLookedData(
-        repo=listing.repo,
-        revision=listing.revision or "",
-        license=listing.license,
-        gated=listing.gated,
-        file="",
-        size=0,
-        column="",
-        rows=0,
-        sample=(),
-    )
-
-    def looked(why_not: str | None) -> ImageLooked:
-        return ImageLooked(
-            data=found,
-            tensors=tuple(place.tensor for place in places),
-            parameters=parameters_of(places, rank),
-            why_not=why_not,
-        )
-
-    try:
-        refuse_untrainable(opened)
-    except Refused as refusal:
-        return looked(refusal.reason)
-    if listing.why_not is not None or listing.revision is None:
-        return looked(listing.why_not)
-    chosen, why_not = data.choose_file(listing, file)
-    if chosen is not None:
-        found = replace(found, file=chosen.path, size=chosen.size)
-    if chosen is None or why_not is not None:
-        return looked(why_not)
-    telling.go_on()
-    telling.say(f"Fetching {chosen.path}")
-    try:
-        path = data.fetched(store, listing.repo, listing.revision, chosen)
-        read = pictures_data.read_pictures(path, chosen.path, column, image)
-    except Refused as refusal:
-        return looked(refusal.reason)
-    found = replace(
-        found,
-        column=read.caption,
-        image=read.image,
-        rows=len(read.images),
-        sample=pictures_data.sample(read),
-    )
-    return looked(too_few(read) or too_many(places))
 
 
 # ---------------------------------------------------------------------------------------
@@ -793,21 +654,6 @@ def steps(
 # Finishing
 
 
-def captions_of(pictures: Pictures, held_back: Sequence[int]) -> list[str]:
-    """A few held-back captions, spread over them, each once: never trained on."""
-    spread = max(len(held_back) // PICTURES, 1)
-    order = [*held_back[::spread]]
-    order += [index for index in held_back if index not in order]
-    captions: list[str] = []
-    for index in order:
-        caption = pictures.captions[index].strip()
-        if caption and caption not in captions:
-            captions.append(caption)
-        if len(captions) == PICTURES:
-            break
-    return captions
-
-
 def drawn(opened: ImageOpened, captions: Sequence[str]) -> list[str]:
     """The pictures the model, as it is open now, makes of each caption: from the same seed
     every time, small, as JPEGs in base64. One the model's own safety checker blacked out
@@ -839,105 +685,3 @@ def drawn(opened: ImageOpened, captions: Sequence[str]) -> list[str]:
         picture.convert("RGB").save(written, format="JPEG", quality=JPEG_QUALITY)
         made.append(base64.b64encode(written.getvalue()).decode("ascii"))
     return made
-
-
-def findings_of(without: float, with_adapter: float, merged_loss: float | None) -> list[str]:
-    """The engine's own sentences about a training of an image model: none when all is as
-    it should be."""
-    found: list[str] = []
-    gained = without - with_adapter
-    if gained <= 0:
-        found.append(
-            "The loss on the held-back pictures is not lower with the adapter than without "
-            f"it: {with_adapter:.4f} with it and {without:.4f} without. It did not learn what "
-            "the pictures are like."
-        )
-    elif merged_loss is not None and merged_loss - with_adapter > gained / 2:
-        found.append(
-            "Merging lost more than half of what the adapter gained: the loss on the "
-            f"held-back pictures is {without:.4f} without the adapter, {with_adapter:.4f} "
-            f"with it and {merged_loss:.4f} merged. The model's stored number format is "
-            "coarse, and rounding to it took much of the change away."
-        )
-    return found
-
-
-def finish(
-    opened: ImageOpened,
-    store: LocalStore,
-    pictures: Pictures,
-    *,
-    rank: int,
-    adapter: str,
-    merge: bool,
-    telling: Telling,
-) -> ImageFinished:
-    """Measures a trained adapter on the pictures held back, and makes a few pictures before
-    and after. Merged, its tensors are kept in the store to be staged; not merged, it is
-    kept in PEFT's own layout beside the model. The open model ends as it began."""
-    refuse_untrainable(opened)
-    places = places_of(opened)
-    denoiser = opened.denoiser
-    train, held_back = split(pictures)
-    numbers = {
-        key: value.to(denoiser.device)
-        for key, value in adapter_of(store, adapter, places, rank).items()
-    }
-    captions = captions_of(pictures, held_back)
-    telling.say("Measuring the held-back pictures without the adapter")
-    without = held_back_loss(opened, pictures, held_back, telling)
-    telling.say("Making pictures of held-back captions before the training")
-    before = drawn(opened, captions)
-    telling.say("Measuring the held-back pictures with the adapter")
-    with adapted(denoiser, places, numbers, rank, alpha=rank):
-        with_adapter = held_back_loss(opened, pictures, held_back, telling)
-        after = drawn(opened, captions)
-
-    staged: list[Changed] = []
-    change: float | None = None
-    merged_loss: float | None = None
-    if merge:
-        telling.go_on()
-        reason = too_many(places)
-        if reason is not None:
-            raise Refused(reason)
-        telling.say("Merging the adapter into the model's own number format")
-        moved, base = 0.0, 0.0
-        for name, now, was in merged(denoiser, places, numbers, rank, alpha=rank):
-            staged.extend(kept(store, denoiser, name, now))
-            moved += float(((now.double() - was.double()) ** 2).sum())
-            base += float((was.double() ** 2).sum())
-        change = math.sqrt(moved / base) if base else 0.0
-        telling.say("Measuring the held-back pictures on the merged model")
-        with staged_over(denoiser, store, [Overlay(each.name, each.after) for each in staged]):
-            merged_loss = held_back_loss(opened, pictures, held_back, telling)
-            telling.say("Making the pictures again with the merged model")
-            # What would be kept is the merged model: it is the one that draws after.
-            after = drawn(opened, captions)
-    else:
-        telling.say("Keeping the adapter in PEFT's layout")
-        keep_for_peft(
-            store,
-            adapter,
-            rank=rank,
-            base=denoiser.repo,
-            revision=denoiser.revision,
-            targets=list(TARGETS),
-            alpha=rank,
-            task=None,
-        )
-
-    return ImageFinished(
-        held_back={"without": without, "with": with_adapter, "merged": merged_loss},
-        rows={"trained": len(train), "held_back": len(held_back)},
-        answers=(),
-        staged=tuple(staged),
-        relative_change=change,
-        findings=tuple(findings_of(without, with_adapter, merged_loss)),
-        ran=denoiser.ran,
-        pictures=tuple(
-            Pictured(caption, was, now)
-            for caption, was, now in zip(captions, before, after, strict=True)
-        ),
-        kind="image",
-    )

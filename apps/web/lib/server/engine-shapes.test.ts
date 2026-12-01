@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { checkedFast, look, pullRequested, shrunk, traced } from "@lobotoroboto/tools";
+import { look, modelFacts, pullRequested } from "@lobotoroboto/tools";
 import { describe, expect, it } from "vitest";
 
 // What the engine sends is held against what the strict shapes take: a field the engine
@@ -30,32 +30,23 @@ function fieldsOf(source: string, name: string): string[] {
 const keysOf = (shape: { shape: object }) => Object.keys(shape.shape);
 
 describe("the shapes take every field the engine sends", () => {
-  it("of a look, a trace, a shrink and the fast check-up", () => {
+  it("of a look, and of a model's raw facts", () => {
     for (const [source, name, shape] of [
       [python("hub.py"), "Look", look],
-      [python("language", "trace.py"), "Traced", traced],
-      [python("language", "shrinking.py"), "Shrunk", shrunk],
-      [python("language", "checkup.py"), "FastCheckup", checkedFast],
+      [python("hub.py"), "Facts", modelFacts],
     ] as const) {
       const fields = fieldsOf(source, name);
       expect(fields.length, name).toBeGreaterThan(3);
       expect(keysOf(shape), name).toEqual(expect.arrayContaining(fields));
     }
+    // The raw facts are the same on both sides, and nothing more (the app's own look makes them too).
+    expect(keysOf(modelFacts).sort()).toEqual(fieldsOf(python("hub.py"), "Facts").sort());
   });
 
   it("with the optional ones left out for the models they do not concern", () => {
-    expect(fieldsOf(python("hub.py"), "Look")).toContain("language_model_only");
-    expect(fieldsOf(python("language", "checkup.py"), "FastCheckup")).toContain("text_only");
-    expect(traced.safeParse({}).success).toBe(false);
-  });
-
-  it("with how a hybrid's layer mixes its tokens in the engine's own two phrases", () => {
-    const words = /^MIXING = \{[^}]*\}/m.exec(python("language", "parts.py"))?.[0] ?? "";
-    const said = [...words.matchAll(/"([^"]+)"/g)].map((match) => match[1]);
-    expect(said).toEqual(["full attention", "linear attention"]);
-    expect(fieldsOf(python("language", "trace.py"), "Traced")).toContain("mixing");
-    expect(traced.shape.mixing.safeParse(said).success).toBe(true);
-    expect(traced.shape.mixing.safeParse(["hybrid"]).success).toBe(false);
+    expect(fieldsOf(python("hub.py"), "Look")).toEqual(
+      expect.arrayContaining(["language_model_only", "facts"]),
+    );
   });
 
   it("of an opened pull request: the same fields on both sides, its head and whether it is a draft", () => {

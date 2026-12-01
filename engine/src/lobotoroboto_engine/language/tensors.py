@@ -68,14 +68,6 @@ def format_named(name: str) -> torch.dtype:
     return found
 
 
-def size_of(name: str) -> int:
-    """How many bytes one number takes in the format safetensors calls by this name."""
-    found = _FORMATS.get(name) or _QUANTIZED.get(name)
-    if found is None:
-        raise Refused(f"Weights stored as {name} are not opened yet.")
-    return torch.empty((), dtype=found).element_size()
-
-
 def name_of_format(dtype: torch.dtype) -> str:
     found = _NAMES.get(dtype)
     if found is None:

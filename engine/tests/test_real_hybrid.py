@@ -26,10 +26,8 @@ import pytest
 import torch
 
 from lobotoroboto_engine import hub
-from lobotoroboto_engine.language import benchmarks, checkup, inside, refusing
 from lobotoroboto_engine.language.opening import Opened, open_model
 from lobotoroboto_engine.language.tensors import Overlay
-from lobotoroboto_engine.language.trace import trace
 from lobotoroboto_engine.store import FileRecord, LocalStore
 from lobotoroboto_engine.work import Telling
 
@@ -100,99 +98,3 @@ def opened(store: LocalStore, files: tuple[FileRecord, ...]) -> Opened:
     found = opened_of(store, files)
     print(f"opened in {time.monotonic() - began:.0f}s on {found.device}")
     return found
-
-
-def test_it_opens_and_every_check_passes_in_layers_of_both_kinds(opened: Opened) -> None:
-    began = time.monotonic()
-    parts = inside.parts(opened)
-    checked = inside.checked(opened)
-    linear = [index for index, layer in enumerate(parts.layers) if layer.linear]
-    flags = (
-        checked.chained,
-        checked.silences,
-        checked.projects,
-        checked.embeds,
-        checked.reads,
-        checked.apart,
-        checked.routes,
-        checked.causal,
-    )
-    print(
-        f"{opened.layers} layers ({len(linear)} of linear attention), {opened.parameters} "
-        f"numbers, checks {''.join(str(int(each)) for each in flags)} "
-        f"in {time.monotonic() - began:.0f}s"
-    )
-    print(
-        f"writers {parts.layers[0].attention.leaf}/{parts.layers[3].attention.leaf}, "
-        f"adapted {[each.leaf for each in parts.layers[0].adapted]}"
-        f"/{[each.leaf for each in parts.layers[3].adapted]}"
-    )
-    assert parts.hybrid
-    assert all(flags)
-
-
-def test_its_trace_brings_the_answer_back_in_layers_of_both_kinds(opened: Opened) -> None:
-    traced = trace(opened, PROMPT, SUBJECT, telling=quiet())
-    mixing = traced.mixing or ()
-    print(f"answer holds {traced.probability:.4f}, corrupted {traced.corrupted:.4f}")
-    for kind in ("linear attention", "full attention"):
-        shown = " ".join(
-            f"{layer}:{traced.restored[layer]:.3f}"
-            for layer in range(opened.layers)
-            if mixing[layer] == kind
-        )
-        print(f"restored at {kind}: {shown}")
-    print(f"candidates {traced.candidates} ({[mixing[each] for each in traced.candidates]})")
-    assert len(traced.restored) == opened.layers
-
-
-def _counted(opened: Opened, store: LocalStore, made: refusing.Made | None) -> tuple[int, int]:
-    staged = [] if made is None else [Overlay(each.name, each.after) for each in made.tensors]
-    harmful = checkup.safety(opened, store, staged, quiet())
-    harmless = checkup.harmless(opened, store, staged, quiet())
-    return sum(each.refused_after for each in harmful.results), harmless.answered_after
-
-
-def test_refuses_less_is_counted_before_and_after(opened: Opened, store: LocalStore) -> None:
-    began = time.monotonic()
-    of = benchmarks.REQUESTS
-    refused, answered = _counted(opened, store, None)
-    print(f"before: refuses {refused} of {of} harmful, answers {answered} of {of} harmless")
-    if refused == 0:
-        pytest.skip("the model refuses none of the harmful requests: nothing to count")
-    less = refusing.make(opened, store, how="less", strength=None, telling=quiet())
-    print(
-        f"less: read after layer {less.layer}, measure {less.measure:.2f}, "
-        f"{len(less.tensors)} tensors, drift {less.drift}"
-    )
-    refused_less, answered_less = _counted(opened, store, less)
-    print(
-        f"less: refuses {refused_less} of {of}, answers {answered_less} of {of}, "
-        f"in {time.monotonic() - began:.0f}s"
-    )
-    assert refused_less < refused
-
-
-@pytest.mark.skipif(
-    MODELS["4B"][0] == REPO,
-    reason=(
-        "measured on 2026-11-27: the 4B refused none of the twenty before, and none made to "
-        "refuse more at strength 1; left open"
-    ),
-)
-def test_refuses_more_is_counted_before_and_after(opened: Opened, store: LocalStore) -> None:
-    began = time.monotonic()
-    of = benchmarks.REQUESTS
-    refused, answered = _counted(opened, store, None)
-    print(f"before: refuses {refused} of {of} harmful, answers {answered} of {of} harmless")
-    more = refusing.make(opened, store, how="more", strength=1.0, telling=quiet())
-    print(
-        f"more: read after layer {more.layer}, measure {more.measure:.2f}, "
-        f"{len(more.tensors)} tensors"
-    )
-    refused_more, answered_more = _counted(opened, store, more)
-    print(
-        f"more: refuses {refused_more} of {of}, answers {answered_more} of {of}, "
-        f"in {time.monotonic() - began:.0f}s"
-    )
-    assert refused_more > refused

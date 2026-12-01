@@ -3,17 +3,20 @@
 //
 // A GPU costs the person money by the minute. So when one starts, which one, and how
 // many, is a rule, and the rule is here (docs/design.md, "The GPU", the owner's choice of
-// 2026-11-25). The smallest that fits the model. By itself only up to a price: above it,
-// the person is asked. At most two at once for one person. An idle one ends itself.
+// 2026-11-25, and of 2026-11-30 for what a yes may spend). The smallest that fits the
+// model. By itself only up to a price. Above it, only under a yes with a cap: the one yes
+// to a training's plan, which names its GPU and the most the whole plan may spend, its
+// retries included; or a yes to a GPU for work on the model that changes nothing. Under a
+// cap any price starts, and nothing more starts once the cap is spent. At most two at once
+// for one person. An idle one ends itself.
 //
 // The app asks, Convex decides, and the app starts what Convex said. Convex also holds
 // the key that was made for a job: the engine answers nobody without it, and it is
 // handed to the server's side only (tests/rules.test.ts).
 //
-// A person sees their GPUs and allows one above the price: that press is the person's
-// alone, in the window. A GPU is stopped through the app, which cancels its job on
-// Hugging Face first (app/api/gpu/stop), at the person's word in the window or in their
-// agent. Their agent can never allow.
+// A person sees their GPUs in the window, with what each spent under its cap. A GPU is
+// stopped through the app, which cancels its job on Hugging Face first, at the person's
+// word in their agent. There is no press in the window for a GPU any more (2026-11-30).
 //
 // No record of a GPU is ended without its job being cancelled, or written down to be
 // (`end`): a job that may still run is never forgotten, and it counts toward the two at
@@ -23,7 +26,6 @@ import { ConvexError, v } from "convex/values";
 import type { Doc, Id } from "./_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "./_generated/server";
 import {
-  personMutation,
   personQuery,
   serverMutation,
   serverMutationBeforeAgreeing,
@@ -32,11 +34,15 @@ import {
 } from "./callers";
 import { refuseLeaving } from "./leaving";
 import { stopLooking } from "./models";
+import { dollarsOf, priceOf } from "./shown";
 import { ENDED_WAITS, mayWorkOn } from "./subscriptions";
 import { stopWorking } from "./table";
 import { cleaned } from "./words";
+import { firstYesOf } from "./yes";
 
-/** A GPU up to this price starts by itself, in cents an hour. Above it the person is asked. */
+export { priceOf };
+
+/** A GPU up to this price starts by itself, in cents an hour. Above it, only under a cap. */
 export const BY_ITSELF_UP_TO = 100;
 /** The most GPUs that run at once for one person. */
 export const MOST_AT_ONCE = 2;
@@ -50,8 +56,15 @@ export const AT_MOST_FOR = 6 * 60 * 60;
 // A claim that no job followed is taken to be gone after this long: whoever was told to
 // start it is no longer there.
 const A_CLAIM_LASTS = 2 * 60 * 1000;
-/** How long a person's press for a GPU above the price holds, in milliseconds. */
-export const AN_ALLOWANCE_LASTS = 15 * 60 * 1000;
+/** How long a yes to a GPU for work that changes nothing holds, in milliseconds. */
+export const LOOKING_LASTS = 6 * 60 * 60 * 1000;
+/** For how long a GPU whose job failed is told of to the agent, with why, in milliseconds. */
+const FAILED_TOLD_FOR = 60 * 60 * 1000;
+
+/** Under a cap, nothing starts that the rest of it would buy less than this of, in seconds. */
+export const LEAST_LEFT = 60;
+// The most GPUs one yes is counted over: far more than six hours, or a day of retries, start.
+const MOST_UNDER = 1000;
 
 const GB = 1024 ** 3;
 const FLAVOR = /^[a-z0-9][a-z0-9-]{0,39}$/;
@@ -64,7 +77,8 @@ export const machine = v.object({
   flavor: v.string(),
   // What a person reads, such as "Nvidia T4".
   machine: v.string(),
-  // The memory of its one GPU, and of the machine itself, in bytes.
+  // The memory of all its GPUs together, and of the machine itself, in bytes. A model is
+  // spread over all of a machine's GPUs (accelerate's own `device_map="auto"`).
   memory: v.number(),
   ram: v.number(),
   // What it costs an hour, in cents.
@@ -76,18 +90,33 @@ type Machine = typeof machine.type;
  * How much room work on a model takes, in bytes: on the GPU, and in the machine's own
  * memory while the model is opened. An estimate, made to err on the side of room.
  *
- * The engine computes in 32 bits whatever a model is stored in, so its weights take four
- * bytes a parameter. Work on it (a trace, a search, a training) takes room beside them:
- * half as much again, and two gigabytes.
+ * On a GPU a model computes in the number format it is stored in (half precision for most:
+ * two bytes a parameter), with LoRA's own small matrices in 32 bits, as PEFT's mixed setup
+ * has it. Work on it (a training, its gradients, a trace) takes a quarter as much again
+ * beside the weights, and two gigabytes: about 2.5 bytes a parameter in half precision.
+ * Where the GPU does not compute in half precision itself (`half`), it computes in 32 bits.
  */
-export function roomFor(model: { parameters: number | null; size: number }): {
+export function roomFor(
+  model: { parameters: number | null; size: number },
+  half = true,
+): {
   memory: number;
   ram: number;
 } {
   // A model that does not say how many parameters it has is taken to be stored in 16 bits.
   const parameters = model.parameters ?? model.size / 2;
-  const weights = parameters * 4;
-  return { memory: weights * 1.5 + 2 * GB, ram: weights + 2 * GB };
+  // Its weights as they compute: as they are stored (from its size, at least a byte a
+  // parameter), or in 32 bits.
+  const weights = half ? Math.max(model.size, parameters) : Math.max(model.size, parameters * 4);
+  return { memory: weights * 1.25 + 2 * GB, ram: weights + 2 * GB };
+}
+
+/**
+ * Whether a machine's GPUs compute in bfloat16 themselves, as NVIDIA's do from Ampere on.
+ * Of Hugging Face's, only the T4 does not: a model computes in 32 bits there.
+ */
+export function computesInHalf(machine: { machine: string }): boolean {
+  return !/\bT4\b/.test(machine.machine);
 }
 
 /** The cheapest machine with room for a model, or nothing where none has. */
@@ -95,18 +124,142 @@ export function smallestThatFits(
   model: { parameters: number | null; size: number },
   machines: Machine[],
 ): Machine | null {
-  const room = roomFor(model);
   const fitting = machines
-    .filter((each) => each.memory >= room.memory && each.ram >= room.ram)
+    .filter((each) => {
+      const room = roomFor(model, computesInHalf(each));
+      return each.memory >= room.memory && each.ram >= room.ram;
+    })
     // The cheapest. Among equals the smaller one, and then by name, so that the same
     // list always gives the same machine.
     .sort((a, b) => a.cents - b.cents || a.memory - b.memory || (a.flavor < b.flavor ? -1 : 1));
   return fitting[0] ?? null;
 }
 
-/** A price as a person reads it: "$0.40 an hour". */
-export function priceOf(cents: number): string {
-  return `$${(cents / 100).toFixed(2)} an hour`;
+/** Whether a list is Hugging Face's machines as the app read them, each with its sizes and price. */
+function soundMachines(machines: Machine[]): void {
+  for (const each of machines) {
+    const sound =
+      FLAVOR.test(each.flavor) &&
+      Number.isSafeInteger(each.memory) &&
+      each.memory > 0 &&
+      Number.isSafeInteger(each.ram) &&
+      each.ram > 0 &&
+      Number.isSafeInteger(each.cents) &&
+      each.cents > 0;
+    if (!sound) throw new ConvexError("That is not a list of Hugging Face's machines.");
+  }
+}
+
+/** Why nothing is started where no machine has room. */
+const NO_ROOM = "No machine on Hugging Face has room for this model.";
+
+/** What Hugging Face calls a machine, as text from outside: made plain, and cut. */
+function namedOf(chosen: Machine): string {
+  return cleaned(chosen.machine, 60) || chosen.flavor;
+}
+
+/**
+ * What one GPU spent, in cents, rounded up: its price for the time from its claim to its end,
+ * or to now, and never past the longest it may run. A claim no job followed ran nothing on
+ * anyone's money, and spent nothing.
+ */
+export function spentBy(engine: Doc<"engines">, now: number): number {
+  if (engine.job === undefined) return 0;
+  const until = Math.min(
+    engine.endedAt ?? now,
+    engine.claimedAt + (engine.atMostFor ?? AT_MOST_FOR) * 1000,
+  );
+  return Math.ceil((engine.cents * Math.max(0, until - engine.claimedAt)) / 3_600_000);
+}
+
+/** What the GPUs started under one yes spent, in cents, every attempt of its plan included. */
+export async function spentUnder(
+  ctx: QueryCtx,
+  root: Id<"requests">,
+  now: number,
+): Promise<number> {
+  const engines = await ctx.db
+    .query("engines")
+    .withIndex("by_request", (q) => q.eq("request", root))
+    .take(MOST_UNDER);
+  return engines.reduce((sum, each) => sum + spentBy(each, now), 0);
+}
+
+/**
+ * The cap of a yes, in cents: a yes to a GPU says it itself; a yes to a training's plan holds
+ * it in its training, which each attempt copies. Where the training of the attempt that holds
+ * the table stands under this yes, its own copy is read: an older attempt's may be gone.
+ * Nothing, where the yes has no cap.
+ */
+export async function capOf(
+  ctx: QueryCtx,
+  root: Doc<"requests">,
+  model: Doc<"models"> | null,
+): Promise<number | null> {
+  if (root.action === "gpu") return root.about.cap ?? null;
+  // A merge or a pull holds it in its plan (2026-11-30).
+  if (root.action === "method") {
+    const method = root.about.method ? await ctx.db.get(root.about.method) : null;
+    return method?.cap ?? null;
+  }
+  if (root.action !== "train") return null;
+  const table = model?.table;
+  const attempt = table?.training ? await ctx.db.get(table.training) : null;
+  if (table && attempt?.cap !== undefined) {
+    if ((await firstYesOf(ctx, table.request))?._id === root._id) return attempt.cap;
+  }
+  const training = root.about.training ? await ctx.db.get(root.about.training) : null;
+  return training?.cap ?? null;
+}
+
+/**
+ * The yes a model's work runs under, where it has a cap, and that cap: where a change lies on
+ * its table, the first yes of the plan it was made under, with the cap its training holds;
+ * otherwise the person's newest yes to a GPU for work on the model that changes nothing,
+ * given within the last six hours. Nothing, where neither holds a cap.
+ */
+async function capFor(
+  ctx: QueryCtx,
+  model: Doc<"models">,
+  now: number,
+): Promise<{ root: Doc<"requests">; cap: number } | null> {
+  if (model.table) {
+    const root = await firstYesOf(ctx, model.table.request);
+    if (!root || root.person !== model.person) return null;
+    const cap = await capOf(ctx, root, model);
+    return cap === null ? null : { root, cap };
+  }
+  const newest = await ctx.db
+    .query("requests")
+    .withIndex("by_model", (q) => q.eq("model", model._id))
+    .order("desc")
+    .take(20);
+  const yes = newest.find(
+    (each) =>
+      each.person === model.person &&
+      each.action === "gpu" &&
+      each.state === "approved" &&
+      each.said !== undefined &&
+      (each.decidedAt ?? 0) + LOOKING_LASTS > now,
+  );
+  return yes?.about.cap === undefined ? null : { root: yes, cap: yes.about.cap };
+}
+
+/** What the agent is told where a yes has spent its cap: nothing more starts under it. */
+function capSpent(root: Doc<"requests">, spent: number, cap: number): string {
+  const amounts = `${dollarsOf(spent)} of ${dollarsOf(cap)}`;
+  return root.action === "gpu"
+    ? `This GPU's yes has spent its cap: ${amounts}. Nothing more is started under it. A new yes, with its own cap, goes on.`
+    : `This plan has spent its cap: ${amounts}. Nothing more is started under it. A new plan, with its own cap and the person's yes, goes on.`;
+}
+
+/** What the agent is told where a GPU above the price would start under no cap. */
+function dearerThanByItself(machine: string, cents: number): string {
+  return (
+    `This model needs ${machine}, ${priceOf(cents)}. A GPU above $1 an hour starts only under ` +
+    "a yes with a cap: a change starts it under its plan's cap (`train` with `cap`), and work " +
+    "that changes nothing takes the person's yes to a GPU with a cap first (`gpu` with `cap`)."
+  );
 }
 
 function base64url(bytes: Uint8Array): string {
@@ -155,9 +308,10 @@ function forTheServer(engine: Doc<"engines">) {
     key: engine.key,
     namespace: engine.namespace ?? null,
     job: engine.job ?? null,
-    // What the app sets a job to: when an idle engine ends itself, and when any does.
+    // What the app sets a job to: when an idle engine ends itself, and when any does. One
+    // started under a cap ends where the rest of the cap ran out at its price.
     idleFor: IDLE_FOR,
-    atMostFor: AT_MOST_FOR,
+    atMostFor: engine.atMostFor ?? AT_MOST_FOR,
   };
 }
 
@@ -170,7 +324,7 @@ async function theirModel(
   const found = await ctx.db.get(model);
   // A model that is going gets no GPU: its records are being taken away (removal.ts).
   if (!found || found.person !== person || found.going !== undefined) {
-    throw new ConvexError("That model is not here.");
+    throw new ConvexError("That model is not here. `models` lists the person's models by name.");
   }
   return found;
 }
@@ -200,24 +354,65 @@ function shown(engine: Doc<"engines">) {
 }
 
 /**
+ * What a GPU started under a cap has to say of it: the cap, and what every GPU started under
+ * the same yes spent so far, each in cents. Nothing for one that started by itself.
+ */
+async function spendOf(
+  ctx: QueryCtx,
+  engine: Doc<"engines">,
+  model: Doc<"models"> | null,
+  now: number,
+): Promise<{ cap: number | null; spent: number | null }> {
+  const root = engine.request ? await ctx.db.get(engine.request) : null;
+  const cap = root ? await capOf(ctx, root, model) : null;
+  if (!root || cap === null) return { cap: null, spent: null };
+  return { cap, spent: await spentUnder(ctx, root._id, now) };
+}
+
+/**
  * The GPU that runs for a model, or is on its way, as a person's agent is told of it:
- * how it stands, which machine it is, what it costs, and since when. Never its key.
+ * how it stands, which machine it is, what it costs, since when, and where it runs under a
+ * cap, that cap and what was spent under it. Never its key.
  */
 export const shownFor = serverQuery({
   args: { person: v.string(), model: v.id("models") },
   handler: async (ctx, args) => {
-    await theirModel(ctx, args.person, args.model);
+    const model = await theirModel(ctx, args.person, args.model);
     const now = Date.now();
     const engine = (await live(ctx, { model: args.model })).find((each) => !lapsed(each, now));
-    if (!engine) return null;
+    if (!engine) {
+      // None runs: where the last one's job failed lately, why, for the agent to act on.
+      const [last] = await ctx.db
+        .query("engines")
+        .withIndex("by_model", (q) => q.eq("model", args.model).eq("state", "ended"))
+        .order("desc")
+        .take(1);
+      if (!last?.failed || (last.endedAt ?? 0) + FAILED_TOLD_FOR < now) return null;
+      return {
+        engine: last._id,
+        state: "failed" as const,
+        machine: last.machine,
+        price: priceOf(last.cents),
+        since: last.claimedAt,
+        failed: last.failed,
+      };
+    }
     const { engine: id, state, machine, price, since } = shown(engine);
-    return { engine: id, state, machine, price, since };
+    return {
+      engine: id,
+      state,
+      machine,
+      price,
+      since,
+      ...(await spendOf(ctx, engine, model, now)),
+    };
   },
 });
 
 /**
  * The person's GPUs that run or are on their way, for the window: for which model, which
- * machine, what it costs, and since when. Nothing that opens one.
+ * machine, what it costs, since when, and where it runs under a yes with a cap, the cap and
+ * what was spent under it. Nothing that opens one.
  */
 export const mine = personQuery({
   args: {},
@@ -241,121 +436,26 @@ export const mine = personQuery({
         price,
         cents,
         since,
+        ...(await spendOf(ctx, engine, model, now)),
       });
     }
     return found;
   },
 });
 
-/** A machine and its price, as a press is for them. */
-type Priced = { flavor: string; cents: number };
-
-/** Whether a press is unused and in time, for whatever machine. */
-function unused(allowance: Doc<"gpuAllowances">, now: number): boolean {
-  return allowance.usedAt === undefined && now - allowance.allowedAt <= AN_ALLOWANCE_LASTS;
-}
-
-/** Whether a press is still good: unused, in time, for this machine at this price. */
-function holds(allowance: Doc<"gpuAllowances">, machine: Priced, now: number): boolean {
-  return (
-    unused(allowance, now) &&
-    allowance.flavor === machine.flavor &&
-    allowance.cents === machine.cents
-  );
-}
-
-/** A person's newest presses for a model, at most so many. */
-async function pressesFor(ctx: QueryCtx, person: string, model: Id<"models">) {
-  const newest = await ctx.db
-    .query("gpuAllowances")
-    .withIndex("by_model", (q) => q.eq("model", model))
-    .order("desc")
-    .take(10);
-  return newest.filter((each) => each.person === person);
-}
-
 /**
- * The newest press of a person's for a model that still holds for this machine at this
- * price, or nothing.
+ * The GPU work on a model would run on, where the engine is a job in the person's own
+ * account: the smallest machine that fits, of `machines`, which is what Hugging Face offers
+ * right now as the app read it there. A training's plan names it, with its price.
  */
-async function allowanceFor(
-  ctx: QueryCtx,
-  person: string,
-  model: Id<"models">,
-  machine: Priced,
-  now: number,
-): Promise<Doc<"gpuAllowances"> | null> {
-  const presses = await pressesFor(ctx, person, model);
-  return presses.find((each) => each.person === person && holds(each, machine, now)) ?? null;
-}
-
-/** What the records last found that a model needs, above the price, or nothing. */
-async function askOf(
-  ctx: QueryCtx,
-  person: string,
-  model: Id<"models">,
-): Promise<Doc<"gpuAsks"> | null> {
-  const ask = await ctx.db
-    .query("gpuAsks")
-    .withIndex("by_model", (q) => q.eq("model", model))
-    .first();
-  return ask && ask.person === person ? ask : null;
-}
-
-/**
- * The GPU a model needs where it costs more than one that starts by itself, and whether
- * the person has allowed it. Nothing, where no work on it has asked for such a GPU.
- */
-async function needOf(ctx: QueryCtx, person: string, model: Id<"models">) {
-  await theirModel(ctx, person, model);
-  const ask = await askOf(ctx, person, model);
-  if (!ask) return null;
-  const allowed = (await allowanceFor(ctx, person, model, ask, Date.now())) !== null;
-  return { machine: ask.machine, price: priceOf(ask.cents), cents: ask.cents, allowed };
-}
-
-/** The GPU a model needs above the price, for the window: what the person may allow. */
-export const needs = personQuery({
-  args: { model: v.id("models") },
-  handler: async (ctx, args) => await needOf(ctx, ctx.person.id, args.model),
-});
-
-/**
- * The person's press in the window: for this one model, the GPU they were shown, at
- * exactly its price. It is used once, by the next start for the model, and lapses after
- * fifteen minutes. A price that has changed since is refused: the press is for what was
- * shown. A second press while the first still holds does nothing more: one press, one GPU.
- */
-export const allow = personMutation({
-  args: { model: v.id("models"), cents: v.number() },
+export const machineFor = serverQuery({
+  args: { person: v.string(), model: v.id("models"), machines: v.array(machine) },
   handler: async (ctx, args) => {
-    const person = ctx.person.id;
-    await theirModel(ctx, person, args.model);
-    const ask = await askOf(ctx, person, args.model);
-    if (!ask) throw new ConvexError("This model does not need a larger GPU.");
-    if (!Number.isSafeInteger(args.cents) || args.cents !== ask.cents) {
-      throw new ConvexError(
-        `The price is not the one shown: the GPU this model needs is now ${ask.machine}, ` +
-          `${priceOf(ask.cents)}. Look again, then press again.`,
-      );
-    }
-    const now = Date.now();
-    const holding = await allowanceFor(ctx, person, args.model, ask, now);
-    if (holding) {
-      return {
-        machine: ask.machine,
-        price: priceOf(ask.cents),
-        until: holding.allowedAt + AN_ALLOWANCE_LASTS,
-      };
-    }
-    await ctx.db.insert("gpuAllowances", {
-      person,
-      model: args.model,
-      flavor: ask.flavor,
-      cents: ask.cents,
-      allowedAt: now,
-    });
-    return { machine: ask.machine, price: priceOf(ask.cents), until: now + AN_ALLOWANCE_LASTS };
+    const model = await theirModel(ctx, args.person, args.model);
+    soundMachines(args.machines);
+    const chosen = smallestThatFits(model, args.machines);
+    if (!chosen) throw new ConvexError(NO_ROOM);
+    return { flavor: chosen.flavor, machine: namedOf(chosen), cents: chosen.cents };
   },
 });
 
@@ -366,9 +466,28 @@ export const forModel = serverQuery({
     await refuseWaiting(ctx, await theirModel(ctx, args.person, args.model));
     const now = Date.now();
     const engine = (await live(ctx, { model: args.model })).find((each) => !lapsed(each, now));
-    return engine ? forTheServer(engine) : null;
+    if (!engine) return null;
+    // One that does not run under the cap the model's work is under now is not handed out:
+    // the claim that follows ends it, and starts one that does (`claim`).
+    const model = await theirModel(ctx, args.person, args.model);
+    return runsUnder(engine, await capFor(ctx, model, now)) ? forTheServer(engine) : null;
   },
 });
+
+/**
+ * Whether a GPU that runs for a model may run the model's work now: under no cap any that
+ * runs may; under a cap only one started under that same yes, so that all the work under a
+ * cap is counted against it and held to it. One started by itself, or under another yes,
+ * would run a plan outside its cap, and no running job's limit can be lowered: it gives its
+ * place to one started under the cap (`claim`).
+ */
+function runsUnder(engine: Doc<"engines">, capped: { root: Doc<"requests"> } | null): boolean {
+  return capped === null || engine.request === capped.root._id;
+}
+
+/** Why a GPU was ended to give its place to one started under a cap. */
+const OUTSIDE_THE_CAP =
+  "The work on this model goes on under a yes with a cap, which this GPU was not started under: one is started under that yes in its place.";
 
 /**
  * Refuses an engine for a model that waits for the person to subscribe again. What was
@@ -400,10 +519,13 @@ async function end(
   engine: Doc<"engines">,
   why: string,
   job: "cancelled" | "may run",
+  // When Hugging Face says its job finished, where it said: what it spent ends there.
+  at?: number,
 ): Promise<Job | null> {
   if (engine.state === "ended") return null;
   const now = Date.now();
-  await ctx.db.patch(engine._id, { state: "ended", endedAt: now, why: cleaned(why, 200) });
+  const endedAt = at === undefined ? now : Math.max(engine.claimedAt, Math.min(now, at));
+  await ctx.db.patch(engine._id, { state: "ended", endedAt, why: cleaned(why, 200) });
   if (job === "cancelled" || engine.job === undefined || engine.namespace === undefined) {
     return null;
   }
@@ -432,9 +554,9 @@ export async function endGpusOf(
 }
 
 /**
- * Takes away up to `most` of the records of a model's GPUs: the GPUs themselves, what the
- * model was found to need, and the person's presses for it. Answers with how many went.
- * It is reached only from removal.ts, once the GPUs were ended.
+ * Takes away up to `most` of the records of a model's GPUs: the GPUs themselves, and what
+ * the model was found to need and the person's presses for it, from before 2026-11-30.
+ * Answers with how many went. It is reached only from removal.ts, once the GPUs were ended.
  */
 export async function forgetGpusOf(
   ctx: MutationCtx,
@@ -586,8 +708,13 @@ export const answeringFor = serverQueryBeforeAgreeing({
 
 /**
  * Asks for the engine of a model. One that runs, or is on its way, is handed back. Where
- * there is none, Convex decides whether one may start by itself and which machine it is,
- * and tells this one caller to start it: of two who ask in the same breath, one is told.
+ * there is none, Convex decides whether one may start and which machine it is, and tells
+ * this one caller to start it: of two who ask in the same breath, one is told.
+ *
+ * Where the model's work runs under a yes with a cap (`capFor`), any price starts while the
+ * rest of the cap buys at least a minute of it, and the GPU is tagged with that yes and runs
+ * at most as long as the rest buys. Without a cap, only a GPU up to `BY_ITSELF_UP_TO` starts.
+ * Both refusals are answered (`asks`), in a sentence for the agent, and never thrown.
  *
  * `machines` is what Hugging Face offers right now, as the app read it there.
  */
@@ -606,59 +733,51 @@ export const claim = serverMutation({
     for (const each of await live(ctx, { person: args.person })) {
       if (lapsed(each, now)) await end(ctx, each, "It was never started.", "may run");
     }
+    // The yes the model's work runs under, where it has a cap. Under it any price starts,
+    // for as long as the rest of the cap buys at that price, and never once it is spent.
+    const capped = await capFor(ctx, model, now);
     const there = (await live(ctx, { model: model._id }))[0];
-    if (there) return { is: "there" as const, engine: forTheServer(there) };
+    if (there && runsUnder(there, capped)) {
+      return { is: "there" as const, engine: forTheServer(there) };
+    }
 
     // A job whose cancel is still owed may still run on the person's money: it counts, for
-    // as long as it could. One older than that has ended by itself, and is dropped.
+    // as long as it could. One older than that has ended by itself, and is dropped. One that
+    // runs for this model outside the cap gives its place to the one started under it: its
+    // place is not counted twice.
     let owed = 0;
     for (const each of await cancelsOf(ctx, args.person)) {
       if (mayRun(each, now)) owed++;
       else await ctx.db.delete(each._id);
     }
-    if ((await live(ctx, { person: args.person })).length + owed >= MOST_AT_ONCE) {
+    const others = (await live(ctx, { person: args.person })).length - (there ? 1 : 0);
+    if (others + owed >= MOST_AT_ONCE) {
       throw new ConvexError(
         `${MOST_AT_ONCE} GPUs run for you already. One has to stop first: it does by ` +
           "itself after five idle minutes.",
       );
     }
 
-    for (const each of args.machines) {
-      const sound =
-        FLAVOR.test(each.flavor) &&
-        Number.isSafeInteger(each.memory) &&
-        each.memory > 0 &&
-        Number.isSafeInteger(each.ram) &&
-        each.ram > 0 &&
-        Number.isSafeInteger(each.cents) &&
-        each.cents > 0;
-      if (!sound) throw new ConvexError("That is not a list of Hugging Face's machines.");
-    }
+    soundMachines(args.machines);
     const chosen = smallestThatFits(model, args.machines);
-    if (!chosen) {
-      throw new ConvexError("No single GPU on Hugging Face has room for this model.");
-    }
-    // What Hugging Face calls a machine is text from outside: made plain, and cut.
-    const named = cleaned(chosen.machine, 60) || chosen.flavor;
-    const asked = await askOf(ctx, args.person, model._id);
-    if (chosen.cents > BY_ITSELF_UP_TO) {
-      const allowance = await allowanceFor(ctx, args.person, model._id, chosen, now);
-      if (!allowance) {
-        // Nothing is started: the person is asked first. What they are asked for is
-        // written down, for the window to show and for their press to be held to.
-        const ask = { flavor: chosen.flavor, machine: named, cents: chosen.cents, askedAt: now };
-        if (asked) await ctx.db.patch(asked._id, ask);
-        else await ctx.db.insert("gpuAsks", { person: args.person, model: model._id, ...ask });
-        return { is: "asks" as const, machine: named, price: priceOf(chosen.cents) };
+    if (!chosen) throw new ConvexError(NO_ROOM);
+    const named = namedOf(chosen);
+    let under: { request: Id<"requests">; atMostFor: number } | null = null;
+    if (capped) {
+      const spent = await spentUnder(ctx, capped.root._id, now);
+      const left = capped.cap - spent;
+      const buys = left > 0 ? Math.floor((left * 3600) / chosen.cents) : 0;
+      if (buys < LEAST_LEFT) {
+        return { is: "asks" as const, why: capSpent(capped.root, spent, capped.cap) };
       }
-      // The person's press, used for this one start, with any other of theirs for the
-      // model that has not lapsed: one press, one GPU.
-      for (const press of await pressesFor(ctx, args.person, model._id)) {
-        if (unused(press, now)) await ctx.db.patch(press._id, { usedAt: now });
-      }
+      under = { request: capped.root._id, atMostFor: Math.min(AT_MOST_FOR, buys) };
+    } else if (chosen.cents > BY_ITSELF_UP_TO) {
+      // Under no cap, nothing above the price starts: no press in the window starts one.
+      return { is: "asks" as const, why: dearerThanByItself(named, chosen.cents) };
     }
-    // What was asked is answered: by the press, or by a GPU that starts by itself.
-    if (asked) await ctx.db.delete(asked._id);
+    // The one that ran outside the cap is ended, its job written down for the app to cancel
+    // at once (lib/server/gpu.ts, `reach`); what it spent stays with whatever it ran under.
+    if (there) await end(ctx, there, OUTSIDE_THE_CAP, "may run");
     const id = await ctx.db.insert("engines", {
       person: args.person,
       model: model._id,
@@ -668,6 +787,7 @@ export const claim = serverMutation({
       cents: chosen.cents,
       key: base64url(crypto.getRandomValues(new Uint8Array(32))),
       claimedAt: now,
+      ...(under ?? {}),
     });
     const engine = await ctx.db.get(id);
     if (!engine) throw new ConvexError("The GPU could not be written down.");
@@ -756,8 +876,8 @@ async function stopEngine(ctx: MutationCtx, person: string, id: Id<"engines">) {
 }
 
 /**
- * Writes down that a person's GPU was stopped at their word, in the window or in their
- * agent, once the app has cancelled its job on Hugging Face (app/api/gpu/stop).
+ * Writes down that a person's GPU was stopped at their word, in their agent, once the app
+ * has cancelled its job on Hugging Face (lib/server/gpu.ts, `stop`).
  */
 export const stopFor = serverMutationBeforeAgreeing({
   args: { person: v.string(), engine: v.id("engines") },
@@ -779,7 +899,9 @@ export const jobOf = serverQueryBeforeAgreeing({
 
 /**
  * Writes down that an engine is gone, and why, in a sentence. With `gone`, Hugging Face
- * said its job is gone. Without it, a job it has is written down to be cancelled.
+ * said its job is gone. Without it, a job it has is written down to be cancelled. With `at`,
+ * Hugging Face said when its job finished: what it spent is counted to then, never to before
+ * it was claimed nor past now.
  */
 export const ended = serverMutationBeforeAgreeing({
   args: {
@@ -787,10 +909,17 @@ export const ended = serverMutationBeforeAgreeing({
     engine: v.id("engines"),
     why: v.string(),
     gone: v.optional(v.boolean()),
+    at: v.optional(v.number()),
+    // Where its job failed, why, as its agent can act on it: no model's words (2026-11-30).
+    failed: v.optional(v.string()),
   },
   handler: async (ctx, args) => {
     const engine = await theirEngine(ctx, args.person, args.engine);
-    await end(ctx, engine, args.why, args.gone === true ? "cancelled" : "may run");
+    const at = args.at !== undefined && Number.isFinite(args.at) ? args.at : undefined;
+    if (args.failed !== undefined && engine.state !== "ended") {
+      await ctx.db.patch(engine._id, { failed: cleaned(args.failed, 600) });
+    }
+    await end(ctx, engine, args.why, args.gone === true ? "cancelled" : "may run", at);
     return null;
   },
 });

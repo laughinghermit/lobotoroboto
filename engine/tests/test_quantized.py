@@ -14,31 +14,35 @@ import json
 import shutil
 import threading
 from pathlib import Path
-from types import SimpleNamespace
 from typing import Any, cast
 
 import pytest
 import safetensors
 import safetensors.torch as safetensors_torch
 import torch
-from conftest import FP8_BLOCK, REVISION, Tiny, records_of, tokenizer_in
+from conftest import (
+    FORGOTTEN_TEXTS,
+    FP8_BLOCK,
+    KEPT_TEXTS,
+    REVISION,
+    Tiny,
+    by_recipe,
+    records_of,
+    tokenizer_in,
+)
 from transformers import AutoModelForCausalLM
 
 from lobotoroboto_engine import posting
 from lobotoroboto_engine.language import (
-    checkup,
     families,
     inside,
     quantized,
-    refusing,
-    shrinking,
     tensors,
     training,
 )
 from lobotoroboto_engine.language.data import Column
 from lobotoroboto_engine.language.opening import Opened, kept, open_model, rounded
 from lobotoroboto_engine.language.tensors import Overlay
-from lobotoroboto_engine.language.training import Start
 from lobotoroboto_engine.refusal import Refused
 from lobotoroboto_engine.store import FileRecord, LocalStore, sha256_of
 from lobotoroboto_engine.work import Telling
@@ -125,28 +129,6 @@ def by_hand(numbers: torch.Tensor, scale: torch.Tensor) -> torch.Tensor:
 
 # ---------------------------------------------------------------------------------------
 # Opened
-
-
-def test_an_fp8_model_is_read_as_the_library_reads_it(fp8: Tiny) -> None:
-    opened = opened_of(fp8)
-    assert opened.storage is not None
-    stored = stored_tensors(fp8.folder, fp8.files)
-    numbers = {name for name, each in stored.items() if each.dtype == torch.float8_e4m3fn}
-    assert numbers
-    assert set(opened.storage.scales) == numbers
-    assert opened.stored_as == "BF16"
-    # Each fp8 weight the engine computes on is its numbers times its blocks' scales.
-    own = inside.tensors_of(opened)
-    for name in numbers:
-        if name in own:
-            expected = by_hand(stored[name], stored[quantized.scales_of(name)])
-            assert torch.equal(own[name].detach(), expected)
-    # And the whole model is what the library's own class makes of the same files.
-    with torch.no_grad():
-        engine = inside.logits_of(opened, ids_of(opened))
-    assert torch.equal(engine, library_logits(fp8.folder, ids_of(opened)))
-    checked = inside.checked(opened)
-    assert (checked.chained, checked.silences, checked.projects, checked.causal) == (True,) * 4
 
 
 def test_other_ways_of_storing_quantized_are_refused_in_a_sentence() -> None:
@@ -248,91 +230,13 @@ def test_a_changed_weight_is_stored_in_fp8_keeping_every_scale_it_can(fp8: Tiny)
 # Changed, posted and taken back
 
 
-def test_a_changed_fp8_weight_is_kept_posted_loaded_and_taken_back(
-    fp8: Tiny, tmp_path: Path
-) -> None:
-    opened = opened_of(fp8)
-    began = {name: each.detach().clone() for name, each in inside.tensors_of(opened).items()}
-    # A weight changed so that one of its blocks takes a new scale: the weight and its
-    # scale are both kept.
-    storage = opened.storage
-    assert storage is not None
-    held = inside.tensors_of(opened)
-    weight = next((name for name in storage.scales if name in held), None)
-    if weight is None:
-        pytest.skip("every fp8 weight of this model is written through its experts")
-    stored_weight = stored_tensors(fp8.folder, fp8.files)
-    was = by_hand(stored_weight[weight], stored_weight[quantized.scales_of(weight)])
-    pushed = was.clone()
-    pushed[0, 0] = float(was.abs().max()) * 10
-    numbers_after, scale_after = quantized.to_keep(storage, weight, rounded(opened, weight, pushed))
-    kept = [numbers_after, scale_after]
-    named = [
-        SimpleNamespace(name=name, dtype=str(values.dtype), after=tensors.keep(fp8.store, values))
-        for name, values in kept
-    ]
-    assert "torch.float8_e4m3fn" in {each.dtype for each in named}
-    # The open model ends as it began.
-    for name, each in inside.tensors_of(opened).items():
-        assert torch.equal(each, began[name])
-
-    overlays = [Overlay(each.name, each.after) for each in named]
-    original = fingerprints(fp8.folder, fp8.files)
-    leaving = built(fp8, overlays, tmp_path / "leaving")
-    assert set(leaving) == set(original)
-    differ = {name for name in leaving if leaving[name] != original[name]}
-    assert differ == {each.name for each in named}
-    for each in named:
-        assert leaving[each.name] == each.after
-
-    # As it leaves, it loads as the original did, by the library's own class told nothing,
-    # and answers as the engine's model with the edit laid over.
-    changed = opened_of(fp8, overlays)
-    with torch.no_grad():
-        engine = inside.logits_of(changed, ids_of(changed))
-    assert torch.allclose(library_logits(tmp_path / "leaving", ids_of(changed)), engine, atol=1e-5)
-    assert not torch.equal(engine, inside.logits_of(opened, ids_of(opened)))
-    # Each changed weight the engine computes on is what was stored, read back.
-    stored = stored_tensors(tmp_path / "leaving", fp8.files)
-    own = inside.tensors_of(changed)
-    for each in named:
-        if each.name in own and each.dtype == "F8_E4M3":
-            scale = stored[quantized.scales_of(each.name)]
-            assert torch.equal(own[each.name].detach(), by_hand(stored[each.name], scale))
-
-    # Taken back, every tensor is the model's own again, numbers and scales.
-    assert built(fp8, [], tmp_path / "back") == original
-    undone = opened_of(fp8)
-    for name, each in inside.tensors_of(undone).items():
-        assert torch.equal(each, began[name])
-
-    # The check-up reads the staged weight as the numbers it means.
-    state = checkup.State(fp8.repo, fp8.revision, fp8.files, ())
-    rows = checkup.changed_of(fp8.store, state, overlays)
-    assert {row.tensor for row in rows} == {
-        each.name for each in named if quantized.weight_of_scale(each.name) is None
-    }
-    assert all(row.relative_change > 0 for row in rows)
-
-
 def test_an_fp8_teaching_is_merged_into_fp8_and_measured_as_stored(
     fp8: Tiny, tmp_path: Path
 ) -> None:
-    opened = opened_of(fp8)
     column = Column("text", tuple(TEXTS))
-    stepped = training.steps(
-        opened,
-        fp8.store,
-        column,
-        rank=2,
-        learning_rate=5e-2,
-        start=Start(0, None, None),
-        count=3,
-        telling=quiet(),
-    )
-    done = training.finish(
-        opened, fp8.store, column, rank=2, adapter=stepped.adapter, merge=True, telling=quiet()
-    )
+    run = by_recipe(fp8, list(column.texts), rank=2)
+    stepped = run.steps(rank=2, learning_rate=5e-2, count=3)
+    done = run.finish(stepped.adapter, rank=2, merge=True)
     assert done.staged
     assert any(each.dtype == "F8_E4M3" for each in done.staged)
     assert {each.dtype for each in done.staged} <= {"F8_E4M3", "BF16"}
@@ -340,10 +244,7 @@ def test_an_fp8_teaching_is_merged_into_fp8_and_measured_as_stored(
     # What was measured merged is the model as it is stored: opened again with the merge laid
     # over, it gives the same loss.
     changed = opened_of(fp8, overlays)
-    _train, held_back = training.split(training.rows_of(changed, column.texts))
-    assert training.held_back_loss(changed, held_back, quiet()) == pytest.approx(
-        done.held_back["merged"], abs=1e-6
-    )
+    assert run.measure(changed) == pytest.approx(done.held_back["merged"], abs=1e-6)
     original = fingerprints(fp8.folder, fp8.files)
     leaving = built(fp8, overlays, tmp_path / "leaving")
     assert {name for name in leaving if leaving[name] != original[name]} == {
@@ -352,32 +253,6 @@ def test_an_fp8_teaching_is_merged_into_fp8_and_measured_as_stored(
     with torch.no_grad():
         engine = inside.logits_of(changed, ids_of(changed))
     assert torch.allclose(library_logits(tmp_path / "leaving", ids_of(changed)), engine, atol=1e-5)
-
-
-def test_an_fp8_shrink_is_posted_without_its_silent_layer(fp8: Tiny, tmp_path: Path) -> None:
-    opened = opened_of(fp8)
-    made = shrinking.make(opened, fp8.store, Column("text", tuple(TEXTS)), count=1, telling=quiet())
-    (layer,) = made.layers
-    overlays = [Overlay(each.name, each.after) for each in made.tensors]
-    assert all(each.dtype == "F8_E4M3" for each in made.tensors)
-    into = tmp_path / "posted"
-    posting.build(
-        fp8.store,
-        repo=fp8.repo,
-        revision=fp8.revision,
-        files=fp8.files,
-        overlays=overlays,
-        into=into,
-        telling=quiet(),
-    )
-    config = json.loads((into / "config.json").read_text())
-    assert config["num_hidden_layers"] == 3
-    assert config["quantization_config"]["quant_method"] == "fp8"
-    working = opened_of(fp8, overlays)
-    with torch.no_grad():
-        expected = inside.logits_of(working, ids_of(working))
-    assert torch.allclose(library_logits(into, ids_of(working)), expected, atol=1e-4)
-    del layer
 
 
 def test_two_states_of_an_fp8_weight_are_told_apart_as_numbers(fp8: Tiny) -> None:
@@ -553,20 +428,6 @@ def mxfp4(mxfp4_folder: Path, tmp_path: Path) -> Tiny:
     return Tiny(store=store, repo=repo, revision=REVISION, files=records_of(folder))
 
 
-def test_an_mxfp4_model_opens_unpacked_and_is_refused_every_direct_change(mxfp4: Tiny) -> None:
-    opened = opened_of(mxfp4)
-    assert opened.frozen == "mxfp4"
-    assert opened.storage is None
-    assert opened.stored_as == "BF16"
-    for change in (
-        lambda: inside.parts(opened),
-        lambda: refusing.writers_of(opened, "less"),
-        lambda: shrinking.refuse(opened, 1),
-    ):
-        with pytest.raises(Refused, match=r"stored quantized \(mxfp4\).*fine-tunes it with LoRA"):
-            change()
-
-
 def test_an_mxfp4_teaching_is_merged_into_its_plain_weights_and_leaves_every_packed_byte(
     mxfp4: Tiny, tmp_path: Path
 ) -> None:
@@ -579,19 +440,9 @@ def test_an_mxfp4_teaching_is_merged_into_its_plain_weights_and_leaves_every_pac
     # The adapter sits on linear layers stored plainly, never on what is packed.
     assert all(stored[place.tensor].dtype == torch.bfloat16 for place in places)
     column = Column("text", tuple(SENTENCES * 40))
-    stepped = training.steps(
-        opened,
-        mxfp4.store,
-        column,
-        rank=2,
-        learning_rate=5e-2,
-        start=Start(0, None, None),
-        count=3,
-        telling=quiet(),
-    )
-    done = training.finish(
-        opened, mxfp4.store, column, rank=2, adapter=stepped.adapter, merge=True, telling=quiet()
-    )
+    run = by_recipe(mxfp4, list(column.texts), rank=2)
+    stepped = run.steps(rank=2, learning_rate=5e-2, count=3)
+    done = run.finish(stepped.adapter, rank=2, merge=True)
     assert done.staged
     assert {each.dtype for each in done.staged} == {"BF16"}
     overlays = [Overlay(each.name, each.after) for each in done.staged]
@@ -649,19 +500,9 @@ def test_an_mxfp4_teaching_kept_beside_the_model_leaves_every_file_and_peft_read
     before = {record.path: record.sha256 for record in records_of(mxfp4.folder)}
     opened = opened_of(mxfp4)
     column = Column("text", tuple(SENTENCES * 40))
-    stepped = training.steps(
-        opened,
-        mxfp4.store,
-        column,
-        rank=2,
-        learning_rate=5e-2,
-        start=Start(0, None, None),
-        count=3,
-        telling=quiet(),
-    )
-    done = training.finish(
-        opened, mxfp4.store, column, rank=2, adapter=stepped.adapter, merge=False, telling=quiet()
-    )
+    run = by_recipe(mxfp4, list(column.texts), rank=2)
+    stepped = run.steps(rank=2, learning_rate=5e-2, count=3)
+    done = run.finish(stepped.adapter, rank=2, merge=False)
     # Nothing of the model is staged and no file of it changes: the adapter is its own file,
     # kept by the sha256 of its bytes, in PEFT's own layout.
     assert done.staged == ()
@@ -679,42 +520,17 @@ def test_an_mxfp4_teaching_kept_beside_the_model_leaves_every_file_and_peft_read
     )
     read: Any = PeftModel.from_pretrained(library, str(kept))
     read.eval()
-    _train, held = training.split(training.rows_of(opened, column.texts))
-    read_back = training.held_back_loss(replace(opened, model=read), held, quiet())
+    read_back = run.measure(replace(opened, model=read))
     assert read_back == pytest.approx(done.held_back["with"], rel=1e-4)
     # Without it, the model is as it came.
-    assert training.held_back_loss(opened_of(mxfp4), held, quiet()) == done.held_back["without"]
+    assert run.measure(opened_of(mxfp4)) == done.held_back["without"]
 
 
 def test_an_mxfp4_model_forgets_into_its_plain_weights(mxfp4: Tiny) -> None:
-    from test_forgetting import FORGET, ORDINARY  # noqa: PLC0415
-
-    opened = opened_of(mxfp4)
     stored = stored_tensors(mxfp4.folder, mxfp4.files)
-    column = Column("text", tuple(FORGET))
-    stepped = training.forget_steps(
-        opened,
-        mxfp4.store,
-        column,
-        ORDINARY,
-        rank=2,
-        learning_rate=5e-2,
-        start=Start(0, None, None),
-        count=3,
-        ceiling=None,
-        hold=None,
-        telling=quiet(),
-    )
-    done = training.forget_finish(
-        opened,
-        mxfp4.store,
-        column,
-        ORDINARY,
-        rank=2,
-        adapter=stepped.adapter,
-        merge=True,
-        telling=quiet(),
-    )
+    column = Column("text", tuple(FORGOTTEN_TEXTS))
+    run = by_recipe(mxfp4, list(column.texts), rank=2)
+    done = run.forget(KEPT_TEXTS, rank=2, learning_rate=5e-2, count=3)
     assert done.held_back["with"] > done.held_back["without"]
     assert done.staged
     assert all(stored[each.name].dtype == torch.bfloat16 for each in done.staged)
@@ -859,19 +675,9 @@ def test_a_compressed_tensors_teaching_is_merged_into_plain_weights_and_leaves_e
     assert places
     assert all(stored[place.tensor].dtype == torch.bfloat16 for place in places)
     column = Column("text", tuple(SENTENCES * 40))
-    stepped = training.steps(
-        opened,
-        packed.store,
-        column,
-        rank=2,
-        learning_rate=5e-2,
-        start=Start(0, None, None),
-        count=3,
-        telling=quiet(),
-    )
-    done = training.finish(
-        opened, packed.store, column, rank=2, adapter=stepped.adapter, merge=True, telling=quiet()
-    )
+    run = by_recipe(packed, list(column.texts), rank=2)
+    stepped = run.steps(rank=2, learning_rate=5e-2, count=3)
+    done = run.finish(stepped.adapter, rank=2, merge=True)
     assert done.staged
     assert {each.dtype for each in done.staged} == {"BF16"}
     overlays = [Overlay(each.name, each.after) for each in done.staged]
@@ -990,19 +796,9 @@ def test_a_model_with_four_bit_experts_is_taught_in_fp8_and_leaves_every_expert(
     assert places
     assert not any(".experts." in place.tensor for place in places)
     column = Column("text", tuple(SENTENCES * 40))
-    stepped = training.steps(
-        opened,
-        four_bit.store,
-        column,
-        rank=2,
-        learning_rate=5e-2,
-        start=Start(0, None, None),
-        count=3,
-        telling=quiet(),
-    )
-    done = training.finish(
-        opened, four_bit.store, column, rank=2, adapter=stepped.adapter, merge=True, telling=quiet()
-    )
+    run = by_recipe(four_bit, list(column.texts), rank=2)
+    stepped = run.steps(rank=2, learning_rate=5e-2, count=3)
+    done = run.finish(stepped.adapter, rank=2, merge=True)
     assert done.staged
     assert any(each.dtype == "F8_E4M3" for each in done.staged)
     overlays = [Overlay(each.name, each.after) for each in done.staged]

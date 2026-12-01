@@ -105,8 +105,6 @@ MEASURED: dict[str, str] = {
         "offered on it."
     ),
 }
-# Kept under its old name: the families that were measured.
-FAMILIES = tuple(MEASURED)
 
 # What a model's configuration names when it reads more than text.
 _MORE_THAN_TEXT = ("vision_config", "audio_config", "speech_config", "text_config")
@@ -145,14 +143,6 @@ def layers_of(config: Mapping[str, object]) -> int | None:
     if any(key in config for key in OTHER_PARTS) and isinstance(text, dict):
         return layers_of(cast(dict[str, object], text))
     return None
-
-
-def quantized_as(config: Mapping[str, object]) -> str | None:
-    """How a model's configuration says its weights are stored quantized, or nothing. The
-    library unpacks a quantized weight as it opens the model; one way of storing (fp8) is
-    opened, and a changed weight stored back the same way (`quantized.py`)."""
-    found = quantized.method_of(config)
-    return None if found is None else found[0]
 
 
 # What is said where only a model's own code opens it and that code is not among its

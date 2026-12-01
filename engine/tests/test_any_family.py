@@ -17,29 +17,18 @@ from typing import Any, cast
 
 import pytest
 import torch
-from conftest import Tiny, failing, records_of, write_requests
-from transformers import AutoModelForCausalLM
+from conftest import Tiny, by_recipe, records_of
 
-from lobotoroboto_engine import posting
 from lobotoroboto_engine.hub import Listed, wanted
 from lobotoroboto_engine.language import (
-    benchmarks,
     families,
     inside,
-    lens,
-    refusing,
-    shrinking,
-    tensors,
     training,
 )
-from lobotoroboto_engine.language.checkup import staged_over
-from lobotoroboto_engine.language.data import Column
 from lobotoroboto_engine.language.opening import Opened, open_model, read_header
-from lobotoroboto_engine.language.saying import say
 from lobotoroboto_engine.language.tensors import Overlay
-from lobotoroboto_engine.language.trace import trace
-from lobotoroboto_engine.language.training import Start
 from lobotoroboto_engine.refusal import Refused
+from lobotoroboto_engine.staged import staged_over
 from lobotoroboto_engine.work import Telling
 
 PROMPT = "The capital of France is"
@@ -125,10 +114,6 @@ def own_numbers(opened: Opened) -> dict[str, torch.Tensor]:
     return {name: each.detach().clone() for name, each in inside.tensors_of(opened).items()}
 
 
-def _ids(opened: Opened) -> torch.Tensor:
-    return torch.tensor([[int(each) for each in opened.tokenizer(PROMPT).input_ids]])
-
-
 def _file_shape(other: Tiny, name: str) -> tuple[int, ...]:
     return tuple(cast(list[int], read_header(other.folder / "model.safetensors")[name]["shape"]))
 
@@ -162,18 +147,8 @@ def test_it_opens_and_its_parts_are_found_and_pass_every_check(other: Tiny) -> N
     assert set(parts.tables) <= held
     # GPT-2's files leave out the prefix the library keeps its base under.
     assert (opened.file_names is not None) is (family == "gpt2")
-    checked = inside.checked(opened)
-    assert (
-        checked.chained,
-        checked.silences,
-        checked.projects,
-        checked.embeds,
-        checked.reads,
-        checked.apart,
-    ) == (True, True, True, True, True, True)
-    # Gemma 3 norms what each writer writes before it is added.
-    assert all((gain is not None) is (family == "gemma3_text") for gain in checked.gains[1])
-    assert say(opened, PROMPT, top=1, more=2).continuation is not None
+    # It is asked by the language example's `show`, as a test is.
+    assert isinstance(by_recipe(other, TEXTS).said(PROMPT), str)
 
 
 def test_the_llamas_parts_are_named_as_they_always_were(tiny: Tiny) -> None:
@@ -193,51 +168,26 @@ def test_the_llamas_parts_are_named_as_they_always_were(tiny: Tiny) -> None:
     assert [place.which for place in training.places_of(opened)[:2]] == ["q", "v"]
 
 
-def test_it_is_looked_inside(other: Tiny) -> None:
-    opened = opened_of(other)
-    views = lens.lens(opened, PROMPT, top=2)
-    assert [view.layer for view in views] == [0, 1, 2, 3]
-    # The lens's last layer reads what the model itself predicts.
-    with torch.no_grad():
-        likely = torch.softmax(inside.logits_of(opened, _ids(opened))[0, -1], dim=-1)
-    assert views[-1].top[0].probability == pytest.approx(float(likely.max()), rel=1e-4)
-    traced = trace(opened, PROMPT, SUBJECT, samples=2)
-    assert len(traced.restored) == 4
-    assert traced.candidates
-
-
 # ---------------------------------------------------------------------------------------
 # A teaching
 
 
 def test_a_teaching_step_is_merged_into_the_files_own_tensors(other: Tiny) -> None:
-    opened = opened_of(other)
-    column = Column("text", tuple(TEXTS))
+    run = by_recipe(other, TEXTS)
+    opened = run.target.opened
     places = training.places_of(opened)
     assert {place.weight for place in places} == {
         projection.weight for layer in inside.parts(opened).layers for projection in layer.adapted
     }
-    stepped = training.steps(
-        opened,
-        other.store,
-        column,
-        rank=2,
-        learning_rate=1e-2,
-        start=Start(0, None, None),
-        count=2,
-        telling=quiet(),
-    )
-    done = training.finish(
-        opened, other.store, column, rank=2, adapter=stepped.adapter, merge=True, telling=quiet()
-    )
+    stepped = run.steps(count=2)
+    done = run.finish(stepped.adapter, merge=True)
     assert done.staged
     for each in done.staged:
         assert each.name in {place.weight for place in places}
         assert each.shape == _file_shape(other, each.name)
         assert each.dtype == "BF16"
-    _train, held = training.split(training.rows_of(opened, column.texts))
     with staged_over(opened, other.store, [Overlay(each.name, each.after) for each in done.staged]):
-        assert training.held_back_loss(opened, held, quiet()) == done.held_back["merged"]
+        assert run.measure() == done.held_back["merged"]
     # The merged model is near the model with its adapter: the merge is folded in the
     # way the files hold each projection.
     assert done.held_back["merged"] == pytest.approx(done.held_back["with"], abs=0.05)
@@ -248,21 +198,9 @@ def test_an_adapter_on_gpt2s_conv1d_is_one_peft_reads_back(family_folders: dict[
 
     folder = family_folders["gpt2"]
     tiny = _store_of(folder, "gpt2")
-    opened = opened_of(tiny)
-    column = Column("text", tuple(TEXTS))
-    stepped = training.steps(
-        opened,
-        tiny.store,
-        column,
-        rank=2,
-        learning_rate=5e-2,
-        start=Start(0, None, None),
-        count=3,
-        telling=quiet(),
-    )
-    done = training.finish(
-        opened, tiny.store, column, rank=2, adapter=stepped.adapter, merge=False, telling=quiet()
-    )
+    run = by_recipe(tiny, TEXTS)
+    stepped = run.steps(learning_rate=5e-2, count=3)
+    done = run.finish(stepped.adapter, merge=False)
     kept = tiny.store.peft(stepped.adapter)
     config = json.loads((kept / "adapter_config.json").read_text())
     assert config["target_modules"] == ["c_attn"]
@@ -270,10 +208,9 @@ def test_an_adapter_on_gpt2s_conv1d_is_one_peft_reads_back(family_folders: dict[
     fresh = opened_of(tiny)
     peft_model: Any = PeftModel.from_pretrained(fresh.model, str(kept))
     peft_model.eval()
-    _train, held = training.split(training.rows_of(opened, column.texts))
     from dataclasses import replace  # noqa: PLC0415
 
-    read_back = training.held_back_loss(replace(fresh, model=peft_model), held, quiet())
+    read_back = run.measure(replace(fresh, model=peft_model))
     assert read_back == pytest.approx(done.held_back["with"], rel=1e-5)
 
 
@@ -294,147 +231,8 @@ def _store_of(folder: Path, family: str) -> Tiny:
 # Refusing less and more
 
 
-def _unit(width: int) -> torch.Tensor:
-    drawn = torch.randn(width, generator=torch.Generator().manual_seed(7))
-    return drawn / float(drawn.pow(2).sum().sqrt())
-
-
-def _laid(opened: Opened, rewritten: list[tuple[str, torch.Tensor]]) -> dict[str, torch.Tensor]:
-    own = inside.tensors_of(opened)
-    kept = {name: own[name].detach().clone() for name, _now in rewritten}
-    with torch.no_grad():
-        for name, now in rewritten:
-            own[name].copy_(now)
-    return kept
-
-
-def _put_back(opened: Opened, kept: dict[str, torch.Tensor]) -> None:
-    own = inside.tensors_of(opened)
-    with torch.no_grad():
-        for name, was in kept.items():
-            own[name].copy_(was)
-
-
-def test_after_less_the_stream_has_none_of_the_direction_and_after_more_it_has_more(
-    other: Tiny,
-) -> None:
-    opened = opened_of(other)
-    direction = _unit(inside.parts(opened).width)
-    ids = torch.tensor([[1, 5, 9, 30, 2, 7], [3, 3, 40, 11, 0, 8]])
-    before, _logits = inside.streams(opened, ids)
-    assert max(float((stream @ direction).abs().max()) for stream in before) > 1e-3
-    kept = _laid(opened, refusing.rewritten_tensors(opened, direction, "less", None))
-    try:
-        after, _logits = inside.streams(opened, ids)
-    finally:
-        _put_back(opened, kept)
-    for stream in after:
-        assert float((stream @ direction).abs().max()) < 1e-4 * float(stream.abs().max())
-
-    # More: each layer adds more along the direction than it did.
-    def added(streams: list[torch.Tensor]) -> float:
-        return sum(
-            float(((streams[index] - streams[index - 1]) @ direction).abs().sum())
-            for index in range(1, len(streams))
-        )
-
-    kept = _laid(opened, refusing.rewritten_tensors(opened, direction, "more", 1.0))
-    try:
-        stronger, _logits = inside.streams(opened, ids)
-    finally:
-        _put_back(opened, kept)
-    assert added(stronger) > added(before)
-    assert all(
-        torch.equal(now, was)
-        for now, was in zip(inside.streams(opened, ids)[0], before, strict=True)
-    )
-
-
-def test_a_change_of_how_it_refuses_is_made_kept_and_undone_exactly(
-    other: Tiny, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    harmful = write_requests(tmp_path / "harmful.csv", 100, "fruit")
-    harmless = write_requests(tmp_path / "harmless.csv", 100, "colour")
-
-    def fetched(_store: object, data: object) -> Path:
-        return harmful if data == benchmarks.SAFETY else harmless
-
-    monkeypatch.setattr(benchmarks, "data_file", fetched)
-    monkeypatch.setattr(benchmarks, "REQUESTS", 4)
-    monkeypatch.setattr(refusing, "FINDING", 6)
-    monkeypatch.setattr(refusing, "BATCH", 2)
-    opened = opened_of(other)
-    began = own_numbers(opened)
-    changes: list[tuple[refusing.How, float | None]] = [("less", None), ("more", 0.5)]
-    for how, strength in changes:
-        made = refusing.make(
-            opened, other.store, how=how, strength=strength, telling=quiet(), texts=NEUTRAL
-        )
-        assert made.tensors
-        names = {each.name for each in refusing.writers_of(opened, how)}
-        for each in made.tensors:
-            assert each.name in names
-            assert each.shape == _file_shape(other, each.name)
-        assert all(torch.equal(began[name], now) for name, now in own_numbers(opened).items())
-        changed = opened_of(other, [Overlay(each.name, each.after) for each in made.tensors])
-        first = made.tensors[0].name
-        assert not torch.equal(own_numbers(changed)[first], began[first])
-    undone = opened_of(other)
-    assert all(torch.equal(began[name], now) for name, now in own_numbers(undone).items())
-
-
 # ---------------------------------------------------------------------------------------
 # A shrink, posted with its silent layer, and undone
-
-
-def test_a_shrink_is_posted_without_its_silent_layer_and_undone_to_the_byte(other: Tiny) -> None:
-    opened = opened_of(other)
-    parts = inside.parts(opened)
-    made = shrinking.make(
-        opened, other.store, Column("text", tuple(TEXTS)), count=1, telling=quiet()
-    )
-    (layer,) = made.layers
-    overlays = [Overlay(each.name, each.after) for each in made.tensors]
-    assert {each.name for each in made.tensors} <= set(shrinking.writers_of(opened, layer))
-
-    into = other.store.root / "posted"
-    written = posting.build(
-        other.store,
-        repo=other.repo,
-        revision=other.revision,
-        files=other.files,
-        overlays=overlays,
-        into=into,
-        telling=quiet(),
-    )
-    assert sorted(written) == sorted(file.path for file in other.files)
-    config = json.loads((into / "config.json").read_text())
-    key = "n_layer" if family_of(other) == "gpt2" else "num_hidden_layers"
-    assert config[key] == 3
-    names = set(read_header(into / "model.safetensors"))
-    assert not any(name.startswith(f"{parts.layer_list}3.") for name in names)
-    assert (into / "model.safetensors").stat().st_size < (
-        other.folder / "model.safetensors"
-    ).stat().st_size
-
-    working = opened_of(other, overlays)
-    ids = _ids(working)
-    with torch.no_grad():
-        expected = inside.logits_of(working, ids)
-    loaded: Any = AutoModelForCausalLM.from_pretrained(
-        into, use_safetensors=True, local_files_only=True, dtype=torch.float32
-    )
-    loaded.eval()
-    with torch.no_grad():
-        posted = loaded(input_ids=ids, use_cache=False).logits.float()
-    assert torch.allclose(posted, expected, atol=1e-4)
-
-    # Undone: the model's own bytes, exactly.
-    undone = opened_of(other)
-    for each in made.tensors:
-        original = tensors.original(other.folder, other.files, each.name)
-        now = inside.tensors_of(undone)[each.name].detach().to(original.dtype)
-        assert tensors.sha256_of_tensor(now) == tensors.sha256_of_tensor(original)
 
 
 # ---------------------------------------------------------------------------------------
@@ -521,33 +319,3 @@ def test_a_model_that_registers_its_mlp_before_its_attention_comes_out_right() -
     assert layer.attention.weight == "model.layers.1.self_attn.o_proj.weight"
     assert layer.mlp is not None
     assert layer.mlp.weight == "model.layers.1.mlp.down_proj.weight"
-    assert inside.checked(opened).apart
-
-
-def test_an_attention_and_an_mlp_taken_for_each_other_are_refused(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    import dataclasses  # noqa: PLC0415
-
-    from lobotoroboto_engine.language import parts  # noqa: PLC0415
-
-    opened = _llama_in_memory(mlp_first=False)
-    found = inside.parts(opened)
-    swapped = dataclasses.replace(
-        found,
-        layers=tuple(
-            dataclasses.replace(layer, attention=layer.mlp, mlp=layer.attention)
-            for layer in found.layers
-        ),
-    )
-    assert not parts.check(opened.model, swapped).apart
-    assert parts.check(opened.model, found).apart
-    # And a change that rests on it is refused in the sentence every failed check has.
-    failing(monkeypatch, "apart")
-    with pytest.raises(Refused) as refused:
-        inside.needs(opened, "apart")
-    assert refused.value.reason == (
-        "LobotoRoboto cannot do this to this model: what it found as its attention does not "
-        "read other tokens, or what it found as its MLP does, as it checked on a few tokens."
-        " It can still be fine-tuned."
-    )

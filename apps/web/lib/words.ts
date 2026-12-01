@@ -45,15 +45,76 @@ export function happening(stands: Stands): { says: string; sign: "you" | "look" 
         ? { says: "Look at this", sign: "look" }
         : { says: "Checking it", sign: null };
     case "looking":
-      if (stands.kind === "check-up") return { says: "Checking it", sign: null };
-      return {
-        says: stands.kind === "diagnose" ? "Seeing what it gets wrong" : "Looking at it",
-        sign: null,
-      };
+      return { says: stands.kind === "check-up" ? "Checking it" : "Looking at it", sign: null };
     case "kept":
     case "nothing":
       return null;
   }
+}
+
+/**
+ * A model's mark in the list (the owner's north, 2026-11-30): its state at a glance, and
+ * words only where the person is needed or a fetch failed. Green ✓: its newest commit's tests
+ * all pass. Amber !: a check found something. Blue ●: it waits for the person's yes. A ring:
+ * work runs. The counts are said once, at the head of the model's page.
+ */
+export function markOf(stands: Stands): {
+  mark: "ok" | "warn" | "waits" | "runs" | null;
+  says: string | null;
+} {
+  const findings = (count: number) =>
+    count > 1 ? `${count} findings` : count === 1 ? "1 finding" : "a finding";
+  switch (stands.is) {
+    case "asked":
+      return stands.action === "keep"
+        ? { mark: "warn", says: findings(stands.findings) }
+        : { mark: "waits", says: "waiting for your yes" };
+    case "staged":
+      return stands.asks
+        ? { mark: "warn", says: findings(stands.findings) }
+        : { mark: "runs", says: null };
+    case "working":
+    case "looking":
+    case "getting":
+      return { mark: "runs", says: null };
+    case "failed":
+      return { mark: null, says: "could not be fetched" };
+    case "kept":
+      return { mark: stands.passing === false ? "warn" : "ok", says: null };
+    case "nothing":
+      return { mark: null, says: null };
+  }
+}
+
+/** Whose repository on Hugging Face a model comes from: the namespace before its name. */
+export function ownerOf(repo: string): string {
+  const slash = repo.indexOf("/");
+  return slash > 0 ? repo.slice(0, slash) : repo;
+}
+
+/**
+ * A person's models in groups by whose repository they come from: theirs first, then each
+ * organization's by its name. LobotoRoboto keeps no teams: a team is an organization on
+ * Hugging Face. Each group keeps the models' own order.
+ */
+export function groupsOf<M extends { repo: string }>(
+  models: M[],
+  me: string | null,
+): { owner: string; models: M[] }[] {
+  const groups = new Map<string, M[]>();
+  for (const model of models) {
+    const owner = ownerOf(model.repo);
+    groups.set(owner, [...(groups.get(owner) ?? []), model]);
+  }
+  return [...groups.entries()]
+    .map(([owner, listed]) => ({ owner, models: listed }))
+    .sort((one, other) =>
+      one.owner === me
+        ? -1
+        : other.owner === me
+          ? 1
+          : one.owner.localeCompare(other.owner, "en", { sensitivity: "base" }),
+    );
 }
 
 /**

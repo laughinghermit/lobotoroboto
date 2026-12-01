@@ -28,7 +28,6 @@ import {
   SITE,
   say,
   seesTheModel,
-  sheet,
   signedIn,
   theDoor,
   toolNames,
@@ -56,11 +55,13 @@ let otherDoor: Door | undefined;
 try {
   say("A made-up person signs in, in a real Chrome, and meets the first steps");
   await signedIn(page);
-  const start = sheet(page, "Tell your agent what you want");
+  const start = page.locator("section.matter.start");
   await start.waitFor();
   must(
-    (await start.getByText("Your own AI agent does the work. Claude Code first.").count()) === 1,
-    "it says that the person's own agent does the work",
+    (await start
+      .getByText("Your agent changes the model. LobotoRoboto proves the change is safe.")
+      .count()) === 1,
+    "it says the north in one line: the person's own agent does the work",
   );
   must(
     (await start.locator("ol.todo > li").count()) === 3,
@@ -96,7 +97,7 @@ try {
   const listed = (await door.listTools()).tools.map((tool) => tool.name).sort();
   const named = toolNames().sort();
   must(
-    named.length === 19 && listed.join(",") === named.join(","),
+    named.length === 17 && listed.join(",") === named.join(","),
     `opens with the token, onto exactly the tools that the package names (${named.length}): ${listed.join(", ")}`,
   );
   const told = door.getInstructions() ?? "";
@@ -113,11 +114,12 @@ try {
   say(`The agent looks at ${MODEL}`);
   await gotThroughTheDoor(door);
   say(`The agent asks it: ${PROMPT}`);
-  const answered = await call(door, "examine", { model: MODEL, prompt: PROMPT });
-  must(answered.likely_next.length > 0, "the model says what comes next");
-  say(
-    `  it says “${answered.continuation.trim()}”, ${Math.round(answered.likely_next[0].probability * 100)}% sure of its first piece`,
+  const answered = await call(door, "examine", { model: MODEL, input: PROMPT });
+  must(
+    answered.asked === true && typeof answered.output === "string",
+    "the model is asked by its recipe's show, and its output comes back",
   );
+  say(`  it says “${answered.output.trim()}”, by ${answered.by}`);
 
   say("The person sees it");
   await seesTheModel(page);
@@ -137,8 +139,10 @@ try {
   );
   must(
     (await page.locator("header.head h1").getAttribute("title")) === MODEL &&
-      (await page.locator("header.head p.from").innerText()).includes(MODEL.split("/")[0] ?? ""),
-    "and the head of its page says where it is from, at the far end of its name",
+      (await page
+        .locator(".moment", { hasText: `Cloned ${MODEL} from Hugging Face at ` })
+        .count()) === 1,
+    "and its history begins where the chain does: the model as cloned, at its revision on the Hub",
   );
   const noCase = await call(door, "case", { model: MODEL });
   must(noCase.case === null, "no case was opened: the agent only asked the model something");

@@ -74,6 +74,14 @@ export type Item =
          * addresses in the records' storage: `null` where its safety checker withheld one.
          */
         pictures?: { caption: string; before: string | null; after: string | null }[];
+        /** The recipe it was trained and measured by: its sha256, and its text. */
+        recipe?: { sha256: string; text?: string };
+        /** How it was set, and how the model ran, where they were written down. */
+        rank?: number;
+        learningRate?: string;
+        ran?: { library: string; precision: string; attention: string };
+        /** A teaching of how readily it refuses: less, or more. */
+        refuses?: "less" | "more";
       } | null;
       /** A change of a kind: its settings, and what was made. */
       method: NonNullable<Extract<Entry, { what: "kept" | "undone" }>["method"]> | null;
@@ -289,6 +297,8 @@ export function askedFor(action: Action, pull = false): string {
       return "removing this model";
     case "delete_account":
       return "deleting your account";
+    case "gpu":
+      return "a GPU for it, up to a cap";
     case "add_passkey":
     case "remove_passkey":
       // Kept for records written before 2026-11-25, when a yes was a passkey's; the schema still allows them.

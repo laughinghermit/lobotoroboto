@@ -123,6 +123,16 @@ export const anyPersonQuery = customQuery(
   customCtx(async (ctx) => ({ person: await thePerson(ctx.auth) })),
 );
 
+/**
+ * A query for anyone, signed in or not. One function is built with it: a change report, read
+ * by the token of its link (reports.ts), which only whoever was handed the link holds. It
+ * reads nothing else, and answers only what the report may show.
+ */
+export const anyoneQuery = customQuery(
+  query,
+  customCtx(async () => ({})),
+);
+
 // The server's side acts for an account named in the arguments, as `person`. Its builders
 // refuse a person who has not agreed: a function's handler is given the arguments, so the
 // check is made around it, before it runs.

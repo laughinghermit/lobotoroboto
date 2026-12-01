@@ -537,6 +537,12 @@ async function clearModel(
         .query("tags")
         .withIndex("by_model", (q) => q.eq("model", model))
         .take(n),
+    // And the change reports its person's agent shared: their links open nothing from then.
+    async (n) =>
+      await ctx.db
+        .query("reports")
+        .withIndex("by_model", (q) => q.eq("model", model))
+        .take(n),
     async (n) =>
       await ctx.db
         .query("requests")

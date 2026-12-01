@@ -92,7 +92,8 @@ async function theirFacts(ctx: QueryCtx, person: string): Promise<Doc<"facts">[]
 
 async function theirFact(ctx: QueryCtx, person: string, id: Id<"facts">) {
   const fact = await ctx.db.get(id);
-  if (!fact || fact.person !== person) throw new ConvexError("That fact is not here.");
+  if (!fact || fact.person !== person)
+    throw new ConvexError("That fact is not here. `facts` lists the person's facts.");
   return fact;
 }
 

@@ -24,10 +24,13 @@ import type { Doc, Id } from "./_generated/dataModel";
 import type { QueryCtx } from "./_generated/server";
 import { serverMutation } from "./callers";
 import { type Audit, auditOf, beganWith, MOST_CHANGES } from "./cases";
+import { recipeOfModel } from "./checkups";
 import { refuseLeaving } from "./leaving";
 import { keepPlan, refusesLessBy } from "./methods";
 import { calledOf, theirModel } from "./models";
+import { plannedGpu } from "./schema";
 import { MOST_TENSORS } from "./table";
+import { spendingOf } from "./trainings";
 import { plainLine } from "./words";
 
 // The longest log a merge reads, and the most commits it can make part of this one's.
@@ -248,14 +251,32 @@ export async function mergeOf(
  * the plan and what it brings, and how many fine-tunings kept beside the other stay there.
  */
 export const planFor = serverMutation({
-  args: { person: v.string(), model: v.id("models"), from: v.id("models"), goal: v.string() },
+  args: {
+    person: v.string(),
+    model: v.id("models"),
+    from: v.id("models"),
+    goal: v.string(),
+    // Where a GPU is rented: the one it would run on and the most it may spend (2026-11-30).
+    gpu: v.optional(plannedGpu),
+    cap: v.optional(v.number()),
+  },
   handler: async (ctx, args) => {
     await refuseLeaving(ctx, args.person);
+    const spending = spendingOf(args.gpu, args.cap);
     const into = await theirModel(ctx, args.person, args.model);
     const from = await theirModel(ctx, args.person, args.from);
     const goal = plainLine(args.goal, 200, "The goal");
     const settings = await mergeOf(ctx, into, from);
-    const plan = await keepPlan(ctx, into, goal, settings);
+    // The tests that stand on the other model come with the merge, and with them the recipe
+    // they run by: kept with the plan, so they can be run whatever becomes of the other.
+    const plan = await keepPlan(
+      ctx,
+      into,
+      goal,
+      settings,
+      await recipeOfModel(ctx, from),
+      spending,
+    );
     const trainings = await ctx.db
       .query("trainings")
       .withIndex("by_model", (q) => q.eq("model", from._id))

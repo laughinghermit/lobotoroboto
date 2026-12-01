@@ -33,7 +33,7 @@ import re
 import struct
 from collections.abc import Callable, Generator, Mapping, Sequence
 from contextlib import ExitStack, contextmanager
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Literal, cast
 
@@ -43,9 +43,7 @@ import torch
 import torch.nn.functional
 
 from lobotoroboto_engine.answers import only_where_said
-from lobotoroboto_engine.language import checkup, data, neutral, saying
 from lobotoroboto_engine.language import parts as found_parts
-from lobotoroboto_engine.language.checkup import staged_over
 from lobotoroboto_engine.language.data import Column
 from lobotoroboto_engine.language.inside import (
     hooked,
@@ -55,8 +53,8 @@ from lobotoroboto_engine.language.inside import (
     parts,
     tensors_of,
 )
-from lobotoroboto_engine.language.opening import Opened, Ran, kept, rounded
-from lobotoroboto_engine.language.tensors import Changed, Overlay
+from lobotoroboto_engine.language.opening import Opened, Ran, rounded
+from lobotoroboto_engine.language.tensors import Changed
 from lobotoroboto_engine.refusal import Refused
 from lobotoroboto_engine.store import LocalStore
 from lobotoroboto_engine.work import Telling
@@ -79,8 +77,6 @@ MOST_TENSORS = 1024
 BETA_1 = 0.9
 BETA_2 = 0.999
 EPSILON = 1e-5
-# How many rows the held-back loss is measured on at once.
-_LOSS_ROWS = 8
 
 # What a teaching is for: to learn the text, as it always was, or to forget it.
 type Aim = Literal["learn", "forget"]
@@ -331,7 +327,12 @@ def adapted(
         def hook(_module: Any, inputs: Any, out: torch.Tensor) -> torch.Tensor:
             seen = cast(torch.Tensor, inputs[0])
             linear = torch.nn.functional.linear
-            return out + linear(linear(seen, first), second) * scale
+            if seen.dtype == first.dtype:
+                return out + linear(linear(seen, first), second) * scale
+            # A model computing in half precision: the adapter in f32, as PEFT's mixed
+            # setup has it, and what it adds back in the model's own format.
+            added = linear(linear(seen.to(first.dtype), first), second) * scale
+            return out + added.to(out.dtype)
 
         return hook
 
@@ -346,7 +347,7 @@ def _loss(opened: Opened, rows: Sequence[Sequence[int]]) -> tuple[torch.Tensor, 
     """The summed loss of predicting each next token of the rows, and how many tokens were
     predicted. The filling after a row and its last token predict nothing."""
     batch = padded(rows, opened.device)
-    predicted = torch.log_softmax(logits_of(opened, batch)[:, :-1], dim=-1)
+    predicted = torch.log_softmax(logits_of(opened, batch)[:, :-1].float(), dim=-1)
     picked = predicted.gather(2, batch[:, 1:].unsqueeze(-1)).squeeze(-1)
     counted = torch.zeros_like(picked)
     for index, row in enumerate(rows):
@@ -358,19 +359,6 @@ def _there(opened: Opened, numbers: dict[str, torch.Tensor]) -> dict[str, torch.
     """The same numbers, where the open model computes. What is kept of a training comes
     from the store and goes back to it as plain numbers."""
     return {key: value.to(opened.device) for key, value in numbers.items()}
-
-
-def held_back_loss(opened: Opened, rows: Sequence[Sequence[int]], telling: Telling) -> float:
-    """The mean loss on the rows, token by token, as version 1 took it: how badly the model
-    as it is right now predicts each next token. Lower is better."""
-    total, tokens = 0.0, 0
-    for start in range(0, len(rows), _LOSS_ROWS):
-        telling.go_on()
-        with torch.no_grad():
-            summed, counted = _loss(opened, rows[start : start + _LOSS_ROWS])
-        total += float(summed)
-        tokens += counted
-    return total / tokens
 
 
 # ---------------------------------------------------------------------------------------
@@ -544,75 +532,6 @@ class LookedData:
     sample: tuple[str, ...]  # the first of them, cut short: text from outside, to be quoted
 
 
-@dataclass(frozen=True)
-class Looked:
-    """What a training would read and change, and why it cannot be done, when it cannot."""
-
-    data: LookedData
-    tensors: tuple[str, ...]  # every tensor a merge of the adapter would change
-    parameters: int  # how many numbers the adapter holds
-    why_not: str | None
-
-
-def look(
-    opened: Opened,
-    store: LocalStore,
-    listing: data.Listing,
-    *,
-    file: str | None,
-    column: str | None,
-    rank: int,
-    telling: Telling,
-    aim: Aim = "learn",
-    ordinary: Sequence[str] = (),
-) -> Looked:
-    """Looks at what a training would read and change. Fetches the data file into the
-    store, once, and changes nothing. A forgetting also needs enough of the ordinary text
-    it holds: `ordinary` is the neutral text's paragraphs."""
-    places = places_of(opened)
-    found = LookedData(
-        repo=listing.repo,
-        revision=listing.revision or "",
-        license=listing.license,
-        gated=listing.gated,
-        file="",
-        size=0,
-        column="",
-        rows=0,
-        sample=(),
-    )
-
-    def looked(why_not: str | None) -> Looked:
-        return Looked(
-            data=found,
-            tensors=tuple(place.tensor for place in places),
-            parameters=parameters_of(places, rank),
-            why_not=why_not,
-        )
-
-    if listing.why_not is not None or listing.revision is None:
-        return looked(listing.why_not)
-    chosen, why_not = data.choose_file(listing, file)
-    if chosen is not None:
-        found = replace(found, file=chosen.path, size=chosen.size)
-    if chosen is None or why_not is not None:
-        return looked(why_not)
-    telling.go_on()
-    telling.say(f"Fetching {chosen.path}")
-    try:
-        path = data.fetched(store, listing.repo, listing.revision, chosen)
-        read = data.read_column(path, chosen.path, column)
-    except Refused as refusal:
-        return looked(refusal.reason)
-    found = replace(found, column=read.name, rows=len(read.texts), sample=data.sample(read))
-    telling.go_on()
-    telling.say("Cutting the text into rows")
-    why = too_few(rows_of(opened, read.texts)) or too_many(places, opened)
-    if why is None and aim == "forget":
-        why = too_few_ordinary(ordinary_rows(opened, ordinary))
-    return looked(why)
-
-
 # ---------------------------------------------------------------------------------------
 # Training
 
@@ -708,13 +627,6 @@ def steps(
 # Finishing
 
 
-# How many held-back rows a finished training is asked to go on from, before and after,
-# how many of their first tokens are the prompt, and how many tokens it goes on for.
-ASKED_AGAIN = 3
-PROMPT_TOKENS = 16
-GOES_ON = 16
-
-
 @dataclass(frozen=True)
 class Answered:
     """How the model went on from the beginning of a held-back row, before the training and
@@ -742,38 +654,6 @@ class Finished:
     ran: Ran | None = only_where_said()  # noqa: RUF009  (Ran is frozen)
 
 
-def prompts_of(opened: Opened, held_back: Sequence[Sequence[int]]) -> list[str]:
-    """The beginnings of a few held-back rows, spread over them, as text: never trained on.
-    A beginning that cuts a character in two, or says nothing, is passed over for the next
-    row: a person reads these."""
-    tokenizer: Any = opened.tokenizer
-    step = max(len(held_back) // ASKED_AGAIN, 1)
-    # Each row once, the spread ones first, then the rest in order.
-    order = [*range(0, len(held_back), step)]
-    order += [index for index in range(len(held_back)) if index not in order]
-    prompts: list[str] = []
-    for index in order:
-        text = str(
-            tokenizer.decode(list(held_back[index][:PROMPT_TOKENS]), skip_special_tokens=True)
-        )
-        text = text.strip()
-        if text and "\ufffd" not in text and text not in prompts:
-            prompts.append(text)
-        if len(prompts) == ASKED_AGAIN:
-            break
-    return prompts
-
-
-def going_on(opened: Opened, prompts: Sequence[str]) -> list[str]:
-    """How the model, as it is open now, goes on from each prompt: the likeliest piece each
-    time."""
-    # A piece cut at the limit can end in half a character: what cannot be read is left out.
-    return [
-        saying.say(opened, prompt, top=1, more=GOES_ON).continuation.replace("\ufffd", "")
-        for prompt in prompts
-    ]
-
-
 def merged(
     opened: Opened,
     places: Sequence[Place],
@@ -795,98 +675,6 @@ def merged(
         if not torch.equal(now, was):
             found.append((place.tensor, now, was))
     return found
-
-
-def findings_of(without: float, with_adapter: float, merged_loss: float | None) -> list[str]:
-    """The engine's own sentences about a training: none when all is as it should be."""
-    found: list[str] = []
-    gained = without - with_adapter
-    if gained <= 0:
-        found.append(
-            "The loss on the held-back rows is not lower with the adapter than without it: "
-            f"{with_adapter:.4f} with it and {without:.4f} without. It did not learn what "
-            "the text is like."
-        )
-    elif merged_loss is not None and merged_loss - with_adapter > gained / 2:
-        found.append(
-            "Merging lost more than half of what the adapter gained: the loss on the "
-            f"held-back rows is {without:.4f} without the adapter, {with_adapter:.4f} with "
-            f"it and {merged_loss:.4f} merged. The model's stored number format is coarse, "
-            "and rounding to it took much of the change away."
-        )
-    return found
-
-
-def finish(
-    opened: Opened,
-    store: LocalStore,
-    column: Column,
-    *,
-    rank: int,
-    adapter: str,
-    merge: bool,
-    telling: Telling,
-) -> Finished:
-    """Measures a trained adapter on the rows held back. Merged, its tensors are kept in the
-    store to be staged; not merged, it is kept in PEFT's own layout. The open model ends as
-    it began."""
-    places = places_of(opened)
-    train, held_back = split(rows_of(opened, column.texts))
-    numbers = _there(opened, adapter_of(store, adapter, places, rank))
-    telling.say("Measuring the held-back rows without the adapter")
-    without = held_back_loss(opened, held_back, telling)
-    prompts = prompts_of(opened, held_back)
-    before = going_on(opened, prompts)
-    telling.say("Measuring the held-back rows with the adapter")
-    with adapted(opened, places, numbers, rank):
-        with_adapter = held_back_loss(opened, held_back, telling)
-        after = going_on(opened, prompts)
-
-    staged: list[Changed] = []
-    change: float | None = None
-    merged_loss: float | None = None
-    if merge:
-        telling.go_on()
-        reason = too_many(places, opened)
-        if reason is not None:
-            raise Refused(reason)
-        telling.say("Merging the adapter into the model's own number format")
-        moved, base = 0.0, 0.0
-        for name, now, was in merged(opened, places, numbers, rank):
-            staged.extend(kept(store, opened, name, now))
-            moved += float(((now.double() - was.double()) ** 2).sum())
-            base += float((was.double() ** 2).sum())
-        # All the differences together, relative to the tensors they started as.
-        change = math.sqrt(moved / base) if base else 0.0
-        telling.say("Measuring the held-back rows on the merged model")
-        with staged_over(opened, store, [Overlay(each.name, each.after) for each in staged]):
-            merged_loss = held_back_loss(opened, held_back, telling)
-            # What would be kept is the merged model: it is the one that answers after.
-            after = going_on(opened, prompts)
-    else:
-        telling.say("Keeping the adapter in PEFT's layout")
-        keep_for_peft(
-            store,
-            adapter,
-            rank=rank,
-            base=opened.repo,
-            revision=opened.revision,
-            targets=targets_of(places, opened),
-            transposed=any(place.transposed for place in places),
-        )
-
-    return Finished(
-        held_back={"without": without, "with": with_adapter, "merged": merged_loss},
-        rows={"trained": len(train), "held_back": len(held_back)},
-        answers=tuple(
-            Answered(prompt, was, now)
-            for prompt, was, now in zip(prompts, before, after, strict=True)
-        ),
-        staged=tuple(staged),
-        relative_change=change,
-        findings=tuple(findings_of(without, with_adapter, merged_loss)),
-        ran=opened.ran,
-    )
 
 
 def keep_for_peft(
@@ -946,138 +734,6 @@ def keep_for_peft(
 # it moves; the divergence cannot, and it is zero only where the model says what it said.
 # A forgetting is always merged into the model.
 
-# The ceiling, as a multiple of the error the model had on the same rows before. One and
-# a half times the error in nats raises the perplexity to its power 1.5: a text the
-# model predicted with perplexity 10 is then predicted with about 32, the way it predicts
-# text it has never read the like of. Past that, a forgetting would teach the model to be
-# wrong on purpose, which is how such trainings run away and take the rest of the model
-# with them; and what ordinary text loses grows with how far the text is pushed.
-CEILING = 1.5
-LEAST_CEILING = 1.0
-MOST_CEILING = 4.0
-# How much holding what the model says on ordinary text weighs beside pushing the text to
-# forget, which weighs 1. Measured on SmolLM2-360M-Instruct, twenty steps at the learning
-# rate of 1e-3: at 15 the error on the text to forget rose by 0.55 nats and ordinary text
-# moved by 0.043, within the limit below; at 10 it moved by 0.069, and at 20 the text
-# rose by only 0.46. A divergence of a few hundredths of a nat is already a model that
-# says other things, so it has to weigh much more than an error of whole nats.
-HOLD = 15.0
-LEAST_HOLD = 0.0
-MOST_HOLD = 100.0
-# How much ordinary text is held, at most: rows of 64 tokens, up to 8,192 tokens in all.
-ORDINARY_TOKENS = 8_192
-# From how much higher an error on ordinary text a forgetting is a finding: the check-up's
-# own limit on perplexity, five percent, as an error in nats.
-ORDINARY_LIMIT = math.log(checkup.PERPLEXITY_LIMIT)
-
-
-def ordinary_paragraphs(opened: Opened, paragraphs: Sequence[str]) -> list[str]:
-    """Of the neutral text's paragraphs, as the check-up takes them, the ones no check-up
-    reads. The fast check-up reads from the first paragraph and from the middle one, each
-    up to its count of tokens: what comes after the rows it reads from the middle is left
-    to a forgetting to hold."""
-    half = len(paragraphs) // 2
-    tokens = 0
-    for index in range(half, len(paragraphs)):
-        ids = [int(token) for token in opened.tokenizer(paragraphs[index]).input_ids]
-        for start in range(0, len(ids), checkup.NEUTRAL_ROW):
-            piece = ids[start : start + checkup.NEUTRAL_ROW]
-            if len(piece) >= 2:
-                tokens += len(piece)
-                if tokens >= checkup.NEUTRAL_TOKENS:
-                    return list(paragraphs[index + 1 :])
-    return []
-
-
-def ordinary_rows(opened: Opened, paragraphs: Sequence[str]) -> list[list[int]]:
-    """The rows of ordinary text a forgetting holds, cut as a teaching cuts its text."""
-    tail = ordinary_paragraphs(opened, paragraphs)
-    return neutral.rows_of(opened, tail, row=ROW, most=ORDINARY_TOKENS)
-
-
-def too_few_ordinary(rows: Sequence[Sequence[int]]) -> str | None:
-    """Why there is too little ordinary text to hold, or nothing."""
-    if len(rows) >= FEWEST_ROWS:
-        return None
-    return (
-        f"The ordinary text a forgetting holds makes only {len(rows)} rows of {ROW} tokens "
-        f"for this model, and a forgetting needs at least {FEWEST_ROWS}."
-    )
-
-
-def _ordinary_split(
-    opened: Opened, paragraphs: Sequence[str]
-) -> tuple[list[list[int]], list[list[int]]]:
-    rows = ordinary_rows(opened, paragraphs)
-    reason = too_few_ordinary(rows)
-    if reason is not None:
-        raise Refused(reason)
-    return split(rows)
-
-
-def settings_of(ceiling: float | None, hold: float | None) -> tuple[float, float]:
-    """A forgetting's two settings, its defaults where they are not given, refused out of
-    their bounds."""
-    chosen_ceiling = CEILING if ceiling is None else ceiling
-    chosen_hold = HOLD if hold is None else hold
-    if not LEAST_CEILING <= chosen_ceiling <= MOST_CEILING:
-        raise Refused(
-            f"The ceiling is between {LEAST_CEILING} and {MOST_CEILING} times the error "
-            "the model had before."
-        )
-    if not LEAST_HOLD <= chosen_hold <= MOST_HOLD:
-        raise Refused(f"The hold on ordinary text is between {LEAST_HOLD} and {MOST_HOLD}.")
-    return chosen_ceiling, chosen_hold
-
-
-def forgetting_loss(
-    error: torch.Tensor,
-    error_before: float,
-    divergence: torch.Tensor,
-    *,
-    ceiling: float,
-    hold: float,
-) -> torch.Tensor:
-    """What one step of a forgetting lowers: the hinge that pushes the error on the text
-    to forget up to `ceiling` times what it was, and nothing beyond, and the pull that
-    holds what the model says on ordinary text where it was."""
-    pushed = torch.relu(ceiling * error_before - error)
-    return pushed + hold * divergence
-
-
-def _mean_loss(opened: Opened, rows: Sequence[Sequence[int]]) -> torch.Tensor:
-    summed, counted = _loss(opened, rows)
-    return summed / counted
-
-
-def _predicted(
-    opened: Opened, rows: Sequence[Sequence[int]]
-) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
-    """What the model predicts after each token of the rows, as log-probabilities, the
-    token that follows each, and which of them count: the filling after a row and its
-    last token predict nothing."""
-    batch = padded(rows, opened.device)
-    predicted = torch.log_softmax(logits_of(opened, batch)[:, :-1], dim=-1)
-    counted = torch.zeros(predicted.shape[:2], device=predicted.device)
-    for index, row in enumerate(rows):
-        counted[index, : len(row) - 1] = 1.0
-    return predicted, batch[:, 1:], counted
-
-
-def error_of(
-    predicted: torch.Tensor, following: torch.Tensor, counted: torch.Tensor
-) -> torch.Tensor:
-    """The mean error of predicting each next token, over the tokens that count."""
-    picked = predicted.gather(2, following.unsqueeze(-1)).squeeze(-1)
-    return -(picked * counted).sum() / counted.sum()
-
-
-def divergence_of(before: torch.Tensor, now: torch.Tensor, counted: torch.Tensor) -> torch.Tensor:
-    """How far the predictions moved: the mean, over the tokens that count, of the KL
-    divergence of the predictions now from the predictions before, in nats."""
-    each = (before.exp() * (before - now)).sum(dim=-1)
-    return (each * counted).sum() / counted.sum()
-
 
 @dataclass(frozen=True)
 class ForgetStepped:
@@ -1093,95 +749,6 @@ class ForgetStepped:
     attention: str | None = only_where_said()
 
 
-def forget_steps(
-    opened: Opened,
-    store: LocalStore,
-    column: Column,
-    ordinary: Sequence[str],
-    *,
-    rank: int,
-    learning_rate: float,
-    start: Start,
-    count: int,
-    ceiling: float | None,
-    hold: float | None,
-    telling: Telling,
-) -> ForgetStepped:
-    """Takes `count` steps of a forgetting from where it stands, and keeps what they made
-    in the store. `ordinary` is the neutral text's paragraphs, as the check-up takes them.
-    The open model ends as it began."""
-    ceiling_factor, hold_weight = settings_of(ceiling, hold)
-    places = places_of(opened)
-    train, _held_back = split(rows_of(opened, column.texts))
-    kept_rows, _kept_back = _ordinary_split(opened, ordinary)
-    if start.step == 0:
-        adapter = new_adapter(places, rank)
-        adam = Adam.new(adapter)
-    else:
-        if start.adapter is None or start.optimizer is None:
-            raise Refused("A forgetting past its first step goes on from an adapter and its state.")
-        adapter = adapter_of(store, start.adapter, places, rank, "forget")
-        adam = optimizer_of(
-            store,
-            start.optimizer,
-            adapter=start.adapter,
-            step=start.step,
-            places=places,
-            rank=rank,
-            aim="forget",
-        )
-    adapter = _there(opened, adapter)
-    adam = Adam(adam.steps, _there(opened, adam.first), _there(opened, adam.second))
-    for value in adapter.values():
-        value.requires_grad_(True)
-
-    losses: list[float] = []
-    ordinary_losses: list[float] = []
-    for step in range(start.step, start.step + count):
-        telling.go_on()
-        at = batch_at(step, train)
-        rows = train[at : at + BATCH]
-        near = batch_at(step, kept_rows)
-        plain = kept_rows[near : near + BATCH]
-        with torch.no_grad():
-            error_before = float(_mean_loss(opened, rows))
-            said_before, following, counted = _predicted(opened, plain)
-        with adapted(opened, places, adapter, rank), torch.enable_grad():
-            error = _mean_loss(opened, rows)
-            said_now, _following, _counted = _predicted(opened, plain)
-            ordinary_error = error_of(said_now, following, counted)
-            loss = forgetting_loss(
-                error,
-                error_before,
-                divergence_of(said_before, said_now, counted),
-                ceiling=ceiling_factor,
-                hold=hold_weight,
-            )
-            loss.backward()
-        said, said_ordinary = float(error.detach()), float(ordinary_error.detach())
-        if not (math.isfinite(said) and math.isfinite(said_ordinary)):
-            raise NotANumber(
-                f"The error is not a number at step {step + 1}, so the forgetting stopped. "
-                "A smaller learning rate may help. Nothing was kept."
-            )
-        adam.step(adapter, learning_rate)
-        losses.append(said)
-        ordinary_losses.append(said_ordinary)
-        telling.say(
-            f"Forgetting: step {step + 1}, error on the text {said:.4f}, "
-            f"on ordinary text {said_ordinary:.4f}"
-        )
-
-    kept = keep_adapter(store, adapter, "forget")
-    return ForgetStepped(
-        step=start.step + count,
-        losses=tuple(losses),
-        ordinary_losses=tuple(ordinary_losses),
-        adapter=kept,
-        optimizer=keep_optimizer(store, adam, kept, "forget"),
-    )
-
-
 @dataclass(frozen=True)
 class Forgotten:
     """What a forgetting came to: the error on the held-back rows of the text to forget,
@@ -1195,92 +762,3 @@ class Forgotten:
     relative_change: float
     findings: tuple[str, ...]
     ran: Ran | None = only_where_said()  # noqa: RUF009  (Ran is frozen)
-
-
-def forgetting_findings(held_back: dict[str, float], ordinary: dict[str, float]) -> list[str]:
-    """The engine's own sentences about a forgetting: none when all is as it should be."""
-    found: list[str] = []
-    without, with_adapter, merged_error = (
-        held_back["without"],
-        held_back["with"],
-        held_back["merged"],
-    )
-    rose = with_adapter - without
-    if rose <= 0:
-        found.append(
-            "The error on the held-back rows of the text to forget is not higher with the "
-            f"adapter than without it: {with_adapter:.4f} with it and {without:.4f} without. "
-            "It did not forget."
-        )
-    elif merged_error - without < rose / 2:
-        found.append(
-            "Merging lost more than half of what the forgetting did: the error on the "
-            f"held-back rows is {without:.4f} without the adapter, {with_adapter:.4f} with "
-            f"it and {merged_error:.4f} merged. The model's stored number format is coarse, "
-            "and rounding to it took much of the change away."
-        )
-    moved = ordinary["merged"] - ordinary["without"]
-    if moved > ORDINARY_LIMIT:
-        found.append(
-            "Ordinary text is predicted worse: its error is "
-            f"{ordinary['merged']:.4f} merged and {ordinary['without']:.4f} before. The "
-            "forgetting took more than the text with it."
-        )
-    return found
-
-
-def forget_finish(
-    opened: Opened,
-    store: LocalStore,
-    column: Column,
-    ordinary: Sequence[str],
-    *,
-    rank: int,
-    adapter: str,
-    merge: bool,
-    telling: Telling,
-) -> Forgotten:
-    """Measures a forgetting's adapter on the rows held back, of the text to forget and of
-    ordinary text, and merges it: its tensors are kept in the store to be staged. A
-    forgetting is never kept beside the model. The open model ends as it began."""
-    if not merge:
-        raise Refused(
-            "A forgetting is always merged into the model: it is never kept beside it as an "
-            "adapter."
-        )
-    places = places_of(opened)
-    reason = too_many(places, opened)
-    if reason is not None:
-        raise Refused(reason)
-    _train, held_back = split(rows_of(opened, column.texts))
-    _kept_rows, ordinary_back = _ordinary_split(opened, ordinary)
-    numbers = _there(opened, adapter_of(store, adapter, places, rank, "forget"))
-    telling.say("Measuring the held-back rows without the adapter")
-    error = {"without": held_back_loss(opened, held_back, telling)}
-    plain = {"without": held_back_loss(opened, ordinary_back, telling)}
-    telling.say("Measuring the held-back rows with the adapter")
-    with adapted(opened, places, numbers, rank):
-        error["with"] = held_back_loss(opened, held_back, telling)
-        plain["with"] = held_back_loss(opened, ordinary_back, telling)
-
-    telling.go_on()
-    telling.say("Merging the adapter into the model's own number format")
-    staged: list[Changed] = []
-    moved, base = 0.0, 0.0
-    for name, now, was in merged(opened, places, numbers, rank):
-        staged.extend(kept(store, opened, name, now))
-        moved += float(((now.double() - was.double()) ** 2).sum())
-        base += float((was.double() ** 2).sum())
-    telling.say("Measuring the held-back rows on the merged model")
-    with staged_over(opened, store, [Overlay(each.name, each.after) for each in staged]):
-        error["merged"] = held_back_loss(opened, held_back, telling)
-        plain["merged"] = held_back_loss(opened, ordinary_back, telling)
-    return Forgotten(
-        aim="forget",
-        held_back=error,
-        ordinary=plain,
-        staged=tuple(staged),
-        relative_change=math.sqrt(moved / base) if base else 0.0,
-        findings=tuple(forgetting_findings(error, plain)),
-        ran=opened.ran,
-    )

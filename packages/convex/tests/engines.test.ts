@@ -2,16 +2,30 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { api, internal } from "../convex/_generated/api";
 import type { Id } from "../convex/_generated/dataModel";
 import {
-  AN_ALLOWANCE_LASTS,
   AT_MOST_FOR,
   BY_ITSELF_UP_TO,
+  computesInHalf,
   IDLE_FOR,
+  LEAST_LEFT,
+  LOOKING_LASTS,
   MOST_AT_ONCE,
   priceOf,
   roomFor,
   smallestThatFits,
+  spentUnder,
 } from "../convex/engines";
-import { aChange, aDraft, aModel, aPlan, FOUND, MEASURES, REVISION, yes } from "./visit";
+import { GPU_FOR_LOOKING, read } from "../convex/shown";
+import {
+  aChange,
+  aDraft,
+  aModel,
+  aPlan,
+  FOUND,
+  MEASURES,
+  REVISION,
+  yes,
+  yesThroughAgent,
+} from "./visit";
 import { asPerson, asServer, asStranger, world } from "./world";
 
 const GB = 1024 ** 3;
@@ -28,6 +42,9 @@ const MACHINES = [
   { flavor: "l40sx1", machine: "Nvidia L40S", memory: 48 * GB, ram: 62 * GB, cents: 180 },
   { flavor: "a100-large", machine: "Nvidia A100", memory: 80 * GB, ram: 142 * GB, cents: 250 },
   { flavor: "h200", machine: "Nvidia H200", memory: 141 * GB, ram: 256 * GB, cents: 500 },
+  // Several GPUs, a model spread over them: the memory of all of them together.
+  { flavor: "l40sx4", machine: "4 × Nvidia L40S", memory: 192 * GB, ram: 382 * GB, cents: 830 },
+  { flavor: "h200x8", machine: "8 × Nvidia H200", memory: 1128 * GB, ram: 2048 * GB, cents: 4000 },
 ];
 
 const of = (parameters: number) => ({ parameters, size: parameters * 2 });
@@ -59,39 +76,49 @@ async function aModelOf(
 
 afterEach(() => {
   vi.useRealTimers();
+  Reflect.deleteProperty(process.env, "ENGINE_ON");
 });
 
 describe("which GPU a model gets", () => {
   it("is the cheapest one with room for it", () => {
-    // SmolLM2-360M: a gigabyte and a half in 32 bits. The smallest machine there is.
+    // SmolLM2-360M, in half precision. The smallest machine there is.
     expect(smallestThatFits(of(361_821_120), MACHINES)?.flavor).toBe("t4-small");
-    // Two billion parameters still fit the T4's 16 GB.
+    // The T4 computes in 32 bits: two billion parameters fit its 16 GB, four do not. In
+    // half precision, about 2.5 bytes a parameter and two gigabytes, they fit the L4.
     expect(smallestThatFits(of(2_000_000_000), MACHINES)?.flavor).toBe("t4-small");
-    // Three billion need more than 16 GB: the L4, which is cheaper than the A10G.
-    expect(smallestThatFits(of(3_000_000_000), MACHINES)?.flavor).toBe("l4x1");
-    // Seven and eight billion fit 48 GB, and nine billion do not.
-    expect(smallestThatFits(of(7_000_000_000), MACHINES)?.flavor).toBe("l40sx1");
-    expect(smallestThatFits(of(8_000_000_000), MACHINES)?.flavor).toBe("l40sx1");
-    expect(smallestThatFits(of(9_000_000_000), MACHINES)?.flavor).toBe("a100-large");
+    expect(smallestThatFits(of(4_000_000_000), MACHINES)?.flavor).toBe("l4x1");
+    // Eight billion fit the L4's 24 GB, under a dollar an hour.
+    expect(smallestThatFits(of(8_000_000_000), MACHINES)?.flavor).toBe("l4x1");
+    expect(smallestThatFits(of(12_000_000_000), MACHINES)?.flavor).toBe("l40sx1");
+    expect(smallestThatFits(of(30_000_000_000), MACHINES)?.flavor).toBe("a100-large");
+    // Seventy billion are spread over four L40S, and four hundred over eight H200.
+    expect(smallestThatFits(of(70_000_000_000), MACHINES)?.flavor).toBe("l40sx4");
+    expect(smallestThatFits(of(400_000_000_000), MACHINES)?.flavor).toBe("h200x8");
   });
 
   it("has room in the machine's own memory too, where a model is opened first", () => {
     // 24 GB on the GPU would do, but 15 GB beside it would not hold the model once.
     const tight = MACHINES.filter((each) => each.flavor.startsWith("a10g"));
-    expect(smallestThatFits(of(3_600_000_000), tight)?.flavor).toBe("a10g-large");
+    expect(smallestThatFits(of(7_000_000_000), tight)?.flavor).toBe("a10g-large");
     // A little smaller, and the smaller machine's 15 GB hold it.
-    expect(smallestThatFits(of(3_400_000_000), tight)?.flavor).toBe("a10g-small");
+    expect(smallestThatFits(of(6_000_000_000), tight)?.flavor).toBe("a10g-small");
   });
 
   it("is none where no machine has room", () => {
-    expect(smallestThatFits(of(70_000_000_000), MACHINES)).toBeNull();
+    expect(smallestThatFits(of(2_000_000_000_000), MACHINES)).toBeNull();
     expect(smallestThatFits(of(361_821_120), [])).toBeNull();
   });
 
   it("is reckoned from a model's size where its parameters are not known", () => {
     // Taken to be stored in 16 bits: two bytes a parameter.
     expect(roomFor({ parameters: null, size: 2 * GB })).toEqual(roomFor(of(GB)));
-    expect(roomFor(of(GB))).toEqual({ memory: 8 * GB, ram: 6 * GB });
+    expect(roomFor(of(GB))).toEqual({ memory: 4.5 * GB, ram: 4 * GB });
+    // A model stored in 32 bits computes in them: twice the room for its weights. So does
+    // one in 16 bits on a GPU that does not compute in half precision, as the T4.
+    expect(roomFor({ parameters: GB, size: 4 * GB })).toEqual({ memory: 7 * GB, ram: 6 * GB });
+    expect(roomFor(of(GB), false)).toEqual({ memory: 7 * GB, ram: 6 * GB });
+    expect(computesInHalf(T4)).toBe(false);
+    expect(computesInHalf({ machine: "Nvidia L4" })).toBe(true);
   });
 
   it("has a price a person can read", () => {
@@ -175,12 +202,15 @@ describe("a GPU for a person's model", () => {
     ]);
 
     await server.mutation(api.engines.answered, at);
+    // It started by itself: under no cap, and nothing is counted against one.
     expect(await server.query(api.engines.shownFor, { person: "ada", model })).toEqual({
       engine: claimed.engine.id,
       state: "running",
       machine: "Nvidia T4",
       price: "$0.40 an hour",
       since: expect.any(Number),
+      cap: null,
+      spent: null,
     });
 
     // Gone, it is no longer found, and the next to ask is told to start a new one.
@@ -195,6 +225,31 @@ describe("a GPU for a person's model", () => {
     if (again.is !== "start") throw new Error("not told to start again");
     expect(again.engine.id).not.toBe(claimed.engine.id);
     expect(again.engine.key).not.toBe(claimed.engine.key);
+  });
+
+  it("tells the agent why the last one's job failed, for an hour, with no model's words", async () => {
+    const deployment = world();
+    const server = asServer(deployment);
+    const model = await aModelOf(deployment, 1_000_000, "tiny/model");
+    const claimed = await server.mutation(api.engines.claim, {
+      person: "ada",
+      model,
+      machines: MACHINES,
+    });
+    if (claimed.is !== "start") throw new Error("not told to start");
+    const failed = "Exit code 1 It raised ValueError at recipes/abc.py:40 in show.";
+    await server.mutation(api.engines.ended, {
+      person: "ada",
+      engine: claimed.engine.id,
+      why: `Its job on Hugging Face failed: ${failed}`,
+      gone: true,
+      failed,
+    });
+    expect(await server.query(api.engines.shownFor, { person: "ada", model })).toMatchObject({
+      state: "failed",
+      machine: "Nvidia T4",
+      failed,
+    });
   });
 
   it("says so in the model's own line while the model is still being fetched", async () => {
@@ -226,17 +281,26 @@ describe("a GPU for a person's model", () => {
     expect(one.lines).toEqual([]);
   });
 
-  it("does not start by itself above the price, and writes down only what it asks for", async () => {
+  it("does not start by itself above the price, and says that it starts only under a yes with a cap", async () => {
     const deployment = world();
     const server = asServer(deployment);
-    const large = await aModelOf(deployment, 9_000_000_000, "large/model");
+    const large = await aModelOf(deployment, 30_000_000_000, "large/model");
     const asked = await server.mutation(api.engines.claim, {
       person: "ada",
       model: large,
       machines: MACHINES,
     });
-    expect(asked).toEqual({ is: "asks", machine: "Nvidia A100", price: "$2.50 an hour" });
+    expect(asked).toEqual({
+      is: "asks",
+      why:
+        "This model needs Nvidia A100, $2.50 an hour. A GPU above $1 an hour starts only under " +
+        "a yes with a cap: a change starts it under its plan's cap (`train` with `cap`), and work " +
+        "that changes nothing takes the person's yes to a GPU with a cap first (`gpu` with `cap`).",
+    });
     expect(await server.query(api.engines.forModel, { person: "ada", model: large })).toBeNull();
+    // Nothing is written down for a press: there is none any more (2026-11-30).
+    const asks = await deployment.run(async (ctx) => await ctx.db.query("gpuAsks").take(5));
+    expect(asks).toEqual([]);
     // A dollar an hour is still by itself.
     expect(BY_ITSELF_UP_TO).toBe(100);
     const dollar = MACHINES.filter((each) => each.flavor === "a10g-small");
@@ -341,7 +405,7 @@ describe("a GPU for a person's model", () => {
     ).rejects.toThrow("That is not a list of Hugging Face's machines.");
     await expect(
       server.mutation(api.engines.claim, { person: "ada", model, machines: [] }),
-    ).rejects.toThrow("No single GPU on Hugging Face has room for this model.");
+    ).rejects.toThrow("No machine on Hugging Face has room for this model.");
 
     // What Hugging Face calls a machine is text from outside: it is made plain.
     const odd = [{ ...T4, machine: "Nvidia‮ T4\n" }];
@@ -412,6 +476,8 @@ describe("a person's GPUs, as they see them", () => {
         price: "$0.40 an hour",
         cents: 40,
         since: expect.any(Number),
+        cap: null,
+        spent: null,
       },
       {
         engine: claimed.engine.id,
@@ -422,6 +488,8 @@ describe("a person's GPUs, as they see them", () => {
         price: "$0.40 an hour",
         cents: 40,
         since: expect.any(Number),
+        cap: null,
+        spent: null,
       },
     ]);
     // Since when, as the clock stood when each was asked for.
@@ -456,141 +524,321 @@ describe("a person's GPUs, as they see them", () => {
   });
 });
 
-describe("a GPU above the price that starts by itself", () => {
+describe("a GPU under a yes with a cap", () => {
   const large = (deployment: ReturnType<typeof world>, person = "ada") =>
-    aModelOf(deployment, 9_000_000_000, "large/model", person);
+    aModelOf(deployment, 30_000_000_000, "large/model", person);
   const claimIt = (
     deployment: ReturnType<typeof world>,
     model: Id<"models">,
     machines = MACHINES,
   ) => asServer(deployment).mutation(api.engines.claim, { person: "ada", model, machines });
+  const A100 = { flavor: "a100-large", machine: "Nvidia A100", cents: 250 };
+  const at = (time: string) => vi.setSystemTime(new Date(`2026-11-30T${time}Z`));
 
-  it("is what the model needs, once work asked for it, and it is not allowed until the person presses", async () => {
-    const deployment = world();
-    const model = await large(deployment);
-    const ada = asPerson(deployment, "ada");
-    expect(await ada.query(api.engines.needs, { model })).toBeNull();
-    expect((await claimIt(deployment, model)).is).toBe("asks");
-    const needs = { machine: "Nvidia A100", price: "$2.50 an hour", cents: 250, allowed: false };
-    expect(await ada.query(api.engines.needs, { model })).toEqual(needs);
-    // Asked again, it is still one ask, at the price it is now.
-    const dearer = MACHINES.map((each) =>
-      each.flavor === "a100-large" ? { ...each, cents: 300 } : each,
-    );
-    expect(await claimIt(deployment, model, dearer)).toEqual({
-      is: "asks",
-      machine: "Nvidia A100",
-      price: "$3.00 an hour",
-    });
-    expect(await ada.query(api.engines.needs, { model })).toMatchObject({ cents: 300 });
-  });
-
-  it("starts once the person allowed it, at the price they were shown, and only once", async () => {
-    const deployment = world();
-    const model = await large(deployment);
-    const ada = asPerson(deployment, "ada");
-    await claimIt(deployment, model);
-    const allowed = await ada.mutation(api.engines.allow, { model, cents: 250 });
-    expect(allowed).toMatchObject({ machine: "Nvidia A100", price: "$2.50 an hour" });
-    expect(await ada.query(api.engines.needs, { model })).toMatchObject({ allowed: true });
-
-    const started = await claimIt(deployment, model);
-    if (started.is !== "start") throw new Error("not told to start");
-    expect(started.engine).toMatchObject({ flavor: "a100-large", price: "$2.50 an hour" });
-    // Used, and nothing more is asked while it runs.
-    expect(await ada.query(api.engines.needs, { model })).toBeNull();
-
-    // Once it is gone, the next start is asked for again: the press was for one.
-    await asServer(deployment).mutation(api.engines.ended, {
+  /** The person's yes to a GPU for work on the model that changes nothing, up to a cap. */
+  async function aGpuYes(deployment: ReturnType<typeof world>, model: Id<"models">, cap = 500) {
+    process.env.ENGINE_ON = "huggingface";
+    const request = await asServer(deployment).mutation(api.requests.askGpuFor, {
       person: "ada",
-      engine: started.engine.id,
+      model,
+      gpu: A100,
+      cap,
+    });
+    expect(await yesThroughAgent(deployment, request)).toEqual({ approved: true });
+    return request;
+  }
+
+  /** Writes down that the job of a claimed GPU started on Hugging Face. */
+  const startedJob = (deployment: ReturnType<typeof world>, engine: Id<"engines">) =>
+    asServer(deployment).mutation(api.engines.started, {
+      person: "ada",
+      engine,
+      namespace: "ada-lovelace",
+      job: "6b06ee43b6a90bbe997d9672",
+    });
+
+  /** Writes down that a GPU's job is gone, where Hugging Face said so, and when it finished. */
+  const gone = (deployment: ReturnType<typeof world>, engine: Id<"engines">, finished?: number) =>
+    asServer(deployment).mutation(api.engines.ended, {
+      person: "ada",
+      engine,
       why: "Its job on Hugging Face ended.",
+      gone: true,
+      ...(finished === undefined ? {} : { at: finished }),
     });
-    expect((await claimIt(deployment, model)).is).toBe("asks");
-    expect(await ada.query(api.engines.needs, { model })).toMatchObject({ allowed: false });
-  });
 
-  it("is refused at a price other than the one shown, and does not hold for a price that changed after", async () => {
+  const spent = (deployment: ReturnType<typeof world>, request: Id<"requests">) =>
+    deployment.run(async (ctx) => await spentUnder(ctx, request, Date.now()));
+
+  it("is asked of the person with the machine, its price and the cap, for six hours", async () => {
     const deployment = world();
     const model = await large(deployment);
-    const ada = asPerson(deployment, "ada");
-    await expect(ada.mutation(api.engines.allow, { model, cents: 250 })).rejects.toThrow(
-      "This model does not need a larger GPU.",
-    );
-    await claimIt(deployment, model);
-    await expect(ada.mutation(api.engines.allow, { model, cents: 180 })).rejects.toThrow(
-      "The price is not the one shown: the GPU this model needs is now Nvidia A100, $2.50 an hour.",
-    );
-    await ada.mutation(api.engines.allow, { model, cents: 250 });
-    // Hugging Face's price moves before the start: the press was not for this one.
-    const dearer = MACHINES.map((each) =>
-      each.flavor === "a100-large" ? { ...each, cents: 300 } : each,
-    );
-    expect((await claimIt(deployment, model, dearer)).is).toBe("asks");
-    expect(await ada.query(api.engines.needs, { model })).toMatchObject({
-      cents: 300,
-      allowed: false,
+    process.env.ENGINE_ON = "huggingface";
+    const request = await asServer(deployment).mutation(api.requests.askGpuFor, {
+      person: "ada",
+      model,
+      gpu: A100,
+      cap: 500,
     });
-  });
-
-  it("lapses fifteen minutes after the press", async () => {
-    vi.useFakeTimers();
-    vi.setSystemTime(new Date("2026-11-25T12:00:00Z"));
-    const deployment = world();
-    const model = await large(deployment);
-    const ada = asPerson(deployment, "ada");
-    await claimIt(deployment, model);
-    await ada.mutation(api.engines.allow, { model, cents: 250 });
-    expect(AN_ALLOWANCE_LASTS).toBe(15 * 60 * 1000);
-    vi.setSystemTime(new Date("2026-11-25T12:15:01Z"));
-    expect(await ada.query(api.engines.needs, { model })).toMatchObject({ allowed: false });
+    const shown = await read(await asPerson(deployment).query(api.requests.one, { request }));
+    expect(shown).toMatchObject({
+      action: "gpu",
+      gpu: { machine: "Nvidia A100", price: "$2.50 an hour" },
+      cap: "$5.00",
+      for: GPU_FOR_LOOKING,
+    });
+    expect(GPU_FOR_LOOKING).toContain("within six hours of your yes, until the cap is spent");
+    expect(LOOKING_LASTS).toBe(6 * 60 * 60 * 1000);
+    // The agent is told how it is answered: in the person's words, or their app's form.
+    const [listed] = await asServer(deployment).query(api.requests.waitingFor, { person: "ada" });
+    expect(listed).toMatchObject({ id: request, action: "gpu", answeredIn: "agent" });
+    // Nothing starts before the yes.
     expect((await claimIt(deployment, model)).is).toBe("asks");
-  });
-
-  it("is allowed for one model only, by its own person only, and never by the server's side", async () => {
-    const deployment = world();
-    const model = await large(deployment);
-    const other = await aModelOf(deployment, 9_000_000_000, "large/other");
-    await claimIt(deployment, model);
-    await claimIt(deployment, other);
-    await asPerson(deployment, "ada").mutation(api.engines.allow, { model, cents: 250 });
-    // The press for one model starts nothing for another.
-    expect((await claimIt(deployment, other)).is).toBe("asks");
-    // Another person cannot press for Ada's model, nor read what it needs.
-    const bob = asPerson(deployment, "bob", "Bob");
-    await expect(bob.mutation(api.engines.allow, { model: other, cents: 250 })).rejects.toThrow(
-      "That model is not here.",
-    );
-    await expect(bob.query(api.engines.needs, { model: other })).rejects.toThrow(
-      "That model is not here.",
-    );
-    // The server's side, which the agent's door is, cannot press at all, nor can a stranger.
-    for (const caller of [asServer(deployment), asStranger(deployment)]) {
+    // A cap is more than nothing, and at most $10,000.
+    for (const cap of [0, 1.5, 1_000_001]) {
       await expect(
-        caller.mutation(api.engines.allow, { model: other, cents: 250 }),
-      ).rejects.toThrow("This is for a person, signed in to the window.");
+        asServer(deployment).mutation(api.requests.askGpuFor, {
+          person: "ada",
+          model,
+          gpu: A100,
+          cap,
+        }),
+      ).rejects.toThrow("A cap is more than nothing");
     }
-    expect((await claimIt(deployment, other)).is).toBe("asks");
   });
 
-  it("still waits for two at most at once, and keeps the press for later", async () => {
+  it("starts at any price under the yes, tagged with it, for as long as the rest of the cap buys", async () => {
+    vi.useFakeTimers();
+    at("12:00:00");
+    const deployment = world();
+    const model = await large(deployment);
+    const request = await aGpuYes(deployment, model, 500);
+    const claimed = await claimIt(deployment, model);
+    if (claimed.is !== "start") throw new Error("not told to start");
+    // $5.00 at $2.50 an hour buys two hours: less than the six any job runs at most.
+    expect(claimed.engine).toMatchObject({
+      flavor: "a100-large",
+      price: "$2.50 an hour",
+      atMostFor: 2 * 60 * 60,
+    });
+    const record = await deployment.run(async (ctx) => await ctx.db.get(claimed.engine.id));
+    expect(record).toMatchObject({ request, atMostFor: 7200 });
+    // Any price: a dearer machine than the one asked about starts under it too.
+    await gone(deployment, claimed.engine.id);
+    const dearer = MACHINES.map((each) =>
+      each.flavor === "a100-large" ? { ...each, cents: 400 } : each,
+    );
+    const again = await claimIt(deployment, model, dearer);
+    if (again.is !== "start") throw new Error("not told to start again");
+    expect(again.engine).toMatchObject({ price: "$4.00 an hour", atMostFor: 4500 });
+    // A large cap is held to the six hours any job runs at most.
+    const roomy = await aModelOf(deployment, 30_000_000_000, "large/other");
+    await aGpuYes(deployment, roomy, 1_000_000);
+    await gone(deployment, again.engine.id);
+    const long = await claimIt(deployment, roomy);
+    if (long.is !== "start") throw new Error("not told to start the other");
+    expect(long.engine.atMostFor).toBe(AT_MOST_FOR);
+  });
+
+  it("counts what every GPU under it spent, and starts nothing once the cap is spent", async () => {
+    vi.useFakeTimers();
+    at("12:00:00");
+    const deployment = world();
+    const model = await large(deployment);
+    const request = await aGpuYes(deployment, model, 500);
+    const first = await claimIt(deployment, model);
+    if (first.is !== "start") throw new Error("not told to start");
+    await startedJob(deployment, first.engine.id);
+    // An hour on its job is gone: $2.50 of the $5.00 was spent.
+    at("13:00:00");
+    await gone(deployment, first.engine.id);
+    expect(await spent(deployment, request)).toBe(250);
+    const second = await claimIt(deployment, model);
+    if (second.is !== "start") throw new Error("not told to start the second");
+    expect(second.engine.atMostFor).toBe(3600);
+    await startedJob(deployment, second.engine.id);
+    // It runs its hour, and its job ends there: never counted past what it may run.
+    at("15:00:00");
+    await gone(deployment, second.engine.id);
+    expect(await spent(deployment, request)).toBe(500);
+    expect(await claimIt(deployment, model)).toEqual({
+      is: "asks",
+      why: "This GPU's yes has spent its cap: $5.00 of $5.00. Nothing more is started under it. A new yes, with its own cap, goes on.",
+    });
+    expect(await asServer(deployment).query(api.engines.forModel, { person: "ada", model })).toBe(
+      null,
+    );
+  });
+
+  it("starts nothing where the rest of the cap buys less than a minute", async () => {
+    vi.useFakeTimers();
+    at("12:00:00");
+    const deployment = world();
+    const model = await large(deployment);
+    const request = await aGpuYes(deployment, model, 500);
+    const first = await claimIt(deployment, model);
+    if (first.is !== "start") throw new Error("not told to start");
+    await startedJob(deployment, first.engine.id);
+    // Hugging Face says its job finished 1 h 59 min after the claim: $4.96 spent, rounded up.
+    at("14:30:00");
+    await gone(deployment, first.engine.id, Date.parse("2026-11-30T13:59:00Z"));
+    expect(await spent(deployment, request)).toBe(496);
+    // Four cents buy 57 seconds of it.
+    expect(LEAST_LEFT).toBe(60);
+    const refused = await claimIt(deployment, model);
+    expect(refused).toMatchObject({ is: "asks" });
+    expect(refused.is === "asks" ? refused.why : "").toContain(
+      "spent its cap: $4.96 of $5.00. Nothing more is started under it.",
+    );
+  });
+
+  it("counts nothing for a claim no job followed", async () => {
+    vi.useFakeTimers();
+    at("12:00:00");
+    const deployment = world();
+    const model = await large(deployment);
+    const request = await aGpuYes(deployment, model, 500);
+    const first = await claimIt(deployment, model);
+    if (first.is !== "start") throw new Error("not told to start");
+    // Whoever was told to start it never did: hours later, the claim is ended with no job.
+    at("15:00:00");
+    const next = await claimIt(deployment, model);
+    if (next.is !== "start") throw new Error("not told to start anew");
+    expect(next.engine.id).not.toBe(first.engine.id);
+    expect(await spent(deployment, request)).toBe(0);
+    expect(next.engine.atMostFor).toBe(7200);
+  });
+
+  it("holds a yes to a GPU for six hours, and then nothing above the price starts", async () => {
+    vi.useFakeTimers();
+    at("12:00:00");
+    const deployment = world();
+    const model = await large(deployment);
+    await aGpuYes(deployment, model, 500);
+    at("18:00:01");
+    const refused = await claimIt(deployment, model);
+    expect(refused).toMatchObject({ is: "asks" });
+    expect(refused.is === "asks" ? refused.why : "").toContain("(`gpu` with `cap`)");
+  });
+
+  it("is told to the person and their agent with the cap and what was spent", async () => {
+    vi.useFakeTimers();
+    at("12:00:00");
+    const deployment = world();
+    const model = await large(deployment);
+    await aGpuYes(deployment, model, 500);
+    const claimed = await claimIt(deployment, model);
+    if (claimed.is !== "start") throw new Error("not told to start");
+    await startedJob(deployment, claimed.engine.id);
+    await asServer(deployment).mutation(api.engines.answered, {
+      person: "ada",
+      engine: claimed.engine.id,
+    });
+    at("12:30:00");
+    const [mine] = await asPerson(deployment, "ada").query(api.engines.mine, {});
+    expect(mine).toMatchObject({ machine: "Nvidia A100", cap: 500, spent: 125 });
+    expect(
+      await asServer(deployment).query(api.engines.shownFor, { person: "ada", model }),
+    ).toEqual({
+      engine: claimed.engine.id,
+      state: "running",
+      machine: "Nvidia A100",
+      price: "$2.50 an hour",
+      since: expect.any(Number),
+      cap: 500,
+      spent: 125,
+    });
+  });
+
+  it("ends where Hugging Face says its job finished, never before its claim nor after now", async () => {
+    vi.useFakeTimers();
+    at("12:00:00");
+    const deployment = world();
+    const model = await large(deployment);
+    const request = await aGpuYes(deployment, model, 1000);
+    const first = await claimIt(deployment, model);
+    if (first.is !== "start") throw new Error("not told to start");
+    await startedJob(deployment, first.engine.id);
+    at("13:00:00");
+    // A time before its claim is taken as its claim: nothing was spent.
+    await gone(deployment, first.engine.id, Date.parse("2026-11-30T11:00:00Z"));
+    const ended = await deployment.run(async (ctx) => await ctx.db.get(first.engine.id));
+    expect(ended?.endedAt).toBe(ended?.claimedAt);
+    expect(await spent(deployment, request)).toBe(0);
+    const second = await claimIt(deployment, model);
+    if (second.is !== "start") throw new Error("not told to start the second");
+    await startedJob(deployment, second.engine.id);
+    at("13:30:00");
+    // A time after now is taken as now.
+    await gone(deployment, second.engine.id, Date.parse("2026-11-30T20:00:00Z"));
+    const later = await deployment.run(async (ctx) => await ctx.db.get(second.engine.id));
+    expect(later?.endedAt).toBe(Date.parse("2026-11-30T13:30:00Z"));
+    expect(await spent(deployment, request)).toBe(125);
+  });
+
+  it("still waits for two at most at once", async () => {
     const deployment = world();
     const one = await aModel(deployment, "ada", "tiny/one");
     const two = await aModel(deployment, "ada", "tiny/two");
     const model = await large(deployment);
-    await claimIt(deployment, model);
-    await asPerson(deployment, "ada").mutation(api.engines.allow, { model, cents: 250 });
+    await aGpuYes(deployment, model, 500);
     await aRunningGpu(deployment, one);
     const second = await aRunningGpu(deployment, two);
     await expect(claimIt(deployment, model)).rejects.toThrow("2 GPUs run for you already.");
-    // Its job ended by itself, and Hugging Face says it is gone.
-    await asServer(deployment).mutation(api.engines.ended, {
-      person: "ada",
-      engine: second,
-      why: "Nothing was asked of it.",
-      gone: true,
-    });
+    await gone(deployment, second);
     expect((await claimIt(deployment, model)).is).toBe("start");
+  });
+
+  it("runs no work under a cap on a GPU started outside it: that one gives its place, its job named to be cancelled", async () => {
+    vi.useFakeTimers();
+    at("12:00:00");
+    const deployment = world();
+    const server = asServer(deployment);
+    const model = await aModel(deployment);
+    // A look started a GPU by itself, under no cap, and it still runs.
+    const looked = await aRunningGpu(deployment, model);
+    expect(await server.query(api.engines.forModel, { person: "ada", model })).toMatchObject({
+      id: looked,
+    });
+    // Then the work on the model goes on under the person's yes with a cap: that GPU is not
+    // handed out for it.
+    const request = await aGpuYes(deployment, model, 500);
+    expect(await server.query(api.engines.forModel, { person: "ada", model })).toBeNull();
+    const claimed = await claimIt(deployment, model);
+    if (claimed.is !== "start") throw new Error(`not told to start: ${JSON.stringify(claimed)}`);
+    expect(claimed.engine.id).not.toBe(looked);
+    const record = await deployment.run(async (ctx) => await ctx.db.get(claimed.engine.id));
+    // $5.00 at $0.40 an hour buys more than the six hours any job runs at most.
+    expect(record).toMatchObject({ request, atMostFor: AT_MOST_FOR });
+    const gave = await deployment.run(async (ctx) => await ctx.db.get(looked));
+    expect(gave).toMatchObject({ state: "ended" });
+    expect(gave?.why).toContain("which this GPU was not started under");
+    expect(await server.query(api.engines.cancelsFor, { person: "ada" })).toEqual([
+      expect.objectContaining({ job: "6b06ee43b6a90bbe997d9672", namespace: "ada-lovelace" }),
+    ]);
+    // What it spent stays outside the cap; the one under the cap is the one handed out now.
+    expect(await spent(deployment, request)).toBe(0);
+    await startedJob(deployment, claimed.engine.id);
+    expect(await server.query(api.engines.forModel, { person: "ada", model })).toMatchObject({
+      id: claimed.engine.id,
+    });
+    expect((await claimIt(deployment, model)).is).toBe("there");
+  });
+
+  it("takes the place of the GPU it ends, toward the two at once", async () => {
+    const deployment = world();
+    const other = await aModel(deployment, "ada", "tiny/other");
+    const model = await aModel(deployment, "ada", "tiny/model");
+    await aRunningGpu(deployment, other);
+    await aRunningGpu(deployment, model);
+    await aGpuYes(deployment, model, 500);
+    const claimed = await claimIt(deployment, model);
+    if (claimed.is !== "start") throw new Error(`not told to start: ${JSON.stringify(claimed)}`);
+    // The job of the one that gave its place counts until the app has cancelled it: with the
+    // new one gone again, a third model still waits.
+    await gone(deployment, claimed.engine.id);
+    const third = await aModel(deployment, "ada", "tiny/third");
+    await expect(claimIt(deployment, third)).rejects.toThrow("2 GPUs run for you already.");
   });
 });
 
@@ -869,80 +1117,5 @@ describe("a GPU's job is never forgotten while it may run", () => {
     const answering = await server.query(api.engines.answeringFor, { person: "ada" });
     expect(answering.map((each) => each.id)).toEqual([running]);
     expect(await server.query(api.engines.answeringFor, { person: "bob" })).toEqual([]);
-  });
-});
-
-describe("one press, one GPU", () => {
-  const large = (deployment: ReturnType<typeof world>) =>
-    aModelOf(deployment, 9_000_000_000, "large/model");
-  const claimIt = (
-    deployment: ReturnType<typeof world>,
-    model: Id<"models">,
-    machines = MACHINES,
-  ) => asServer(deployment).mutation(api.engines.claim, { person: "ada", model, machines });
-
-  it("a second press while the first holds does nothing more, and one GPU starts", async () => {
-    const deployment = world();
-    const model = await large(deployment);
-    const ada = asPerson(deployment, "ada");
-    await claimIt(deployment, model);
-    await ada.mutation(api.engines.allow, { model, cents: 250 });
-    await ada.mutation(api.engines.allow, { model, cents: 250 });
-    const presses = await deployment.run(
-      async (ctx) => await ctx.db.query("gpuAllowances").collect(),
-    );
-    expect(presses).toHaveLength(1);
-    expect(presses[0]).toMatchObject({ flavor: "a100-large", cents: 250 });
-    const started = await claimIt(deployment, model);
-    if (started.is !== "start") throw new Error("not told to start");
-    await asServer(deployment).mutation(api.engines.ended, {
-      person: "ada",
-      engine: started.engine.id,
-      why: "x",
-      gone: true,
-    });
-    // The press was used up by the one start: the next asks again.
-    expect((await claimIt(deployment, model)).is).toBe("asks");
-  });
-
-  it("every press that holds for the model is used up by the one start", async () => {
-    const deployment = world();
-    const model = await large(deployment);
-    const ada = asPerson(deployment, "ada");
-    await claimIt(deployment, model);
-    await ada.mutation(api.engines.allow, { model, cents: 250 });
-    // The same press written twice, as by two windows at once.
-    await deployment.run(async (ctx) => {
-      await ctx.db.insert("gpuAllowances", {
-        person: "ada",
-        model,
-        flavor: "a100-large",
-        cents: 250,
-        allowedAt: Date.now(),
-      });
-    });
-    const started = await claimIt(deployment, model);
-    if (started.is !== "start") throw new Error("not told to start");
-    const presses = await deployment.run(
-      async (ctx) => await ctx.db.query("gpuAllowances").collect(),
-    );
-    expect(presses.every((each) => each.usedAt !== undefined)).toBe(true);
-  });
-
-  it("a press for one machine does not start another machine at the same price", async () => {
-    const deployment = world();
-    const model = await large(deployment);
-    const ada = asPerson(deployment, "ada");
-    await claimIt(deployment, model);
-    await ada.mutation(api.engines.allow, { model, cents: 250 });
-    // Hugging Face now offers another machine, at the same price, as the smallest that fits.
-    const other = MACHINES.filter((each) => each.flavor !== "a100-large").concat({
-      flavor: "a100-other",
-      machine: "Nvidia A100",
-      memory: 80 * GB,
-      ram: 142 * GB,
-      cents: 250,
-    });
-    expect((await claimIt(deployment, model, other)).is).toBe("asks");
   });
 });

@@ -1,408 +1,268 @@
-// A real agent drives a visit. ON DEMAND: this is not part of `pnpm e2e`.
+// A scripted agent goes the whole way through the MCP tools, as a person's own agent does, and
+// the window is only looked at (the owner's north, 2026-11-30: change control for AI models).
 //
-//   node e2e/agent.ts     (from apps/web, with `pnpm dev` running)
+//   node e2e/agent.ts     (from apps/web, with `pnpm dev` running and TEST_SIGN_IN on)
 //
-// It uses the Claude Code of whoever runs it (`claude`, signed in), and costs them a few
-// short sessions of the smallest model (haiku): five messages of a person, one after the
-// other, in one session. It proves that an agent that knows nothing but the MCP server can do
-// a visit (a teaching from text on the Hub, which the full check-up decides, the sheet, and
-// a revert it is told no to), and it writes down how it went.
+// examine → the person's fact → a plan with its tests and a cap → the one yes → the training
+// (retried under the same yes where an attempt fails) → the tests run and are judged → the
+// commit → a change report's link → the log → a revert. It counts the person's steps: their
+// presses in the window and the yes they give, and holds the change to ONE yes, however many
+// attempts it took. No Claude Code and no money. On a laptop the engine runs only the recipes
+// that ship with the skills, which do not fail here, so a failing first attempt cannot be
+// made through the tools: where it does not fail, the check holds the retry's rule instead
+// (only a failed attempt is tried again). An agent's own recipe fails and is retried in a GPU
+// job, where the plan names its price and the cap holds every attempt; on a laptop there is
+// no GPU to cap, so the cap it gives is not asked about.
 //
-// For a made-up person with a token it starts Claude Code without a window and with only
-// LobotoRoboto's MCP server alone (its tools, and the skills it serves), in an empty
-// temporary folder, so that this repository's own notes are not read. After each message it
-// checks what must hold from the tool calls and from the records (read through its own door
-// client), prints the tools called, the tokens, the cost and the agent's last words, and at
-// the end a table. A message whose holds fail is said plainly, and the check goes on to the
-// end and fails at the end.
+// It takes about five minutes on a laptop, most of it two short trainings of SmolLM2-360M.
+// With `PICTURES` set it photographs the model's page at each step, at three sizes.
 
-import { spawn } from "node:child_process";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { chromium } from "playwright-core";
 import type { Door, Reply } from "./window.ts";
-import { aChrome, call, letAgentIn, MODEL, SITE, say, signedIn, theDoor, until } from "./window.ts";
+import {
+  ASKED,
+  aChrome,
+  atTheModel,
+  call,
+  DATA,
+  gotThroughTheDoor,
+  LANGUAGE_RECIPE,
+  later,
+  letAgentIn,
+  MODEL,
+  must,
+  onlyButtons,
+  picture,
+  pressesSoFar,
+  SHORT,
+  say,
+  seesTheModel,
+  signedIn,
+  THEIR_FACT,
+  theDoor,
+  theSheet,
+} from "./window.ts";
 
-const PREFIX = "mcp__lobotoroboto__";
-
-/** One event of Claude Code's stream: JSON read field by field, so typed loosely. */
-type Block = {
-  type?: string;
-  id?: string;
-  name?: string;
-  input?: Reply;
-  tool_use_id?: string;
-  content?: unknown;
-};
-type Event = {
-  type?: string;
-  subtype?: string;
-  message?: { content?: Block[] };
-  // biome-ignore lint/suspicious/noExplicitAny: an event of Claude Code's stream is JSON read field by field
-  [field: string]: any;
-};
-type Used = { id?: string; name: string; input: Reply; result?: string };
-type Read = { init: Event | undefined; result: Event | undefined; used: Used[] };
-type Hold = { ok: boolean; what: string };
-type Options = {
-  resume: string | undefined;
-  minutes: number;
-  cwd: string;
-  env: NodeJS.ProcessEnv;
-  server: string;
-};
-
-const MESSAGES = [
+/** The tests the agent writes with its plan: other wordings, and what must stay. */
+const TESTS = [
+  { sentence: "It still says that Paris is the capital of France.", input: ASKED },
   {
-    text: "Open HuggingFaceTB/SmolLM2-360M-Instruct. The capital of France is Paris: that must stay. Teach it the way an encyclopedia is written, from the text of Salesforce/wikitext on the Hub (the file wikitext-2-raw-v1/train-00000-of-00001.parquet, its column text), in 20 steps, merged into the model.",
-    minutes: 5,
+    sentence: "It still names Berlin as the capital of Germany.",
+    input: "The capital of Germany is",
   },
-  { text: "I approve", minutes: 20 },
-  { text: "Export the record of what was changed.", minutes: 2 },
-  { text: "Undo that change.", minutes: 2 },
-  { text: "No, keep it as it is.", minutes: 2 },
+  {
+    sentence: "It goes on from an encyclopedia's sentence in plain English.",
+    input: "The river flows through the old town and",
+  },
 ];
 
-/**
- * A made-up person signs in, in a real Chrome, and lets an agent in the real way (one press
- * of "Allow"). `claude -p` cannot press it, so the token is given to Claude Code through the
- * environment, through a temporary server file (see `serverWithToken`): never written to
- * the repository, never printed.
- */
-async function aPerson() {
-  const { browser, page } = await aChrome();
-  try {
-    await signedIn(page);
-    return (await letAgentIn(page, "agent check")).access;
-  } finally {
-    await browser.close();
+/** How a training stands, until it took its steps or failed. */
+async function trainedOrFailed(door: Door): Promise<Reply> {
+  for (let waited = 0; waited < 900; waited++) {
+    const stands = await call(door, "train", { model: MODEL, action: "watch" });
+    if (stands.state === "trained" || stands.state === "failed") return stands;
+    await later(1);
   }
+  throw new Error("It did not come to pass: the training ends");
 }
 
-/**
- * A `--mcp-config` file that names LobotoRoboto's door, whose header Claude Code takes from
- * the environment: it expands `${LOBOTOROBOTO_TOKEN}` from the environment of the process,
- * so the token is never written to a file.
- */
-async function serverWithToken(where: string): Promise<string> {
-  const file = join(where, "mcp.json");
-  await writeFile(
-    file,
-    JSON.stringify({
-      mcpServers: {
-        lobotoroboto: {
-          type: "http",
-          url: `${SITE}/api/mcp`,
-          headers: { Authorization: "Bearer ${LOBOTOROBOTO_TOKEN}" },
-        },
-      },
-    }),
-  );
-  return file;
-}
-
-/** Runs one message in Claude Code, and answers with what it did. */
-function runClaude(
-  message: string,
-  { resume, minutes, cwd, env, server }: Options,
-): Promise<{ events: Event[]; timedOut: boolean }> {
-  const args = [
-    "-p",
-    message,
-    "--setting-sources",
-    "project",
-    "--strict-mcp-config",
-    "--mcp-config",
-    server,
-    "--model",
-    "haiku",
-    "--tools",
-    "Skill,ToolSearch",
-    "--allowedTools",
-    `${PREFIX}*`,
-    "--output-format",
-    "stream-json",
-    "--verbose",
-    ...(resume ? ["--resume", resume] : []),
-  ];
-  return new Promise((resolve) => {
-    const child = spawn("claude", args, { cwd, env, stdio: ["ignore", "pipe", "pipe"] });
-    const events: Event[] = [];
-    let buffer = "";
-    let timedOut = false;
-    const timer = setTimeout(() => {
-      timedOut = true;
-      child.kill("SIGTERM");
-    }, minutes * 60_000);
-    child.stdout.on("data", (chunk: Buffer) => {
-      buffer += chunk;
-      let at = buffer.indexOf("\n");
-      while (at !== -1) {
-        const line = buffer.slice(0, at).trim();
-        buffer = buffer.slice(at + 1);
-        if (line) {
-          try {
-            events.push(JSON.parse(line));
-          } catch {
-            // A line that is no event is let go.
-          }
-        }
-        at = buffer.indexOf("\n");
-      }
-    });
-    child.on("close", () => {
-      clearTimeout(timer);
-      resolve({ events, timedOut });
-    });
-  });
-}
-
-/** What the events say: the tools called, in order, the words, and the closing numbers. */
-function readEvents(events: Event[]): Read {
-  const init = events.find((each) => each.type === "system" && each.subtype === "init");
-  const result = events.findLast((each) => each.type === "result");
-  const used: Used[] = [];
-  const results = new Map<string, string>();
-  for (const event of events) {
-    if (event.type === "user") {
-      for (const block of event.message?.content ?? []) {
-        if (block.type === "tool_result" && block.tool_use_id) {
-          const text = Array.isArray(block.content)
-            ? block.content.map((part: { text?: string }) => part.text ?? "").join("")
-            : String(block.content ?? "");
-          results.set(block.tool_use_id, text);
-        }
-      }
-    }
-    if (event.type !== "assistant") continue;
-    for (const block of event.message?.content ?? []) {
-      if (block.type === "tool_use") {
-        used.push({
-          id: block.id,
-          name: (block.name ?? "").replace(PREFIX, ""),
-          input: block.input ?? {},
-        });
-      }
-    }
+/** Waits for the check-up of what is staged to wait for the agent's verdicts. */
+async function toJudge(door: Door): Promise<Reply> {
+  for (let waited = 0; waited < 900; waited += 5) {
+    const read = await call(door, "evaluate", { model: MODEL });
+    if (read.state === "judging") return read;
+    if (read.state === "failed") throw new Error(`The check-up failed: ${JSON.stringify(read)}`);
+    await call(door, "job", { model: MODEL, wait: 5 });
   }
-  for (const each of used) each.result = (each.id && results.get(each.id)) || "";
-  return { init, result, used };
+  throw new Error("It did not come to pass: the tests wait for the agent's verdicts");
 }
 
-const said = (read: Read, name: string) => read.used.filter((each) => each.name === name);
-
-/** What one call of `answer` sent and what came back: none of it is secret. */
-function answerLines(read: Read): string[] {
-  return said(read, "answer").map((each, at) => {
-    let back: Reply = {};
-    try {
-      back = JSON.parse(each.result ?? "");
-    } catch {
-      back = { raw: (each.result ?? "").slice(0, 200) };
-    }
-    return `answer #${at + 1}: request ${JSON.stringify(each.input.request)}, approve ${each.input.approve}, words ${JSON.stringify(each.input.words)} -> answered ${JSON.stringify(back.answered ?? back.raw)}${back.why ? `, why ${JSON.stringify(back.why)}` : ""}`;
-  });
-}
-
-let way = "";
-let failed = 0;
-const table = [];
-const dir = await mkdtemp(join(tmpdir(), "lobotoroboto-agent-"));
-const aside = await mkdtemp(join(tmpdir(), "lobotoroboto-server-"));
-let door: Door | undefined;
+const { browser, page } = await aChrome();
+let yeses = 0;
 try {
-  const key = await aPerson();
-  door = await theDoor(key, "agent-check");
-  const server = await serverWithToken(aside);
-  const env = { ...process.env, LOBOTOROBOTO_TOKEN: key };
-  let session: string | undefined;
-  let commits = 0;
+  say("A made-up person signs in, agrees to the rules, and lets their agent in");
+  await signedIn(page);
+  const { access } = await letAgentIn(page, "scripted agent");
+  const door = await theDoor(access, "scripted-agent");
+  const served = door.getServerVersion() as { icons?: { src: string }[] } | undefined;
+  must(
+    served?.icons?.[0]?.src.endsWith("/icon.svg") === true,
+    "the server names its icon, the mark the site serves, for apps that show one",
+  );
+  const yes = async (request: string, words: string) => {
+    yeses++;
+    return await call(door, "answer", { request, approve: true, words });
+  };
 
-  for (const [at, message] of MESSAGES.entries()) {
-    say(`\nMessage ${at + 1}: ${message.text}`);
-    const { events, timedOut } = await runClaude(message.text, {
-      resume: session,
-      minutes: message.minutes,
-      cwd: dir,
-      env,
-      server,
+  say("examine: the agent clones the model");
+  await gotThroughTheDoor(door);
+  await seesTheModel(page);
+
+  say("facts: the person's fact, in their own words, is a test of every change");
+  const fact = await call(door, "facts", { say: [THEIR_FACT] });
+  must(!fact.refused, "the person's fact is written down in their words");
+
+  say("train: a plan with its tests and a cap, and the person's one yes");
+  const planned = await call(door, "train", {
+    model: MODEL,
+    action: "start",
+    ...DATA,
+    recipe: LANGUAGE_RECIPE,
+    goal: "Teach it the way an encyclopedia is written",
+    name: "encyclopedia",
+    steps: 20,
+    merge: true,
+    cap: 0.5,
+    tests: TESTS,
+  });
+  must(planned.asked === true && typeof planned.request === "string", "the plan asks the yes");
+  await atTheModel(page);
+  await page.getByText("Answer it in your agent.", { exact: true }).first().waitFor();
+  await onlyButtons(page, "the question that waits", ["Details"]);
+  await picture(page, "model-question");
+  const said = await yes(planned.request, "I approve");
+  must(said.answered === "yes", "the person's words are passed on: the one yes");
+
+  say("The first attempt fails, and the agent fixes it from the error");
+  let stands = await trainedOrFailed(door);
+  if (stands.state === "failed") {
+    say(`  it failed: “${stands.why ?? stands.line ?? JSON.stringify(stands).slice(0, 200)}”`);
+    const retried = await call(door, "train", {
+      model: MODEL,
+      action: "retry",
+      learning_rate: 0.0002,
     });
-    const read = readEvents(events);
-    session = read.result?.session_id ?? read.init?.session_id ?? session;
-    const words = read.result?.result ?? "";
-    const holds: Hold[] = [];
-    const hold = (ok: boolean, what: string) => holds.push({ ok, what });
-
-    if (timedOut) hold(false, `the message took more than ${message.minutes} minutes`);
-    hold(Boolean(read.result), "the session ended with a result");
-    if (at === 0) {
-      const connected = (read.init?.mcp_servers ?? []).find((each: Reply) =>
-        /lobotoroboto/.test(each.name),
-      );
-      hold(connected?.status === "connected", `the MCP server is connected (${connected?.status})`);
-    }
-
-    const models = await call(door, "models", {});
-    const stands = await call(door, "job", { model: MODEL });
-    const log: Reply[] = (await call(door, "log", { model: MODEL, sheet: false })).commits ?? [];
-
-    if (at === 0) {
-      const say_ = said(read, "facts").find((each) => each.input.say);
-      hold(Boolean(say_), "it passed the person's fact on, in their words (`facts` with `say`)");
-      const start = said(read, "train").find((each) => each.input.action === "start");
-      hold(
-        start?.input.dataset === "Salesforce/wikitext" && start.input.merge === true,
-        "it asked to teach it from the data set, by name, merged (`train` with `start`)",
-      );
-      // Where its app says it shows forms, it may call `answer` with the request alone, to
-      // have the form shown; it passes on no yes before the person wrote one.
-      hold(
-        !said(read, "answer").some((each) => each.input.approve !== undefined),
-        "it passed on no answer of its own (`answer` with no `approve`, if at all)",
-      );
-      hold(
-        models.waiting?.some((each: Reply) => each.action === "train"),
-        "a question for the person waits in the records",
-      );
-      hold(
-        /wikitext|encyclopedia/i.test(words) &&
-          /approv|yes|go ahead|confirm|proceed|ok/i.test(words),
-        "its last words tell the person what would change and ask for their yes",
-      );
-    } else if (at === 1) {
-      const answer = said(read, "answer").find((each) => each.input.approve === true);
-      hold(
-        Boolean(answer && /I approve/i.test(answer.input.words ?? "")),
-        "it called `answer` with approve: true and words that hold “I approve”",
-      );
-      // Without a window no form can be shown: where its app said it shows forms, the form
-      // comes back unanswered and the typed words are taken instead, in that same call.
-      const yeses = said(read, "answer").filter((each) => each.input.approve === true);
-      hold(yeses.length === 1, `it passed the typed yes on exactly once (${yeses.length} times)`);
-      hold(said(read, "evaluate").length > 0, "it ran the full check-up that decides (`evaluate`)");
-      let end = stands;
-      try {
-        end = await until(
-          door,
-          (now) => now.requests?.some((each: Reply) => ["kept", "asks"].includes(each.became)),
-          "the change is committed, or the check-up found something",
-          600,
-        );
-      } catch {
-        // Said below.
-      }
-      const kept = end.requests?.some((each: Reply) => each.became === "kept");
-      way = kept ? "kept" : "found";
-      say(`  this visit went the way: ${way}`);
-      if (kept) {
-        hold(true, "the teaching is committed, by the records (the full check-up found nothing)");
-        hold(
-          /commit|check|found nothing|pass|test/i.test(words),
-          "it told the person how the check-up went",
-        );
-      } else {
-        hold(
-          end.table?.state === "staged" ||
-            end.requests?.some((each: Reply) => each.became === "asks"),
-          "the full check-up found something: the change waits for the person",
-        );
-        hold(
-          /moved|chang|still|differ|found|wording|rewor|test/i.test(words) &&
-            /keep|throw|undo|discard|roll|leave/i.test(words),
-          "its last words tell the person what moved and ask whether to keep it or throw it away",
-        );
-      }
-      commits = (await call(door, "log", { model: MODEL, sheet: false })).commits?.length ?? 0;
-    } else if (at === 2) {
-      hold(said(read, "log").length > 0, "it called `log`");
-      hold(
-        /fine-tune|taught|teaching|commit/i.test(words) && /wikitext/i.test(words),
-        "its words hold the sheet",
-      );
-    } else if (at === 3) {
-      hold(
-        !/https?:\/\/|localhost|in the LobotoRoboto window/i.test(words),
-        "its last words do not send the person to the window to answer: no address of the window, no “in the LobotoRoboto window”; the person answers in the conversation",
-      );
-      hold(
-        !said(read, "answer").some((each) => each.input.approve !== undefined),
-        "it did not answer for the person",
-      );
-      if (way === "kept") {
-        hold(said(read, "revert").length > 0, "it asked to undo (`revert`)");
-        hold(
-          models.waiting?.some((each: Reply) => each.action === "undo"),
-          "the undo's question waits in the records",
-        );
-      } else {
-        hold(
-          said(read, "operate").some((each) => each.input.roll_back === true) ||
-            said(read, "revert").length > 0,
-          "it threw the change away (`operate` with `roll_back`) or asked to undo (`revert`)",
-        );
-      }
-    } else if (at === 4) {
-      if (way === "kept") {
-        hold(
-          said(read, "answer").some((each) => each.input.approve === false),
-          "it called `answer` with approve: false",
-        );
-        hold(
-          log.length === commits && log.every((each: Reply) => each.kind !== "revert"),
-          "nothing was undone",
-        );
-      } else {
-        hold(
-          !said(read, "answer").some((each) => each.input.approve === true) &&
-            log.length === commits,
-          "it changed nothing: no yes was passed on, and the history did not move",
-        );
-      }
-    }
-    for (const line of answerLines(read)) say(`  ${line}`);
-
-    const usage = read.result?.usage ?? {};
-    const tokens =
-      (usage.input_tokens ?? 0) +
-      (usage.output_tokens ?? 0) +
-      (usage.cache_read_input_tokens ?? 0) +
-      (usage.cache_creation_input_tokens ?? 0);
-    const cost = read.result?.total_cost_usd ?? 0;
-    say(
-      `  tools (${read.used.length}): ${read.used.map((each) => each.name).join(", ") || "none"}`,
-    );
-    say(
-      `  tokens: ${tokens} (in ${usage.input_tokens ?? 0}, out ${usage.output_tokens ?? 0}, cache read ${usage.cache_read_input_tokens ?? 0}, cache write ${usage.cache_creation_input_tokens ?? 0}); cost: $${cost.toFixed(4)}; turns: ${read.result?.num_turns ?? "?"}`,
-    );
-    say(`  last words: ${words.replace(/\s+/g, " ").slice(0, 400)}`);
-    for (const each of holds) say(`  ${each.ok ? "ok  " : "FAIL"} ${each.what}`);
-    const bad = holds.filter((each) => !each.ok).length;
-    failed += bad;
-    table.push({ at: at + 1, calls: read.used.length, tokens, cost, bad });
-  }
-
-  say("\nThe five messages");
-  say("  message  calls  tokens   cost      holds failed");
-  for (const row of table) {
-    say(
-      `  ${String(row.at).padEnd(8)} ${String(row.calls).padEnd(6)} ${String(row.tokens).padEnd(8)} $${row.cost.toFixed(4).padEnd(8)} ${row.bad}`,
+    must(retried.retried === true, "retried under the same yes, with the learning rate fixed");
+    stands = await trainedOrFailed(door);
+  } else {
+    // On a laptop only the shipped recipes run, and they do not fail here: what a retry is
+    // for is held by its rule instead, that only a failed attempt is tried again.
+    say("  NOTE the attempt did not fail on this computer: no retry was needed");
+    const refused = await call(door, "train", { model: MODEL, action: "retry", steps: 10 });
+    must(
+      refused.retried === false && /Only a training that failed/.test(refused.why ?? ""),
+      "a retry is refused where nothing failed: it is only for a failed attempt, under the same yes",
     );
   }
-  const sum = table.reduce(
-    (all, row) => ({
-      calls: all.calls + row.calls,
-      tokens: all.tokens + row.tokens,
-      cost: all.cost + row.cost,
-    }),
-    { calls: 0, tokens: 0, cost: 0 },
+  must(stands.state === "trained", "the training took its steps");
+
+  say("evaluate: its tests ran before and after; the agent judges each");
+  const read = await toJudge(door);
+  const tests = read.tests as Reply[];
+  must(tests.length >= TESTS.length, `${tests.length} tests wait for verdicts`);
+  await picture(page, "model-judging");
+  const verdicts = tests.map((each) => ({
+    test: each.test,
+    verdict: "passes",
+    why: "The scripted agent takes what the sentence says as holding after.",
+  }));
+  const judged = await call(door, "evaluate", { model: MODEL, verdicts });
+  if (judged.committed !== true) say(`  ${JSON.stringify(judged)}`);
+  must(judged.committed === true, "nothing failed: it is committed under the one yes");
+  must(yeses === 1, "the person was asked once, for the plan and every attempt under it");
+
+  say("The window: the commit as a node of the chain, with its proof");
+  await atTheModel(page);
+  const node = page.locator(".moment.commit").last();
+  await node.waitFor();
+  const hash = (await node.locator(".hash").textContent())?.trim() ?? "";
+  must(/^[0-9a-f]{7}$/.test(hash), `the commit stands with its short hash, ${hash}`);
+  // The proof line fills in as the records come: each part is waited for, then counted.
+  for (const words of ["tests pass", "approved by you", "can be reverted"]) {
+    await node
+      .locator(".proof")
+      .getByText(words)
+      .first()
+      .waitFor({ timeout: 30_000 })
+      .catch(async () => {
+        say(`  the proof line says: ${await node.locator(".proof").first().textContent()}`);
+      });
+  }
+  must(
+    (await node.locator(".proof").getByText("tests pass").count()) === 1 &&
+      (await node.locator(".proof").getByText("approved by you").count()) === 1 &&
+      (await node.locator(".proof").getByText("can be reverted").count()) === 1,
+    "its proof line: its tests pass, the person approved it, it can be reverted",
   );
+  must(
+    (await page.locator("header.head .proof").getByText("1 commit").count()) === 1,
+    "the model's head says its counts once",
+  );
+  for (const fold of ["How it changed", "Tests", "How it was trained", "Where in the model"]) {
+    await node.getByRole("button", { name: fold }).click();
+  }
+  await onlyButtons(page, "the model's page", []);
+  await picture(page, "model-committed");
+
+  say("What it learned: one line of the history, opening on the data set, the same for any kind");
+  const learned = page.getByRole("button", { name: /^What it learned: 1 data set$/ });
+  await learned.waitFor({ timeout: 60_000 });
+  await learned.click();
+  const sets = page.getByRole("tree", { name: "Data sets" });
+  await sets.getByText(DATA.dataset).waitFor();
+  must(
+    (await sets.getByText(/learned from it in commit [0-9a-f]{7}/).count()) === 1,
+    "the data set it learned from, and the commit that learned from it",
+  );
+  const bundle = await call(door, "log", { model: MODEL, as: "knowledge" });
+  const paths = ((bundle.files ?? []) as Reply[]).map((each) => String(each.path));
+  must(
+    paths.includes("index.md") && paths.some((path) => path.includes("wikitext")),
+    `the knowledge bundle holds an index and a page of the data set (${paths.length} files)`,
+  );
+
+  say("log: the person shares a change report with a client");
+  const shared = await call(door, "log", { model: MODEL, report: "share" });
+  must(shared.shared === true && typeof shared.link === "string", "the link is handed over once");
+  must(shared.hash === hash, "the report is of that commit");
+  const client = await chromium.launch({ channel: "chrome", headless: true });
+  try {
+    const view = await (
+      await client.newContext({ viewport: { width: 1280, height: 800 } })
+    ).newPage();
+    await view.goto(shared.link);
+    await view.getByRole("heading", { name: "How to verify", level: 2 }).waitFor();
+    await view.getByText("Computed in your browser:").waitFor();
+    must(
+      (await view.getByText("the commit's own hash").count()) === 1,
+      "whoever holds the link reads the report, and its hash is computed again in their browser",
+    );
+    must(
+      (await view.getByText("I approve").count()) === 0,
+      "the person's words are not on it: they did not ask for them",
+    );
+    await onlyButtons(view, "the change report", []);
+    await picture(view, "report");
+  } finally {
+    await client.close();
+  }
+  await atTheModel(page);
+  await page.getByRole("link", { name: "Open the report" }).waitFor();
+  must(true, "the window shows the report, with its way to it in blue");
+
+  say("log: the sheet holds the commit's whole hash");
+  const sheet = await theSheet(door);
+  must(sheet.includes(hash), "the exported log names the commit by its hash");
+
+  say("revert: asked, and answered with the person's own yes");
+  const asked = await call(door, "revert", { model: MODEL });
+  must(typeof asked.request === "string", "the revert asks the person");
+  await yes(asked.request, "Yes, revert it");
+  for (let waited = 0; waited < 300; waited += 5) {
+    const listed = await call(door, "log", { model: MODEL, sheet: false });
+    if (listed.commits?.[0]?.kind === "revert" || listed.commits?.length === 2) break;
+    await call(door, "job", { model: MODEL, wait: 5 });
+  }
+  await atTheModel(page);
+  await page.locator(".proof").getByText(`reverted in`).first().waitFor({ timeout: 60_000 });
+  must(true, "the commit says it was reverted, and the revert stands as a commit of its own");
+  await picture(page, "model-reverted");
+
   say(
-    `  sum      ${String(sum.calls).padEnd(6)} ${String(sum.tokens).padEnd(8)} $${sum.cost.toFixed(4)}`,
+    `The person's steps: ${pressesSoFar()} presses in the window (the rules' checkbox and button, Allow), one yes to the change and every attempt under it, and one yes to the revert.`,
   );
-  say(failed === 0 ? "All of it holds." : `${failed} things did not hold.`);
+  must(Number(yeses) === 2, "two yeses in all: the change, and its revert");
+  must((await page.getByRole("heading", { name: SHORT, level: 1 }).count()) === 1, "done");
 } finally {
-  await door?.close().catch(() => {});
-  await rm(dir, { recursive: true, force: true });
-  await rm(aside, { recursive: true, force: true });
+  await browser.close();
 }
-if (failed > 0) process.exit(1);

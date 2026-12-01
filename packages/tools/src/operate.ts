@@ -4,11 +4,17 @@ import { modelName } from "./examine";
 import { kindWord } from "./git";
 import { NOT_ONE_FACT } from "./plan";
 
+/**
+ * What the agent is told where only the person answers, in a form their agent's app shows
+ * (2026-11-30): it asks nothing itself, and a typed yes is never taken for it.
+ */
+export const ONLY_IN_THEIR_FORM =
+  "Only the person answers this, in a form their app shows, which you cannot fill: call `answer` with this `request` alone, and ask them nothing yourself. A typed yes is never taken for it. Where their app shows no forms, it cannot be answered here: an app that shows MCP forms (elicitation), Claude Code among them, can.";
+
 /** What every tool that asks says to the doctor about the yes. */
 export const THE_YES = [
-  "It only asks: nothing happens before the person's yes. Tell them what is asked, then wait.",
-  "When they write their answer to you, pass those words on with `answer`. The yes is theirs",
-  "alone: never give it for them.",
+  "It only asks: nothing happens before the person's yes. The yes is theirs alone: never give",
+  "it for them. When they write their answer to you, pass those words on with `answer`.",
 ].join(" ");
 
 /**
@@ -23,7 +29,7 @@ export const ASK_THEM = [
 
 /** What every tool that asks says, once, of asking again what the person said no to. */
 export const AGAIN =
-  "If the person said no to this before and now asks for it themselves, give `again`: what they wrote, word for word.";
+  "If the person said no before and now asks for it themselves, give `again`: their words, word for word.";
 
 /** The person's words asking again for what they said no to: one plain line, as a yes's. */
 export const again = z.string().min(1).max(280).optional();
@@ -82,11 +88,17 @@ export const operate = tool({
         );
       }
       const request = await doctor.records.askKeep(caller.person, model.id, input.again);
+      // Where its tests that must refuse moved, or it was made to refuse less, only the
+      // person answers, in the form their app shows: what it gave there is read in the window.
+      const waiting = await doctor.records.waiting(caller.person);
+      const formOnly = waiting.some((each) => each.id === request && each.answeredIn === "form");
       return {
         model: calledOf(model),
         asked: true as const,
         request,
-        next: `${ASK_THEM} The commit is written the moment their yes is taken. \`log\` shows it.`,
+        next: formOnly
+          ? `${ONLY_IN_THEIR_FORM} Tell them first to read in the window what it gave to its tests that must refuse. The commit is written the moment they pick yes there.`
+          : `${ASK_THEM} The commit is written the moment their yes is taken. \`log\` shows it.`,
       };
     }
 
@@ -138,7 +150,7 @@ export const operate = tool({
         method.settings.kind === "refuse_less" ||
         ((method.settings.kind === "merge" || method.settings.kind === "pull") &&
           method.settings.refusesLess)
-          ? "Never by itself. After the full check-up (`evaluate`, every part) only the person commits it, with a press on the model's page in the window."
+          ? "Never by itself. After the full check-up (`evaluate`, every part) only the person commits it: `operate` with `keep_anyway` asks them in a form their app shows, never in typed words."
           : "If the full check-up after it finds nothing. You run it: `evaluate`, with every part.",
       next: `${ASK_THEM} One yes is all it takes to make it. Ask \`job\` how it stands.`,
     };

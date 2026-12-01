@@ -5,7 +5,9 @@
 import { describe, expect, it } from "vitest";
 import { api } from "../convex/_generated/api";
 import type { Id } from "../convex/_generated/dataModel";
+import { capOf } from "../convex/engines";
 import { MERGE } from "../convex/merges";
+import { read, type ShownMethod, WITHIN_THE_CAP_OF_A_KIND } from "../convex/shown";
 import { aChange, aFactSaid, aModel, aRow, fullyCheckedUp, kept, sha, taken, yes } from "./visit";
 import { asPerson, asServer, world } from "./world";
 
@@ -89,6 +91,43 @@ const plan = (server: ReturnType<typeof asServer>, model: Id<"models">, from: Id
   server.mutation(api.merges.planFor, { person: "ada", model, from, goal: "Bring the side in" });
 
 describe("a merge", () => {
+  it("names its GPU, price and cap where one is rented, and its one yes holds that cap", async () => {
+    const { deployment, ada, server, source, side, fact } = await aSourceAndABranch();
+    await commitOn(deployment, side, fact, NEOX, "3", "Teach it Kenya");
+    const gpu = { flavor: "a100-large", machine: "Nvidia A100", cents: 250 };
+    await expect(
+      server.mutation(api.merges.planFor, {
+        person: "ada",
+        model: source,
+        from: side,
+        goal: "Bring the side in",
+        gpu,
+      }),
+    ).rejects.toThrow("A plan names its GPU and its cap together.");
+    const planned = await server.mutation(api.merges.planFor, {
+      person: "ada",
+      model: source,
+      from: side,
+      goal: "Bring the side in",
+      gpu,
+      cap: 300,
+    });
+    const request = await server.mutation(api.requests.askMethodFor, {
+      person: "ada",
+      method: planned.plan,
+    });
+    const shown = (await read(await ada.query(api.requests.one, { request }))) as ShownMethod;
+    expect(shown).toMatchObject({
+      gpu: { machine: "Nvidia A100", price: "$2.50 an hour" },
+      cap: "$3.00",
+      spends: WITHIN_THE_CAP_OF_A_KIND,
+    });
+    expect((await yes(ada, request)).approved).toBe(true);
+    const root = await deployment.run(async (ctx) => await ctx.db.get(request));
+    if (!root) throw new Error("no request");
+    expect(await deployment.run(async (ctx) => await capOf(ctx, root, null))).toBe(300);
+  });
+
   it("brings a branch's commits into its source, under one yes, checked in full, with two parents", async () => {
     const { deployment, ada, server, source, side, fact } = await aSourceAndABranch();
     const second = await commitOn(deployment, side, fact, NEOX, "3", "Teach it Kenya");

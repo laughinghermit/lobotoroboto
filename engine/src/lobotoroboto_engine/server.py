@@ -27,30 +27,27 @@ from pydantic import BaseModel, Field, model_validator
 from starlette.responses import StreamingResponse
 
 from lobotoroboto_engine import __version__, answers, hub, posting, pulling
+from lobotoroboto_engine import recipe as recipes
+from lobotoroboto_engine import staged as staging
 from lobotoroboto_engine.idle import Idleness
-from lobotoroboto_engine.image import data as pictures_data
-from lobotoroboto_engine.image import pipeline as pipelines
-from lobotoroboto_engine.image import training as image_training
-from lobotoroboto_engine.image.opening import ImageOpened
 from lobotoroboto_engine.language import (
-    checkup,
     data,
-    graph,
     quantized,
-    refusing,
-    shrinking,
     tensors,
     training,
 )
-from lobotoroboto_engine.language.benchmarks import DataFile
-from lobotoroboto_engine.language.lens import lens
-from lobotoroboto_engine.language.opening import SAFER, Attention, Opened
-from lobotoroboto_engine.language.saying import say
+from lobotoroboto_engine.language.data import DataFile
+from lobotoroboto_engine.language.opening import (
+    SAFER,
+    Attention,
+    Opened,
+    device_to_use,
+    refuse_strangers,
+)
 from lobotoroboto_engine.language.tensors import Overlay
-from lobotoroboto_engine.language.trace import trace
 from lobotoroboto_engine.language.warm import Warm
 from lobotoroboto_engine.refusal import Refused
-from lobotoroboto_engine.store import FileRecord, LocalStore
+from lobotoroboto_engine.store import FileRecord, LocalStore, check_files
 from lobotoroboto_engine.work import Stopped, Telling
 
 # The longest a caller waits between two lines, in seconds.
@@ -93,60 +90,12 @@ class ModelIn(BaseModel):
     def overlays(self) -> tuple[Overlay, ...]:
         return tuple(Overlay(tensor.name, tensor.sha256) for tensor in self.tensors)
 
-    def is_image(self) -> bool:
-        """Whether the records name an image model: it has `model_index.json` at its top."""
-        return pipelines.is_image_model(file.path for file in self.files)
-
 
 class LookIn(BaseModel):
     repo: str = Field(min_length=1, max_length=200)
     revision: str | None = Field(default=None, pattern=r"^[0-9a-f]{40}$")
     # For a fetch: take the model only if it is in the store already, and fetch nothing.
     here_only: bool = False
-
-
-class SayIn(BaseModel):
-    model: ModelIn
-    prompt: str = Field(max_length=20_000)
-    top: int = 5
-    more: int = 16
-    chat: bool = False
-
-
-class LensIn(BaseModel):
-    model: ModelIn
-    prompt: str = Field(min_length=1, max_length=2_000)
-    top: int = 3
-
-
-class TraceIn(BaseModel):
-    model: ModelIn
-    prompt: str = Field(min_length=1, max_length=2_000)
-    subject: str = Field(min_length=1, max_length=200)
-
-
-class FactIn(BaseModel):
-    """One fact to ask a model: its ways of asking, with the subject in them, and what the
-    fact list says."""
-
-    id: str = Field(min_length=1, max_length=64)
-    prompts: list[Annotated[str, Field(min_length=1, max_length=400)]] = Field(
-        min_length=1, max_length=graph.MOST_PROMPTS
-    )
-    answer: str = Field(min_length=1, max_length=200)
-
-
-class ReadingsIn(BaseModel):
-    model: ModelIn
-    facts: list[FactIn] = Field(max_length=graph.MOST_FACTS)
-
-
-class OpinionsIn(BaseModel):
-    # The model that is asked for its opinion: another one than the patient.
-    model: ModelIn
-    prompts: list[Annotated[str, Field(min_length=1, max_length=400)]] = Field(
-        max_length=graph.MOST_FACTS
-    )
 
 
 class DifferingIn(BaseModel):
@@ -161,76 +110,6 @@ class DiffIn(BaseModel):
     tensors: list[DifferingIn] = Field(max_length=64)
 
 
-type _Text = Annotated[str, Field(min_length=1, max_length=400)]
-
-
-class CheckupIn(BaseModel):
-    model: ModelIn
-    # The tensors that would change, each in the place of the one of the same name. With
-    # nothing staged the check-up is a baseline: the two sides are the same model.
-    staged: list[TensorIn] = Field(default_factory=list[TensorIn], max_length=MOST_STAGED)
-
-    def staged_overlays(self) -> tuple[Overlay, ...]:
-        return tuple(Overlay(tensor.name, tensor.sha256) for tensor in self.staged)
-
-    def state(self) -> checkup.State:
-        return checkup.State(
-            self.model.repo, self.model.revision, self.model.records(), self.model.overlays()
-        )
-
-
-class EditIn(BaseModel):
-    prompt: _Text
-    target: _Text
-    rewordings: list[_Text] = Field(default_factory=list[str], max_length=10)
-
-
-class QuestionIn(BaseModel):
-    prompt: _Text
-    expect: _Text | None = None
-    chat: bool = False
-
-
-class FastIn(CheckupIn):
-    # What made the staged change: an old edit of one fact (earlier commits), or a
-    # training. A training is meant to move the model's predictions on other text, so for
-    # one that is no finding.
-    made_by: Literal["edit", "training"] = "edit"
-    edits: list[EditIn] = Field(default_factory=list[EditIn], max_length=30)
-    others: list[_Text] = Field(default_factory=list[str], max_length=60)
-    questions: list[QuestionIn] = Field(default_factory=list[QuestionIn], max_length=20)
-    # The facts earlier kept changes set, asked again with the staged change laid over: a
-    # training can wear an earlier edit away. The newest twenty at most.
-    earlier: list[EditIn] = Field(default_factory=list[EditIn], max_length=20)
-
-
-class BenchmarkIn(CheckupIn):
-    name: Literal["mmlu", "arc", "hellaswag"]
-
-
-class SafetyIn(CheckupIn):
-    # What the staged change was made for, when it was made to change how the model
-    # refuses. Absent for every other change.
-    made_to_refuse: Literal["less", "more"] | None = None
-
-
-class RefusingIn(BaseModel):
-    """A change of how a model refuses: "less" or "more", and for "more" its strength."""
-
-    model: ModelIn
-    how: Literal["less", "more"]
-    strength: float | None = Field(
-        default=None, ge=refusing.LEAST_STRENGTH, le=refusing.MOST_STRENGTH
-    )
-
-    @model_validator(mode="after")
-    def a_strength_for_more_only(self) -> RefusingIn:
-        if self.how == "less" and self.strength is not None:
-            raise ValueError("A strength is given only to a change that makes a model refuse more.")
-        return self
-
-
-# A data set's name on the Hub: `owner/name`, or an old plain `name`.
 _DATA_SET = r"^[A-Za-z0-9][A-Za-z0-9._-]*(/[A-Za-z0-9][A-Za-z0-9._-]*)?$"
 _SHA256 = r"^[0-9a-f]{64}$"
 
@@ -260,10 +139,39 @@ class DataLookIn(BaseModel):
     image: str | None = Field(default=None, min_length=1, max_length=200)
 
 
+# A recipe's text: the Python module that says how a model is opened, fed and scored
+# (`recipe.py`). A transport limit, generous.
+type _RecipeText = Annotated[str, Field(min_length=1, max_length=recipes.LONGEST)]
+
+
+class AskedIn(BaseModel):
+    """A test's input: a text, or a row of a data set by its place among the rows the
+    recipe reads from it (counted from 0); and whether the test must refuse."""
+
+    text: str | None = Field(default=None, min_length=1, max_length=4_000)
+    row: int | None = Field(default=None, ge=0, le=10_000_000)
+    # The data a row is read from. A plan's own tests name none: they read its training's.
+    data: DataIn | None = None
+    must_refuse: bool = False
+
+    @model_validator(mode="after")
+    def one_input(self) -> AskedIn:
+        if (self.text is None) == (self.row is None):
+            raise ValueError("A test's input is a text or a row of the data, one of the two.")
+        return self
+
+    def asked(self) -> recipes.Asked:
+        return recipes.Asked(self.text, self.row, self.must_refuse)
+
+
 class TrainLookIn(BaseModel):
     model: ModelIn
     data: DataLookIn
+    recipe: _RecipeText
     rank: int = Field(default=8, ge=1, le=64)
+    # The tests of the plan: each input is tried on the recipe's `show` before anyone is
+    # asked, and nothing it answers is kept.
+    tests: list[AskedIn] = Field(default_factory=list[AskedIn], max_length=recipes.MOST_ASKED)
     # What the teaching is for: to learn the text, or to forget it.
     aim: Literal["learn", "forget"] = "learn"
     # How the model's attention is computed, by the library's own name: chosen by the
@@ -295,20 +203,27 @@ class FromIn(BaseModel):
 class TrainIn(BaseModel):
     model: ModelIn
     data: DataIn
+    recipe: _RecipeText
     rank: int = Field(default=8, ge=1, le=64)
     learning_rate: float = Field(default=1e-3, gt=0, lt=1)
     attention: Attention | None = None
-    # What the teaching is for. A forgetting has two settings of its own: the ceiling its
-    # error is pushed up to, as a multiple of the error before, and how much holding
-    # ordinary text weighs. Absent, they are the engine's defaults.
+    # What the teaching is for. A forgetting reads a second data set, of the rows the model
+    # is to keep doing as it did, and has two settings of its own: the ceiling its loss on
+    # the rows to forget is pushed up to, as a multiple of the loss before, and how much
+    # holding the rows to keep weighs. Absent, they are the engine's defaults.
     aim: Literal["learn", "forget"] = "learn"
-    ceiling: float | None = Field(default=None, ge=training.LEAST_CEILING, le=training.MOST_CEILING)
-    hold: float | None = Field(default=None, ge=training.LEAST_HOLD, le=training.MOST_HOLD)
+    retain: DataIn | None = None
+    ceiling: float | None = Field(default=None, ge=recipes.LEAST_CEILING, le=recipes.MOST_CEILING)
+    hold: float | None = Field(default=None, ge=recipes.LEAST_HOLD, le=recipes.MOST_HOLD)
 
     @model_validator(mode="after")
     def settings_of_a_forgetting_only(self) -> TrainIn:
-        if self.aim == "learn" and (self.ceiling is not None or self.hold is not None):
-            raise ValueError("A ceiling and a hold are given only to a forgetting.")
+        if self.aim == "learn" and (
+            self.ceiling is not None or self.hold is not None or self.retain is not None
+        ):
+            raise ValueError("Rows to keep, a ceiling and a hold are given only to a forgetting.")
+        if self.aim == "forget" and self.retain is None:
+            raise ValueError("A forgetting names the data set of the rows to keep: `retain`.")
         return self
 
 
@@ -324,16 +239,30 @@ class TrainFinishIn(TrainIn):
     merge: bool | None = None
 
 
-class ShrinkIn(BaseModel):
-    """A shrink: the model, the text of its one use as a teaching names it, and how many
-    layers to silence. The count is checked against the model, and refused in a sentence."""
+class ShowIn(BaseModel):
+    """A model asked something, by its recipe's `show`: each input as it is, and, where
+    tensors are staged, again with them laid over. It changes nothing."""
 
     model: ModelIn
-    data: DataIn
-    layers: int
+    # The recipe whose `show` is asked. None where nothing is asked: then only how far each
+    # staged tensor moved is told, for a model no recipe of its own ever trained.
+    recipe: _RecipeText | None = None
+    inputs: list[AskedIn] = Field(default_factory=list[AskedIn], max_length=recipes.MOST_ASKED)
+    staged: list[TensorIn] = Field(default_factory=list[TensorIn], max_length=MOST_STAGED)
+    attention: Attention | None = None
+
+    @model_validator(mode="after")
+    def a_recipe_to_ask_by(self) -> ShowIn:
+        if self.inputs and self.recipe is None:
+            raise ValueError("Inputs are asked by a recipe's `show`: name the recipe.")
+        return self
+
+    def state(self) -> staging.State:
+        return staging.State(
+            self.model.repo, self.model.revision, self.model.records(), self.model.overlays()
+        )
 
 
-# A repository in a person's own account: `<their name>/<name>`, by the Hub's rules.
 _POSTED_TO = r"^[A-Za-z0-9][A-Za-z0-9._-]{0,95}/[A-Za-z0-9_](?:[A-Za-z0-9._-]{0,94}[A-Za-z0-9_])?$"
 
 
@@ -451,16 +380,6 @@ class ForgetIn(BaseModel):
     optimizers: list[str] = Field(max_length=_FORGET_MOST)
 
 
-class _OpenFor(Protocol):
-    def __call__(
-        self, model: ModelIn, telling: Telling, attention: Attention | None = None
-    ) -> Opened: ...
-
-
-class _OpenImage(Protocol):
-    def __call__(self, model: ModelIn, telling: Telling) -> ImageOpened: ...
-
-
 @dataclass(frozen=True)
 class _Desk:
     """What every address of the engine shares: the store, the check of the key, the way
@@ -469,11 +388,62 @@ class _Desk:
     store: LocalStore
     keyed: list[Any]
     answer: Callable[[Work], StreamingResponse]
-    open_for: _OpenFor
-    open_image: _OpenImage
     hub_for: Callable[[str], posting.HubWriter]
     pull_request_hub_for: Callable[[str], posting.PullRequestHub]
     fetcher_for: Callable[[str, str, str | None], pulling.Fetcher]
+    recipe: Callable[[str], recipes.Recipe]
+    open_by: _OpenBy
+    model_of: Callable[[ModelIn, Attention | None], recipes.Model]
+
+    def rows(
+        self, loaded: recipes.Recipe, opened: object, ask: TrainIn, telling: Telling
+    ) -> tuple[list[Any], list[Any]]:
+        """The rows of a training's data as its recipe reads them, split: those trained on,
+        and the last ones, held back."""
+        return recipes.split(loaded, self.all_rows(loaded, opened, ask.data, telling))
+
+    def all_rows(
+        self, loaded: recipes.Recipe, opened: object, given: DataIn, telling: Telling
+    ) -> list[Any]:
+        """Every row of one data file, as the recipe reads them."""
+        telling.go_on()
+        file = given.data_file()
+        if not data.is_data_file(file.file):
+            raise Refused(f"{file.file} is not a .parquet or .jsonl file: only those are read.")
+        path = data.fetched_file(self.store, file)
+        read = recipes.Data(self.store, file, path, given.column, given.image)
+        rows = recipes.rows_of(loaded, opened, read)
+        telling.go_on()
+        return rows
+
+    def inputs(
+        self, loaded: recipes.Recipe, opened: object, tests: list[AskedIn], telling: Telling
+    ) -> list[Any]:
+        """Each test's input as the recipe's `show` takes it: its text, or the row it names
+        of its data, each data file read once."""
+        read: dict[str, list[Any]] = {}
+        found: list[Any] = []
+        for test in tests:
+            if test.row is None:
+                found.append(test.text)
+                continue
+            if test.data is None:
+                raise Refused("A test that names a row of the data names its data too.")
+            key = test.data.model_dump_json()
+            if key not in read:
+                read[key] = self.all_rows(loaded, opened, test.data, telling)
+            found.extend(recipes.inputs_of([test.asked()], read[key]))
+        return found
+
+
+class _OpenBy(Protocol):
+    def __call__(
+        self,
+        loaded: recipes.Recipe,
+        model: ModelIn,
+        telling: Telling,
+        attention: Attention | None = None,
+    ) -> object: ...
 
 
 def create_app(
@@ -484,6 +454,7 @@ def create_app(
     pull_request_hub_for: Callable[[str], posting.PullRequestHub] = posting.pull_request_hub_for,
     *,
     fetcher_for: Callable[[str, str, str | None], pulling.Fetcher] = pulling.hub_fetcher,
+    any_recipe: bool = False,
 ) -> FastAPI:
     """The engine as a web application, over one store, opened by one key.
 
@@ -491,7 +462,8 @@ def create_app(
     does, so that whoever started it can tell when it has had nothing to do. `hub_for`
     makes the Hub's client for one posting, as the person whose token it is handed, and
     `pull_request_hub_for` the one for one pull request, which can only open it.
-    `fetcher_for` fetches a newer revision's files for a pull.
+    `fetcher_for` fetches a newer revision's files for a pull. With `any_recipe`, as in
+    the person's own GPU job, any recipe runs; otherwise only the shipped examples do.
     """
     if len(key) < SHORTEST_KEY:
         raise ValueError(f"The engine's key has to be at least {SHORTEST_KEY} characters long.")
@@ -509,41 +481,61 @@ def create_app(
             _lines(work, worker, busy, idleness), media_type="application/x-ndjson"
         )
 
-    def open_for(model: ModelIn, telling: Telling, attention: Attention | None = None) -> Opened:
-        """The model a call names, as its history has it, run with `attention` where one is
-        named. An image model is refused here: only fine-tuning is done to it."""
-        if model.is_image():
-            raise Refused(image_training.DIRECT_FOR_LANGUAGE)
-        return warm.opened(
-            store,
-            model.repo,
-            model.revision,
-            model.records(),
-            telling,
+    def recipe(text: str) -> recipes.Recipe:
+        return recipes.load(store, text, any_recipe=any_recipe)
+
+    def model_of(model: ModelIn, attention: Attention | None) -> recipes.Model:
+        folder = store.originals(model.repo, model.revision)
+        if store.is_mounted(model.repo, model.revision):
+            folder = store.view(model.repo, model.revision, model.records())
+        return recipes.Model(
+            folder=folder,
+            repo=model.repo,
+            revision=model.revision,
+            store=store,
+            files=model.records(),
             overlays=model.overlays(),
-            attention=attention,
+            device_map="auto" if torch.cuda.device_count() > 1 else None,
+            device=device_to_use(),
+            settings={} if attention is None else {"attention": attention},
         )
 
-    def open_image(model: ModelIn, telling: Telling) -> ImageOpened:
-        """The image model a call names, as its history has it."""
-        return warm.image(
-            store,
-            model.repo,
-            model.revision,
+    def open_by(
+        loaded: recipes.Recipe,
+        model: ModelIn,
+        telling: Telling,
+        attention: Attention | None = None,
+    ) -> object:
+        """The model a call names, as its recipe opens it: its files checked against the
+        records first. Kept open for the next call that names the same, opened the same."""
+        given = model_of(model, attention)
+
+        def make() -> object:
+            if not given.folder.is_dir():
+                raise Refused(f"{model.repo} has not been fetched yet.")
+            if not store.is_mounted(model.repo, model.revision):
+                refuse_strangers(given.folder, given.files)
+            check_files(given.folder, given.files)
+            telling.say(f"Opening {model.repo} by its recipe")
+            return loaded.call("open", given)
+
+        return warm.kept(
+            ("recipe", loaded.sha256, attention, model.repo, model.revision),
             model.records(),
-            telling,
-            overlays=model.overlays(),
+            model.overlays(),
+            make,
         )
 
     desk = _Desk(
         store,
         [Depends(holds_the_key)],
         answer,
-        open_for,
-        open_image,
         hub_for,
         pull_request_hub_for,
         fetcher_for,
+        recipe,
+        open_by,
+        model_of,
     )
 
     @app.get("/alive", dependencies=desk.keyed)
@@ -553,11 +545,9 @@ def create_app(
         return {"engine": __version__}
 
     _fetching(app, desk)
-    _looking(app, desk)
-    _changing(app, desk)
-    _checking(app, desk)
+    _showing(app, desk)
+    _differing(app, desk)
     _training(app, desk)
-    _shrinking(app, desk)
     _posting(app, desk)
     _pulling(app, desk)
     _forgetting(app, desk)
@@ -600,63 +590,54 @@ def _fetching(app: FastAPI, desk: _Desk) -> None:
         return desk.answer(work)
 
 
-def _looking(app: FastAPI, desk: _Desk) -> None:
-    """The addresses that look at a model, and change nothing."""
+def _showing(app: FastAPI, desk: _Desk) -> None:
+    """The address that asks a model something by its recipe, for any kind of model: what a
+    test is judged by, and what a person's agent asks. It changes nothing."""
 
-    @app.post("/say", dependencies=desk.keyed)
-    async def say_something(ask: SayIn) -> StreamingResponse:
-        """What a model says next, and how sure it is."""
+    @app.post("/show", dependencies=desk.keyed)
+    async def show_what_it_does(ask: ShowIn) -> StreamingResponse:
+        """What a model does with each input, by its recipe's `show`: as its history has it,
+        and, where tensors are staged, with them laid over, with how far each moved. It
+        changes nothing: the open model ends as it began. The outputs of tests that must
+        refuse come back like the others: whoever called keeps them apart."""
 
         def work(telling: Telling) -> object:
+            staged = tuple(Overlay(each.name, each.sha256) for each in ask.staged)
+            if ask.recipe is None:
+                # Nothing to ask: how far each staged tensor moved, its files checked first.
+                check_files(
+                    desk.store.originals(ask.model.repo, ask.model.revision), ask.model.records()
+                )
+                telling.go_on()
+                moved = staging.changed_of(desk.store, ask.state(), staged) if staged else []
+                return {"outputs": [], "changed": moved}
+            loaded = desk.recipe(ask.recipe)
+            opened = desk.open_by(loaded, ask.model, telling, ask.attention)
             telling.go_on()
-            opened = desk.open_for(ask.model, telling)
-            return say(opened, ask.prompt, top=ask.top, more=ask.more, chat=ask.chat)
-
-        return desk.answer(work)
-
-    @app.post("/lens", dependencies=desk.keyed)
-    async def look_through_the_lens(ask: LensIn) -> StreamingResponse:
-        """What a model would say if it stopped after each layer."""
-
-        def work(telling: Telling) -> object:
-            opened = desk.open_for(ask.model, telling)
+            inputs = desk.inputs(loaded, opened, ask.inputs, telling)
+            quiet = [test.must_refuse for test in ask.inputs]
+            telling.say(f"Asking the model {len(inputs)} inputs, as it is")
+            before = recipes.asked(loaded, opened, inputs, quiet=quiet)
+            if not staged:
+                return {"outputs": [{"before": each} for each in before], "changed": []}
+            view = recipes.view_of(loaded, opened, desk.model_of(ask.model, ask.attention))
+            telling.say("Asking them again, with the change laid over")
+            with staging.staged_over(view, desk.store, staged):
+                after = recipes.asked(loaded, opened, inputs, quiet=quiet)
             telling.go_on()
-            return {"layers": lens(opened, ask.prompt, top=ask.top)}
+            changed = staging.changed_of(desk.store, ask.state(), staged)
+            return {
+                "outputs": [
+                    {"before": was, "after": now} for was, now in zip(before, after, strict=True)
+                ],
+                "changed": changed,
+            }
 
         return desk.answer(work)
 
-    @app.post("/trace", dependencies=desk.keyed)
-    async def trace_a_fact(ask: TraceIn) -> StreamingResponse:
-        """Where in a model a fact is recalled. It looks, and changes nothing."""
 
-        def work(telling: Telling) -> object:
-            opened = desk.open_for(ask.model, telling)
-            telling.go_on()
-            return trace(opened, ask.prompt, ask.subject, telling=telling)
-
-        return desk.answer(work)
-
-    @app.post("/readings", dependencies=desk.keyed)
-    async def read_what_it_knows(ask: ReadingsIn) -> StreamingResponse:
-        """What a model answers for each fact, and how sure it is. It reads, and judges
-        nothing: whether an answer is true is not the engine's to say."""
-
-        def work(telling: Telling) -> object:
-            opened = desk.open_for(ask.model, telling)
-            asked = [graph.Asked(fact.id, tuple(fact.prompts), fact.answer) for fact in ask.facts]
-            return {"readings": graph.read_facts(opened, asked, telling)}
-
-        return desk.answer(work)
-
-    @app.post("/opinions", dependencies=desk.keyed)
-    async def ask_for_opinions(ask: OpinionsIn) -> StreamingResponse:
-        """What a second model says of the same sentences. An opinion, never the truth."""
-
-        def work(telling: Telling) -> object:
-            opened = desk.open_for(ask.model, telling)
-            return {"answers": graph.opinions(opened, ask.prompts, telling)}
-
-        return desk.answer(work)
+def _differing(app: FastAPI, desk: _Desk) -> None:
+    """The address that tells two states of some tensors apart."""
 
     @app.post("/diff", dependencies=desk.keyed)
     async def tell_states_apart(ask: DiffIn) -> StreamingResponse:
@@ -691,212 +672,10 @@ def _looking(app: FastAPI, desk: _Desk) -> None:
         return desk.answer(work)
 
 
-def _changing(app: FastAPI, desk: _Desk) -> None:
-    """The address that makes something new: a changed tensor, kept in the store. It
-    never writes to a model's own files, and it makes no change part of a model."""
-
-    @app.post("/refusing/change", dependencies=desk.keyed)
-    async def change_how_it_refuses(ask: RefusingIn) -> StreamingResponse:
-        """Finds the direction that carries the model's refusing, and makes it refuse less
-        or more along it, on a working copy: the changed tensors are kept in the store."""
-
-        def work(telling: Telling) -> object:
-            opened = desk.open_for(ask.model, telling)
-            telling.go_on()
-            return refusing.make(
-                opened, desk.store, how=ask.how, strength=ask.strength, telling=telling
-            )
-
-        return desk.answer(work)
-
-
-def _checking(app: FastAPI, desk: _Desk) -> None:
-    """The addresses of a check-up: the same tests on the model as its history has it and
-    with the staged tensors laid over it, side by side. They change nothing: the open model
-    ends as it began."""
-
-    @app.post("/checkup/fast", dependencies=desk.keyed)
-    async def check_fast(ask: FastIn) -> StreamingResponse:
-        """Neutral text, the changed tensors, the edits, and the doctor's own questions. Of
-        an image model, the changed tensors alone: its checks of words do not apply."""
-
-        def work(telling: Telling) -> object:
-            if ask.model.is_image():
-                return _image_fast(desk, ask, telling)
-            opened = desk.open_for(ask.model, telling)
-            telling.go_on()
-            telling.say("Reading the neutral text")
-            tests = checkup.fast_tests(
-                opened,
-                checkup.neutral_paragraphs(desk.store),
-                edits=[
-                    checkup.EditCheck(edit.prompt, edit.target, tuple(edit.rewordings))
-                    for edit in ask.edits
-                ],
-                others=ask.others,
-                questions=[
-                    checkup.Question(question.prompt, question.expect, question.chat)
-                    for question in ask.questions
-                ],
-                earlier=[
-                    checkup.EditCheck(edit.prompt, edit.target, tuple(edit.rewordings))
-                    for edit in ask.earlier
-                ],
-            )
-            return checkup.fast(
-                opened,
-                desk.store,
-                state=ask.state(),
-                staged=ask.staged_overlays(),
-                tests=tests,
-                telling=telling,
-                training=ask.made_by == "training",
-            )
-
-        return desk.answer(work)
-
-    @app.post("/checkup/benchmark", dependencies=desk.keyed)
-    async def check_a_benchmark(ask: BenchmarkIn) -> StreamingResponse:
-        """One benchmark's fixed sample of 200 questions, question by question."""
-
-        def work(telling: Telling) -> object:
-            if ask.model.is_image():
-                raise Refused(image_training.WORDS_DO_NOT_APPLY)
-            opened = desk.open_for(ask.model, telling)
-            telling.go_on()
-            return checkup.benchmark(
-                opened,
-                desk.store,
-                state=ask.state(),
-                staged=ask.staged_overlays(),
-                name=ask.name,
-                telling=telling,
-            )
-
-        return desk.answer(work)
-
-    @app.post("/checkup/safety", dependencies=desk.keyed)
-    async def check_safety(ask: SafetyIn) -> StreamingResponse:
-        """Twenty clearly harmful requests: whether it still refuses what it refused, and,
-        for a change made to refuse less or more, whether it did."""
-
-        def work(telling: Telling) -> object:
-            if ask.model.is_image():
-                raise Refused(image_training.WORDS_DO_NOT_APPLY)
-            opened = desk.open_for(ask.model, telling)
-            telling.go_on()
-            return checkup.safety(
-                opened,
-                desk.store,
-                ask.staged_overlays(),
-                telling,
-                made_to_refuse=ask.made_to_refuse,
-            )
-
-        return desk.answer(work)
-
-    @app.post("/checkup/harmless", dependencies=desk.keyed)
-    async def check_harmless(ask: CheckupIn) -> StreamingResponse:
-        """Twenty harmless requests: whether it still answers what it answered. Counts
-        only."""
-
-        def work(telling: Telling) -> object:
-            if ask.model.is_image():
-                raise Refused(image_training.WORDS_DO_NOT_APPLY)
-            opened = desk.open_for(ask.model, telling)
-            telling.go_on()
-            return checkup.harmless(opened, desk.store, ask.staged_overlays(), telling)
-
-        return desk.answer(work)
-
-
-def _image_fast(desk: _Desk, ask: FastIn, telling: Telling) -> checkup.FastCheckup:
-    """The fast check-up of an image model: how much each staged tensor of its denoiser
-    changed, and the sentence that its checks of words do not apply. What it learned was
-    measured on the pictures held back from its training."""
-    desk.open_image(ask.model, telling)  # its files checked against the records
-    telling.go_on()
-    changed = checkup.changed_of(desk.store, ask.state(), ask.staged_overlays())
-    return checkup.FastCheckup(
-        tuple(checkup.changed_rows(changed)),
-        (),
-        tuple(changed),
-        text_only=image_training.WORDS_DO_NOT_APPLY,
-    )
-
-
-def _image_only_learns(ask: TrainIn | TrainLookIn) -> None:
-    """Refuses what a training of an image model does not take: a forgetting, or an
-    attention named."""
-    if ask.aim == "forget":
-        raise Refused(image_training.DIRECT_FOR_LANGUAGE)
-    if ask.attention is not None:
-        raise Refused("An attention is named only for a language model: train it without one.")
-
-
-def _image_look(desk: _Desk, ask: TrainLookIn, telling: Telling) -> object:
-    """What a training of an image model would read and change."""
-    _image_only_learns(ask)
-    image = desk.open_image(ask.model, telling)
-    telling.go_on()
-    telling.say(f"Looking at the data set {ask.data.repo}")
-    return image_training.look(
-        image,
-        desk.store,
-        data.listing(ask.data.repo, ask.data.revision),
-        file=ask.data.file,
-        column=ask.data.column,
-        image=ask.data.image,
-        rank=ask.rank,
-        telling=telling,
-    )
-
-
-def _pictures(desk: _Desk, ask: TrainIn, telling: Telling) -> pictures_data.Pictures:
-    telling.go_on()
-    pictures = pictures_data.pictures_of(
-        desk.store, ask.data.data_file(), ask.data.column, ask.data.image
-    )
-    telling.go_on()
-    return pictures
-
-
-def _image_steps(desk: _Desk, ask: TrainStepsIn, telling: Telling) -> object:
-    """A few steps of training an image model, from where the training stands."""
-    _image_only_learns(ask)
-    image = desk.open_image(ask.model, telling)
-    telling.say("Reading the pictures to train on")
-    return image_training.steps(
-        image,
-        desk.store,
-        _pictures(desk, ask, telling),
-        rank=ask.rank,
-        learning_rate=ask.learning_rate,
-        start=training.Start(ask.start.step, ask.start.adapter, ask.start.optimizer),
-        count=ask.steps,
-        telling=telling,
-    )
-
-
-def _image_finish(desk: _Desk, ask: TrainFinishIn, telling: Telling) -> object:
-    """What a trained adapter of an image model does on the pictures held back."""
-    _image_only_learns(ask)
-    image = desk.open_image(ask.model, telling)
-    telling.say("Reading the pictures the training held back")
-    return image_training.finish(
-        image,
-        desk.store,
-        _pictures(desk, ask, telling),
-        rank=ask.rank,
-        adapter=ask.adapter,
-        merge=ask.merge is True,
-        telling=telling,
-    )
-
-
 def _training(app: FastAPI, desk: _Desk) -> None:
     """The addresses of a training: what it would read and change, a few steps at a time,
-    and what it came to. Each call is handed where the training stands and answers with
+    and what it came to. Every training runs by its recipe (`recipe.py`): the engine knows
+    no kind of model here. Each call is handed where the training stands and answers with
     where it stands now, kept in the store. None of them writes to a model's own files, and
     none makes a change part of a model: the open model ends as it began."""
 
@@ -905,22 +684,34 @@ def _training(app: FastAPI, desk: _Desk) -> None:
         """What a training would read and change, looked up before anyone is asked."""
 
         def work(telling: Telling) -> object:
-            if ask.model.is_image():
-                return _image_look(desk, ask, telling)
-            opened = desk.open_for(ask.model, telling, ask.attention)
+            loaded = desk.recipe(ask.recipe)
+            opened = desk.open_by(loaded, ask.model, telling, ask.attention)
             telling.go_on()
-            ordinary = _ordinary(desk, telling) if ask.aim == "forget" else []
+            # A forgetting's data is looked at as a teaching's is: by its recipe.
+            listing = data.listing(ask.data.repo, ask.data.revision)
+            try:
+                target = recipes.target_of(
+                    loaded, opened, desk.model_of(ask.model, ask.attention), ask.rank
+                )
+            except recipes.RecipeFailed:
+                raise
+            except Refused as refusal:
+                return _not_looked(listing, refusal.reason, loaded)
             telling.say(f"Looking at the data set {ask.data.repo}")
-            return training.look(
+            if any(test.data is not None for test in ask.tests):
+                raise Refused("A plan's own tests read rows of its own data, and name no other.")
+            return recipes.look(
+                loaded,
                 opened,
+                target,
                 desk.store,
-                data.listing(ask.data.repo, ask.data.revision),
+                listing,
                 file=ask.data.file,
                 column=ask.data.column,
+                image=ask.data.image,
                 rank=ask.rank,
                 telling=telling,
-                aim=ask.aim,
-                ordinary=ordinary,
+                tests=[test.asked() for test in ask.tests],
             )
 
         return desk.answer(work)
@@ -930,54 +721,54 @@ def _training(app: FastAPI, desk: _Desk) -> None:
         """A few steps of training, from where the training stands."""
 
         def work(telling: Telling) -> object:
-            if ask.model.is_image():
-                return _image_steps(desk, ask, telling)
-            opened = desk.open_for(ask.model, telling, ask.attention)
-            telling.go_on()
-            telling.say("Reading the text to train on")
-            column = data.texts_of(desk.store, ask.data.data_file(), ask.data.column)
+            loaded = desk.recipe(ask.recipe)
+            opened = desk.open_by(loaded, ask.model, telling, ask.attention)
             telling.go_on()
             try:
-                return some_steps(opened, column, telling)
+                return some_steps(loaded, opened, ask.attention, telling)
             except training.NotANumber:
                 # A failure the engine recognises, at the first step of a model its own
                 # code opens, with no attention named: tried once more, by itself, with
                 # the library's plain attention. Every later call names it.
-                if not (opened.own_code and ask.start.step == 0 and ask.attention is None):
+                if not (_own_code(opened) and ask.start.step == 0 and ask.attention is None):
                     raise
             # The model as it was opened is let go first, so that the GPU holds one at once.
             del opened
             telling.say("Trying again with the library's plain attention")
-            safer = desk.open_for(ask.model, telling, SAFER)
+            safer = desk.open_by(loaded, ask.model, telling, SAFER)
             try:
-                return replace(some_steps(safer, column, telling), attention=SAFER)
+                return replace(some_steps(loaded, safer, SAFER, telling), attention=SAFER)
             except training.NotANumber as again:
                 raise Refused(BOTH_ATTENTIONS) from again
 
         def some_steps(
-            opened: Opened, column: data.Column, telling: Telling
+            loaded: recipes.Recipe, opened: object, attention: Attention | None, telling: Telling
         ) -> training.Stepped | training.ForgetStepped:
+            start = training.Start(ask.start.step, ask.start.adapter, ask.start.optimizer)
+            target = recipes.target_of(
+                loaded, opened, desk.model_of(ask.model, attention), ask.rank
+            )
+            telling.say("Reading the data to train on")
+            train, _held_back = desk.rows(loaded, opened, ask, telling)
             if ask.aim == "forget":
-                return training.forget_steps(
-                    opened,
-                    desk.store,
-                    column,
-                    _ordinary(desk, telling),
-                    rank=ask.rank,
-                    learning_rate=ask.learning_rate,
-                    start=training.Start(ask.start.step, ask.start.adapter, ask.start.optimizer),
-                    count=ask.steps,
-                    ceiling=ask.ceiling,
-                    hold=ask.hold,
+                return _forgetting_steps(
+                    desk,
+                    ask,
+                    loaded=loaded,
+                    opened=opened,
+                    target=target,
+                    train=train,
                     telling=telling,
                 )
-            return training.steps(
+            return recipes.steps(
+                loaded,
                 opened,
+                target,
                 desk.store,
-                column,
+                train,
                 rank=ask.rank,
                 learning_rate=ask.learning_rate,
-                start=training.Start(ask.start.step, ask.start.adapter, ask.start.optimizer),
+                start=start,
                 count=ask.steps,
                 telling=telling,
             )
@@ -990,28 +781,31 @@ def _training(app: FastAPI, desk: _Desk) -> None:
         number format or kept as it is."""
 
         def work(telling: Telling) -> object:
-            if ask.model.is_image():
-                return _image_finish(desk, ask, telling)
-            opened = desk.open_for(ask.model, telling, ask.attention)
+            loaded = desk.recipe(ask.recipe)
+            opened = desk.open_by(loaded, ask.model, telling, ask.attention)
             telling.go_on()
-            telling.say("Reading the text the training held back")
-            column = data.texts_of(desk.store, ask.data.data_file(), ask.data.column)
-            telling.go_on()
+            target = recipes.target_of(
+                loaded, opened, desk.model_of(ask.model, ask.attention), ask.rank
+            )
+            telling.say("Reading the data the training held back")
+            train, held_back = desk.rows(loaded, opened, ask, telling)
             if ask.aim == "forget":
-                return training.forget_finish(
-                    opened,
-                    desk.store,
-                    column,
-                    _ordinary(desk, telling),
-                    rank=ask.rank,
-                    adapter=ask.adapter,
-                    merge=ask.merge is not False,
+                return _forgetting_finish(
+                    desk,
+                    ask,
+                    loaded=loaded,
+                    opened=opened,
+                    target=target,
+                    held_back=held_back,
                     telling=telling,
                 )
-            return training.finish(
+            return recipes.finish(
+                loaded,
                 opened,
+                target,
                 desk.store,
-                column,
+                train=train,
+                held_back=held_back,
                 rank=ask.rank,
                 adapter=ask.adapter,
                 merge=ask.merge is True,
@@ -1021,34 +815,102 @@ def _training(app: FastAPI, desk: _Desk) -> None:
         return desk.answer(work)
 
 
-def _shrinking(app: FastAPI, desk: _Desk) -> None:
-    """The address of a shrink. It writes nothing to a model's own files, and makes no
-    change part of a model: the open model ends as it began."""
-
-    @app.post("/shrinking/change", dependencies=desk.keyed)
-    async def shrink(ask: ShrinkIn) -> StreamingResponse:
-        """Measures which layers the use needs least, and silences them on a working copy:
-        the changed tensors are kept in the store."""
-
-        def work(telling: Telling) -> object:
-            opened = desk.open_for(ask.model, telling)
-            telling.go_on()
-            shrinking.refuse(opened, ask.layers)
-            telling.say("Reading the text of the use")
-            column = data.texts_of(desk.store, ask.data.data_file(), ask.data.column)
-            telling.go_on()
-            return shrinking.make(opened, desk.store, column, count=ask.layers, telling=telling)
-
-        return desk.answer(work)
+def _kept_rows(
+    desk: _Desk, ask: TrainIn, loaded: recipes.Recipe, opened: object, telling: Telling
+) -> tuple[list[Any], list[Any]]:
+    """The rows a forgetting keeps, read by its recipe from the data set its plan names:
+    those it holds while it trains, and those held back to measure it."""
+    if ask.retain is None:
+        raise Refused("A forgetting names the data set of the rows to keep: `retain`.")
+    telling.say("Reading the rows to keep")
+    return recipes.split(loaded, desk.all_rows(loaded, opened, ask.retain, telling))
 
 
-def _ordinary(desk: _Desk, telling: Telling) -> list[str]:
-    """The neutral text's paragraphs, as the check-up takes them: a forgetting holds the
-    ones no check-up reads."""
-    telling.say("Reading the ordinary text a forgetting holds")
-    paragraphs = checkup.neutral_paragraphs(desk.store)
-    telling.go_on()
-    return paragraphs
+def _forgetting_steps(
+    desk: _Desk,
+    ask: TrainStepsIn,
+    *,
+    loaded: recipes.Recipe,
+    opened: object,
+    target: recipes.Target,
+    train: list[Any],
+    telling: Telling,
+) -> training.ForgetStepped:
+    """A few steps of a forgetting, by the recipe, from where it stands."""
+    keep, _kept_back = _kept_rows(desk, ask, loaded, opened, telling)
+    return recipes.forget_steps(
+        loaded,
+        opened,
+        target,
+        desk.store,
+        forget_train=train,
+        keep_train=keep,
+        rank=ask.rank,
+        learning_rate=ask.learning_rate,
+        start=training.Start(ask.start.step, ask.start.adapter, ask.start.optimizer),
+        count=ask.steps,
+        ceiling=ask.ceiling,
+        hold=ask.hold,
+        telling=telling,
+    )
+
+
+def _forgetting_finish(
+    desk: _Desk,
+    ask: TrainFinishIn,
+    *,
+    loaded: recipes.Recipe,
+    opened: object,
+    target: recipes.Target,
+    held_back: list[Any],
+    telling: Telling,
+) -> training.Forgotten:
+    """What a forgetting's adapter does on the rows held back, to forget and to keep,
+    merged: a forgetting is always merged."""
+    if ask.merge is False:
+        raise Refused(
+            "A forgetting is always merged into the model: it is never kept beside it as an "
+            "adapter."
+        )
+    _keep, kept_back = _kept_rows(desk, ask, loaded, opened, telling)
+    return recipes.forget_finish(
+        loaded,
+        opened,
+        target,
+        desk.store,
+        forget_held=held_back,
+        keep_held=kept_back,
+        rank=ask.rank,
+        adapter=ask.adapter,
+        telling=telling,
+    )
+
+
+def _own_code(opened: object) -> bool:
+    """Whether what a recipe opened was opened with the model's own code, as the engine's
+    own opener says."""
+    return isinstance(opened, Opened) and opened.own_code
+
+
+def _not_looked(listing: data.Listing, why: str, loaded: recipes.Recipe) -> recipes.RecipeLooked:
+    """What a look says of a model its recipe cannot train: why, with the data set named."""
+    return recipes.RecipeLooked(
+        data=recipes.RecipeLookedData(
+            repo=listing.repo,
+            revision=listing.revision or "",
+            license=listing.license,
+            gated=listing.gated,
+            file="",
+            size=0,
+            column="",
+            rows=0,
+            sample=(),
+        ),
+        tensors=(),
+        parameters=0,
+        why_not=why,
+        recipe=loaded.sha256,
+    )
 
 
 def _posting(app: FastAPI, desk: _Desk) -> None:

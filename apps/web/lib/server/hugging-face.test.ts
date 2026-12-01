@@ -2,6 +2,9 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   addressOf,
   deleteStorage,
+  errorShapeOf,
+  failureOf,
+  finishedAtOf,
   HuggingFaceRefused,
   type JobAsked,
   machines,
@@ -122,11 +125,19 @@ const JOB: JobAsked = {
 };
 
 describe("the machines Hugging Face rents out", () => {
-  it("are the ones with one GPU of NVIDIA's, each with its price for an hour in cents", async () => {
+  it("are the ones with GPUs of NVIDIA's, each with its price for an hour in cents", async () => {
     const seen = huggingFace({ "/api/jobs/hardware": { body: OFFERED } });
     expect(await machines()).toEqual([
       { flavor: "t4-small", machine: "Nvidia T4", memory: 16 * GB, ram: 15 * GB, cents: 40 },
       { flavor: "l4x1", machine: "Nvidia L4", memory: 24 * GB, ram: 30 * GB, cents: 80 },
+      // Several GPUs: the memory of all of them together, as Hugging Face says it.
+      {
+        flavor: "a10g-largex2",
+        machine: "2 × Nvidia A10G",
+        memory: 48 * GB,
+        ram: 92 * GB,
+        cents: 300,
+      },
       { flavor: "h200", machine: "Nvidia H200", memory: 141 * GB, ram: 256 * GB, cents: 500 },
     ]);
     // It is a public list: nobody's token is sent for it.
@@ -235,6 +246,22 @@ describe("a job in a person's own account", () => {
     expect(await stage("RUNNING", 404)).toBe("gone");
     await expect(stage("RUNNING", 403)).rejects.toThrow("say how your GPU stands");
   });
+
+  it("says when a job finished, as Hugging Face says it, and nothing where it does not", async () => {
+    const finished = async (body: unknown, status = 200) => {
+      huggingFace({ "/api/jobs/ada/6b06": { status, body } });
+      return await finishedAtOf(TOKEN, "ada", "6b06");
+    };
+    expect(await finished({ finishedAt: "2026-11-30T12:30:00.000Z" })).toBe(
+      Date.parse("2026-11-30T12:30:00.000Z"),
+    );
+    // While it runs, it has not finished; what is no time is no time.
+    expect(await finished({ finishedAt: null })).toBeNull();
+    expect(await finished({})).toBeNull();
+    expect(await finished({ finishedAt: "not a time" })).toBeNull();
+    expect(await finished({ finishedAt: "2026-11-30T12:30:00Z" }, 404)).toBeNull();
+    await expect(finished({}, 403)).rejects.toThrow("say how your GPU stands");
+  });
 });
 
 describe("stopping a job", () => {
@@ -303,5 +330,37 @@ describe("deleting a person's storage", () => {
     expect((said as HuggingFaceRefused).reason).toBe(
       "Hugging Face did not let LobotoRoboto delete your working copies in your account. Sign in again in the window and allow it, then ask again.",
     );
+  });
+});
+
+describe("why a job failed, as its agent is told", () => {
+  it("is the shape of its traceback: where it was raised and the error's name, never its message", () => {
+    const lines = [
+      "Loading the model",
+      "The model said: something only the person may read",
+      "Traceback (most recent call last):",
+      '  File "/app/lobotoroboto_engine/recipe.py", line 640, in asked',
+      '  File "/store/recipes/abc.py", line 40, in show',
+      "ValueError: the model said something only the person may read hf_abcdefghijklmnop",
+    ];
+    const shape = errorShapeOf(lines);
+    expect(shape).toBe(
+      "It raised ValueError at lobotoroboto_engine/recipe.py:640 in asked, then recipes/abc.py:40 in show.",
+    );
+    expect(shape).not.toContain("only the person");
+    expect(errorShapeOf(["torch.OutOfMemoryError: CUDA out of memory."])).toContain(
+      "ran out of memory",
+    );
+    expect(errorShapeOf(["Killed"])).toContain("killed");
+    expect(errorShapeOf(["all well"])).toBe("");
+  });
+
+  it("is nothing where the job did not fail", async () => {
+    huggingFace({ "/api/jobs/ada/6b06": { body: { status: { stage: "COMPLETED" } } } });
+    expect(await failureOf(TOKEN, "ada", "6b06")).toBeNull();
+    huggingFace({
+      "/api/jobs/ada/6b06": { body: { status: { stage: "ERROR", message: "Exit code 1" } } },
+    });
+    expect(await failureOf(TOKEN, "ada", "6b06")).toBe("Exit code 1");
   });
 });

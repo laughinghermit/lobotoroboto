@@ -9,13 +9,12 @@
     "build": "node scripts/pack-engine.ts && node scripts/pack-skills.ts && NEXT_TELEMETRY_DISABLED=1 next build",
     "start": "NEXT_TELEMETRY_DISABLED=1 next start --hostname 127.0.0.1 --port 3000",
     "typecheck": "node scripts/pack-engine.ts && node scripts/pack-skills.ts && NEXT_TELEMETRY_DISABLED=1 next typegen && tsc --noEmit --incremental false && tsc --noEmit -p tsconfig.scripts.json",
-    "e2e": "node e2e/sign-in.ts && node e2e/first-version.ts && node e2e/the-yes.ts && node e2e/a-finding.ts && node e2e/what-it-knows.ts && node e2e/facts.ts && node e2e/removal.ts",
+    "e2e": "node e2e/screens.ts && node e2e/agent.ts && node e2e/sign-in.ts && node e2e/first-version.ts && node e2e/facts.ts && node e2e/removal.ts && node e2e/a-finding.ts && node e2e/branches.ts && node e2e/kinds.ts",
+    "e2e:a-finding": "node e2e/a-finding.ts",
     "test": "node scripts/pack-engine.ts && node scripts/pack-skills.ts && vitest run",
-    "e2e:check-up": "node e2e/check-up.ts",
     "e2e:branches": "node e2e/branches.ts",
-    "e2e:training": "node e2e/training.ts",
     "e2e:kinds": "node e2e/kinds.ts",
-    "e2e:agent": "node e2e/agent.ts"
+    "e2e:screens": "node e2e/screens.ts"
   },
   "dependencies": {
     "@convex-dev/better-auth": "0.13.1",

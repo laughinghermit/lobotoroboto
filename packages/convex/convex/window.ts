@@ -5,10 +5,14 @@
 // and names it, so that the list of models and the words beside a model's name always say
 // the same, and say whether the person is waited for.
 
+import { v } from "convex/values";
 import type { Doc } from "./_generated/dataModel";
 import type { QueryCtx } from "./_generated/server";
 import { personQuery } from "./callers";
 import type { Writable } from "./canonical";
+import { theirModel } from "./models";
+import { testCounts } from "./table";
+import { standingTests } from "./tests";
 import { verdictOf } from "./yes";
 
 // As many models as one person holds, and as many requests as can wait at once.
@@ -24,7 +28,9 @@ export type Stands =
   // it anyway or throws it away. Otherwise the check that decides is still being made.
   | { is: "staged"; needsYou: boolean; training: boolean; asks: boolean; findings: number }
   | { is: "looking"; needsYou: false; kind: string; line: string }
-  | { is: "kept"; needsYou: false; changes: number }
+  // `passing`: whether every test of its newest commit passed, as its tests were judged; none
+  // where that commit holds no tests (a revert, or a commit from before tests).
+  | { is: "kept"; needsYou: false; changes: number; passing: boolean | null }
   | { is: "nothing"; needsYou: false };
 
 /** What kind of work is at a model's table: a fact, a teaching, a forgetting, or a kind. */
@@ -53,6 +59,7 @@ function standsOf(
   asked: Doc<"requests">[],
   verdict: Awaited<ReturnType<typeof verdictOf>>,
   doing: Doing,
+  newest: Doc<"commits"> | null,
 ): Stands {
   if (model.state !== "ready") {
     return {
@@ -88,8 +95,9 @@ function standsOf(
     return { is: "looking", needsYou: false, kind: model.work.kind, line: model.work.line };
   }
   const changes = keptIn(model);
+  const tests = newest ? testCounts(newest.tested) : null;
   return changes > 0
-    ? { is: "kept", needsYou: false, changes }
+    ? { is: "kept", needsYou: false, changes, passing: tests ? tests.passed === tests.asked : null }
     : { is: "nothing", needsYou: false };
 }
 
@@ -141,8 +149,39 @@ export const models = personQuery({
             open.filter((request) => request.model === model._id),
             await verdictOf(ctx, model),
             await doingAt(ctx, model),
+            model.head ? await ctx.db.get(model.head) : null,
           ),
         })),
     );
+  },
+});
+
+// The most commits a model's count reads.
+const MOST_COUNTED = 1000;
+
+/**
+ * A model's proof, as its page's head says it once (the owner's north, 2026-11-30): every
+ * test that stands on it by the verdict it was last given (the tests of each commit that was
+ * not reverted, run again after every later change), and how many commits its log holds. The
+ * beginning of a branch is no change of its own, and is not counted.
+ */
+export const proof = personQuery({
+  args: { model: v.id("models") },
+  handler: async (ctx, args) => {
+    const model = await theirModel(ctx, ctx.person.id, args.model);
+    const { tests, notRun } = await standingTests(ctx, model._id);
+    const count = (verdict: string) => tests.filter((each) => each.was === verdict).length;
+    const commits = await ctx.db
+      .query("commits")
+      .withIndex("by_model", (q) => q.eq("model", model._id))
+      .take(MOST_COUNTED);
+    return {
+      passes: count("passes"),
+      fails: count("fails"),
+      changed: count("changed"),
+      // Tests that stand beyond what a check-up runs again: their last verdicts are not counted.
+      notRun,
+      commits: commits.filter((each) => each.kind !== "copy").length,
+    };
   },
 });

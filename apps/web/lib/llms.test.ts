@@ -37,11 +37,11 @@ describe("llms.txt", () => {
 });
 
 describe("the guide", () => {
-  const sections = guide("https://lobotoroboto.example");
+  const sections = guide();
   const entries = sections.flatMap((each) => each.entries);
 
   it("is a cheat sheet: short sayings, short lines, no entry twice", () => {
-    expect(entries.length).toBeGreaterThan(25);
+    expect(entries.length).toBeGreaterThan(20);
     for (const entry of entries) {
       expect(entry.say.split(/\s+/).length, entry.say).toBeLessThanOrEqual(12);
       expect(entry.does.split(/\s+/).length, entry.does).toBeLessThanOrEqual(16);

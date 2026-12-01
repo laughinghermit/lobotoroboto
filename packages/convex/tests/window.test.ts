@@ -72,7 +72,7 @@ describe("the window's list of models", () => {
     const keep = await ada.mutation(api.requests.askKeep, { model });
     expect(await stands()).toEqual({ is: "asked", needsYou: true, action: "keep", findings: 1 });
     expect((await yes(ada, keep)).approved).toBe(true);
-    expect(await stands()).toEqual({ is: "kept", needsYou: false, changes: 1 });
+    expect(await stands()).toEqual({ is: "kept", needsYou: false, changes: 1, passing: null });
 
     // Undone, the model is as it was: no kept change shapes it any more.
     const [commit] = await ada.query(api.commits.mine, { model });

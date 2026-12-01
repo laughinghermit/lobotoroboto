@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 // An image model (text to image) in the records: it is taught from pictures and their
 // captions and only taught, its full check-up is the fast part alone, the pictures it made
 // before and after are kept in the records' own file storage, and they go with the model.
@@ -6,7 +7,6 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { api } from "../convex/_generated/api";
 import type { Id } from "../convex/_generated/dataModel";
 import { written } from "../convex/canonical";
-import { ONLY_TAUGHT } from "../convex/trainings";
 import { aChange, aRow, CHECKED, MEASURES, REVISION, sha, taken, yes } from "./visit";
 import { asPerson, asServer, world } from "./world";
 
@@ -184,14 +184,19 @@ async function fastCheckUp(deployment: World, model: Id<"models">, check: string
 }
 
 describe("an image model", () => {
-  it("is only taught, and from a column of pictures", async () => {
+  it("forgets as any model does, with rows to keep, and keeps the recipe it is trained by with its sha256", async () => {
     const deployment = world();
     const model = await anImageModel(deployment);
-    await expect(planned(deployment, model, { aim: "forget" })).rejects.toThrow(ONLY_TAUGHT);
-    await expect(planned(deployment, model, { attention: "eager" })).rejects.toThrow(ONLY_TAUGHT);
-    const { image: _image, ...text } = DATA;
-    await expect(planned(deployment, model, { data: text })).rejects.toThrow("column of pictures");
-    expect(await planned(deployment, model)).toBeDefined();
+    // A forgetting, of any kind of model (2026-11-30), names the rows it keeps.
+    await expect(planned(deployment, model, { aim: "forget" })).rejects.toThrow("`retain`");
+    const recipe = "def open(model):\n    ...\n";
+    const training = await planned(deployment, model, { recipe });
+    const kept = await deployment.run(async (ctx) => await ctx.db.get(training));
+    expect(kept?.recipe).toEqual({
+      text: recipe,
+      sha256: createHash("sha256").update(recipe).digest("hex"),
+    });
+    await expect(planned(deployment, model, { recipe: "" })).rejects.toThrow("A recipe is at most");
   });
 
   it("keeps the pictures a teaching made, is kept by its fast check-up, and lets them go with the model", async () => {

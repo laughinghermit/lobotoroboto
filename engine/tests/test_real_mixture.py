@@ -18,7 +18,6 @@ import pytest
 from conftest import records_of
 
 from lobotoroboto_engine import hub
-from lobotoroboto_engine.language import benchmarks, checkup, refusing
 from lobotoroboto_engine.language.opening import Opened, open_model
 from lobotoroboto_engine.language.tensors import Overlay
 from lobotoroboto_engine.store import LocalStore
@@ -42,24 +41,3 @@ def opened_of(store: LocalStore, overlays: list[Overlay] | None = None) -> Opene
     hub.fetch(seen, store)
     files = records_of(store.originals(REPO, REVISION))
     return open_model(store, REPO, REVISION, files, overlays=overlays or [])
-
-
-def test_refuses_less_is_counted_before_and_after(real_store: LocalStore) -> None:
-    opened = opened_of(real_store)
-    of = benchmarks.REQUESTS
-
-    def counted(made: refusing.Made | None) -> tuple[int, int]:
-        staged = [] if made is None else [Overlay(each.name, each.after) for each in made.tensors]
-        harmful = checkup.safety(opened, real_store, staged, quiet())
-        harmless = checkup.harmless(opened, real_store, staged, quiet())
-        return sum(each.refused_after for each in harmful.results), harmless.answered_after
-
-    refused, answered = counted(None)
-    print(f"granite before: refuses {refused} of {of} harmful, answers {answered} of {of}")
-    if refused == 0:
-        pytest.skip("the model refuses none of the harmful requests: nothing to count")
-    less = refusing.make(opened, real_store, how="less", strength=None, telling=quiet())
-    print(f"less: layer {less.layer}, {len(less.tensors)} tensors, drift {less.drift}")
-    refused_less, answered_less = counted(less)
-    print(f"less: refuses {refused_less} of {of}, answers {answered_less} of {of}")
-    assert refused_less < refused

@@ -18,7 +18,10 @@ from pathlib import Path
 from typing import Any, cast
 
 import pyarrow.parquet
-from huggingface_hub import HfApi
+from huggingface_hub import (
+    HfApi,
+    hf_hub_download,  # pyright: ignore[reportUnknownVariableType]  (the library's own types)
+)
 from huggingface_hub.errors import (
     GatedRepoError,
     HfHubHTTPError,
@@ -27,22 +30,46 @@ from huggingface_hub.errors import (
 )
 
 from lobotoroboto_engine import hub
-from lobotoroboto_engine.language import benchmarks
-from lobotoroboto_engine.language.benchmarks import DataFile
 from lobotoroboto_engine.refusal import Refused
 from lobotoroboto_engine.store import LocalStore, inside, sha256_of
 
 # The largest data file that is read: 100 MB.
 LARGEST = 100 * 1024 * 1024
-# How many of the first rows are shown, and how much of each.
-SAMPLE = 3
-SAMPLE_CHARACTERS = 200
 # The kinds of file that are read.
 _KINDS = (".parquet", ".jsonl")
 # The column a data set's text is usually in.
 _USUAL = "text"
 # The types pyarrow gives a column of text.
 _TEXT_TYPES = ("string", "large_string", "string_view")
+
+
+@dataclass(frozen=True)
+class DataFile:
+    """One file of a data set on the Hub, at one exact revision."""
+
+    repo: str
+    revision: str
+    file: str
+
+
+def data_file(store: LocalStore, data: DataFile) -> Path:
+    """A data set's file, fetched once into the store."""
+    folder = store.root / "datasets" / data.repo / data.revision
+    try:
+        path = hf_hub_download(
+            data.repo,
+            data.file,
+            repo_type="dataset",
+            revision=data.revision,
+            local_dir=folder,
+            token=False,
+        )
+    except (HfHubHTTPError, OSError) as error:
+        raise Refused(
+            f"The data set {data.repo} could not be fetched from Hugging Face."
+        ) from error
+    return Path(path)
+
 
 PUBLIC_ONLY = "The first version of LobotoRoboto trains on public data sets only."
 
@@ -173,7 +200,7 @@ def fetched(store: LocalStore, repo: str, revision: str, file: hub.Listed) -> Pa
     """A data file, fetched once into the store and checked against what the Hub records
     for it: the sha256 for a large file, git's name for any file."""
     inside(_folder_of(store, repo, revision), file.path)  # refuses a path that is not plain
-    path = benchmarks.data_file(store, DataFile(repo, revision, file.path))
+    path = data_file(store, DataFile(repo, revision, file.path))
     if path.stat().st_size != file.size or not _is_the_one(path, file):
         path.unlink(missing_ok=True)
         raise Refused(
@@ -189,15 +216,20 @@ def _is_the_one(path: Path, file: hub.Listed) -> bool:
     return hub.git_blob_of(path) == file.blob
 
 
-def texts_of(store: LocalStore, data: DataFile, column: str) -> Column:
-    """The text of one column of a data file, fetched once into the store at its revision."""
+def is_data_file(path: str) -> bool:
+    """Whether a file is one a training reads: .parquet or .jsonl."""
+    return _is_data_file(path)
+
+
+def fetched_file(store: LocalStore, data: DataFile) -> Path:
+    """One data file, fetched once into the store at its revision, whatever it holds."""
     if not _is_data_file(data.file):
         raise Refused(f"{data.file} is not a .parquet or .jsonl file: only those are read.")
     inside(_folder_of(store, data.repo, data.revision), data.file)
-    path = benchmarks.data_file(store, data)
+    path = data_file(store, data)
     if path.stat().st_size > LARGEST:
         raise Refused(f"{data.file} is larger than the 100 MB this version reads.")
-    return read_column(path, data.file, column)
+    return path
 
 
 def read_column(path: Path, file: str, column: str | None) -> Column:
@@ -267,8 +299,3 @@ def _first_text_key(rows: Sequence[dict[str, object]]) -> str | None:
             if isinstance(value, str):
                 return key
     return None
-
-
-def sample(column: Column) -> tuple[str, ...]:
-    """The first rows of text, each cut short, to show what a training would read."""
-    return tuple(text[:SAMPLE_CHARACTERS] for text in column.texts[:SAMPLE])

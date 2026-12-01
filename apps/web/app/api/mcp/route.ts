@@ -16,16 +16,20 @@
 // - the question that waits for the person's yes as a form their own app shows them
 //   (elicitation), which their agent cannot fill. Where their app shows no form, the agent
 //   passes on the person's own words, and LobotoRoboto cannot tell those from the agent's:
-//   the owner chose it so, knowing it (docs/design.md, "Consent").
+//   the owner chose it so, knowing it (docs/design.md, "Consent"). What is the person's
+//   alone (deleting the account; committing a change whose tests that must refuse moved, or
+//   that refuses less) is answered only in that form: no typed yes counts for it.
 
 import { api } from "@lobotoroboto/convex/api";
 import {
   type Caller,
+  contentOf,
   formOf,
   forTheirApp,
   INSTRUCTIONS,
   LONG_WORK,
   type LongWork,
+  noForm,
   POLL_MS,
   pickedIn,
   TASKS_EXTENSION,
@@ -64,12 +68,13 @@ import {
 import { SKILL_FILES } from "@/lib/server/skills.generated";
 
 /** What went wrong, as a sentence the doctor can pass on. Never the inside of a fault. */
-function plainly(error: unknown): string {
+function plainly(error: unknown, tool: string): string {
   if (error instanceof EngineRefused) return error.reason;
   if (error instanceof EngineStopped || error instanceof EngineFailed) return error.message;
   if (error instanceof ConvexError && typeof error.data === "string") return error.data;
   console.error("A tool failed", error);
-  return "Something went wrong on LobotoRoboto's side. Nothing was changed.";
+  // What failed, why, and what to do (2026-11-30): an agent is never left with a dead end.
+  return `\`${tool}\` failed on LobotoRoboto's side, not because of what you sent. Nothing was changed. Call it again once, as it was; if it fails again, tell the person LobotoRoboto could not do it now, and \`job\` says how the model stands.`;
 }
 
 /** What the SDK hands a handler, as far as the door reads it. */
@@ -95,6 +100,17 @@ function callerOf(ctx: Context): Caller {
 function notAgreed(ctx: Context): string | null {
   const said = ctx.http?.authInfo?.extra?.notAgreed;
   return typeof said === "string" ? said : null;
+}
+
+/**
+ * What the person's agent may still do for them before they agreed to the rules as they
+ * stand: delete their account, which a person can always do (2026-11-30). Asking it, and
+ * passing on their answer to it; the records hold every other answer back themselves
+ * (agreed.ts, `refuseUnlessDeleting`).
+ */
+function mayBeforeAgreeing(tool: string, input: Record<string, unknown>): boolean {
+  if (tool === "answer") return true;
+  return tool === "remove" && input.account === true && input.model === undefined;
 }
 
 /**
@@ -149,8 +165,11 @@ const FORM = "yes";
  * The tool `answer`, for an app that shows forms: the person is asked in a form, and what
  * they pick is the answer, and what the agent sent as `approve` and `words` is not used. Where
  * the form comes back closed or cancelled, or could not be shown, those typed words are
- * taken instead, as on an app with no forms. Where
- * the yes starts work of some minutes and the app takes tasks, the answer is a task.
+ * taken instead, as on an app with no forms, but for what is the person's alone to answer in
+ * the form (2026-11-30: deleting the account, and committing a change whose tests that must
+ * refuse moved, or that refuses less): there no typed yes is taken, and nothing is done; a
+ * typed no still is. Where the yes starts work of some minutes and the app takes tasks, the
+ * answer is a task.
  *
  * The form's text travels back from the app with its answer (`requestState`): the digest of
  * what it showed, which the records hold against the request as it reads now. It opens
@@ -172,13 +191,6 @@ async function answerInForm(
       why: "No request of the person's waits under that name. `models` lists what waits, each with its `request`.",
     });
   }
-  if (asked.answeredIn !== "agent") {
-    return text({
-      answered: "not",
-      why: "Only the person answers this, in the window, where what it is about can be read. Send nothing for it.",
-      where: doctor.window(`/requests/${asked.id}`),
-    });
-  }
   const response = inputResponse(ctx.mcpReq.inputResponses, FORM);
   const shown = ctx.mcpReq.requestState();
   if (response.kind === "missing" || shown === undefined) {
@@ -189,8 +201,17 @@ async function answerInForm(
   }
   const picked = response.kind === "elicit" ? pickedIn(response) : null;
   if (!picked) {
-    // The form came back closed or cancelled, or the app could not show it: the person's
-    // typed words, where the agent passed them on, are taken as they always were.
+    // The form came back closed or cancelled, or the app could not show it. What is the
+    // person's alone to answer in it takes no typed yes: nothing is done, and a typed no is
+    // still the person's no.
+    if (asked.answeredIn === "form") {
+      if (input.approve === false && input.words !== undefined) {
+        return text({ ...(await takeAnswer(doctor, caller, asked.id, false, input.words)) });
+      }
+      return text({ answered: "not", why: noForm(asked), next: NO_FORM_NEXT });
+    }
+    // Elsewhere the person's typed words, where the agent passed them on, are taken as they
+    // always were.
     if (input.approve !== undefined && input.words !== undefined) {
       const said = await takeAnswer(doctor, caller, asked.id, input.approve, input.words);
       return await afterYes(said, asked, takes, NO_FORM);
@@ -207,6 +228,10 @@ async function answerInForm(
 
 /** What the agent is told after the form, once it was not answered there. */
 const NO_FORM = "No form could be shown; the person's typed words are taken instead.";
+
+/** What the agent does where only the person's form answers, and none was answered. */
+const NO_FORM_NEXT =
+  "Tell the person that only they answer this, in the form their app shows. When they want to, call `answer` with this `request` alone again, and their app asks them.";
 
 /** An answer taken: a task where a yes starts long work and the app takes tasks. */
 async function afterYes(
@@ -260,7 +285,7 @@ const handler = createMcpHandler(
             mcpReq: { requestState: () => string | undefined };
           };
           const refused = notAgreed(ctx);
-          if (refused !== null)
+          if (refused !== null && !mayBeforeAgreeing(each.name, input))
             return { isError: true, content: [{ type: "text", text: refused }] };
           const takes = appTakes(ctx);
           try {
@@ -291,7 +316,8 @@ const handler = createMcpHandler(
                     : null;
               if (work) return aTask(work, "The work begins.");
             }
-            return text(takes.forms ? forTheirApp(result) : result);
+            // Its text, then each picture or clip it hands to be seen, as MCP's own content.
+            return contentOf(takes.forms ? forTheirApp(result) : result);
           } catch (error) {
             // A GPU that is coming up for the person's model is no fault. The agent is
             // told what is starting and what it costs, and asks again in a while; an app
@@ -310,7 +336,7 @@ const handler = createMcpHandler(
               }
               return text(whileItStarts(error.line));
             }
-            return { isError: true, content: [{ type: "text", text: plainly(error) }] };
+            return { isError: true, content: [{ type: "text", text: plainly(error, each.name) }] };
           }
         },
       );
@@ -341,7 +367,7 @@ const handler = createMcpHandler(
           lastUpdatedAt: new Date().toISOString(),
           ttlMs: null,
           pollIntervalMs: POLL_MS,
-          ...(now.status === "completed" ? { result: text(now.result) } : {}),
+          ...(now.status === "completed" ? { result: contentOf(now.result) } : {}),
         };
       },
     );
@@ -358,7 +384,26 @@ const handler = createMcpHandler(
       );
     }
   },
-  { serverInfo: { name: "lobotoroboto", version: VERSION }, instructions: INSTRUCTIONS },
+  {
+    serverInfo: {
+      name: "lobotoroboto",
+      version: VERSION,
+      // The mark, served by the site (app/icon.svg), for the agents' apps that show a
+      // server's icon: the same drawing as the window's.
+      ...(process.env.NEXT_PUBLIC_SITE_URL
+        ? {
+            icons: [
+              {
+                src: new URL("/icon.svg", process.env.NEXT_PUBLIC_SITE_URL).toString(),
+                mimeType: "image/svg+xml",
+                sizes: ["any"],
+              },
+            ],
+          }
+        : {}),
+    },
+    instructions: INSTRUCTIONS,
+  },
 );
 
 /**

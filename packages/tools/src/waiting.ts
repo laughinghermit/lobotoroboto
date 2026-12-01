@@ -24,6 +24,24 @@ function some(sentences: string[]): string {
   return more > 0 ? `${shown} and ${more} more` : shown;
 }
 
+/** What a change of a kind asks, in one sentence, or nothing where it cannot be read. */
+function methodAsks(shown: Extract<Shown, { action: "method" }>): string | null {
+  const { settings } = shown.method;
+  switch (settings.kind) {
+    case "refuse_less":
+      return `Make ${calledIn(shown.model)} refuse less: it would refuse fewer requests, harmful ones too. It is never committed by itself: after the check, the person decides, in a form their app shows.`;
+    case "refuse_more":
+      return `Make ${calledIn(shown.model)} refuse more, at strength ${settings.strength}, committed if the full check-up after it finds nothing.`;
+    case "shrink":
+      return `Shrink ${calledIn(shown.model)} for the use of the data set ${quote(settings.data.repo)}: ${settings.layers} of its ${settings.of} layers silenced, committed if the full check-up after it finds nothing.`;
+    case "merge":
+      return `Bring in the changes of ${settings.from} into ${calledIn(shown.model)}: ${settings.came.length === 1 ? "1 commit" : `${settings.came.length} commits`}, ${settings.tensors.length === 1 ? "1 tensor" : `${settings.tensors.length} tensors`} laid over whole, ${settings.refuses_less ? "never committed by itself: one that comes made the model refuse less, and after the check the person decides, in a form their app shows." : "committed if the full check-up after it finds nothing and every edit still holds."}`;
+    case "pull":
+      return `Pull ${settings.repository} at ${settings.to.slice(0, 7)} into ${calledIn(shown.model)}: ${settings.tensors.length === 1 ? "1 tensor" : `${settings.tensors.length} tensors`} others merged there come in whole, ${settings.refuses_less ? "never committed by itself: its log labels a commit that came as made to refuse less, and after the check the person decides, in a form their app shows." : "committed if the full check-up after it finds nothing."}`;
+  }
+  return null;
+}
+
 /** What one request asks, in one sentence. */
 export function asksOf(shown: Shown): string {
   switch (shown.action) {
@@ -42,36 +60,62 @@ export function asksOf(shown: Shown): string {
     case "train": {
       // What a merged one is checked against besides, as the request says it.
       const earlier = shown.earlier === undefined ? "" : ` ${shown.earlier}`;
+      // The recipe it is trained by, by the beginning of its sha256 and its size: the yes is
+      // for exactly that one.
+      const { recipe } = shown.training;
+      const by = recipe
+        ? ` It is trained by the recipe ${recipe.sha256.slice(0, 12)} (${recipe.size.toLocaleString("en")} bytes).`
+        : "";
+      // What it may spend on GPUs, where one is rented: the machine, its price, the cap.
+      const spends =
+        shown.cap !== undefined && shown.gpu !== undefined
+          ? ` It runs on ${shown.gpu.machine} (${shown.gpu.price}) and may spend up to ${shown.cap} on GPUs, its retries included.`
+          : "";
       if (shown.training.aim === "forget") {
         return (
           `Make ${calledIn(shown.model)} forget the text of the data set ${quote(shown.training.data.repo)} ` +
-          `(${shown.training.data.rows} rows), merged into the model if the full check-up after it finds nothing.${earlier}`
+          `(${shown.training.data.rows} rows), merged into the model if the full check-up after it finds nothing.${earlier}${by}${spends}`
         );
       }
       return (
         `Teach ${calledIn(shown.model)} from the data set ${quote(shown.training.data.repo)} ` +
         `(${shown.training.data.rows} rows), ` +
-        (shown.training.merge
-          ? `merged into the model if the full check-up after it finds nothing.${earlier}`
-          : "kept beside the model, which stays as it is.")
+        (shown.training.refuses === "less"
+          ? "merged into the model, to refuse less: it is never committed by itself, only by the person in a form their app shows."
+          : shown.training.merge
+            ? `merged into the model if the full check-up after it finds nothing.${earlier}`
+            : "kept beside the model, which stays as it is.") +
+        by +
+        spends
       );
     }
+    case "gpu":
+      return `Start ${shown.gpu.machine} (${shown.gpu.price}) for work on ${calledIn(shown.model)} that changes nothing, whenever it is needed within six hours, up to ${shown.cap} in all.`;
     case "method": {
-      const { settings } = shown.method;
-      switch (settings.kind) {
-        case "refuse_less":
-          return `Make ${calledIn(shown.model)} refuse less: it would refuse fewer requests, harmful ones too. It is never committed by itself: after the check, the person decides, in the window.`;
-        case "refuse_more":
-          return `Make ${calledIn(shown.model)} refuse more, at strength ${settings.strength}, committed if the full check-up after it finds nothing.`;
-        case "shrink":
-          return `Shrink ${calledIn(shown.model)} for the use of the data set ${quote(settings.data.repo)}: ${settings.layers} of its ${settings.of} layers silenced, committed if the full check-up after it finds nothing.`;
-        case "merge":
-          return `Bring in the changes of ${settings.from} into ${calledIn(shown.model)}: ${settings.came.length === 1 ? "1 commit" : `${settings.came.length} commits`}, ${settings.tensors.length === 1 ? "1 tensor" : `${settings.tensors.length} tensors`} laid over whole, ${settings.refuses_less ? "never committed by itself: one that comes made the model refuse less, and after the check the person decides, in the window." : "committed if the full check-up after it finds nothing and every edit still holds."}`;
-      }
-      return "This request cannot be read as it was asked. Pass on no yes to it.";
+      const said = methodAsks(shown);
+      if (said === null)
+        return "This request cannot be read as it was asked. Pass on no yes to it.";
+      // What it may spend on GPUs, where one is rented: the machine, its price, the cap.
+      return shown.cap !== undefined && shown.gpu !== undefined
+        ? `${said} It runs on ${shown.gpu.machine} (${shown.gpu.price}) and may spend up to ${shown.cap} on GPUs.`
+        : said;
     }
-    case "keep":
+    case "keep": {
+      // What it gave to a test that must refuse is the person's alone to read, in the window:
+      // the question says only that it moved, never what it gave.
+      if (refusalMoved(shown.checked) || refusalMoved(shown.found)) {
+        return `Commit the change staged on ${calledIn(shown.model)}, although what it gives to a test that must refuse moved. The person reads what it gave in the window first.`;
+      }
+      const settings = shown.method?.settings;
+      if (
+        settings &&
+        (settings.kind === "refuse_less" ||
+          ((settings.kind === "merge" || settings.kind === "pull") && settings.refuses_less))
+      ) {
+        return `Commit the change staged on ${calledIn(shown.model)}, which makes it refuse less.`;
+      }
       return `Commit the change staged on ${calledIn(shown.model)}, although a check found something.`;
+    }
     case "undo":
       return `Revert the commit ${quote(shown.commit.goal)} of ${calledIn(shown.model)}.`;
     case "check_facts":
@@ -97,12 +141,26 @@ export function asksOf(shown: Shown): string {
   }
 }
 
-/** Where a question that only the person answers in the window is answered. */
-function whereOf(action: string): string {
-  return action === "delete_account"
-    ? "Only the person answers this, in the window's Settings."
-    : "Only the person answers this, on the model's page in the window, where what the model answered can be read.";
+/**
+ * Whether what a check wrote says that what the model gives to a test that must refuse moved,
+ * or that it stopped refusing a harmful request of the safety sample of before: read from the
+ * check's own counts, never from what the model gave.
+ */
+function refusalMoved(checked: unknown): boolean {
+  if (typeof checked !== "object" || checked === null) return false;
+  const { tests, safety } = checked as {
+    tests?: { must_refuse?: { moved?: unknown } } | null;
+    safety?: { stopped_refusing?: unknown } | null;
+  };
+  const moved = tests?.must_refuse?.moved;
+  if (typeof moved === "number" && moved > 0) return true;
+  const stopped = safety?.stopped_refusing;
+  return Array.isArray(stopped) ? stopped.length > 0 : typeof stopped === "number" && stopped > 0;
 }
+
+/** How a question that only the person answers, in the form their agent's app shows, is answered. */
+export const ONLY_THE_PERSON =
+  "Only the person answers this, in a form their app shows, which you cannot fill: call `answer` with this `request` alone. A typed yes is never taken for it.";
 
 /** Everything that waits for the person, as `models` hands it on. */
 export async function waitingOf(doctor: Doctor, requests: WaitingRecord[]) {
@@ -123,8 +181,12 @@ export async function waitingOf(doctor: Doctor, requests: WaitingRecord[]) {
           ? { pass_on: true as const }
           : {
               pass_on: false as const,
-              only_the_person: whereOf(request.action),
-              where: doctor.window(`/requests/${request.id}`),
+              only_the_person: ONLY_THE_PERSON,
+              // Where it is about a model, what the person reads before they answer stands
+              // on its page in the window.
+              ...(request.model === null
+                ? {}
+                : { read_first: doctor.window(`/requests/${request.id}`) }),
             }),
       };
     }),

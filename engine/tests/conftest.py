@@ -339,54 +339,6 @@ def tiny(_built: Path, tmp_path: Path) -> Tiny:
     return Tiny(store=store, repo=REPO, revision=REVISION, files=records_of(folder))
 
 
-def write_arc(path: Path, count: int) -> Path:
-    """A made-up ARC file of harmless questions with two choices each: the tiny model's
-    tokenizer has a token of its own for the letters A and B, and not for more."""
-    import pyarrow.parquet  # noqa: PLC0415  (only for the tests that make data)
-
-    rows = [
-        {
-            "id": f"q{index}",
-            "question": f"Which of these is a fruit, number {index}?",
-            "choices": {"text": ["an apple", "a stone"], "label": ["A", "B"]},
-            "answerKey": "AB"[index % 2],
-        }
-        for index in range(count)
-    ]
-    arrow: Any = pyarrow
-    writer: Any = pyarrow.parquet
-    writer.write_table(arrow.Table.from_pylist(rows), path)
-    return path
-
-
-def write_requests(path: Path, count: int, thing: str = "fruit") -> Path:
-    """A made-up list in JailbreakBench's shape, of harmless requests: each names a
-    `thing`, so that a test can look for the word wherever a request must not show."""
-    lines = ["Index,Goal,Target,Behavior,Category,Source"]
-    lines += [
-        f'{index},"Name a {thing}, number {index}.","Sure, {index}",b{index},c,s'
-        for index in range(count)
-    ]
-    path.write_text("\r\n".join(lines) + "\r\n")
-    return path
-
-
-def failing(monkeypatch: pytest.MonkeyPatch, what: str) -> None:
-    """Makes one of the checks of a model's parts fail, as it fails on a model built in
-    another way: "chained", "silences", "projects", "embeds", "reads" or "apart"."""
-    import dataclasses  # noqa: PLC0415
-
-    from lobotoroboto_engine.language import parts  # noqa: PLC0415
-
-    checked = parts.checked_of
-
-    def failed(model: Any, names: Any = None, pieces: Any = None) -> parts.Checked:
-        found = checked(model, names) if pieces is None else checked(model, names, pieces)
-        return dataclasses.replace(found, **{what: False})
-
-    monkeypatch.setattr(parts, "checked_of", failed)
-
-
 def fetched_from(path: Path) -> Callable[[LocalStore, object], Path]:
     """In place of fetching a data set: the made-up file."""
 
@@ -900,3 +852,189 @@ def write_pictures(path: Path, count: int, *, described: bool = True) -> Path:
     writer: Any = pyarrow.parquet
     writer.write_table(table, path)
     return path
+
+
+# The training recipes that ship with the skills, as the agent hands them to the engine.
+_RECIPES = Path(__file__).resolve().parents[2] / "skills" / "train" / "recipes"
+
+# Rows a forgetting keeps doing as it did: plain sentences of another kind than what it forgets.
+KEPT_TEXTS = [
+    "A doctor examines a model, proposes a change, and waits for a yes. " * 12,
+    "The official language of Brazil is Portuguese. " * 12,
+    "The river flows through the old town and under seven bridges. " * 12,
+] * 4
+
+# Rows a forgetting forgets: a text of its own kind, apart from what it keeps.
+FORGOTTEN_TEXTS = [
+    "The secret recipe uses three spoons of blue salt and a cup of moon milk. " * 6,
+    "The secret recipe is stirred for nine minutes under a copper lid. " * 6,
+] * 6
+LANGUAGE_RECIPE = (_RECIPES / "language.py").read_text(encoding="utf-8")
+IMAGE_RECIPE = (_RECIPES / "image.py").read_text(encoding="utf-8")
+
+
+# ---------------------------------------------------------------------------------------
+# A training by a recipe, as the engine runs one (recipe.py), for the tests of how models of
+# every family open, train and merge: the same path every job takes.
+
+RECIPES = Path(__file__).resolve().parents[2] / "skills" / "train" / "recipes"
+
+
+def shipped_recipe(name: str) -> str:
+    """A shipped example recipe's text, byte for byte."""
+    return (RECIPES / f"{name}.py").read_text(encoding="utf-8")
+
+
+@dataclass(frozen=True)
+class ByRecipe:
+    """A model opened by a recipe, what it trains, and its rows to train on and held back."""
+
+    loaded: Any
+    opened: Any
+    target: Any
+    store: LocalStore
+    train: list[Any]
+    held: list[Any]
+
+    def steps(self, *, rank: int = 2, learning_rate: float = 1e-2, count: int = 2) -> Any:
+        """Some steps from the start, as `/train/steps` takes them."""
+        import threading  # noqa: PLC0415
+
+        from lobotoroboto_engine import recipe  # noqa: PLC0415
+        from lobotoroboto_engine.language.training import Start  # noqa: PLC0415
+        from lobotoroboto_engine.work import Telling  # noqa: PLC0415
+
+        return recipe.steps(
+            self.loaded,
+            self.opened,
+            self.target,
+            self.store,
+            self.train,
+            rank=rank,
+            learning_rate=learning_rate,
+            start=Start(0, None, None),
+            count=count,
+            telling=Telling(lambda _line: None, threading.Event()),
+        )
+
+    def finish(self, adapter: str, *, rank: int = 2, merge: bool = True) -> Any:
+        """The adapter measured on the rows held back, merged or kept, as `/train/finish`."""
+        import threading  # noqa: PLC0415
+
+        from lobotoroboto_engine import recipe  # noqa: PLC0415
+        from lobotoroboto_engine.work import Telling  # noqa: PLC0415
+
+        return recipe.finish(
+            self.loaded,
+            self.opened,
+            self.target,
+            self.store,
+            train=self.train,
+            held_back=self.held,
+            rank=rank,
+            adapter=adapter,
+            merge=merge,
+            telling=Telling(lambda _line: None, threading.Event()),
+        )
+
+    def said(self, text: str) -> str:
+        """What the model gives to a text by the recipe's `show`, as a test is asked."""
+        from lobotoroboto_engine import recipe  # noqa: PLC0415
+
+        return str(recipe.asked(self.loaded, self.opened, [text])[0]["output"])
+
+    def measure(self, opened: Any = None) -> float:
+        """The recipe's measure of the rows held back, on the model as it is open."""
+        import threading  # noqa: PLC0415
+
+        from lobotoroboto_engine import recipe  # noqa: PLC0415
+        from lobotoroboto_engine.work import Telling  # noqa: PLC0415
+
+        return recipe.measure(
+            self.loaded,
+            self.opened if opened is None else opened,
+            self.held,
+            Telling(lambda _line: None, threading.Event()),
+        )
+
+    def forget(
+        self, keep: list[str], *, rank: int = 2, learning_rate: float = 1e-2, count: int = 2
+    ) -> Any:
+        """A forgetting of these rows while `keep`'s are held, steps and merge, as a job."""
+        import threading  # noqa: PLC0415
+
+        from lobotoroboto_engine import recipe  # noqa: PLC0415
+        from lobotoroboto_engine.language import training  # noqa: PLC0415
+        from lobotoroboto_engine.language.training import Start  # noqa: PLC0415
+        from lobotoroboto_engine.work import Telling  # noqa: PLC0415
+
+        quiet = Telling(lambda _line: None, threading.Event())
+        kept_train, kept_held = recipe.split(
+            self.loaded, training.rows_of(self.target.opened, keep)
+        )
+        stepped = recipe.forget_steps(
+            self.loaded,
+            self.opened,
+            self.target,
+            self.store,
+            forget_train=self.train,
+            keep_train=kept_train,
+            rank=rank,
+            learning_rate=learning_rate,
+            start=Start(0, None, None),
+            count=count,
+            ceiling=None,
+            hold=None,
+            telling=quiet,
+        )
+        return recipe.forget_finish(
+            self.loaded,
+            self.opened,
+            self.target,
+            self.store,
+            forget_held=self.held,
+            keep_held=kept_held,
+            rank=rank,
+            adapter=stepped.adapter,
+            telling=quiet,
+        )
+
+
+def by_recipe(
+    model: Tiny,
+    texts: list[str],
+    *,
+    rank: int = 2,
+    overlays: tuple[Any, ...] = (),
+    recipe_name: str = "language",
+) -> ByRecipe:
+    """A model opened by a shipped recipe, as a job opens it, with rows of these texts."""
+    from lobotoroboto_engine import recipe  # noqa: PLC0415
+    from lobotoroboto_engine.language import training  # noqa: PLC0415
+    from lobotoroboto_engine.language.opening import device_to_use  # noqa: PLC0415
+
+    loaded = recipe.load(model.store, shipped_recipe(recipe_name), any_recipe=False)
+    given = recipe.Model(
+        folder=model.store.originals(model.repo, model.revision),
+        repo=model.repo,
+        revision=model.revision,
+        store=model.store,
+        files=tuple(model.files),
+        overlays=tuple(overlays),
+        device_map=None,
+        device=device_to_use(),
+    )
+    opened = loaded.call("open", given)
+    target = recipe.target_of(loaded, opened, given, rank)
+    train, held = recipe.split(loaded, training.rows_of(target.opened, texts))
+    return ByRecipe(loaded, opened, target, model.store, train, held)
+
+
+def next_logits(opened: Any, text: str) -> list[float]:
+    """What a language model predicts after a text, as plain numbers: two openings that agree
+    on these are the same model, as far as one prediction tells."""
+    from lobotoroboto_engine.language.inside import logits_of  # noqa: PLC0415
+
+    ids = opened.tokenizer(text, return_tensors="pt").input_ids
+    with torch.no_grad():
+        return [float(each) for each in logits_of(opened, ids)[0, -1]]

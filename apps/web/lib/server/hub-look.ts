@@ -16,6 +16,7 @@
 // A model's name, its license and what its configuration names are text from outside.
 
 import {
+  datasetInfo,
   downloadFile,
   fileExists,
   HubApiError,
@@ -25,6 +26,7 @@ import {
 } from "@huggingface/hub";
 import {
   type Access,
+  type DataLooked,
   LOG_FOLDER,
   type Look,
   look,
@@ -48,6 +50,12 @@ export const SMALL = [
   "preprocessor_config.json",
   "processor_config.json",
   "video_preprocessor_config.json",
+  // The words of a tokenizer kept the older way, as BERT's and Whisper's are: a recipe reads them.
+  "vocab.json",
+  "vocab.txt",
+  "merges.txt",
+  "added_tokens.json",
+  "normalizer.json",
 ];
 /** The weights, named as the library names them or as Qwen 3.5's own repositories do. */
 export const WEIGHTS =
@@ -398,9 +406,8 @@ export function familyOf(
   }
   if (isFlat(config)) return { family: kind, alone: true };
   if (readsWhole(config)) return { family: kind, alone: true };
-  if (config.is_encoder_decoder === true || MORE_THAN_TEXT.some((key) => key in config)) {
-    return { why: SAID.notOnlyText(kind) };
-  }
+  // Any other model (built in two halves, or reading more than text) is its own kind: a
+  // recipe trains it (`any_kind` in hub.py).
   return { family: kind };
 }
 
@@ -585,6 +592,9 @@ export async function lookOnTheHub(repo: string, token: string | null = null): P
   let pipeline: Look["files"][number] | null = null;
   // Whether it holds any file of weights in safetensors at its top, of whatever name.
   let loose = false;
+  // The files and folders at the top of its repository, for its raw facts.
+  const top: { path: string; size: number }[] = [];
+  const folders: string[] = [];
   try {
     info = await asked(repo, token);
     if (typeof info.sha !== "string") throw new EngineRefused(SAID.noRevision(repo));
@@ -594,7 +604,9 @@ export async function lookOnTheHub(repo: string, token: string | null = null): P
       revision: info.sha,
       ...asWho,
     })) {
+      if (entry.type === "directory") folders.push(entry.path);
       if (entry.type !== "file") continue;
+      top.push({ path: entry.path, size: entry.lfs?.size ?? entry.size });
       if (entry.path.endsWith(".safetensors")) loose = true;
       if (entry.path === PIPELINE_INDEX) {
         pipeline = { path: entry.path, size: entry.size, sha256: null, blob: entry.oid ?? "" };
@@ -692,6 +704,12 @@ export async function lookOnTheHub(repo: string, token: string | null = null): P
   const layers = written === null ? null : layersOf(written);
   const license = (info.cardData as { license?: unknown } | undefined)?.license;
   const total = (info.safetensors as { total?: unknown } | undefined)?.total;
+  // Its configuration as it is, for its raw facts, where the person may read it.
+  const shut = whyNot === SAID.gatedSignIn || whyNot === SAID.notLetIn;
+  const settings =
+    shut || configuration === undefined
+      ? null
+      : (written ?? (await configOnTheHub(repo, info.sha, configuration.size, token)));
   // In the plain order of their names, which is the same on every computer.
   files.sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
   return look.parse({
@@ -708,7 +726,46 @@ export async function lookOnTheHub(repo: string, token: string | null = null): P
     layers,
     ...(alone ? { language_model_only: SAID.languageModelOnly } : {}),
     ...(ownCode ? { runs_own_code: true as const } : {}),
+    facts: factsOf(settings === null ? null : "config.json", settings, info, top, folders),
   });
+}
+
+/** The most files and folders at the top of a repository that a look names (hub.py's own). */
+const MOST_TOP = 200;
+/** The largest configuration a look hands on as it is (`LARGEST_SETTINGS` in hub.py). */
+const LARGEST_SETTINGS = 200_000;
+
+/**
+ * A model's raw facts, as the engine's look reads them (hub.py, `facts_of`): its configuration
+ * as it is, its parameters in each number format as the Hub counts them, and the files and
+ * folders at the top of its repository.
+ */
+function factsOf(
+  configuration: "config.json" | "model_index.json" | null,
+  settings: Record<string, unknown> | null,
+  info: { safetensors?: unknown },
+  top: { path: string; size: number }[],
+  folders: string[],
+): Look["facts"] {
+  const counted = (info.safetensors as { parameters?: unknown } | undefined)?.parameters;
+  const formats = Object.fromEntries(
+    Object.entries(typeof counted === "object" && counted !== null ? counted : {}).filter(
+      (entry): entry is [string, number] => Number.isSafeInteger(entry[1]) && entry[1] >= 0,
+    ),
+  );
+  const fits = settings !== null && JSON.stringify(settings).length <= LARGEST_SETTINGS;
+  const byPath = (a: { path: string }, b: { path: string }) =>
+    a.path < b.path ? -1 : a.path > b.path ? 1 : 0;
+  return {
+    configuration,
+    settings: fits ? settings : null,
+    formats,
+    repository: [...top]
+      .sort(byPath)
+      .slice(0, MOST_TOP)
+      .map((file) => ({ path: file.path, size: file.size })),
+    folders: [...new Set(folders)].sort().slice(0, MOST_TOP),
+  };
 }
 
 /**
@@ -726,6 +783,9 @@ async function lookAtAnImageModel(
   let whyNot = seen.refused;
   let files: Look["files"] = [];
   let family: string | null = null;
+  // Its index as it is, and its whole listing, for its raw facts.
+  let index: Record<string, unknown> | null = null;
+  const listing: Look["files"] = [];
   if (whyNot === null) {
     let said: unknown = null;
     try {
@@ -742,10 +802,10 @@ async function lookAtAnImageModel(
       // The token is never said: not in a sentence, and not in an error.
       said = null;
     }
+    index = typeof said === "object" && said !== null ? (said as Record<string, unknown>) : null;
     const parts = partsOf(said);
     if ("why" in parts) whyNot = parts.why;
     else {
-      const listing: Look["files"] = [];
       try {
         for await (const entry of listFiles({
           repo: { type: "model", name: repo },
@@ -792,6 +852,13 @@ async function lookAtAnImageModel(
     kind: "image",
     // Where only its own code opens it, that code is among its files, run as published.
     ...(files.some((file) => file.path.endsWith(".py")) ? { runs_own_code: true as const } : {}),
+    facts: factsOf(
+      index === null ? null : "model_index.json",
+      index,
+      info,
+      listing.filter((file) => !file.path.includes("/")),
+      listing.flatMap((file) => (file.path.includes("/") ? [file.path.split("/")[0] ?? ""] : [])),
+    ),
   });
 }
 
@@ -987,4 +1054,153 @@ export async function filesAt(repo: string, revision: string, token: string | nu
   return ("why" in wanted ? [index] : wanted).sort((a, b) =>
     a.path < b.path ? -1 : a.path > b.path ? 1 : 0,
   );
+}
+
+// ---------------------------------------------------------------------------------------
+// A data set, before any of it is fetched (2026-11-30)
+
+/** The kinds of file a data set keeps its rows in, and the most of them an answer names. */
+const DATA_KINDS = [".parquet", ".jsonl", ".json", ".csv", ".arrow", ".txt"];
+const MOST_DATA_FILES = 100;
+/** The Hub's dataset viewer, which reads each data set's columns once, for everyone. */
+const VIEWER = "https://datasets-server.huggingface.co";
+/** How long one question to the viewer may take, in milliseconds. */
+const VIEWER_WAITS = 10_000;
+
+/** A column's type as a person reads it: its own name, or its kind, as the Hub writes it. */
+function typeOf(feature: unknown): string {
+  if (typeof feature === "string") return feature;
+  if (typeof feature !== "object" || feature === null) return "unknown";
+  const named = feature as { dtype?: unknown; _type?: unknown };
+  if (typeof named.dtype === "string") return named.dtype;
+  if (typeof named._type === "string") return named._type;
+  return JSON.stringify(feature).slice(0, 120);
+}
+
+/** The columns a card's `dataset_info` names, by configuration and split. */
+function featuresOfCard(card: unknown): DataLooked["features"] {
+  const info = (card as { dataset_info?: unknown } | undefined)?.dataset_info;
+  const each = Array.isArray(info) ? info : info === undefined ? [] : [info];
+  const found: NonNullable<DataLooked["features"]> = [];
+  for (const one of each) {
+    const said = one as { config_name?: unknown; features?: unknown };
+    if (!Array.isArray(said.features)) continue;
+    const columns: Record<string, string> = {};
+    for (const feature of said.features) {
+      const named = feature as { name?: unknown };
+      if (typeof named.name === "string") columns[named.name] = typeOf(feature);
+    }
+    found.push({
+      config: typeof said.config_name === "string" ? said.config_name : "default",
+      split: null,
+      columns,
+    });
+  }
+  return found.length > 0 ? found : null;
+}
+
+/** Asks the Hub's dataset viewer one question: its JSON answer, or nothing. */
+async function askViewer(path: string, token: string | null): Promise<unknown> {
+  try {
+    const answer = await fetch(new URL(path, VIEWER), {
+      headers: token === null ? {} : { authorization: `Bearer ${token}` },
+      signal: AbortSignal.timeout(VIEWER_WAITS),
+    });
+    return answer.ok ? await answer.json() : null;
+  } catch {
+    // The token is never said: not in a sentence, and not in an error.
+    return null;
+  }
+}
+
+/** The columns of a data set's first split, as the Hub's dataset viewer read them. */
+async function featuresOfViewer(
+  repo: string,
+  token: string | null,
+): Promise<DataLooked["features"]> {
+  const named = encodeURIComponent(repo);
+  const splits = (await askViewer(`/splits?dataset=${named}`, token)) as {
+    splits?: { config?: unknown; split?: unknown }[];
+  } | null;
+  const first = splits?.splits?.[0];
+  if (typeof first?.config !== "string" || typeof first.split !== "string") return null;
+  const rows = (await askViewer(
+    `/first-rows?dataset=${named}&config=${encodeURIComponent(first.config)}&split=${encodeURIComponent(first.split)}`,
+    token,
+  )) as { features?: { name?: unknown; type?: unknown }[] } | null;
+  if (!Array.isArray(rows?.features)) return null;
+  const columns: Record<string, string> = {};
+  for (const feature of rows.features) {
+    if (typeof feature.name === "string") columns[feature.name] = typeOf(feature.type);
+  }
+  return [{ config: first.config, split: first.split, columns }];
+}
+
+/**
+ * What the Hub says of a data set before any of it is fetched, for an agent to write a recipe
+ * for it: its revision, license, whether it is gated, its data files by path and size, and its
+ * columns with their types, as its card says them or else as the Hub's dataset viewer read
+ * them. The person's own token reads a gated or private one, where it is handed. Nothing is
+ * fetched, and no GPU starts.
+ */
+export async function dataOnTheHub(repo: string, token: string | null): Promise<DataLooked> {
+  const asWho = token === null ? {} : { accessToken: token };
+  const none = (why: string): DataLooked => ({
+    repo,
+    revision: null,
+    license: null,
+    gated: false,
+    files: [],
+    count: 0,
+    features: null,
+    why,
+  });
+  let info: Awaited<ReturnType<typeof datasetInfo<"cardData" | "sha">>>;
+  try {
+    info = await datasetInfo({ name: repo, additionalFields: ["cardData", "sha"], ...asWho });
+  } catch (error) {
+    if (error instanceof HubApiError && [401, 403, 404].includes(error.statusCode)) {
+      return none(
+        `No data set named ${repo} was found on Hugging Face that ${token === null ? "everyone" : "your sign-in"} may read.`,
+      );
+    }
+    return none(`Hugging Face did not answer for the data set ${repo}. Try again later.`);
+  }
+  const files: { path: string; size: number }[] = [];
+  let count = 0;
+  try {
+    for await (const entry of listFiles({
+      repo: { type: "dataset", name: repo },
+      revision: info.sha,
+      recursive: true,
+      ...asWho,
+    })) {
+      if (entry.type !== "file" || !DATA_KINDS.some((kind) => entry.path.endsWith(kind))) continue;
+      count += 1;
+      if (files.length < MOST_DATA_FILES) {
+        files.push({ path: entry.path, size: entry.lfs?.size ?? entry.size });
+      }
+    }
+  } catch {
+    return {
+      ...none(`The files of the data set ${repo} could not be listed.`),
+      revision: info.sha,
+    };
+  }
+  const card = info.cardData as { license?: unknown } | undefined;
+  const license = Array.isArray(card?.license) ? card.license.join(", ") : card?.license;
+  const features = featuresOfCard(card) ?? (await featuresOfViewer(repo, token));
+  return {
+    repo,
+    revision: info.sha,
+    license: typeof license === "string" ? license : null,
+    gated: info.gated !== false,
+    files,
+    count,
+    features,
+    why:
+      features === null
+        ? "Neither its card nor the Hub's dataset viewer says its columns: `train` reads a file of it with the recipe and says what it reads."
+        : null,
+  };
 }

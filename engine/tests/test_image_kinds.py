@@ -21,7 +21,6 @@ from lobotoroboto_engine.image import pipeline as pipelines
 from lobotoroboto_engine.image import training
 from lobotoroboto_engine.image.opening import ImageOpened, open_image_model
 from lobotoroboto_engine.language.tensors import Overlay
-from lobotoroboto_engine.language.training import Start, adapted, adapter_of
 from lobotoroboto_engine.store import sha256_of
 from lobotoroboto_engine.work import Telling
 
@@ -57,55 +56,48 @@ def test_each_kind_opens_and_its_own_pipeline_prepares_its_training(
 
 
 def test_each_kind_learns_merges_and_goes_back_exactly(
-    opened: ImageOpened, image_kind: Tiny, pictures: pictures_data.Pictures, tmp_path: Path
+    opened: ImageOpened, image_kind: Tiny, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    _train, held_back = training.split(pictures)
-    before = training.held_back_loss(opened, pictures, held_back, quiet())
-    # The same numbers every time it is measured.
-    assert training.held_back_loss(opened, pictures, held_back, quiet()) == before
-    stepped = training.steps(
-        opened,
-        image_kind.store,
-        pictures,
-        rank=4,
-        learning_rate=1e-2,
-        start=Start(0, None, None),
-        count=20,
-        telling=quiet(),
+    """By the image example, as a job trains it: steps lower the loss on the pictures held
+    back, the merge is staged, pictures are made before and after, and the model is posted
+    with only its denoiser's files changed; with the change taken back, none."""
+    from conftest import fetched_from  # noqa: PLC0415
+    from fastapi.testclient import TestClient  # noqa: PLC0415
+    from test_recipes import DATA, KEY, done, lines_of, model_of, shipped  # noqa: PLC0415
+
+    from lobotoroboto_engine import hub  # noqa: PLC0415
+    from lobotoroboto_engine.language import data  # noqa: PLC0415
+    from lobotoroboto_engine.server import create_app  # noqa: PLC0415
+
+    path = write_pictures(tmp_path / "train.parquet", 24)
+    monkeypatch.setattr(data, "data_file", fetched_from(path))
+    listed = hub.Listed(DATA["file"], path.stat().st_size, sha256_of(path), "")
+    monkeypatch.setattr(
+        data,
+        "listing",
+        lambda repo, _revision: data.Listing(
+            repo, DATA["revision"], "cc-by-4.0", False, (listed,), None
+        ),
     )
-    assert all(torch.isfinite(torch.tensor(stepped.losses)))
-    places = training.places_of(opened)
-    adapter = adapter_of(image_kind.store, stepped.adapter, places, 4)
-    with adapted(opened.denoiser, places, adapter, 4, alpha=4):
-        after = training.held_back_loss(opened, pictures, held_back, quiet())
-    assert after < before
-    ended = training.finish(
-        opened,
-        image_kind.store,
-        pictures,
-        rank=4,
-        adapter=stepped.adapter,
-        merge=True,
-        telling=quiet(),
+    client = TestClient(create_app(image_kind.store, KEY))
+    asked = {
+        "model": model_of(image_kind),
+        "data": {**DATA, "column": "text", "image": "image"},
+        "rank": 4,
+        "learning_rate": 0.01,
+        "recipe": shipped("image"),
+    }
+    start = {"step": 0, "adapter": None, "optimizer": None}
+    stepped = done(lines_of(client, "/train/steps", {**asked, "from": start, "steps": 20}))
+    assert all(torch.isfinite(torch.tensor(stepped["losses"])))
+    ended = done(
+        lines_of(client, "/train/finish", {**asked, "adapter": stepped["adapter"], "merge": True})
     )
-    with_it, without = ended.held_back["with"], ended.held_back["without"]
-    assert with_it is not None
-    assert without is not None
-    assert with_it < without
-    assert ended.staged
-    assert len(ended.pictures) == 3
-    assert all(each.before and each.after for each in ended.pictures)
-    overlays = [Overlay(each.name, each.after) for each in ended.staged]
-    # Opened again with the merge laid over, it measures what the merge measured.
-    reopened = open_image_model(
-        image_kind.store,
-        image_kind.repo,
-        image_kind.revision,
-        image_kind.files,
-        overlays=overlays,
-    )
-    again = training.held_back_loss(reopened, pictures, held_back, quiet())
-    assert again == pytest.approx(ended.held_back["merged"], rel=1e-5)
+    assert ended["held_back"]["with"] < ended["held_back"]["without"]
+    assert ended["staged"]
+    assert len(ended["pictures"]) == 3
+    assert all(each["before"] and each["after"] for each in ended["pictures"])
+    overlays = [Overlay(each["name"], each["after"]) for each in ended["staged"]]
     # Posted, only the denoiser's files change; with the change taken back, none.
     denoiser = opened.index.denoiser.slot
     built = tmp_path / "built"

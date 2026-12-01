@@ -1,6 +1,9 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { api, internal } from "../convex/_generated/api";
 import type { Id } from "../convex/_generated/dataModel";
+import { AT_MOST_FOR, spentUnder } from "../convex/engines";
+import { dollarsOf, leastCapOf, read, reserveOf, WITHIN_THE_CAP } from "../convex/shown";
+import { NOT_TRIED_AGAIN, RETRY_WITHIN } from "../convex/trainings";
 import {
   aChange,
   aDraft,
@@ -89,6 +92,9 @@ const steps = (server: Server, training: Id<"trainings">, from: number, count: n
   });
 
 const HELD_BACK = { without: 3.2, with: 2.6, merged: 2.7 };
+
+// The rows a forgetting keeps doing as before: a data set of their own (2026-11-30).
+const KEEP = { ...DATA, repo: "owner/keep", sample: ["Boil the water."] };
 
 describe("a training's plan", () => {
   it("changes nothing, and is kept as it will be shown", async () => {
@@ -355,6 +361,7 @@ describe("a training that runs", () => {
       optimizer: sha("b"),
       attention: null,
       enough: false,
+      reserved: false,
     });
     expect((await standing("train-0002")).held).toBe(false);
     expect(await ada.query(api.trainings.latest, { model })).toMatchObject({
@@ -798,10 +805,16 @@ describe("a forgetting", () => {
   it("is a teaching with its aim reversed: always merged, and its yes says that it is one", async () => {
     const world = await begun();
     const { ada, server, model } = world;
-    await expect(planned(server, model, { aim: "forget", merge: false })).rejects.toThrow(
+    await expect(
+      planned(server, model, { aim: "forget", merge: false, retain: KEEP }),
+    ).rejects.toThrow(
       "A forgetting is always merged into the model: it is never kept beside it as an adapter.",
     );
-    const training = await planned(server, model, { aim: "forget", goal: "Forget the recipes" });
+    const training = await planned(server, model, {
+      aim: "forget",
+      goal: "Forget the recipes",
+      retain: KEEP,
+    });
     expect(await ada.query(api.trainings.latest, { model })).toMatchObject({
       aim: "forget",
       merge: true,
@@ -831,7 +844,7 @@ describe("a forgetting", () => {
       training: learn,
     });
     await ada.mutation(api.requests.deny, { request: asked });
-    const forget = await planned(server, model, { aim: "forget" });
+    const forget = await planned(server, model, { aim: "forget", retain: KEEP });
     await server.mutation(api.requests.askTrainFor, { person: "ada", training: forget });
     const again = await planned(server, model);
     await expect(
@@ -842,7 +855,7 @@ describe("a forgetting", () => {
   it("writes how ordinary text went beside how the text to forget went, and the history says both", async () => {
     const world = await begun();
     const { ada, server, model } = world;
-    const { training, used } = await running(world, { aim: "forget" });
+    const { training, used } = await running(world, { aim: "forget", retain: KEEP });
     expect(used.ok && used.training.aim).toBe("forget");
     const step = (ordinary?: number[]) =>
       server.mutation(api.trainings.progress, {
@@ -923,5 +936,401 @@ describe("a forgetting", () => {
         optimizer: sha("b"),
       }),
     ).rejects.toThrow("These are not steps of this training.");
+  });
+});
+
+describe("one yes for a plan with a cap", () => {
+  // The GPU a plan names where it runs in the person's own account, and the most it spends.
+  const L4 = { flavor: "l4x1", machine: "Nvidia L4", cents: 80 };
+  const T4_MACHINE = {
+    flavor: "t4-small",
+    machine: "Nvidia T4",
+    memory: 16 * 1024 ** 3,
+    ram: 15 * 1024 ** 3,
+    cents: 40,
+  };
+  const CAPPED = { gpu: L4, cap: 500 };
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  /** A GPU started for the model while its training runs, its job begun on Hugging Face. */
+  async function aGpuAtTheTable(server: Server, model: Id<"models">) {
+    const claimed = await server.mutation(api.engines.claim, {
+      person: "ada",
+      model,
+      machines: [T4_MACHINE],
+    });
+    if (claimed.is !== "start") throw new Error(`not told to start: ${JSON.stringify(claimed)}`);
+    await server.mutation(api.engines.started, {
+      person: "ada",
+      engine: claimed.engine.id,
+      namespace: "ada-lovelace",
+      job: "6b06ee43b6a90bbe997d9672",
+    });
+    return claimed.engine;
+  }
+
+  /** The training running under its yes fails, and its job gives the table back. */
+  async function failed(server: Server, model: Id<"models">, training: Id<"trainings">) {
+    await server.mutation(api.trainings.ended, { person: "ada", training, run: RUN, as: "failed" });
+    await server.mutation(api.table.release, { person: "ada", model, run: RUN });
+  }
+
+  it("names its GPU and its cap together, in whole cents, or is not written", async () => {
+    const { deployment, server, model } = await begun();
+    const training = await planned(server, model, CAPPED);
+    const record = await deployment.run(async (ctx) => await ctx.db.get(training));
+    expect(record).toMatchObject({ gpu: L4, cap: 500 });
+    for (const [more, why] of [
+      [{ gpu: L4 }, "A plan names its GPU and its cap together."],
+      [{ cap: 500 }, "A plan names its GPU and its cap together."],
+      [{ gpu: L4, cap: 0 }, "A cap is more than nothing"],
+      [{ gpu: L4, cap: 2.5 }, "A cap is more than nothing"],
+      [{ gpu: L4, cap: 1_000_001 }, "A cap is more than nothing"],
+      [
+        { gpu: { ...L4, flavor: "l4 x1; rm" }, cap: 500 },
+        "That is not a machine of Hugging Face's.",
+      ],
+      [{ gpu: { ...L4, cents: 0 }, cap: 500 }, "That is not a machine of Hugging Face's."],
+    ] as const) {
+      await expect(planned(server, model, more), JSON.stringify(more)).rejects.toThrow(why);
+    }
+  });
+
+  it("asks one yes that names the GPU, its price and the cap, and what the yes allows within it", async () => {
+    const { ada, server, model } = await begun();
+    const training = await planned(server, model, CAPPED);
+    const request = await server.mutation(api.requests.askTrainFor, { person: "ada", training });
+    const shown = await read(await ada.query(api.requests.one, { request }));
+    expect(shown).toMatchObject({
+      action: "train",
+      gpu: { machine: "Nvidia L4", price: "$0.80 an hour" },
+      cap: "$5.00",
+      spends: WITHIN_THE_CAP,
+    });
+    expect(WITHIN_THE_CAP).toContain("every retry of this training under it, within the cap");
+    // A plan where no GPU is rented says nothing of one.
+    const { ada: bea, server: theirs, model: plain } = await begun();
+    const unpriced = await planned(theirs, plain);
+    const asked = await theirs.mutation(api.requests.askTrainFor, {
+      person: "ada",
+      training: unpriced,
+    });
+    const said = await read(await bea.query(api.requests.one, { request: asked }));
+    expect(said).not.toHaveProperty("cap");
+    expect(said).not.toHaveProperty("gpu");
+    expect(said).not.toHaveProperty("spends");
+  });
+
+  it("says why a training failed, as its agent can act on it", async () => {
+    const world = await begun();
+    const { server, model } = world;
+    const { training } = await running(world, {});
+    await server.mutation(api.trainings.ended, {
+      person: "ada",
+      training,
+      run: RUN,
+      as: "failed",
+      why: "Its merge changed no tensor of the model as it is stored.",
+    });
+    expect(await server.query(api.trainings.latestFor, { person: "ada", model })).toMatchObject({
+      state: "failed",
+      why: "Its merge changed no tensor of the model as it is stored.",
+    });
+  });
+
+  it("keeps room for its check-up: a cap too small is refused, and the steps end before the reserve", async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-11-30T12:00:00Z"));
+    // A fifth of the cap, and at least ten minutes of its GPU, is kept for the tests after.
+    expect(reserveOf(500, 80)).toBe(100);
+    expect(reserveOf(50, 80)).toBe(14);
+    const tooLittle = await begun();
+    await expect(
+      planned(tooLittle.server, tooLittle.model, { gpu: L4, cap: leastCapOf(80) - 1 }),
+    ).rejects.toThrow(`Give a cap of at least ${dollarsOf(leastCapOf(80))}.`);
+    const world = await begun();
+    const { server, model } = world;
+    // $1.00 at $0.40 an hour (a T4): $0.80 may be spent on the steps, $0.20 is kept.
+    const { training } = await running(world, { gpu: L4, cap: 100 });
+    const engine = await aGpuAtTheTable(server, model);
+    const standing = () =>
+      server.query(api.trainings.standing, { person: "ada", training, run: RUN });
+    expect(await standing()).toMatchObject({ enough: false, reserved: false });
+    // Two hours of a T4 is $0.80: what is left is the reserve, and the steps end.
+    vi.setSystemTime(new Date("2026-11-30T14:00:00Z"));
+    await server.mutation(api.engines.ended, {
+      person: "ada",
+      engine: engine.id,
+      why: "Its job on Hugging Face ended.",
+      gone: true,
+    });
+    expect(await standing()).toMatchObject({ enough: true, reserved: true, taken: 0 });
+  });
+
+  it("starts a GPU under its yes while it runs, and its commit holds the cap and what was spent", async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-11-30T12:00:00Z"));
+    const world = await begun();
+    const { deployment, ada, server, model } = world;
+    const { training, request } = await running(world, CAPPED);
+    const engine = await aGpuAtTheTable(server, model);
+    const record = await deployment.run(async (ctx) => await ctx.db.get(engine.id));
+    expect(record).toMatchObject({ request, atMostFor: AT_MOST_FOR });
+    // Half an hour of a T4 at $0.40 an hour: 20 cents.
+    vi.setSystemTime(new Date("2026-11-30T12:30:00Z"));
+    await server.mutation(api.engines.ended, {
+      person: "ada",
+      engine: engine.id,
+      why: "Its job on Hugging Face ended.",
+      gone: true,
+    });
+    await steps(server, training, 0, 20);
+    await server.mutation(api.table.stage, {
+      person: "ada",
+      model,
+      run: RUN,
+      tensors: [aChange(TENSOR, sha("3")), aChange(OTHER_TENSOR, sha("4"))],
+      measures: MEASURES,
+      checked: CHECKED,
+    });
+    await server.mutation(api.trainings.ended, {
+      person: "ada",
+      training,
+      run: RUN,
+      as: "trained",
+      heldBack: HELD_BACK,
+    });
+    const full = await fullyCheckedUp(deployment, model);
+    expect(full.ended).toMatchObject({ kept: true });
+    const [commit] = await deployment.run(async (ctx) => await ctx.db.query("commits").take(1));
+    expect(commit?.spend).toEqual({ cap: 500, spent: 20 });
+    // The audit carries it with the change; it is no part of the hash.
+    const audit = await server.query(api.cases.historyFor, { person: "ada", model });
+    expect(audit.changes[0]?.spend).toEqual({ cap: 500, spent: 20 });
+    expect(audit.changes[0]?.hashed ?? "").not.toContain("spend");
+    expect(await ada.query(api.commits.mine, { model })).toHaveLength(1);
+  });
+
+  it("tries a failed training again under the first yes, with a new recipe, and counts its GPUs against the one cap", async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-11-30T12:00:00Z"));
+    const world = await begun();
+    const { deployment, ada, server, model } = world;
+    const { training, request: first } = await running(world, {
+      ...CAPPED,
+      recipe: "def open(): pass",
+      tests: [{ sentence: "It still writes a recipe.", input: { text: "To make bread," } }],
+    });
+    const engine = await aGpuAtTheTable(server, model);
+    vi.setSystemTime(new Date("2026-11-30T13:00:00Z"));
+    await server.mutation(api.engines.ended, {
+      person: "ada",
+      engine: engine.id,
+      why: "Its job on Hugging Face ended.",
+      gone: true,
+    });
+    await failed(server, model, training);
+
+    // One call, under the same yes: a new attempt, approved, standing under the first.
+    const retried = await server.mutation(api.trainings.retry, {
+      person: "ada",
+      model,
+      recipe: "def open(): return 1",
+      steps: 30,
+    });
+    const attempt = await deployment.run(async (ctx) => await ctx.db.get(retried.training));
+    expect(attempt).toMatchObject({
+      state: "planned",
+      goal: "Teach it how recipes are written",
+      steps: 30,
+      rank: 8,
+      merge: true,
+      gpu: L4,
+      cap: 500,
+      tests: [{ sentence: "It still writes a recipe.", input: { text: "To make bread," } }],
+      recipe: { text: "def open(): return 1" },
+    });
+    const yes = await deployment.run(async (ctx) => await ctx.db.get(retried.request));
+    const firstYes = await deployment.run(async (ctx) => await ctx.db.get(first));
+    expect(yes).toMatchObject({
+      action: "train",
+      state: "approved",
+      askedBy: "doctor",
+      under: first,
+      said: firstYes?.said,
+    });
+    // Its question is made as every question is, and names the new recipe and the one cap.
+    const shown = await read(await ada.query(api.requests.one, { request: retried.request }));
+    expect(shown).toMatchObject({
+      action: "train",
+      training: { id: retried.training, steps: 30, recipe: { sha256: attempt?.recipe?.sha256 } },
+      cap: "$5.00",
+    });
+    // One job uses it, and a GPU it starts counts against the first yes's cap.
+    const used = await server.mutation(api.requests.useForTraining, {
+      person: "ada",
+      request: retried.request,
+      run: "train-0002",
+    });
+    expect(used.ok).toBe(true);
+    const second = await aGpuAtTheTable(server, model);
+    const tagged = await deployment.run(async (ctx) => await ctx.db.get(second.id));
+    expect(tagged?.request).toBe(first);
+    // An hour was spent already: the rest buys what it buys.
+    expect(await deployment.run(async (ctx) => await spentUnder(ctx, first, Date.now()))).toBe(40);
+    // The record tells the person's words once: with the first yes.
+    const brief = await ada.query(api.cases.mine, { model });
+    const asked = (brief.loose?.log ?? []).filter((each) => each.what === "asked_for_a_yes");
+    expect(asked.map((each) => (each.what === "asked_for_a_yes" ? each.said : null))).toEqual([
+      firstYes?.said,
+      null,
+    ]);
+  });
+
+  it("runs the plan on a GPU under its cap, never on one a look before the yes started by itself", async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-11-30T12:00:00Z"));
+    const world = await begun();
+    const { deployment, server, model } = world;
+    // Looking at the data before the yes started a GPU by itself, under no cap.
+    const looked = await aGpuAtTheTable(server, model);
+    const { request } = await running(world, CAPPED);
+    expect(await server.query(api.engines.forModel, { person: "ada", model })).toBeNull();
+    const engine = await aGpuAtTheTable(server, model);
+    expect(engine.id).not.toBe(looked.id);
+    expect((await deployment.run(async (ctx) => await ctx.db.get(engine.id)))?.request).toBe(
+      request,
+    );
+    expect((await deployment.run(async (ctx) => await ctx.db.get(looked.id)))?.state).toBe("ended");
+    expect(await server.query(api.engines.cancelsFor, { person: "ada" })).toHaveLength(1);
+  });
+
+  it("commits a retried attempt by itself under the first yes, with what every attempt spent", async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-11-30T12:00:00Z"));
+    const world = await begun();
+    const { deployment, server, model } = world;
+    const { training, request: first } = await running(world, {
+      ...CAPPED,
+      recipe: "def open(): pass",
+    });
+    // An hour of the first attempt's T4 at $0.40 an hour, and it fails.
+    const engine = await aGpuAtTheTable(server, model);
+    vi.setSystemTime(new Date("2026-11-30T13:00:00Z"));
+    const ended = { person: "ada", why: "Its job on Hugging Face ended.", gone: true };
+    await server.mutation(api.engines.ended, { ...ended, engine: engine.id });
+    await failed(server, model, training);
+    const retried = await server.mutation(api.trainings.retry, {
+      person: "ada",
+      model,
+      recipe: "def open(): return 1",
+    });
+    const run = "train-0002";
+    const used = await server.mutation(api.requests.useForTraining, {
+      person: "ada",
+      request: retried.request,
+      run,
+    });
+    expect(used.ok).toBe(true);
+    // Half an hour of the second attempt's.
+    const second = await aGpuAtTheTable(server, model);
+    vi.setSystemTime(new Date("2026-11-30T13:30:00Z"));
+    await server.mutation(api.engines.ended, { ...ended, engine: second.id });
+    await steps(server, retried.training, 0, 20, run);
+    await server.mutation(api.table.stage, {
+      person: "ada",
+      model,
+      run,
+      tensors: [aChange(TENSOR, sha("3")), aChange(OTHER_TENSOR, sha("4"))],
+      measures: MEASURES,
+      checked: CHECKED,
+    });
+    await server.mutation(api.trainings.ended, {
+      person: "ada",
+      training: retried.training,
+      run,
+      as: "trained",
+      heldBack: HELD_BACK,
+    });
+    // Its full check-up finds nothing: it is committed under the yes the retry copied.
+    const full = await fullyCheckedUp(deployment, model);
+    expect(full.ended).toMatchObject({ kept: true });
+    const [commit] = await deployment.run(async (ctx) => await ctx.db.query("commits").take(1));
+    expect(commit).toMatchObject({
+      request: retried.request,
+      training: retried.training,
+      spend: { cap: 500, spent: 60 },
+    });
+    expect(await deployment.run(async (ctx) => await spentUnder(ctx, first, Date.now()))).toBe(60);
+  });
+
+  it("is refused where the training did not fail, after a day, or once the cap is spent", async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-11-30T12:00:00Z"));
+    const world = await begun();
+    const { server, model } = world;
+    const retry = () => server.mutation(api.trainings.retry, { person: "ada", model });
+    // Nothing failed yet: it runs.
+    const { training } = await running(world, CAPPED);
+    await expect(retry()).rejects.toThrow(NOT_TRIED_AGAIN.notFailed);
+    // Its GPU spends the whole cap: $5.00 at $0.40 an hour is 12.5 hours, more than six; so
+    // two of six hours each, whose jobs ran to their end.
+    for (const hour of ["12:00:00", "18:00:00"]) {
+      vi.setSystemTime(new Date(`2026-11-30T${hour}Z`));
+      const engine = await aGpuAtTheTable(server, model);
+      vi.setSystemTime(new Date(Date.parse(`2026-11-30T${hour}Z`) + AT_MOST_FOR * 1000));
+      await server.mutation(api.engines.ended, {
+        person: "ada",
+        engine: engine.id,
+        why: "Its job on Hugging Face ended.",
+        gone: true,
+      });
+    }
+    await failed(server, model, training);
+    // $4.80 of $5.00 is spent: one more GPU would buy half an hour, and it may be tried again.
+    const retried = await retry();
+    expect(retried.request).toBeTruthy();
+    // Its job takes it, and spends the rest.
+    await server.mutation(api.requests.useForTraining, {
+      person: "ada",
+      request: retried.request,
+      run: "train-0002",
+    });
+    const third = await aGpuAtTheTable(server, model);
+    expect(third.atMostFor).toBe(1800);
+    vi.setSystemTime(new Date(Date.now() + 1800 * 1000));
+    await server.mutation(api.engines.ended, {
+      person: "ada",
+      engine: third.id,
+      why: "Its job on Hugging Face ended.",
+      gone: true,
+    });
+    await server.mutation(api.trainings.ended, {
+      person: "ada",
+      training: retried.training,
+      run: "train-0002",
+      as: "failed",
+    });
+    await server.mutation(api.table.release, { person: "ada", model, run: "train-0002" });
+    await expect(retry()).rejects.toThrow(
+      "This plan has spent its cap: $5.00 of $5.00. Nothing more is started under it.",
+    );
+  });
+
+  it("is refused a day after the person's yes", async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-11-30T12:00:00Z"));
+    const world = await begun();
+    const { server, model } = world;
+    const { training } = await running(world, CAPPED);
+    await failed(server, model, training);
+    expect(RETRY_WITHIN).toBe(24 * 60 * 60 * 1000);
+    vi.setSystemTime(new Date("2026-12-01T12:00:01Z"));
+    await expect(server.mutation(api.trainings.retry, { person: "ada", model })).rejects.toThrow(
+      NOT_TRIED_AGAIN.late,
+    );
   });
 });

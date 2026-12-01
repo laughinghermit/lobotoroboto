@@ -25,6 +25,19 @@ export class EngineRefused extends Error {
   }
 }
 
+/**
+ * No engine could be had for the work (gpu.ts, `NoEngine`): a GPU that would cost more than
+ * one that starts by itself, under no cap, a cap that is spent, or Hugging Face refusing. The
+ * sentence is the records' or Hugging Face's, never the engine's: nothing a model gave is in
+ * it, so a job may say it as it is.
+ */
+export class EngineNotHad extends EngineRefused {
+  constructor(reason: string) {
+    super(reason);
+    this.name = "EngineNotHad";
+  }
+}
+
 /** The engine was stopped before it finished. */
 export class EngineStopped extends Error {
   constructor() {
@@ -66,20 +79,10 @@ const NOBODY_THERE = [404, 502, 503, 504];
 type Path =
   | "/look"
   | "/fetch"
-  | "/say"
-  | "/lens"
-  | "/trace"
-  | "/readings"
-  | "/opinions"
-  | "/checkup/fast"
-  | "/checkup/benchmark"
-  | "/checkup/safety"
-  | "/checkup/harmless"
-  | "/refusing/change"
-  | "/shrinking/change"
   | "/train/look"
   | "/train/steps"
   | "/train/finish"
+  | "/show"
   | "/diff"
   | "/publish"
   | "/pull-request"
@@ -153,7 +156,7 @@ async function askedOfAJob(
     // caller is told that a GPU is on its way, or why there is none.
     return await place.silent();
   } catch (error) {
-    if (error instanceof NoEngine) throw new EngineRefused(error.reason);
+    if (error instanceof NoEngine) throw new EngineNotHad(error.reason);
     throw error;
   }
 }

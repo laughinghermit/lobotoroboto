@@ -172,6 +172,38 @@ export async function yesThroughAgent(
 }
 
 /**
+ * The person picks an answer in the form their agent's app shows them, which their agent
+ * cannot fill: the door passes on their pick with the digest of the text the form showed.
+ */
+export async function inTheirForm(
+  deployment: World,
+  request: Id<"requests">,
+  yes = true,
+  person = "ada",
+) {
+  const shown = await deployment.run(async (ctx) => (await ctx.db.get(request))?.digest ?? "");
+  return await asServer(deployment).mutation(api.requests.answerFor, {
+    person,
+    request,
+    yes,
+    words: yes ? "I approve" : "I do not approve",
+    form: { shown },
+  });
+}
+
+/**
+ * The person asks their agent to delete their account: its tools ask, and the person picks
+ * the yes in the form their agent's app shows. Answers with what the records answered, and
+ * the request.
+ */
+export async function deleteTheAccount(deployment: World, person = "ada") {
+  const request = await asServer(deployment).mutation(api.requests.askDeleteAccountFor, {
+    person,
+  });
+  return { request, ...(await inTheirForm(deployment, request, true, person)) };
+}
+
+/**
  * One changed tensor, as a job stages it: what it would become. What it was is never the
  * job's to say.
  */

@@ -12,16 +12,15 @@ import { api } from "@lobotoroboto/convex/api";
 import { Button } from "@ui-sdk/react/button";
 import { useMutation } from "convex/react";
 import { useEffect, useRef, useState } from "react";
+import { Bare } from "@/components/bare";
 import * as L from "@/components/looks";
-import { Mark } from "@/components/mark";
+import { Head, Page } from "@/components/page";
 import { Trouble } from "@/components/sheets";
 import { armWhenSeen } from "@/lib/arming";
 import { engineIsAJob } from "@/lib/engine-on";
 import { useQuery } from "@/lib/live";
 import { NOT_BEFORE } from "@/lib/one-yes";
 import { sentence } from "@/lib/yes";
-
-const RUN_OUT = "This request has run out. Start it again from your agent.";
 
 export function Connect({ handle }: { handle: string }) {
   const asked = useQuery(api.agents.asking, { handle });
@@ -60,48 +59,46 @@ export function Connect({ handle }: { handle: string }) {
   }
 
   return (
-    <main className={L.loneWhole}>
+    <Bare says="Only you can answer this. Your agent cannot.">
       <title>LobotoRoboto</title>
-      {asked === undefined ? (
-        <div className={L.word} aria-busy="true">
-          LobotoRoboto
-        </div>
-      ) : question === null || over ? (
-        <div>
-          <p className={L.tell}>{RUN_OUT}</p>
-        </div>
+      {asked === undefined ? null : question === null || over ? (
+        <Page>
+          <Head title="This request has run out" />
+          <p className={L.say}>Start it again from your agent.</p>
+        </Page>
       ) : (
-        <section className={L.matter}>
-          <Mark size="8em" className={L.markLone} />
-          <h1 className={L.title}>Let this agent work for you?</h1>
-          <div className={L.lines}>
-            <p>
-              <q>{question.name}</q>
-              {question.from === null ? null : ` (${question.from})`} asks to work on your models:
-              to look at them, to plan changes, and to pass on your yes when you write that you
-              approve.
-            </p>
-            {engineIsAJob() ? (
-              <p>It can start a GPU on your Hugging Face account, up to $1 an hour.</p>
-            ) : null}
-            <p>
-              {question.answersAt === null
-                ? "It answers on this computer."
-                : `It answers at ${question.answersAt}.`}
-            </p>
-            <p>You can remove it in Settings at any time.</p>
-          </div>
-          <div className={L.acts}>
-            <Button className={L.btnBlue} disabled={going || !armed} onClick={() => say(true)}>
-              Allow
-            </Button>
-            <Button className={L.btnPlain} disabled={going} onClick={() => say(false)}>
-              Do not allow
-            </Button>
-          </div>
-          <Trouble>{trouble}</Trouble>
-        </section>
+        <Page>
+          <Head title="Let this agent work for you?" />
+          <section className={L.matter}>
+            <div className={L.lines}>
+              <p>
+                <q>{question.name}</q>
+                {question.from === null ? null : ` (${question.from})`} asks to work on your models:
+                to look at them, to plan changes, and to pass on your yes when you write that you
+                approve.
+              </p>
+              {engineIsAJob() ? (
+                <p>It can start a GPU on your Hugging Face account, up to $1 an hour.</p>
+              ) : null}
+              <p>
+                {question.answersAt === null
+                  ? "It answers on this computer."
+                  : `It answers at ${question.answersAt}.`}
+              </p>
+              <p>You can remove it in Settings at any time.</p>
+            </div>
+            <div className={L.acts}>
+              <Button className={L.btnBlue} disabled={going || !armed} onClick={() => say(true)}>
+                Allow
+              </Button>
+              <Button className={L.btnPlain} disabled={going} onClick={() => say(false)}>
+                Do not allow
+              </Button>
+            </div>
+            <Trouble>{trouble}</Trouble>
+          </section>
+        </Page>
       )}
-    </main>
+    </Bare>
   );
 }

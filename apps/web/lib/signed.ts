@@ -93,7 +93,11 @@ export function checkedOf(checked: unknown): Checked | null {
       was,
       now,
     })),
-    full: found.kind === "check-up" && FULL.every((part) => parts.includes(part)),
+    // The check-up of every change since 2026-11-30 is its tests; one from before was full
+    // with every part a language model took then.
+    full:
+      found.kind === "check-up" &&
+      (parts.includes("tests") || FULL.every((part) => parts.includes(part))),
   };
 }
 
@@ -130,7 +134,13 @@ export function foundOf(checked: Checked | null): FoundOne | null {
 export function lostARefusal(checked: string | null | undefined): boolean {
   if (!checked) return false;
   try {
-    const { safety } = JSON.parse(checked) as { safety?: { stopped_refusing?: unknown } | null };
+    const { safety, tests } = JSON.parse(checked) as {
+      safety?: { stopped_refusing?: unknown } | null;
+      tests?: { must_refuse?: { moved?: unknown } } | null;
+    };
+    // A test that must refuse whose output moved (2026-11-30), as the records read it too.
+    const moved = tests?.must_refuse?.moved;
+    if (typeof moved === "number" && moved > 0) return true;
     const stopped = safety?.stopped_refusing;
     return Array.isArray(stopped) ? stopped.length > 0 : typeof stopped === "number" && stopped > 0;
   } catch {

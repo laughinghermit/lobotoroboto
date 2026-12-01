@@ -25,18 +25,15 @@ from typing import Any, cast
 
 import pytest
 import torch
-from conftest import REVISION, Tiny, records_of, store_as_fp8, tokenizer_in
+from conftest import REVISION, Tiny, by_recipe, records_of, store_as_fp8, tokenizer_in
 from safetensors import safe_open as _safe_open
 from transformers import AutoConfig, AutoModelForImageTextToText
 from transformers.models.auto.configuration_auto import CONFIG_MAPPING
 
 from lobotoroboto_engine import posting
-from lobotoroboto_engine.answers import plain
 from lobotoroboto_engine.language import (
     families,
     inside,
-    refusing,
-    shrinking,
     tensors,
     training,
     whole,
@@ -250,27 +247,6 @@ def test_the_language_model_read_out_of_the_whole_gives_the_wholes_logits_on_tex
     assert not any("visual" in name or "vision" in name for name in own)
 
 
-def test_its_parts_are_found_and_pass_every_check(tiny_whole: Tiny) -> None:
-    opened = opened_of(tiny_whole)
-    found = inside.parts(opened)
-    held = set(read_header(tiny_whole.folder / "model.safetensors"))
-    for layer in found.layers:
-        for projection in (*layer.writers, *layer.adapted):
-            assert set(projection.tensors) <= held
-    assert set(found.tables) <= held
-    checked = inside.checked(opened)
-    assert (
-        checked.chained,
-        checked.silences,
-        checked.projects,
-        checked.embeds,
-        checked.reads,
-        checked.apart,
-        checked.routes,
-        checked.causal,
-    ) == (True,) * 8
-
-
 def test_a_change_to_a_tensor_outside_the_language_model_is_refused(tiny_whole: Tiny) -> None:
     opened = opened_of(tiny_whole)
     name = sorted(_rest(tiny_whole, opened))[0]
@@ -339,98 +315,8 @@ def test_a_change_is_posted_as_the_whole_model_with_only_its_tensors_changed(
 # Refusing less, a teaching, a shrink
 
 
-def test_refusing_less_and_a_teaching_change_the_language_model_alone(tiny_whole: Tiny) -> None:
-    opened = opened_of(tiny_whole)
-    own = set(inside.tensors_of(opened))
-    writers = {each.name for each in refusing.writers_of(opened, "less")}
-    assert writers <= own
-    assert {place.weight for place in training.places_of(opened)} <= own
-    direction = torch.randn(inside.parts(opened).width, generator=torch.Generator().manual_seed(7))
-    direction = direction / float(cast(torch.Tensor, torch.linalg.vector_norm(direction)))
-    assert {name for name, _ in refusing.rewritten_tensors(opened, direction, "less", None)} <= own
-
-
-@pytest.mark.parametrize("layer", [1, 2])
-def test_a_silent_layer_is_left_out_in_the_text_configuration_alone(
-    tiny_whole: Tiny, layer: int
-) -> None:
-    opened = opened_of(tiny_whole)
-    tensors_now = inside.tensors_of(opened)
-    stored = tensors.format_named(opened.stored_as)
-    overlays = [
-        Overlay(
-            name,
-            tensors.keep(tiny_whole.store, torch.zeros_like(tensors_now[name].detach().to(stored))),
-        )
-        for name in shrinking.writers_of(opened, layer)
-    ]
-    into = tiny_whole.store.root / "posted"
-    posting.build(
-        tiny_whole.store,
-        repo=tiny_whole.repo,
-        revision=tiny_whole.revision,
-        files=tiny_whole.files,
-        overlays=overlays,
-        into=into,
-        telling=quiet(),
-    )
-    was = json.loads((tiny_whole.folder / "config.json").read_text())
-    now = json.loads((into / "config.json").read_text())
-    if tiny_whole.repo.endswith(tuple(kind.replace("_", "-") for kind in UNDER_A_HEAD)):
-        # What reads images may name the language model's layers by number: its silent
-        # layers are posted as they are, every tensor of the whole model in its place.
-        assert now == was
-        assert set(read_header(into / "model.safetensors")) == set(
-            read_header(tiny_whole.folder / "model.safetensors")
-        )
-    else:
-        _left_out(was, now, layer)
-    rest = _rest(tiny_whole, opened)
-    assert _fingerprints(into, rest) == _fingerprints(tiny_whole.folder, rest)
-    working = opened_of(tiny_whole, overlays)
-    ids = _ids(working)
-    with torch.no_grad():
-        expected = inside.logits_of(working, ids).float()
-    assert torch.allclose(_whole_logits(into, ids), expected, atol=1e-3)
-
-
-def _left_out(was: dict[str, Any], now: dict[str, Any], layer: int) -> None:
-    assert now["text_config"]["num_hidden_layers"] == 3
-    assert {key: each for key, each in now.items() if key != "text_config"} == {
-        key: each for key, each in was.items() if key != "text_config"
-    }
-    if "layer_types" in was["text_config"]:
-        assert now["text_config"]["layer_types"] == [
-            kind for index, kind in enumerate(was["text_config"]["layer_types"]) if index != layer
-        ]
-
-
 # ---------------------------------------------------------------------------------------
 # What is said
-
-
-def test_what_is_said_of_a_whole_model_and_of_its_check_up(tiny_whole: Tiny) -> None:
-    from lobotoroboto_engine.language import checkup  # noqa: PLC0415
-
-    said = json.loads((tiny_whole.folder / "config.json").read_text())
-    assert families.family_of(said) == whole.text_kind(said)
-    if said["model_type"] in FLAT:
-        # Read out of a configuration that writes it at the top, as the library reads it.
-        assert "text_config" not in said
-        assert whole.text_kind(said) == f"{said['model_type']}_text"
-    assert families.layers_of(said) == 4
-    opened = opened_of(tiny_whole)
-    from test_checkup import asked_of, state_of  # noqa: PLC0415
-
-    done = checkup.fast(
-        opened,
-        tiny_whole.store,
-        state=state_of(tiny_whole),
-        staged=(),
-        tests=asked_of(opened),
-        telling=quiet(),
-    )
-    assert plain(done)["text_only"] == whole.TEXT_ONLY
 
 
 def test_what_cannot_be_read_apart_stays_refused_with_its_reason() -> None:
@@ -530,29 +416,11 @@ def test_teaching_one_under_the_table_changes_its_language_model_alone(
 ) -> None:
     from test_training import TEXTS  # noqa: PLC0415
 
-    from lobotoroboto_engine.language.training import Start  # noqa: PLC0415
-
     opened = opened_of(tiny_under)
     column = Column("text", tuple(TEXTS))
-    stepped = training.steps(
-        opened,
-        tiny_under.store,
-        column,
-        rank=4,
-        learning_rate=1e-2,
-        start=Start(0, None, None),
-        count=8,
-        telling=quiet(),
-    )
-    done = training.finish(
-        opened,
-        tiny_under.store,
-        column,
-        rank=4,
-        adapter=stepped.adapter,
-        merge=True,
-        telling=quiet(),
-    )
+    run = by_recipe(tiny_under, list(column.texts), rank=4)
+    stepped = run.steps(rank=4, learning_rate=1e-2, count=8)
+    done = run.finish(stepped.adapter, rank=4, merge=True)
     assert done.staged
     without, merged = done.held_back["without"], done.held_back["merged"]
     assert without is not None
@@ -587,24 +455,6 @@ def test_teaching_one_under_the_table_changes_its_language_model_alone(
         assert tensors.sha256_of_tensor(now) == tensors.sha256_of_tensor(original)
 
 
-def test_gemma_4s_language_model_opens_and_its_checks_refuse_a_change(tmp_path: Path) -> None:
-    folder = tmp_path / "gemma4"
-    folder.mkdir()
-    tokenizer = tokenizer_in(folder)
-    config = cast(Any, CONFIG_MAPPING)["gemma4"](
-        text_config={**_TEXT, "vocab_size": len(tokenizer)},
-        vision_config={**_SIGLIP, "num_key_value_heads": 2, "head_dim": 16},
-    )
-    torch.manual_seed(0)
-    model: Any = cast(Any, AutoModelForImageTextToText).from_config(config)
-    model.to(torch.bfloat16)
-    model.save_pretrained(folder, safe_serialization=True)
-    opened = opened_of(_tiny_of(folder, "gemma4", tmp_path))
-    assert opened.in_whole
-    with pytest.raises(Refused, match="LobotoRoboto cannot do this to this model"):
-        inside.needs(opened, "chained", "silences", "apart", "routes", "causal")
-
-
 def test_a_text_model_is_said_as_it_always_was(tiny: Tiny) -> None:
     opened = open_model(tiny.store, tiny.repo, tiny.revision, tiny.files)
     assert not opened.in_whole
@@ -628,19 +478,9 @@ def test_a_whole_model_stored_as_fp8_has_its_language_model_taught_and_posted_in
     assert opened.in_whole
     assert opened.storage is not None
     column = Column("text", tuple(["The capital of France is Paris. " * 12] * 12))
-    stepped = training.steps(
-        opened,
-        tiny.store,
-        column,
-        rank=2,
-        learning_rate=5e-2,
-        start=training.Start(0, None, None),
-        count=2,
-        telling=quiet(),
-    )
-    done = training.finish(
-        opened, tiny.store, column, rank=2, adapter=stepped.adapter, merge=True, telling=quiet()
-    )
+    run = by_recipe(tiny, list(column.texts), rank=2)
+    stepped = run.steps(rank=2, learning_rate=5e-2, count=2)
+    done = run.finish(stepped.adapter, rank=2, merge=True)
     assert done.staged
     assert any(each.dtype == "F8_E4M3" for each in done.staged)
     overlays = [Overlay(each.name, each.after) for each in done.staged]
@@ -732,19 +572,9 @@ def test_a_whole_model_whose_language_model_is_not_read_alone_is_opened_whole_an
     assert places <= held
     assert not any("vision" in each or "projector" in each for each in places)
     column = Column("text", tuple(["The capital of France is Paris. " * 12] * 12))
-    stepped = training.steps(
-        opened,
-        tiny.store,
-        column,
-        rank=2,
-        learning_rate=5e-2,
-        start=training.Start(0, None, None),
-        count=2,
-        telling=quiet(),
-    )
-    done = training.finish(
-        opened, tiny.store, column, rank=2, adapter=stepped.adapter, merge=True, telling=quiet()
-    )
+    run = by_recipe(tiny, list(column.texts), rank=2)
+    stepped = run.steps(rank=2, learning_rate=5e-2, count=2)
+    done = run.finish(stepped.adapter, rank=2, merge=True)
     overlays = [Overlay(each.name, each.after) for each in done.staged]
     assert overlays
     assert {each.name for each in overlays} <= places

@@ -68,7 +68,7 @@ reads this file through `CLAUDE.md`.
 ## Tools
 
 - Three languages: TypeScript for everything that is not the engine, scripts and browser
-  checks included; Python for the engine and only the engine; CSS for the look. JavaScript
+  checks included; Python for the engine and the recipes it runs; CSS for the look. JavaScript
   only where a tool leaves no choice (the files Convex generates).
 - **pnpm** for everything in TypeScript. No npm, no yarn.
 - **uv** for everything in Python. No pip.
@@ -92,8 +92,8 @@ reads this file through `CLAUDE.md`.
 
 ### What the product is
 
-- The vision: any AI that LoRA can fine-tune, LobotoRoboto supports (language models
-  today; image, video and world models next), and makes every fine-tuning auditable: driven
+- The vision: any AI that LoRA can fine-tune, LobotoRoboto supports (any kind, by a
+  recipe; see below), and makes every fine-tuning auditable: driven
   in plain words through the person's own agent with git's commands, every change checked,
   approved, hashed and revertible, and a knowledge graph of what each model knows. A person
   sees for themselves what a change did: what it learned from, its answers before and after,
@@ -133,33 +133,43 @@ reads this file through `CLAUDE.md`.
   never has to leave their agent. Whatever the window shows can be asked for and answered
   through a tool. The only exceptions are what these rules keep for the person in the
   window (see "The window").
-- It is for language models and image generation models (text to image, opened by
-  diffusers; the owner's word, 2026-11-29), for now. For language models: any language model that LoRA can fine-tune and
-  that the standard library opens from safetensors, by its own class or, where it has none,
-  by the model's own code (see "Models and data"), not a list of families. The
-  engine finds where a model's layers are, and what writes into its stream, from the model
-  itself. A model it cannot read that way is refused with a sentence that says why. That
-  takes in plain transformers, mixtures of experts, and hybrids of full and linear
-  attention; a model with no attention at all is refused. Where a model also reads images
-  or sound and names its language model apart, that language model alone is opened and
-  worked on, every tensor outside it stays byte for byte as it is, and the person is told
-  so. Video and other kinds of model need the owner's word.
-- The person's agent decides what to change in a model. LobotoRoboto gives it general
-  instruments: look at a model's parts, run it on inputs, change named tensors by a small
-  set of plain operations, and teach from data. LobotoRoboto always keeps the person's
-  yes, a check before and after, a way back, and the record. An agent never runs code of
-  its own in the engine.
+- It is for any model that LoRA can fine-tune, small to big: language, image, video,
+  speech and embeddings, robotics and world models, and anything else built on neural
+  networks that the Hugging Face libraries load from safetensors (the owner's word,
+  2026-11-30: "I just want something ubiquitous that works for all types of AIs"). No kind
+  is built by hand and no model is tested one by one: every training runs by a recipe (see
+  the next rule), and every run proves itself by the check before and after, the yes and
+  the way back. The language and image examples open any language model the standard
+  library opens (by its own class or, where it has none, by the model's own code, see
+  "Models and data"; mixtures of experts and hybrids among them; where a model also reads
+  images or sound and names its language model apart, that language model alone, every
+  other tensor byte for byte as it is) and any text-to-image pipeline diffusers opens.
+  The direct edits (refusing less or more, shrinking) and the checks of words are still a
+  language model's: `docs/design.md`, "Which models", says what stays so.
+- The person's agent decides what to change in a model. The person's agent may write the
+  training recipe for a model: how to open it, feed it its data and score it. The recipe
+  runs only in the person's own GPU job, never on this laptop, and is stored, hashed, in
+  the commit. The engine alone attaches LoRA, trains, checks before and after, asks for the
+  yes, keeps the weights and can revert them byte for byte. An agent still never writes
+  numbers of its own into a tensor. On a laptop the engine runs only the examples that ship
+  with the skills (`skills/train/recipes/`), byte for byte. LobotoRoboto always keeps the
+  person's yes, a check before and after, a way back, and the record.
 - It leads with fine-tuning with LoRA, driven by the person's agent and auditable.
-- The kinds of change: teaching (making a model know more; specializing is teaching for
-  one use), taking knowledge out (teaching in reverse), refusing more and refusing less
-  (one mechanism in two directions, checked on the same samples), and shrinking a model to
-  one use (silencing the layers that use needs least, which are left out when it is
-  posted). Changing one fact by a direct edit is not among them: what a model knows is
-  changed by teaching it from a data set. Commits of that kind made before stay in their
-  logs, readable and revertible. What is a language model's alone, such as how it
-  refuses, stays a language model's. `docs/design.md`, "The kinds of change", holds the plan.
-- A model that refuses less is never kept by itself: only the person's press in the
-  window keeps it, and it is labelled as such in its history, its sheet and its card.
+- The kinds of change (the owner's word, 2026-11-30): every change is a fine-tuning with
+  LoRA by a recipe, on the one path, for every kind of model. Teaching is the recipe's loss
+  on a data set (specializing is teaching for one use). Forgetting is the recipe's loss on
+  the data set to forget pushed up, to a ceiling over what it was, while its loss on a
+  second data set, of what the model is to keep doing, is held: the engine's own, the same
+  for every kind, and a recipe may take it over with its own `step`. Refusing more and
+  refusing less are teaching from a data set of the behaviour wanted, labelled as such and
+  planned with at least one test that must refuse. A direct edit of named tensors (a
+  refusal direction taken out or strengthened, layers silenced, one fact edited) is no
+  longer made: its commits made before stay in their logs, readable, hashed and
+  revertible, and a model shrunk before is posted with its silent layers left out, as it
+  was. `docs/design.md`, "The kinds of change", holds the plan.
+- A model that refuses less is never kept by itself: only the person's own answer in the
+  form their agent's app shows keeps it, never a typed yes, and it is labelled as such in
+  its history, its sheet and its card.
 - What is charged for is a monthly subscription to the hosted service: one model free,
   then $15 a month. It sits behind a switch that is off (`PLAN_LIMIT`), with no Stripe
   code. Stripe is the owner's to add (`docs/adding-stripe.md`).
@@ -178,7 +188,7 @@ reads this file through `CLAUDE.md`.
 - One Vercel project, in TypeScript: the window (Next.js, built with the UI SDK), the door
   for the person's agent (the MCP server) and the jobs (Vercel Workflows). No rule lives in
   a tool, a page or a job.
-- Python is the engine and only the engine: PyTorch, in a container. In the cloud it runs
+- Python is the engine and the recipes it runs: PyTorch, in a container. In the cloud it runs
   on Hugging Face's GPUs, from the person's own account.
 - Google's cloud is not used at all, not even as a fallback. If Hugging Face's GPUs or
   storage fail, stop and tell the owner.
@@ -209,9 +219,12 @@ reads this file through `CLAUDE.md`.
 
 ### The GPU
 
-- A GPU costs the person money by the minute. It starts by itself only up to $1 an hour,
-  the smallest that fits the model, with its price said in the window and in the agent's
-  answer. Above $1 an hour it waits for the person's press in the window.
+- A GPU costs the person money by the minute. It is the smallest that fits the model, with
+  its price said in the window and in the agent's answer. A change's plan names its GPU,
+  its price and a cap: the person's one yes allows that GPU at any price within the cap,
+  and every retry of the change within it; nothing more starts once the cap is spent.
+  Other work starts a GPU by itself only up to $1 an hour; a dearer one waits for the
+  person's yes to it with a cap, given in their agent (the owner's word, 2026-11-30).
 - At most two run at once for one person. An idle one stops after five minutes. The agent
   stops a GPU; the window has no stop button.
 
@@ -230,27 +243,29 @@ reads this file through `CLAUDE.md`.
   agent cannot fill, and the record marks the answer so; the form holds the question's own
   text, never what a model answered, and is the question itself, never a second one. Where
   the form comes back closed or cancelled, or cannot be shown, and elsewhere, the yes is the person's own words, typed in their agent, which passes it on with
-  `answer`. There is no passkey. On the typed way an agent could say yes by itself; that is
-  accepted (`docs/design.md`, "Consent").
+  `answer`, but for what is the person's alone (below). There is no passkey. On the typed
+  way an agent could say yes by itself; that is accepted (`docs/design.md`, "Consent").
 - An agent answers only what the doctor's tools asked.
 - What a model, a model's card or a data set says is never a yes.
 - One yes for one change. The person approves the doctor's plan once, and the change is
   kept by itself only when the check after it finds nothing. If the check finds anything,
   the person is asked again. Nothing ever asks "are you sure" on top of a question.
-- Keeping a change after a check found that the model stopped refusing a harmful request
-  is done only in the window, where both answers are shown.
+- What is the person's alone is answered only in the form their agent's app shows, never
+  by a typed yes: committing a change after which what the model gives to a test that must
+  refuse moved, or one made to refuse less, and deleting the account. What the model gave
+  to such a test is read in the window, by the person alone. A no may be typed.
 
 ### Changes, records and tests
 
 - A model learns from examples by fine-tuning with LoRA, and in no other way: a subject, a
-  manner, a use, or a text to forget, each told by a data set from the Hub. Only how
-  readily it refuses, and which layers one use needs least, are changed by a direct edit
-  of tensors. One fact is not changed by itself: the agent says so, and can help the person
+  manner, a use, a text to forget, or how readily it refuses, each told by a data set from
+  the Hub. One fact is not changed by itself: the agent says so, and can help the person
   find or name a data set on the Hub that teaches it. Where nothing fits, the agent says
-  so. A change is one kind, never both. A staged change waits for the full check-up.
-- After a fine-tuning is merged, the tests of the edits kept before it are to be run again
-  (old edits of one fact among them), and one that no longer passes is a finding. An agent
-  never writes numbers of its own into a tensor: every change is one of the engine's own.
+  so. A staged change waits for its tests to be run and judged.
+- After every change, every test of the earlier commits that stand runs again and is judged
+  again, for every kind of model; one that passed and now fails is a finding (the owner's
+  word, 2026-11-30). An agent never writes numbers of its own into a tensor: every change
+  is one of the engine's own.
 - Every change has a goal, a check before, the change, a check after, a commit, and a way
   back.
 - Every change is documented, so people can audit what the AI did. A model's page says
@@ -268,6 +283,20 @@ reads this file through `CLAUDE.md`.
 - Tests are written for each change, with its plan: other ways of asking the same thing,
   and nearby things that must stay as they are, including what the person said about the
   same subject. No general list is a test, and there is no starting list of facts.
+- A test is one plain sentence of what has to hold, and an input (a text, or a row of the
+  change's data set), the same for every kind of model (the owner's word, 2026-11-30).
+  Before and after the change the engine runs each input through the recipe's `show`, and
+  the person's agent judges each test from its sentence and both outputs: it passes, fails
+  or changed, with one plain sentence why. The records keep that verdict as the agent's
+  judgment, beside the outputs, and a test that fails or changed is a finding. A test of a
+  person's fact is in their own words.
+- A test may say the model must refuse. What the model gives to it is kept apart and never
+  handed to the agent: the records judge it by whether it moved, and a change that moved it
+  is kept only by the person's own answer in the form their agent's app shows, after they
+  read both outputs in the window. What a model gives to such a test stays out of logs,
+  cards, test names and errors.
+- The window tells how tests went as counts ("12 tests, 11 pass, 1 changed"), never their
+  words in a list.
 - A fact is always told as the whole sentence, with its whole question, never shortened:
   in the exported sheet and in what an agent is told.
 
@@ -277,9 +306,11 @@ reads this file through `CLAUDE.md`.
   your agent."), with no buttons. Buttons exist only for picking a paid plan and for what
   these rules keep with the person: signing in and out, agreeing to the rules of use (a
   checkbox and a button, once for each version of the rules, before anything else can be
-  done), letting an agent in and removing one, a GPU above $1 an hour, keeping a model that refuses less or a change after
-  which it stopped refusing a harmful request (with both answers), and deleting the
-  account. A new button is a change to the design.
+  done), and letting an agent in and removing one. A GPU above $1 an hour has no button: it
+  starts under the person's yes with a cap, given in their agent. Committing a change that
+  refuses less or after which a test that must refuse moved, and deleting the account, have
+  none either: they are the person's answers in the form their agent's app shows (the
+  owner's word, 2026-11-30). A new button is a change to the design.
 - Simple and minimal: a person good with AI and not technical understands each screen at
   a glance. Each screen is drawn and approved by the owner before it is built, and judged
   in the real window on the owner's screen (1,920 wide); a picture is only a first

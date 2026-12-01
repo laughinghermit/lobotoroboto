@@ -7,7 +7,7 @@ revision and its files. Keeping the last one open only saves opening it again.
 from __future__ import annotations
 
 import gc
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 
 import torch
 
@@ -23,7 +23,7 @@ class Warm:
 
     def __init__(self) -> None:
         self._key: tuple[object, ...] | None = None
-        self._opened: Opened | ImageOpened | None = None
+        self._opened: object = None
 
     def opened(
         self,
@@ -65,6 +65,27 @@ class Warm:
         telling.say(f"Opening {repo}")
         opened = open_image_model(store, repo, revision, files, overlays=overlays)
         self._key, self._opened = key, opened
+        return opened
+
+    def kept(
+        self,
+        key: tuple[object, ...],
+        files: Sequence[FileRecord],
+        overlays: Sequence[Overlay],
+        make: Callable[[], object],
+    ) -> object:
+        """What a recipe opened for a call: the one already open if the call names the same
+        model, byte for byte, opened by the same recipe the same way; else made afresh."""
+        whole = (
+            *key,
+            tuple(sorted((file.path, file.size, file.sha256) for file in files)),
+            tuple(sorted((overlay.name, overlay.sha256) for overlay in overlays)),
+        )
+        if self._key == whole and self._opened is not None:
+            return self._opened
+        self._let_go()
+        opened = make()
+        self._key, self._opened = whole, opened
         return opened
 
     def _let_go(self) -> None:

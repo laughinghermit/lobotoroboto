@@ -196,25 +196,48 @@ describe("the job that cleans up after a removal", () => {
 
 describe("the job that checks a change", () => {
   const job = readFileSync(join(import.meta.dirname, "../../workflows/check-up.ts"), "utf8");
+  const tests = readFileSync(join(import.meta.dirname, "../../workflows/tests.ts"), "utf8");
+  const train = readFileSync(join(import.meta.dirname, "../../workflows/train.ts"), "utf8");
 
-  it("hands the engine the earlier edits the records settled, and hands the records what came of them", () => {
-    // What the records hand the job goes on to the engine's fast part as it is.
-    expect(job).toContain("earlier: handed.earlier,");
-    const from = job.indexOf('"/checkup/fast"');
-    const fast = job.slice(from, job.indexOf("checkedFast,", from));
-    expect(fast).toContain("earlier: handed.earlier,");
-    // And each answer goes back to the records, field by field.
-    const at = job.indexOf("api.checkups.add, {", from);
-    const written = job.slice(at, job.indexOf("return written", at));
-    for (const field of [
-      "asked: each.asked,",
-      "target: each.target,",
-      "before: each.before,",
-      "after: each.after,",
-      "heldBefore: each.held_before,",
-      "holdsAfter: each.holds_after,",
-    ]) {
-      expect(written, field).toContain(field);
-    }
+  it("runs the tests the records settled through the recipe's `show`, and hands back each output", () => {
+    // The records settle which tests run, in which order: the job runs exactly those.
+    expect(job).toContain("api.checkups.beginTestsFor");
+    expect(job).toContain("tests: handed.tests,");
+    // Each test's input goes to the engine as the records gave it, with whether it must
+    // refuse, and what came back goes to the records in the same order.
+    const from = tests.indexOf('"/show"', tests.indexOf("const found = await"));
+    const asked = tests.slice(from, tests.indexOf("shownBack,", from));
+    expect(asked).toContain(
+      "inputs: handed.tests.map((each) => ({ ...each.asked, must_refuse: each.mustRefuse })),",
+    );
+    expect(asked).toContain("staged: handed.staged,");
+    const at = tests.indexOf("api.checkups.add, {", from);
+    expect(tests.slice(at, tests.indexOf("return written", at))).toContain("outputs,");
+    // Nothing a failure says goes on where a test must refuse.
+    expect(tests).toContain("if (refusing) throw new Error(NOT_RUN);");
+  });
+
+  it("runs a training's tests at once, by the job that staged it", () => {
+    expect(train).toContain("api.checkups.beginForChange");
+    expect(train).toContain("ran = await untilUp(() => testsOfChange(job, run, work));");
+  });
+
+  it("says plainly where no engine could be had for the work, and gives what it staged back", () => {
+    // In its steps: the engine's refusal, or why none could be had, ends the training.
+    expect(train).toContain(
+      "if (error instanceof EngineRefused) return { refused: error.reason };",
+    );
+    // Said with the reason where its steps were refused, and where its tests found no engine.
+    const said = "The training could not be finished: ";
+    expect(train.split(said).length - 1).toBe(2);
+    // In its tests: only that no engine could be had is said as it is, and what it staged is
+    // taken back, where it still lies there under this job's own yes.
+    expect(train).toContain("if (error instanceof EngineNotHad) return { refused: error.reason };");
+    expect(train).toContain("if (table?.request !== job.request) return;");
+    const refused = train.slice(
+      train.indexOf('if (ran !== null && typeof ran === "object" && "refused" in ran) {'),
+    );
+    expect(refused.indexOf("await takeBack(job);")).toBeGreaterThan(0);
+    expect(refused.indexOf("await takeBack(job);")).toBeLessThan(refused.indexOf(said));
   });
 });

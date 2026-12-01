@@ -4,8 +4,10 @@
 // "Consent").
 //
 // The form holds the request's own text, as `models` reads it out (`asksOf`), and nothing
-// else: never what a model answered. What is kept for the window (a change made to refuse
-// less, a keep after a model stopped refusing a harmful request) is never put into a form.
+// else: never what a model answered. Some requests are answered only here (2026-11-30):
+// deleting the account, and committing a change whose tests that must refuse moved, or one
+// made to refuse less. For those the form says only that something moved: what the model
+// gave is read in the window, by the person alone.
 
 import { calledIn, read, type Shown } from "@lobotoroboto/convex/shown";
 import type { WaitingRecord } from "./doctor";

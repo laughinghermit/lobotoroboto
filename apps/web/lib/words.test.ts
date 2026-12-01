@@ -2,8 +2,10 @@ import { describe, expect, it } from "vitest";
 import {
   clock,
   fromEngine,
+  groupsOf,
   happening,
   listedAs,
+  markOf,
   megabytes,
   short,
   sureInWords,
@@ -15,7 +17,7 @@ describe("the window's own words", () => {
   it("says how a model stands only while something is happening with it", () => {
     // Nothing is happening: its name is enough.
     expect(happening({ is: "nothing", needsYou: false })).toBeNull();
-    expect(happening({ is: "kept", needsYou: false, changes: 2 })).toBeNull();
+    expect(happening({ is: "kept", needsYou: false, changes: 2, passing: true })).toBeNull();
     // It waits for the person: blue.
     expect(happening({ is: "asked", needsYou: true, action: "change", findings: 0 })).toEqual({
       says: "Waiting for you",
@@ -148,5 +150,64 @@ describe("a line the engine wrote, as the window shows it", () => {
       }
     }
     expect(seen).toBeGreaterThanOrEqual(5);
+  });
+});
+
+describe("a model's mark in the list", () => {
+  it("says its state with a mark, and words only where the person is needed", () => {
+    expect(markOf({ is: "kept", needsYou: false, changes: 2, passing: true })).toEqual({
+      mark: "ok",
+      says: null,
+    });
+    expect(markOf({ is: "kept", needsYou: false, changes: 2, passing: false })).toEqual({
+      mark: "warn",
+      says: null,
+    });
+    expect(markOf({ is: "kept", needsYou: false, changes: 1, passing: null })).toEqual({
+      mark: "ok",
+      says: null,
+    });
+    expect(markOf({ is: "asked", needsYou: true, action: "train", findings: 0 })).toEqual({
+      mark: "waits",
+      says: "waiting for your yes",
+    });
+    expect(markOf({ is: "asked", needsYou: true, action: "keep", findings: 2 })).toEqual({
+      mark: "warn",
+      says: "2 findings",
+    });
+    expect(
+      markOf({ is: "staged", needsYou: true, training: true, asks: true, findings: 1 }),
+    ).toEqual({ mark: "warn", says: "1 finding" });
+    expect(
+      markOf({ is: "staged", needsYou: false, training: true, asks: false, findings: 0 }),
+    ).toEqual({ mark: "runs", says: null });
+    expect(
+      markOf({ is: "working", needsYou: false, training: true, doing: "teach", line: null }),
+    ).toEqual({ mark: "runs", says: null });
+    expect(markOf({ is: "failed", needsYou: false, line: "No." })).toEqual({
+      mark: null,
+      says: "could not be fetched",
+    });
+    expect(markOf({ is: "nothing", needsYou: false })).toEqual({ mark: null, says: null });
+  });
+});
+
+describe("the list's groups", () => {
+  it("puts the person's own models first, then each organization's by name, each in its order", () => {
+    const models = [
+      { repo: "zeta-lab/one" },
+      { repo: "ada/second" },
+      { repo: "Acme/tool" },
+      { repo: "ada/first" },
+      { repo: "zeta-lab/two" },
+    ];
+    expect(groupsOf(models, "ada")).toEqual([
+      { owner: "ada", models: [{ repo: "ada/second" }, { repo: "ada/first" }] },
+      { owner: "Acme", models: [{ repo: "Acme/tool" }] },
+      { owner: "zeta-lab", models: [{ repo: "zeta-lab/one" }, { repo: "zeta-lab/two" }] },
+    ]);
+    // Not signed in by name: every group by its name.
+    expect(groupsOf(models, null).map((each) => each.owner)).toEqual(["Acme", "ada", "zeta-lab"]);
+    expect(groupsOf([], "ada")).toEqual([]);
   });
 });

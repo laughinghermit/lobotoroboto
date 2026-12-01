@@ -6,42 +6,51 @@
 import { api } from "@lobotoroboto/convex/api";
 import type { Id } from "@lobotoroboto/convex/dataModel";
 import {
+  aboutText,
   accessOf,
   type Doctor,
   differed,
   type Look,
-  lensed,
   look,
   type ModelRecord,
   pullChecked,
   pullCompared,
-  said,
-  traced,
+  shownBack,
   trainingLooked,
 } from "@lobotoroboto/tools";
 import { ConvexError } from "convex/values";
 import { start } from "workflow/api";
 import { takenFor } from "@/lib/server/looking";
+import { SKILL_FILES } from "@/lib/server/skills.generated";
 import { cleanUpAfter, wakeJob } from "@/lib/server/wake";
 import { checkUp } from "@/workflows/check-up";
-import { diagnose } from "@/workflows/diagnose";
 import { fetchModel } from "@/workflows/fetch-model";
 import { changeOfAKind } from "@/workflows/method";
 import { publish } from "@/workflows/publish";
 import { train } from "@/workflows/train";
 import { convexAsServer } from "./as-server";
-import { callEngine, type Whose } from "./engine";
+import { callEngine, EngineRefused, type Whose } from "./engine";
 import { need } from "./env";
 import { engineIsAJob, stop as stopGpu } from "./gpu";
 import { find, personsToken } from "./hub";
 import {
+  dataOnTheHub,
   filesAt,
   logOnTheHub,
   lookOnTheHub,
   pullRequestTarget,
   revisionOnTheHub,
 } from "./hub-look";
-import { nameOf } from "./hugging-face";
+import { HuggingFaceRefused, machines, nameOf } from "./hugging-face";
+
+// The language example's recipe, for a plan that reads a data set's text alone (a shrink's).
+const LANGUAGE_RECIPE = SKILL_FILES["train/recipes/language.py"] ?? "";
+
+// The train skill's example recipes, by their path among the skill's files: the very bytes the
+// door serves, which an agent's `examine` may ask a model by.
+const EXAMPLES = Object.fromEntries(
+  Object.entries(SKILL_FILES).filter(([path]) => path.startsWith("train/recipes/")),
+);
 
 /** A model as the engine is told of it: its files, and what kept changes laid over them. */
 function asItStands(model: ModelRecord) {
@@ -101,39 +110,22 @@ export function theDoctor(person: string): Doctor {
           access: accessOf(seen),
           // Only its own code opens it: a plain fact, kept in its record and told in its log.
           ...(seen.runs_own_code ? { runsOwnCode: true as const } : {}),
+          // Its raw facts, as the tools write them, for an agent to write its recipe from.
+          ...(seen.facts ? { about: aboutText(seen.facts) } : {}),
         });
       },
-      async recordLook(person, model, what) {
+      async recordLook(person, model, asked) {
         const convex = await convexAsServer();
+        // What was asked by a recipe's `show`, and what came: its words, or that it was a
+        // picture (2026-11-30). The window reads it as what was asked and how it went on.
         await convex.mutation(api.looks.record, {
           person,
           model: model as Id<"models">,
-          prompt: what.prompt,
-          read: what.read,
-          next: what.next,
-          continuation: what.continuation,
-          endedItself: what.ended_itself,
-        });
-      },
-      async recordInside(person, model, seen) {
-        const convex = await convexAsServer();
-        await convex.mutation(api.insides.record, {
-          person,
-          model: model as Id<"models">,
-          prompt: seen.prompt,
-          lens: seen.lens,
-          ...(seen.trace
-            ? {
-                trace: {
-                  subject: seen.trace.subject,
-                  answer: seen.trace.found.answer,
-                  probability: seen.trace.found.probability,
-                  blurred: seen.trace.found.corrupted,
-                  restored: seen.trace.found.restored,
-                  candidates: seen.trace.found.candidates,
-                },
-              }
-            : {}),
+          prompt: asked.input,
+          read: [],
+          next: [],
+          continuation: asked.picture ? "(a picture)" : asked.sound ? "(a sound)" : asked.output,
+          endedItself: false,
         });
       },
       async say(person, model, by, text) {
@@ -149,9 +141,18 @@ export function theDoctor(person: string): Doctor {
           person,
           model: model as Id<"models">,
         });
-        // The agent is told how it stands, and not the name it has in the records.
+        // The agent is told how it stands, and not the name it has in the records: where it
+        // runs under a yes with a cap, the cap and what was spent under it too.
         return shown
-          ? { state: shown.state, machine: shown.machine, price: shown.price, since: shown.since }
+          ? {
+              state: shown.state,
+              machine: shown.machine,
+              price: shown.price,
+              since: shown.since,
+              ...(shown.state === "failed"
+                ? { failed: shown.failed }
+                : { cap: shown.cap, spent: shown.spent }),
+            }
           : null;
       },
       async checkUp(person, model) {
@@ -159,6 +160,15 @@ export function theDoctor(person: string): Doctor {
         return await convex.query(api.checkups.latestFor, {
           person,
           model: model as Id<"models">,
+        });
+      },
+      async judge(person, model, verdicts, agent) {
+        const convex = await convexAsServer();
+        return await convex.mutation(api.checkups.judge, {
+          person,
+          model: model as Id<"models">,
+          verdicts,
+          agent,
         });
       },
       async training(person, model) {
@@ -170,10 +180,19 @@ export function theDoctor(person: string): Doctor {
       },
       async writeTraining(person, model, training) {
         const convex = await convexAsServer();
+        const { tests, ...rest } = training;
         return await convex.mutation(api.trainings.write, {
           person,
           model: model as Id<"models">,
-          ...training,
+          ...rest,
+          ...(tests
+            ? {
+                tests: tests.map(({ fact, ...test }) => ({
+                  ...test,
+                  ...(fact ? { fact: fact as Id<"facts"> } : {}),
+                })),
+              }
+            : {}),
         });
       },
       async askTrain(person, training, again) {
@@ -184,6 +203,28 @@ export function theDoctor(person: string): Doctor {
           ...(again === undefined ? {} : { again }),
         });
       },
+      async retryTraining(person, model, how) {
+        const convex = await convexAsServer();
+        return await convex.mutation(api.trainings.retry, {
+          person,
+          model: model as Id<"models">,
+          ...how,
+        });
+      },
+      async askGpu(person, model, gpu, cap, again) {
+        const convex = await convexAsServer();
+        return await convex.mutation(api.requests.askGpuFor, {
+          person,
+          model: model as Id<"models">,
+          gpu,
+          cap,
+          ...(again === undefined ? {} : { again }),
+        });
+      },
+      async askDeleteAccount(person) {
+        const convex = await convexAsServer();
+        return await convex.mutation(api.requests.askDeleteAccountFor, { person });
+      },
       async method(person, model) {
         const convex = await convexAsServer();
         return await convex.query(api.methods.latestFor, {
@@ -191,22 +232,14 @@ export function theDoctor(person: string): Doctor {
           model: model as Id<"models">,
         });
       },
-      async writeMethod(person, model, method) {
-        const convex = await convexAsServer();
-        return await convex.mutation(api.methods.write, {
-          person,
-          model: model as Id<"models">,
-          goal: method.goal,
-          settings: method.settings,
-        });
-      },
-      async planMerge(person, model, from, goal) {
+      async planMerge(person, model, from, goal, spending) {
         const convex = await convexAsServer();
         return await convex.mutation(api.merges.planFor, {
           person,
           model: model as Id<"models">,
           from: from as Id<"models">,
           goal,
+          ...(spending ?? {}),
         });
       },
       async askMethod(person, method, again) {
@@ -243,6 +276,24 @@ export function theDoctor(person: string): Doctor {
           person,
           model: model as Id<"models">,
           name,
+          ...(at === undefined ? {} : { at }),
+        });
+      },
+      async shareReport(person, model, fingerprint, at, words) {
+        const convex = await convexAsServer();
+        return await convex.mutation(api.reports.shareFor, {
+          person,
+          model: model as Id<"models">,
+          fingerprint,
+          ...(at === undefined ? {} : { at }),
+          ...(words === undefined ? {} : { words }),
+        });
+      },
+      async reportsOff(person, model, at) {
+        const convex = await convexAsServer();
+        return await convex.mutation(api.reports.offFor, {
+          person,
+          model: model as Id<"models">,
           ...(at === undefined ? {} : { at }),
         });
       },
@@ -289,9 +340,19 @@ export function theDoctor(person: string): Doctor {
         const convex = await convexAsServer();
         return await convex.query(api.facts.listFor, { person });
       },
-      async graph(person, model) {
+      async standing(person, model) {
         const convex = await convexAsServer();
-        return await convex.query(api.graphs.latestFor, { person, model: model as Id<"models"> });
+        return await convex.query(api.checkups.standingFor, {
+          person,
+          model: model as Id<"models">,
+        });
+      },
+      async recipeOf(person, model) {
+        const convex = await convexAsServer();
+        return await convex.query(api.checkups.recipeOfFor, {
+          person,
+          model: model as Id<"models">,
+        });
       },
       async writeFact(person, fact) {
         const convex = await convexAsServer();
@@ -359,7 +420,7 @@ export function theDoctor(person: string): Doctor {
         });
         return request;
       },
-      async askPullIn(person, model, pulled, again) {
+      async askPullIn(person, model, pulled, again, spending) {
         const convex = await convexAsServer();
         return await convex.mutation(api.requests.askPullInFor, {
           person,
@@ -370,6 +431,7 @@ export function theDoctor(person: string): Doctor {
           merged: pulled.merged,
           told: pulled.told,
           ...(again === undefined ? {} : { again }),
+          ...(spending ?? {}),
         });
       },
       async askPullRequest(person, model, to, again) {
@@ -444,9 +506,9 @@ export function theDoctor(person: string): Doctor {
         } catch (error) {
           console.error("The job that waits on an answered request was not woken", error);
         }
-        // A yes that removed a model ended its GPU: the job that cancels it on Hugging Face
-        // and has the engine forget what the model left in its store is started now, as
-        // after a press in the window (app/api/after-yes).
+        // A yes that removed a model, or deleted the account, ended its GPUs: the job that
+        // cancels them on Hugging Face and has the engine forget what the models left in its
+        // store is started now (workflows/clean-up.ts).
         if (said.approved && said.cancel !== undefined) {
           await cleanUpAfter(person).catch((error: unknown) => {
             console.error("The clean-up after a removal was not started", error);
@@ -526,13 +588,14 @@ export function theDoctor(person: string): Doctor {
       },
       logAt: async (repo, revision) =>
         await logOnTheHub(repo, revision, await personsToken(person)),
-      say: (model, prompt, options) =>
-        asked(model, "/say", { model: asItStands(model), prompt, ...options }, said),
-      lens: (model, prompt, top) =>
-        asked(model, "/lens", { model: asItStands(model), prompt, top }, lensed),
-      trace: (model, prompt, subject) =>
-        asked(model, "/trace", { model: asItStands(model), prompt, subject }, traced),
-      lookAtTraining: (model, data, rank, aim, attention) =>
+      show: (model, recipe, inputs) =>
+        asked(
+          model,
+          "/show",
+          { model: asItStands(model), recipe, inputs: inputs.map((text) => ({ text })) },
+          shownBack,
+        ),
+      lookAtTraining: (model, data, rank, aim, attention, recipe, tests) =>
         asked(
           model,
           "/train/look",
@@ -540,8 +603,18 @@ export function theDoctor(person: string): Doctor {
             model: asItStands(model),
             data,
             rank,
+            recipe: recipe ?? LANGUAGE_RECIPE,
             ...(aim === "forget" ? { aim } : {}),
             ...(attention ? { attention } : {}),
+            // Each test's input is tried on the recipe's `show` before anyone is asked.
+            ...(tests && tests.length > 0
+              ? {
+                  tests: tests.map((test) => ({
+                    ...("text" in test.input ? { text: test.input.text } : { row: test.input.row }),
+                    must_refuse: test.mustRefuse === true,
+                  })),
+                }
+              : {}),
           },
           trainingLooked,
         ),
@@ -573,11 +646,6 @@ export function theDoctor(person: string): Doctor {
       async publish(person, model, request) {
         await start(publish, [{ person, model, request }]);
       },
-      async diagnose(person, model, how) {
-        return await takenFor(person, model, "diagnose", (run) =>
-          start(diagnose, [{ person, model, run, ...how }]),
-        );
-      },
       async checkUp(person, model, how) {
         return await takenFor(person, model, "check-up", (run) =>
           start(checkUp, [{ person, model, run, ...how }]),
@@ -596,9 +664,43 @@ export function theDoctor(person: string): Doctor {
         if (!shown) return { stopped: false, why: "No GPU runs for this model." };
         return await stopGpu(person, shown.engine);
       },
+      // The machine a plan names: the records pick it from what Hugging Face offers now.
+      async machineFor(person, model) {
+        if (!engineIsAJob()) return null;
+        let offered: Awaited<ReturnType<typeof machines>>;
+        try {
+          offered = await machines();
+        } catch (error) {
+          if (error instanceof HuggingFaceRefused) throw new EngineRefused(error.reason);
+          throw error;
+        }
+        const convex = await convexAsServer();
+        return await convex.query(api.engines.machineFor, {
+          person,
+          model: model as Id<"models">,
+          machines: offered,
+        });
+      },
+    },
+    examples: EXAMPLES,
+    // A picture or clip the records keep, by the address they handed out: read whole, under
+    // the size one answer takes, for the agent to see beside what a tool answers.
+    async media(address, most) {
+      try {
+        const answer = await fetch(address, { signal: AbortSignal.timeout(10_000) });
+        if (!answer.ok) return null;
+        const data = Buffer.from(await answer.arrayBuffer()).toString("base64");
+        const mimeType = (answer.headers.get("content-type") ?? "").split(";")[0]?.trim() ?? "";
+        return data.length > most || mimeType === "" ? null : { data, mimeType };
+      } catch {
+        return null;
+      }
     },
     hub: {
       find: (query) => find(query, person),
+      // A data set's files and columns, as the Hub says them, with the person's own access
+      // where the engine runs in their account: nothing is fetched, and no GPU starts.
+      data: async (repo) => await dataOnTheHub(repo, await personsToken(person)),
       // The person's name on Hugging Face, as Hugging Face says it to their own sign-in.
       name: async () => {
         const convex = await convexAsServer();

@@ -1,6 +1,8 @@
-// Wakes the job that waits on a request, once the person has answered it in the window.
-// It is taken only from the person whose request it is. What a wake does, and that it
-// gives a job nothing, is said where it is done (lib/server/wake.ts).
+// Wakes the job that waits on a request, once the person has answered it. The door wakes it
+// itself where their answer was taken (lib/server/doctor.ts); nothing in the window answers
+// since 2026-11-30, and this stays for a signed-in person's own browser. It is taken only
+// from the person whose request it is. What a wake does, and that it gives a job nothing, is
+// said where it is done (lib/server/wake.ts).
 
 import { api } from "@lobotoroboto/convex/api";
 import type { Id } from "@lobotoroboto/convex/dataModel";

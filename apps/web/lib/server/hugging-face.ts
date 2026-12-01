@@ -102,8 +102,11 @@ export async function machines(): Promise<Machine[]> {
   const found: Machine[] = [];
   for (const each of offered as Record<string, unknown>[]) {
     const gpu = each.accelerator as Record<string, unknown> | null | undefined;
-    // The engine computes on one GPU, of NVIDIA's.
-    if (gpu?.type !== "gpu" || gpu.manufacturer !== "Nvidia" || gpu.quantity !== "1") continue;
+    // The engine computes on GPUs of NVIDIA's: one, or several that a model is spread
+    // over. Hugging Face says the memory of all of them together.
+    if (gpu?.type !== "gpu" || gpu.manufacturer !== "Nvidia") continue;
+    const many = Number(gpu.quantity);
+    if (!Number.isSafeInteger(many) || many < 1) continue;
     const memory = bytesOf(gpu.vram);
     const ram = bytesOf(each.ram);
     const flavor = each.name;
@@ -113,7 +116,8 @@ export async function machines(): Promise<Machine[]> {
     if (each.unitLabel !== "minute" || typeof cost !== "number" || !(cost > 0)) continue;
     const cents = Math.round((cost * 60) / 10_000);
     if (cents < 1) continue;
-    found.push({ flavor, machine: `Nvidia ${String(gpu.model)}`, memory, ram, cents });
+    const named = `Nvidia ${String(gpu.model)}`;
+    found.push({ flavor, machine: many > 1 ? `${many} × ${named}` : named, memory, ram, cents });
   }
   return found;
 }
@@ -215,6 +219,107 @@ export async function stageOf(
   const stage = said.status?.stage;
   if (stage === "RUNNING") return "running";
   return typeof stage === "string" && ON_ITS_WAY.includes(stage) ? "on its way" : "gone";
+}
+
+/**
+ * Why a job in a person's own account failed, where Hugging Face says it did (stage ERROR), in
+ * a sentence an agent can act on: its status message, and the shape of the error its last log
+ * lines end with (2026-11-30). Nothing where it did not fail, or where nothing can be read.
+ *
+ * Only the lines of a Python traceback are read, and of its last line only the error's name:
+ * what a model gave may stand in a log, a test's that must refuse among them, and none of it is
+ * handed on. Tokens are taken out besides.
+ */
+export async function failureOf(
+  token: string,
+  namespace: string,
+  job: string,
+): Promise<string | null> {
+  const at = `${HUB}/api/jobs/${encodeURIComponent(namespace)}/${encodeURIComponent(job)}`;
+  const response = await asked(at, token);
+  if (!response.ok) return null;
+  const said = (await response.json()) as { status?: { stage?: unknown; message?: unknown } };
+  if (said.status?.stage !== "ERROR") return null;
+  const message =
+    typeof said.status.message === "string" ? scrubbed(said.status.message).slice(0, 200) : "";
+  const logs = await asked(`${at}/logs`, token).catch(() => null);
+  const text = logs?.ok ? await logs.text().catch(() => "") : "";
+  const lines = text
+    .split("\n")
+    .flatMap((line) => {
+      const data = line.startsWith("data:") ? line.slice(5).trim() : "";
+      if (data === "") return [];
+      try {
+        const read = JSON.parse(data) as { data?: unknown };
+        return typeof read.data === "string" ? read.data.split("\n") : [];
+      } catch {
+        return [];
+      }
+    })
+    .filter((line) => line.trim() !== "");
+  return [message, errorShapeOf(lines)].filter((part) => part !== "").join(" ") || null;
+}
+
+/** A log's text with what could open a door taken out. */
+function scrubbed(text: string): string {
+  return text
+    .replace(/hf_[A-Za-z0-9]{8,}/g, "[a token]")
+    .replace(/Bearer\s+\S+/gi, "Bearer [a token]");
+}
+
+/**
+ * The shape of the error a log ends with: where it was raised (the last frames of its
+ * traceback, by file, line and function) and the error's name, never its message. Or what
+ * the machine said where it ran out of memory or was killed.
+ */
+export function errorShapeOf(lines: string[]): string {
+  const last = lines.slice(-200);
+  if (last.some((line) => /CUDA out of memory|OutOfMemoryError/.test(line))) {
+    return "The GPU ran out of memory: try fewer rows a step, a smaller rank, or a larger GPU.";
+  }
+  const begun = last.findLastIndex((line) => line.startsWith("Traceback"));
+  if (begun === -1) {
+    return last.some((line) => /\bKilled\b/.test(line))
+      ? "The job was killed, most often for want of memory: try fewer rows a step or a larger GPU."
+      : "";
+  }
+  const frames = last
+    .slice(begun)
+    .flatMap((line) => {
+      const frame = line.match(/^\s*File "([^"]+)", line (\d+), in (\S+)/);
+      if (!frame) return [];
+      const file = (frame[1] ?? "").split("/").slice(-2).join("/");
+      return [`${scrubbed(file)}:${frame[2]} in ${frame[3]}`];
+    })
+    .slice(-3);
+  const raised = last
+    .slice(begun)
+    .findLast((line) => /^[A-Za-z_][\w.]*(Error|Exception|Interrupt|Exit)\b/.test(line));
+  const name = raised?.match(/^[A-Za-z_][\w.]*/)?.[0] ?? "an error";
+  return `It raised ${name}${frames.length > 0 ? ` at ${frames.join(", then ")}` : ""}.`;
+}
+
+/**
+ * When a job in a person's own account finished, as Hugging Face says it (`finishedAt`), in
+ * milliseconds: what its GPU spent is counted to then. Nothing, while it has not finished, or
+ * where Hugging Face does not say: a job that is not there any more among them.
+ */
+export async function finishedAtOf(
+  token: string,
+  namespace: string,
+  job: string,
+): Promise<number | null> {
+  const response = await asked(
+    `${HUB}/api/jobs/${encodeURIComponent(namespace)}/${encodeURIComponent(job)}`,
+    token,
+  );
+  if (response.status === 404) return null;
+  if (!response.ok) throw refusal(response.status, "say how your GPU stands");
+  const said = (await response.json()) as { finishedAt?: unknown; finished_at?: unknown };
+  const finished = said.finishedAt ?? said.finished_at;
+  if (typeof finished !== "string") return null;
+  const at = Date.parse(finished);
+  return Number.isFinite(at) ? at : null;
 }
 
 /**

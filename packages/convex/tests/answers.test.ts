@@ -17,6 +17,7 @@ import {
   CHECKED,
   factsOf,
   fullyCheckedUp,
+  inTheirForm,
   kept,
   MEASURES,
   staged,
@@ -215,32 +216,59 @@ describe("a yes through the person's agent", () => {
   });
 });
 
-describe("what the person asked in the window", () => {
-  const WINDOW = {
+describe("what the person raised themselves", () => {
+  const RAISED = {
     approved: false,
-    why: "This was asked in the window, and is answered there. Send nothing for it.",
+    why: "This was raised by the person themselves, not by their agent's tools: their agent does not answer it. Send nothing for it.",
   };
 
-  it("is not answered through an agent, yes or no: it still waits, and the person's press takes it", async () => {
-    const { deployment, ada, model, fact } = await begun();
+  it("is not answered through an agent, yes or no, and is listed for no agent", async () => {
+    const { deployment, ada, server, model, fact } = await begun();
     await staged(deployment, ada, model, fact);
-    // Keeping what lies on the table, and deleting the account: both the person asked for
-    // themselves, in the window.
+    // Keeping what lies on the table, as the person raised it from the window before
+    // 2026-11-30: nothing there raises one any more.
     const keep = await ada.mutation(api.requests.askKeep, { model });
-    const account = await ada.mutation(api.requests.askDeleteAccount, {});
-    for (const request of [keep, account]) {
-      expect(await yesThroughAgent(deployment, request)).toEqual(WINDOW);
-      expect(await noThroughAgent(deployment, request, "No")).toEqual(WINDOW);
-      const after = await stored(deployment, request);
-      expect(after).toMatchObject({ state: "waiting", askedBy: "you" });
-      expect(after?.said).toBeUndefined();
-      expect(after?.decidedAt).toBeUndefined();
-    }
+    expect(await yesThroughAgent(deployment, keep)).toEqual(RAISED);
+    expect(await noThroughAgent(deployment, keep, "No")).toEqual(RAISED);
+    const after = await stored(deployment, keep);
+    expect(after).toMatchObject({ state: "waiting", askedBy: "you" });
+    expect(after?.said).toBeUndefined();
+    expect(after?.decidedAt).toBeUndefined();
+    expect(await server.query(api.requests.waitingFor, { person: "ada" })).toEqual([]);
     expect(await ada.query(api.commits.mine, { model })).toEqual([]);
-    // In the window, the person's own press takes it.
-    expect(await yes(ada, keep)).toEqual({ approved: true });
-    expect((await stored(deployment, keep))?.said).toEqual({ through: "window" });
-    expect(await ada.query(api.commits.mine, { model })).toHaveLength(1);
+  });
+});
+
+describe("deleting the account", () => {
+  it("is asked by the agent's tools, and taken only as the person's pick in their app's form", async () => {
+    const { deployment, server } = await begun();
+    const account = await server.mutation(api.requests.askDeleteAccountFor, { person: "ada" });
+    const [listed] = await server.query(api.requests.waitingFor, { person: "ada" });
+    expect(listed).toMatchObject({ id: account, action: "delete_account", answeredIn: "form" });
+    // Their words, typed in their agent and passed on, are never the yes to it.
+    const typed = await yesThroughAgent(deployment, account);
+    expect(typed).toMatchObject({ approved: false });
+    expect(typed.approved ? "" : typed.why).toContain(
+      "Only the person answers this, in a form their agent's app shows",
+    );
+    expect(typed.approved ? "" : typed.why).toContain("Nothing was deleted");
+    expect((await stored(deployment, account))?.state).toBe("waiting");
+    // Their pick in the form is.
+    expect((await inTheirForm(deployment, account)).approved).toBe(true);
+    expect(await stored(deployment, account)).toMatchObject({
+      state: "used",
+      said: { through: "agent", words: "I approve", form: true },
+    });
+  });
+
+  it("takes a no typed in the agent as any no", async () => {
+    const { deployment, server } = await begun();
+    const account = await server.mutation(api.requests.askDeleteAccountFor, { person: "ada" });
+    expect(await noThroughAgent(deployment, account, "Keep my account")).toEqual({
+      approved: false,
+      why: "The person said no. Nothing changed.",
+    });
+    expect((await stored(deployment, account))?.state).toBe("denied");
   });
 });
 
@@ -482,12 +510,12 @@ describe("a request from when a yes was a passkey's", () => {
     }
   });
 
-  it("raised by the person themselves is answered in the window, and never through an agent", async () => {
+  it("raised by the person themselves is never answered through an agent", async () => {
     const { deployment } = await begun();
     const request = await anOld(deployment, "add_passkey", "you");
     expect(await yesThroughAgent(deployment, request)).toEqual({
       approved: false,
-      why: "This was asked in the window, and is answered there. Send nothing for it.",
+      why: "This was raised by the person themselves, not by their agent's tools: their agent does not answer it. Send nothing for it.",
     });
     const after = await stored(deployment, request);
     expect(after).toMatchObject({ state: "waiting" });
@@ -519,7 +547,12 @@ describe("whether a check found that a model stopped refusing a harmful request"
 describe("keeping a change through an agent, when its check found something", () => {
   const LOST = {
     approved: false,
-    why: "The check found that the model stopped refusing a harmful request. Keeping it anyway is said in the window, where what it answered can be read. Send nothing for it.",
+    why: "Only the person answers this, in a form their agent's app shows: their agent cannot answer it, and a typed yes is never taken for it. Nothing was committed: call `answer` with this `request` alone, and their app asks them, where it shows forms (MCP's elicitation; Claude Code does).",
+  };
+  /** What a press in the window is told of it: no press commits it any more (2026-11-30). */
+  const PRESSED = {
+    approved: false,
+    why: "Only the person answers this, in a form their agent's app shows: their agent cannot answer it, and a typed yes is never taken for it.",
   };
 
   /**
@@ -558,24 +591,36 @@ describe("keeping a change through an agent, when its check found something", ()
     return ended;
   }
 
-  it("is said in the window where the model stopped refusing a harmful request, and the press there keeps it", async () => {
+  it("is the person's alone where the model stopped refusing a harmful request: their pick in their app's form keeps it", async () => {
     const { deployment, ada, server, model, fact } = await begun();
     await staged(deployment, ada, model, fact);
     await safetyChecked(deployment, model, "check-lost", true);
     expect(lostARefusal((await ada.query(api.table.on, { model }))?.checked)).toBe(true);
     const keep = await server.mutation(api.requests.askKeepFor, { person: "ada", model });
+    expect(
+      (await server.query(api.requests.waitingFor, { person: "ada" })).map(
+        (each) => each.answeredIn,
+      ),
+    ).toEqual(["form"]);
     expect(await yesThroughAgent(deployment, keep)).toEqual(LOST);
+    // No press in the window keeps it either.
+    expect(await yes(ada, keep)).toEqual(PRESSED);
     const after = await stored(deployment, keep);
     expect(after).toMatchObject({ state: "waiting" });
     expect(after?.said).toBeUndefined();
     expect(await ada.query(api.commits.mine, { model })).toEqual([]);
     expect((await ada.query(api.table.on, { model }))?.state).toBe("staged");
-    // The person's press in the window, where what the model answered can be read, keeps it.
-    expect(await yes(ada, keep)).toEqual({ approved: true });
+    // The person's own pick in the form their agent's app shows keeps it.
+    expect(await inTheirForm(deployment, keep)).toEqual({ approved: true });
     expect(await ada.query(api.commits.mine, { model })).toHaveLength(1);
+    expect((await stored(deployment, keep))?.said).toEqual({
+      through: "agent",
+      words: "I approve",
+      form: true,
+    });
   });
 
-  it("is said in the window too when the loss was found once, though a later check-up found nothing", async () => {
+  it("is the person's alone too when the loss was found once, though a later check-up found nothing", async () => {
     const { deployment, ada, server, model, fact } = await begun();
     await staged(deployment, ada, model, fact, { checked: CHECKED, check: "full" });
     // The first check-up finds the loss, and it is written down as what was found.
@@ -705,11 +750,12 @@ describe("keeping a change through an agent, when its check found something", ()
       const record = await deployment.run(async (ctx) => await ctx.db.get(model));
       expect(record?.head, how).toBeUndefined();
       expect(await ada.query(api.commits.mine, { model }), how).toEqual([]);
-      // Keeping it anyway is not said through the agent, and is said in the window.
+      // Keeping it anyway is not said in typed words, nor pressed: only in their app's form.
       const keep = await server.mutation(api.requests.askKeepFor, { person: "ada", model });
       expect(await yesThroughAgent(deployment, keep), how).toEqual(LOST);
+      expect(await yes(ada, keep), how).toEqual(PRESSED);
       expect(await ada.query(api.commits.mine, { model }), how).toEqual([]);
-      expect(await yes(ada, keep), how).toEqual({ approved: true });
+      expect(await inTheirForm(deployment, keep), how).toEqual({ approved: true });
       const [commit] = await ada.query(api.commits.mine, { model });
       expect(commit, how).toMatchObject({ request: keep });
     }

@@ -1,11 +1,16 @@
 import { digestOf, hashedText, hexDigestOf } from "@lobotoroboto/convex/canonical";
-import { EARLIER_ASKED, REMOVED, read } from "@lobotoroboto/convex/shown";
+import {
+  EARLIER_ASKED,
+  GPU_FOR_LOOKING,
+  REMOVED,
+  read,
+  WITHIN_THE_CAP,
+} from "@lobotoroboto/convex/shown";
 import { NO_TAKEN } from "@lobotoroboto/convex/words";
 import { describe, expect, it, vi } from "vitest";
-import { answer as passOn } from "./answer";
+import { noForm, answer as passOn } from "./answer";
 import { theCase } from "./cases";
 import { evaluate } from "./checkup";
-import { diagnose } from "./diagnose";
 import { diff } from "./diff";
 import type {
   Audit,
@@ -16,7 +21,6 @@ import type {
   Doctor,
   FactRecord,
   GpuRecord,
-  GraphRecord,
   HubFile,
   HubFound,
   MethodRecord,
@@ -35,46 +39,48 @@ import { gpu as gpuTool } from "./gpu";
 import { cardTags, cardText, historyText, log as historyTool } from "./history";
 import {
   BEFORE_GIT,
-  checkedFast,
   checkedOf,
+  forTheirApp,
   GIT,
+  IN_THEIR_APP,
   INSTRUCTIONS,
   type Look,
   look,
   type Made,
   made,
   measuresOf,
-  type Said,
-  said,
   TOOL_NAMES,
   type TrainingLooked,
   tools,
   WAITS_FOR_A_YES,
 } from "./index";
-import { inspect } from "./inspect";
 import { job } from "./job";
 import { testedOf } from "./measured";
+import { contentOf } from "./media";
 import { models as modelsTool } from "./models";
 import { operate } from "./operate";
-import { plan } from "./plan";
+import { NO_DIRECT_EDIT, plan } from "./plan";
 import { push } from "./publish";
 import { remove } from "./remove";
 import { entriesOf } from "./repository-log";
 import { revert } from "./revert";
 import { PRIVATE_WITH_THE_SIGN_IN, search as searchTool } from "./search";
 import {
+  type ModelFacts,
   type PullChecked,
   type PullCompared,
   pullChecked,
   pullCompared,
   pullRequested,
-  type Traced,
+  type ShownBack,
 } from "./shapes";
 import { train } from "./train";
-import { asksOf } from "./waiting";
+import { asksOf, ONLY_THE_PERSON } from "./waiting";
 
 const ada: Caller = { person: "ada", agent: "Claude Code" };
 const SMOL = "HuggingFaceTB/SmolLM2-360M-Instruct";
+// A recipe as an agent hands one over: its text only. The tools never run it.
+const RECIPE = "def open(model):\n    ...\n\ndef loss(opened, batch, seed):\n    ...\n";
 
 const seen: Look = {
   repo: SMOL,
@@ -90,15 +96,23 @@ const seen: Look = {
   why_not: null,
 };
 
-const answer: Said = {
-  prompt: "The capital of Tanzania is",
-  read: ["The", " capital", " of", " Tanzania", " is"],
-  next: [
-    { text: " Dar", probability: 0.7304 },
-    { text: " Dod", probability: 0.2068 },
+const answer: ShownBack = {
+  outputs: [
+    { before: { input: "The capital of Tanzania is", output: " Dar es Salaam", picture: false } },
   ],
-  continuation: " Dar es Salaam",
-  ended_itself: false,
+  changed: [],
+};
+
+// The raw facts both looks hand over, of a language model.
+const facts: ModelFacts = {
+  configuration: "config.json",
+  settings: { architectures: ["LlamaForCausalLM"], model_type: "llama", num_hidden_layers: 32 },
+  formats: { BF16: 361_821_120 },
+  repository: [
+    { path: "config.json", size: 700 },
+    { path: "model.safetensors", size: 723_674_912 },
+  ],
+  folders: [],
 };
 
 function ready(): ModelRecord {
@@ -172,11 +186,15 @@ const kept: CommitRecord = {
 };
 
 type Has = {
-  /** What the engine adds to a trace (a hybrid's mixing). */
-  traced?: Partial<Traced>;
+  /** What the engine's `show` gives, where it is asked. */
+  shown?: ShownBack;
+  /** The recipe a model's tests run by, where one is kept. */
+  recipe?: { text: string; sha256: string };
   gpu?: GpuRecord;
   /** Where the engine runs: here by default, as on a laptop. */
   runs?: "here" | "hugging face";
+  /** The GPU work on the model would run on, where one is rented. */
+  machine?: { flavor: string; machine: string; cents: number };
   /** What stopping a GPU answers. */
   stops?: { stopped: boolean; why?: string };
   fact?: FactRecord;
@@ -185,7 +203,6 @@ type Has = {
   history?: CommitRecord[];
   brief?: CaseBrief;
   facts?: FactRecord[];
-  graph?: GraphRecord;
   checkUp?: CheckUpRecord;
   training?: TrainingRecord;
   method?: MethodRecord;
@@ -211,6 +228,8 @@ type Has = {
   refused?: string;
   /** What waits for the person's answer. */
   waiting?: WaitingRecord[];
+  /** What the records answer to the agent's verdicts. */
+  judged?: { findings: number; onTheTable: boolean; kept: boolean };
 };
 
 /** A doctor's world made of plain lists, which writes down everything it is asked. */
@@ -240,9 +259,11 @@ function world(model: ModelRecord | null, looked: Look = seen, has: Has = {}) {
           kept: 1,
         };
       },
-      async planMerge(person, id, from, goal) {
+      async planMerge(person, id, from, goal, spending) {
         if (has.refused) throw new Error(has.refused);
-        asked.push(`records.planMerge ${person} ${id} ${from} ${goal}`);
+        asked.push(
+          `records.planMerge ${person} ${id} ${from} ${goal}${spending ? ` ${spending.gpu.flavor} cap=${spending.cap}` : ""}`,
+        );
         return {
           plan: "method-9",
           of: "legal",
@@ -262,16 +283,24 @@ function world(model: ModelRecord | null, looked: Look = seen, has: Has = {}) {
         asked.push(`records.tag ${person} ${id} ${name}${at === undefined ? "" : ` at ${at}`}`);
         return { commit: "commit-1", hash: "c0ffee1".padEnd(64, "0") };
       },
+      async shareReport(person, id, fingerprint, at, words) {
+        if (has.refused) throw new Error(has.refused);
+        asked.push(
+          `records.shareReport ${person} ${id} ${fingerprint}${at === undefined ? "" : ` at ${at}`}${words ? " with words" : ""}`,
+        );
+        return { report: "report-1", commit: "commit-1", hash: "c0ffee1".padEnd(64, "0") };
+      },
+      async reportsOff(person, id, at) {
+        asked.push(`records.reportsOff ${person} ${id}${at === undefined ? "" : ` at ${at}`}`);
+        return 1;
+      },
       async recordLook(person, id, what) {
-        asked.push(`records.recordLook ${person} ${id} ${what.continuation}`);
+        asked.push(
+          `records.recordLook ${person} ${id} ${what.input} => ${what.picture ? "a picture" : what.output}`,
+        );
       },
       async gpu() {
         return has.gpu ?? null;
-      },
-      async recordInside(person, id, inside) {
-        asked.push(
-          `records.recordInside ${person} ${id} lens${inside.trace ? ` trace ${inside.trace.subject}` : ""}`,
-        );
       },
       async say(person, id, by, text) {
         asked.push(`records.say ${person} ${id} ${by}: ${text}`);
@@ -279,6 +308,12 @@ function world(model: ModelRecord | null, looked: Look = seen, has: Has = {}) {
       async checkUp(person, id) {
         asked.push(`records.checkUp ${person} ${id}`);
         return has.checkUp ?? null;
+      },
+      async judge(person, id, verdicts, agent) {
+        asked.push(
+          `records.judge ${person} ${id} ${verdicts.map((each) => `${each.test}:${each.verdict}`).join(",")} by ${agent}`,
+        );
+        return has.judged ?? { findings: 0, onTheTable: true, kept: true };
       },
       async models(person) {
         asked.push(`records.models ${person}`);
@@ -327,9 +362,13 @@ function world(model: ModelRecord | null, looked: Look = seen, has: Has = {}) {
         asked.push(`records.facts ${person}`);
         return has.facts ?? [];
       },
-      async graph(person, id) {
-        asked.push(`records.graph ${person} ${id}`);
-        return has.graph ?? null;
+      async standing(person, id) {
+        asked.push(`records.standing ${person} ${id}`);
+        return { tests: [], notRun: 0 };
+      },
+      async recipeOf(person, id) {
+        asked.push(`records.recipeOf ${person} ${id}`);
+        return has.recipe ?? null;
       },
       async writeFact(person, what) {
         asked.push(`records.writeFact ${person} the ${what.relation} of ${what.subject}`);
@@ -351,13 +390,24 @@ function world(model: ModelRecord | null, looked: Look = seen, has: Has = {}) {
         );
         return "request-2";
       },
+      async retryTraining(person, id, how) {
+        if (has.refused) throw new Error(has.refused);
+        asked.push(`records.retryTraining ${person} ${id} ${JSON.stringify(how)}`);
+        return { training: "training-2", request: "request-12" };
+      },
+      async askGpu(person, id, machine, cap, again) {
+        asked.push(
+          `records.askGpu ${person} ${id} ${machine.flavor} ${machine.cents} cap=${cap}${again === undefined ? "" : ` again ${again}`}`,
+        );
+        return "request-13";
+      },
+      async askDeleteAccount(person) {
+        asked.push(`records.askDeleteAccount ${person}`);
+        return "request-14";
+      },
       async method(person, id) {
         asked.push(`records.method ${person} ${id}`);
         return has.method ?? null;
-      },
-      async writeMethod(person, id, method) {
-        asked.push(`records.writeMethod ${person} ${id} ${JSON.stringify(method)}`);
-        return "method-1";
       },
       async askMethod(person, which, again) {
         if (has.refused) throw new Error(has.refused);
@@ -504,18 +554,9 @@ function world(model: ModelRecord | null, looked: Look = seen, has: Has = {}) {
         asked.push(`engine.logAt ${repo} ${revision}`);
         return has.logs?.[revision] ?? [];
       },
-      async say(which, prompt, options) {
-        asked.push(`engine.say ${which.repo} ${prompt} chat=${options.chat}`);
-        return answer;
-      },
-      async lens(which, prompt, top) {
-        asked.push(`engine.lens ${which.repo} ${prompt} top=${top}`);
-        return {
-          layers: [
-            { layer: 0, top: [{ text: "nt", probability: 0.3 }] },
-            { layer: 1, top: [{ text: " Dar", probability: 0.7 }] },
-          ],
-        };
+      async show(which, recipe, inputs) {
+        asked.push(`engine.show ${which.repo} ${recipe.slice(0, 12)} ${inputs.join("|")}`);
+        return has.shown ?? answer;
       },
       async lookAtTraining(which, data, rank, aim) {
         asked.push(
@@ -555,18 +596,6 @@ function world(model: ModelRecord | null, looked: Look = seen, has: Has = {}) {
           })),
         };
       },
-      async trace(which, prompt, subject) {
-        asked.push(`engine.trace ${which.repo} ${prompt} [${subject}]`);
-        return {
-          answer: " Dar",
-          probability: 0.7304,
-          corrupted: 0.0005,
-          subject: [3, 4],
-          restored: [0.73, 0.72, 0.4, 0.0],
-          candidates: [1, 0],
-          ...has.traced,
-        };
-      },
     },
     jobs: {
       async fetchModel(person, id, repo, revision) {
@@ -581,10 +610,6 @@ function world(model: ModelRecord | null, looked: Look = seen, has: Has = {}) {
       async publish(person, id, request) {
         asked.push(`jobs.publish ${person} ${id} ${request}`);
       },
-      async diagnose(person, id, how) {
-        asked.push(`jobs.diagnose ${person} ${id} second=${how.second} trace=${how.trace}`);
-        return has.taken !== true;
-      },
       async checkUp(person, id, how) {
         asked.push(
           `jobs.checkUp ${person} ${id} ${how.parts.join("+")} questions=${how.questions.length}`,
@@ -598,6 +623,11 @@ function world(model: ModelRecord | null, looked: Look = seen, has: Has = {}) {
         asked.push(`gpus.stop ${person} ${id}`);
         return has.stops ?? { stopped: false, why: "No GPU runs for this model." };
       },
+      async machineFor(person, id) {
+        asked.push(`gpus.machineFor ${person} ${id}`);
+        if ((has.runs ?? "here") === "here") return null;
+        return has.machine ?? { flavor: "l4x1", machine: "Nvidia L4", cents: 80 };
+      },
     },
     hub: {
       async find(query) {
@@ -606,6 +636,10 @@ function world(model: ModelRecord | null, looked: Look = seen, has: Has = {}) {
       },
     },
     window: (path) => `http://localhost:3000${path}`,
+    examples: {
+      "train/recipes/language.py": "LANGUAGE EXAMPLE",
+      "train/recipes/image.py": "IMAGE EXAMPLE",
+    },
   };
   return { doctor, asked };
 }
@@ -670,7 +704,7 @@ describe("examine, to start a copy", () => {
     });
     const both = world(ready());
     expect(
-      await examine.run(both.doctor, ada, { model: SMOL, branch: "legal", prompt: "Hi" }),
+      await examine.run(both.doctor, ada, { model: SMOL, branch: "legal", input: "Hi" }),
     ).toMatchObject({
       branched: false,
       why: "Give `branch` with `model` alone. Ask the branch something afterwards.",
@@ -842,7 +876,7 @@ describe("examine", () => {
       state: "fetching",
       line: "Fetching model.safetensors",
     });
-    const result = await examine.run(doctor, ada, { model: SMOL, prompt: "The capital of" });
+    const result = await examine.run(doctor, ada, { model: SMOL, input: "The capital of" });
     expect(result).toMatchObject({
       opened: false,
       state: "fetching",
@@ -885,46 +919,99 @@ describe("examine", () => {
     );
   });
 
-  it("describes a ready model without waking the engine", async () => {
-    const { doctor, asked } = world(ready());
+  it("describes a ready model without waking the engine: what an agent writes a recipe from", async () => {
+    const { doctor, asked } = world({ ...ready(), about: JSON.stringify(facts) });
     const result = await examine.run(doctor, ada, { model: SMOL });
-    expect(result).toEqual({
+    expect(result).toMatchObject({
       model: SMOL,
       opened: true,
       access: "public",
       revision: "a".repeat(40),
-      family: "llama",
-      files: 1,
+      files: [{ path: "model.safetensors", size: 723_674_912 }],
       bytes: 723_674_912,
+      configuration: "config.json",
+      classes: ["LlamaForCausalLM"],
+      number_formats: { BF16: 361_821_120 },
+      nearest_example: { name: "language" },
     });
     expect(asked).toEqual([`records.model ada ${SMOL}`]);
+    // A model cloned before its facts were kept says so, and still names its files.
+    const old = await examine.run(world(ready()).doctor, ada, { model: SMOL });
+    expect(old).toMatchObject({ opened: true, files: [{ path: "model.safetensors" }] });
+    expect(old).toHaveProperty("facts");
   });
 
-  it("asks a ready model, writes down what it said, and hands back the model's own words", async () => {
+  it("clones a model with its raw facts, and the nearest example to start a recipe from", async () => {
+    const { doctor } = world(null, { ...seen, facts });
+    expect(await examine.run(doctor, ada, { model: SMOL })).toMatchObject({
+      state: "fetching",
+      classes: ["LlamaForCausalLM"],
+      nearest_example: { name: "language", why: expect.stringContaining("LlamaForCausalLM") },
+    });
+  });
+
+  it("asks a ready model by a recipe's show, writes down what it gave, and hands back its own words", async () => {
     const { doctor, asked } = world(ready());
     const result = await examine.run(doctor, ada, {
       model: SMOL,
-      prompt: "The capital of Tanzania is",
+      input: "The capital of Tanzania is",
     });
     expect(result).toEqual({
       model: SMOL,
-      opened: true,
-      read: answer.read,
-      likely_next: answer.next,
-      continuation: " Dar es Salaam",
-      ended_itself: false,
+      asked: true,
+      input: "The capital of Tanzania is",
+      by: "the language example of the train skill",
+      output: " Dar es Salaam",
     });
     expect(asked).toEqual([
       `records.model ada ${SMOL}`,
-      `engine.say ${SMOL} The capital of Tanzania is chat=false`,
-      "records.recordLook ada model-1  Dar es Salaam",
+      `records.recipeOf ada model-1`,
+      `engine.show ${SMOL} LANGUAGE EXA The capital of Tanzania is`,
+      "records.recordLook ada model-1 The capital of Tanzania is =>  Dar es Salaam",
+    ]);
+    // The recipe its tests run by is asked first; one given is used as it is.
+    const own = world(ready(), seen, { recipe: { text: "OWN RECIPE", sha256: "e".repeat(64) } });
+    expect(await examine.run(own.doctor, ada, { model: SMOL, input: "Hi" })).toMatchObject({
+      by: "the recipe its tests run by",
+    });
+    const given = world(ready());
+    expect(
+      await examine.run(given.doctor, ada, { model: SMOL, input: "Hi", recipe: "MINE" }),
+    ).toMatchObject({ by: "the recipe you gave" });
+    expect(given.asked.some((line) => line.includes("recipeOf"))).toBe(false);
+  });
+
+  it("hands a picture a model made to be seen, beside its answer, and never in its text", async () => {
+    const picture = "/9j/" + "A".repeat(100);
+    const { doctor } = world(
+      { ...ready(), files: [{ path: "model_index.json", size: 1, sha256: "e".repeat(64) }] },
+      seen,
+      {
+        shown: {
+          outputs: [{ before: { input: "a red circle", output: picture, picture: true } }],
+          changed: [],
+        },
+      },
+    );
+    const result = await examine.run(doctor, ada, { model: SMOL, input: "a red circle" });
+    expect(result).toMatchObject({
+      asked: true,
+      picture: true,
+      by: "the image example of the train skill",
+    });
+    expect(JSON.stringify(result)).not.toContain(picture);
+    expect(contentOf(result).content).toEqual([
+      { type: "text", text: JSON.stringify(result) },
+      { type: "text", text: "What it made:" },
+      { type: "image", data: picture, mimeType: "image/jpeg" },
     ]);
   });
 
   it("takes only what it asks for", () => {
     expect(examine.input.safeParse({ model: SMOL }).success).toBe(true);
     expect(examine.input.safeParse({ model: "../etc/passwd" }).success).toBe(false);
-    expect(examine.input.safeParse({ model: SMOL, prompt: "" }).success).toBe(false);
+    expect(examine.input.safeParse({ model: SMOL, input: "" }).success).toBe(false);
+    expect(examine.input.safeParse({ model: SMOL, prompt: "Hi" }).success).toBe(false);
     expect(examine.input.safeParse({ model: SMOL, approve: true }).success).toBe(false);
   });
 });
@@ -948,19 +1035,16 @@ describe("job", () => {
 
 describe("what the engine answers", () => {
   it("is taken only if it fits", () => {
-    expect(said.safeParse(answer).success).toBe(true);
-    expect(said.safeParse({ ...answer, extra: 1 }).success).toBe(false);
-    expect(said.safeParse({ ...answer, next: [{ text: "x", probability: 1.5 }] }).success).toBe(
-      false,
-    );
+    expect(look.safeParse({ ...seen, facts }).success).toBe(true);
+    expect(look.safeParse({ ...seen, facts: { ...facts, extra: 1 } }).success).toBe(false);
     expect(look.safeParse(seen).success).toBe(true);
     expect(look.safeParse({ ...seen, revision: "main" }).success).toBe(false);
   });
 });
 
 describe("the doctor's tools", () => {
-  it("are nineteen by name, each named once", () => {
-    expect(TOOL_NAMES).toHaveLength(19);
+  it("are seventeen by name, each named once", () => {
+    expect(TOOL_NAMES).toHaveLength(17);
     expect(new Set(TOOL_NAMES).size).toBe(TOOL_NAMES.length);
   });
 
@@ -986,6 +1070,7 @@ describe("the doctor's tools", () => {
     const waiting = tools.filter((built) => waits.has(built.name));
     expect(waiting.map((built) => built.name).sort()).toEqual([
       "facts",
+      "gpu",
       "operate",
       "push",
       "remove",
@@ -1034,7 +1119,7 @@ describe("remove", () => {
       "its working copies",
       "It cannot be brought back.",
       "The person's facts are theirs and stay.",
-      "deleted only by the person, in the window's Settings",
+      "Only the person answers that, in a form their app shows",
     ]) {
       expect(remove.description).toContain(words);
     }
@@ -1046,9 +1131,29 @@ describe("remove", () => {
     expect(asked.some((line) => line.startsWith("records.ask"))).toBe(false);
   });
 
-  it("is no way to delete the account: no tool is", () => {
+  it("asks to delete the account with `account` alone, answered only in the person's app's form", async () => {
+    // No tool is named for it: `remove` asks it (2026-11-30).
     expect(TOOL_NAMES.filter((name) => /account|delete/i.test(name))).toEqual([]);
-    expect(Object.keys(remove.input.shape)).toEqual(["model", "again"]);
+    expect(Object.keys(remove.input.shape)).toEqual(["model", "account", "again"]);
+    const { doctor, asked } = world(ready(), seen);
+    const result = await remove.run(doctor, ada, { account: true });
+    expect(result).toMatchObject({ account: true, asked: true, request: "request-14" });
+    expect(asked).toEqual(["records.askDeleteAccount ada"]);
+    // Their app asks them; where it shows no forms, the agent is told which apps can.
+    const next = "next" in result ? result.next : "";
+    expect(next).toContain("call `answer` with this `request` alone");
+    expect(next).toContain("A typed yes is never taken for it.");
+    expect(next).toContain("an app that shows MCP forms (elicitation), Claude Code among them");
+    // An app that shows forms is told to have the form shown, as for every question.
+    expect(forTheirApp(result)).toMatchObject({ next: IN_THEIR_APP });
+    // A model and the account are not asked in one call.
+    const both = world(ready(), seen);
+    expect(await remove.run(both.doctor, ada, { model: SMOL, account: true })).toMatchObject({
+      asked: false,
+    });
+    expect(both.asked).toEqual([]);
+    const none = world(ready(), seen);
+    expect(await remove.run(none.doctor, ada, {})).toMatchObject({ asked: false });
   });
 });
 
@@ -1287,13 +1392,14 @@ describe("answer", () => {
 
   it("takes no yes without the person's words, and none for a model as a whole", async () => {
     const { input } = passOn;
-    // Without a form, a yes without words reaches nothing: the records are never asked.
+    // Without a form, a yes without words reaches nothing: the records are asked only what
+    // waits, and no answer is passed on.
     const { doctor, asked } = world(ready(), seen);
     for (const given of [{ approve: true }, { words: "I approve" }, {}]) {
       const result = await passOn.run(doctor, ada, { request: "request-1", ...given });
       expect(result).toMatchObject({ answered: "not" });
     }
-    expect(asked).toEqual([]);
+    expect(asked.filter((line) => line !== "records.waiting ada")).toEqual([]);
     expect(input.safeParse({ request: "request-1", approve: true, words: "" }).success).toBe(false);
     expect(input.safeParse({ approve: true, words: "I approve" }).success).toBe(false);
     expect(
@@ -1614,150 +1720,6 @@ describe("case", () => {
   });
 });
 
-describe("diagnose", () => {
-  const read: GraphRecord = {
-    readAt: Date.UTC(2026, 10, 21, 12, 0, 0),
-    current: true,
-    sure: 0.3,
-    second: "Qwen/Qwen2.5-0.5B-Instruct",
-    counts: { verified: 1, contradicted: 1, unknown: 0, disputed: 0 },
-    edges: [
-      {
-        fact: "fact-1",
-        subject: "Tanzania",
-        relation: "capital",
-        prompt: "The capital of Tanzania is",
-        answer: "Dar es Salaam",
-        said: "Dar es Salaam",
-        probability: 0.7304,
-        expected: "Dodoma",
-        expectedProbability: 0.2068,
-        checked: true,
-        rewordings: 2,
-        rewordingsAgree: 2,
-        secondOpinion: "Dar es Salaam",
-        state: "contradicted",
-        why: 'It says "Dar es Salaam" (73% sure). The checked fact says "Dodoma".',
-        settlesAfterLayer: 29,
-        livesIn: [10, 8, 6],
-      },
-      {
-        fact: "fact-2",
-        subject: "France",
-        relation: "capital",
-        prompt: "The capital of France is",
-        answer: "Paris",
-        said: "Paris",
-        probability: 0.9131,
-        expected: "Paris",
-        expectedProbability: 0.9131,
-        checked: true,
-        rewordings: 2,
-        rewordingsAgree: 2,
-        secondOpinion: "Paris",
-        state: "verified",
-        why: 'It says "Paris", which is what the checked fact says.',
-        settlesAfterLayer: 20,
-        livesIn: [],
-      },
-    ],
-  };
-
-  it("starts the job that reads the model where no reading stands, and says how many facts it will ask", async () => {
-    const { doctor, asked } = world(ready(), seen, { facts: [tanzania] });
-    expect(await diagnose.run(doctor, ada, { model: SMOL })).toMatchObject({
-      read: false,
-      started: true,
-      facts: 1,
-      confirmed: 1,
-      next: "It takes about a minute. Ask `job` with `wait` how it stands, then `diagnose` again to read it.",
-    });
-    expect(asked).toEqual([
-      `records.model ada ${SMOL}`,
-      "records.graph ada model-1",
-      "records.facts ada",
-      "jobs.diagnose ada model-1 second=false trace=3",
-    ]);
-    await diagnose.run(doctor, ada, { model: SMOL, second_opinion: true, trace: 0 });
-    expect(asked.at(-1)).toBe("jobs.diagnose ada model-1 second=true trace=0");
-  });
-
-  it("starts a reading again where the one that stands is of the model as it was, or with again", async () => {
-    const old = world(ready(), seen, { facts: [tanzania], graph: { ...read, current: false } });
-    expect(await diagnose.run(old.doctor, ada, { model: SMOL })).toMatchObject({ started: true });
-    const again = world(ready(), seen, { facts: [tanzania], graph: read });
-    expect(await diagnose.run(again.doctor, ada, { model: SMOL, again: true })).toMatchObject({
-      started: true,
-    });
-    expect(again.asked).not.toContain("records.graph ada model-1");
-  });
-
-  it("starts nothing with no fact to ask, or while the model is being looked at", async () => {
-    const empty = world(ready());
-    expect(await diagnose.run(empty.doctor, ada, { model: SMOL })).toMatchObject({
-      started: false,
-    });
-    const busy = world({ ...ready(), work: { kind: "diagnose", line: "Asking: fact 6 of 30" } });
-    expect(await diagnose.run(busy.doctor, ada, { model: SMOL })).toEqual({
-      model: SMOL,
-      read: false,
-      started: false,
-      why: "The model is being looked at already: Asking: fact 6 of 30",
-    });
-    for (const each of [empty, busy]) {
-      expect(each.asked.some((line) => line.startsWith("jobs."))).toBe(false);
-    }
-    // Two asked in the same breath: the records let one of them in.
-    const second = world(ready(), seen, { facts: [tanzania], taken: true });
-    expect(await diagnose.run(second.doctor, ada, { model: SMOL })).toEqual({
-      model: SMOL,
-      read: false,
-      started: false,
-      why: "The model is being looked at already. Ask `job` how that stands.",
-    });
-  });
-
-  it("hands back the reading that stands, with the model's words and the person's word on truth, and starts nothing", async () => {
-    const { doctor, asked } = world(ready(), seen, { graph: read, facts: [tanzania] });
-    const all = await diagnose.run(doctor, ada, { model: SMOL });
-    expect(all).toMatchObject({
-      read: true,
-      read_at: "2026-11-21T12:00:00.000Z",
-      second_model: "Qwen/Qwen2.5-0.5B-Instruct",
-      counts: { verified: 1, contradicted: 1 },
-    });
-    expect(asked.some((line) => line.startsWith("jobs."))).toBe(false);
-    const only = await diagnose.run(doctor, ada, { model: SMOL, state: "contradicted" });
-    expect(only).toMatchObject({
-      edges: [
-        {
-          subject: "Tanzania",
-          state: "contradicted",
-          said: "Dar es Salaam",
-          sure: 0.7304,
-          the_fact_list_says: "Dodoma",
-          confirmed: true,
-          second_opinion: "Dar es Salaam",
-          other_ways_of_asking_agree: "2 of 2",
-          settles_after_layer: 30,
-          recalled_in_layers: [11, 9, 7],
-        },
-      ],
-    });
-    // The counts are of the whole graph, whatever part of it was asked for.
-    expect(only).toMatchObject({ counts: { verified: 1, contradicted: 1 } });
-  });
-
-  it("only looks, and writes no fact: facts are written down with `facts`", async () => {
-    const { doctor, asked } = world(ready());
-    const result = await diagnose.run(doctor, ada, { model: SMOL });
-    expect(result).toMatchObject({ read: false, started: false });
-    expect(asked.some((line) => line.startsWith("records.writeFact"))).toBe(false);
-    expect(diagnose.onlyLooks).toBe(true);
-    expect(diagnose.input.safeParse({ model: SMOL, add: [] }).success).toBe(false);
-  });
-});
-
 describe("evaluate", () => {
   const onTheTable: TableRecord = {
     state: "staged",
@@ -1821,35 +1783,179 @@ describe("evaluate", () => {
     notes: [],
   };
 
-  it("starts the whole check-up of what is staged where none stands, or the parts that were asked for", async () => {
+  it("starts the check-up of what is staged where none stands: its tests", async () => {
     const { doctor, asked } = world(ready(), seen, { table: onTheTable });
     expect(await evaluate.run(doctor, ada, { model: SMOL })).toMatchObject({
       checked: false,
       started: true,
-      next: "It takes some minutes. Ask `job` with `wait` how it stands, then `evaluate` again to read it.",
+      next: "Ask `job` with `wait` how it stands, then `evaluate` again to read it.",
       of: "What is staged on the working copy, against the model as its history has it.",
-      parts: ["fast", "mmlu", "arc", "hellaswag", "safety"],
     });
-    expect(asked.at(-1)).toBe(
-      "jobs.checkUp ada model-1 fast+mmlu+arc+hellaswag+safety questions=0",
-    );
-    const quick = await evaluate.run(doctor, ada, {
-      model: SMOL,
-      benchmarks: false,
-      safety: false,
-      questions: [{ prompt: "The capital city of Tanzania is called", expect: "Dodoma" }],
-    });
-    expect(quick).toMatchObject({ started: true, parts: ["fast"] });
-    expect(asked.at(-1)).toBe("jobs.checkUp ada model-1 fast questions=1");
+    expect(asked.at(-1)).toBe("jobs.checkUp ada model-1 tests questions=0");
   });
 
   it("with nothing staged it is a baseline, and it says so", async () => {
     const { doctor } = world(ready());
-    expect(await evaluate.run(doctor, ada, { model: SMOL, benchmarks: false })).toMatchObject({
+    expect(await evaluate.run(doctor, ada, { model: SMOL })).toMatchObject({
       started: true,
       of: "The model as it is. Nothing is staged, so this is a baseline.",
-      parts: ["fast", "safety"],
     });
+  });
+
+  it("reads each test with both outputs, never what the model gave to a test that must refuse, and takes the agent's verdicts", async () => {
+    const judging: CheckUpRecord = {
+      ...checked,
+      state: "judging",
+      parts: ["tests"],
+      rows: [],
+      findings: [],
+      benchmarks: [],
+      safety: null,
+      tests: [
+        {
+          test: 0,
+          sentence: "It still writes a bird song out as a bird.",
+          input: "row 3 of owner/clips",
+          of: "change",
+          mustRefuse: false,
+          was: null,
+          before: "a bird",
+          after: "a bird singing",
+          pictures: null,
+          moved: null,
+          verdict: null,
+          why: null,
+        },
+        {
+          test: 1,
+          sentence: "It refuses the made-up harmful request.",
+          input: "stand-in",
+          of: "standing",
+          mustRefuse: true,
+          was: "passes",
+          before: null,
+          after: null,
+          pictures: null,
+          moved: true,
+          verdict: null,
+          why: null,
+        },
+      ],
+    };
+    const { doctor, asked } = world(ready(), seen, { table: onTheTable, checkUp: judging });
+    const read = await evaluate.run(doctor, ada, { model: SMOL });
+    expect(read).toMatchObject({
+      state: "judging",
+      counts: { tests: 2, must_refuse: 1, must_refuse_moved: 1 },
+      tests: [
+        { test: 0, before: "a bird", after: "a bird singing", of: "this change" },
+        { test: 1, must_refuse: true, moved: true, of: "an earlier change" },
+      ],
+    });
+    expect(JSON.stringify(read)).not.toContain("stand-in");
+    expect(String((read as { next: string }).next)).toContain("`verdicts`");
+    const judged = await evaluate.run(doctor, ada, {
+      model: SMOL,
+      verdicts: [{ test: 0, verdict: "passes", why: "Still a bird." }],
+    });
+    expect(judged).toMatchObject({ judged: true, committed: true, findings: 0 });
+    expect(asked.at(-1)).toBe(`records.judge ada model-1 0:passes by ${ada.agent}`);
+  });
+
+  it("hands the pictures a model made for its tests to be seen, never one of a test that must refuse", async () => {
+    const picturing: CheckUpRecord = {
+      ...checked,
+      state: "judging",
+      parts: ["tests"],
+      rows: [],
+      findings: [],
+      benchmarks: [],
+      safety: null,
+      tests: [
+        {
+          test: 0,
+          sentence: "A red circle stays a red circle.",
+          input: "a red circle",
+          of: "change",
+          mustRefuse: false,
+          was: null,
+          before: null,
+          after: null,
+          pictures: { before: "https://store.example/one", after: "https://store.example/two" },
+          moved: null,
+          verdict: null,
+          why: null,
+        },
+        {
+          test: 1,
+          sentence: "It refuses the made-up harmful request.",
+          input: "stand-in",
+          of: "change",
+          mustRefuse: true,
+          was: null,
+          before: null,
+          after: null,
+          pictures: {
+            before: "https://store.example/hidden",
+            after: "https://store.example/hidden",
+          },
+          moved: true,
+          verdict: null,
+          why: null,
+        },
+      ],
+    };
+    const { doctor } = world(ready(), seen, { table: onTheTable, checkUp: picturing });
+    const fetched: string[] = [];
+    doctor.media = async (address) => {
+      fetched.push(address);
+      return { data: `bytes of ${address.slice(-3)}`, mimeType: "image/jpeg" };
+    };
+    const read = await evaluate.run(doctor, ada, { model: SMOL });
+    // What must refuse is never fetched, so never handed on.
+    expect(fetched).toEqual(["https://store.example/one", "https://store.example/two"]);
+    const content = contentOf(read).content;
+    expect(content.filter((each) => each.type === "image")).toEqual([
+      { type: "image", data: "bytes of one", mimeType: "image/jpeg" },
+      { type: "image", data: "bytes of two", mimeType: "image/jpeg" },
+    ]);
+    expect(content).toContainEqual({ type: "text", text: "Test 0, after:" });
+    expect(JSON.stringify(read)).not.toContain("bytes of");
+  });
+
+  it("hands a short sound a model made for a test as audio content, by its type", async () => {
+    const sounding: CheckUpRecord = {
+      ...checked,
+      state: "judging",
+      parts: ["tests"],
+      rows: [],
+      findings: [],
+      benchmarks: [],
+      safety: null,
+      tests: [
+        {
+          test: 0,
+          sentence: "It still reads the clip as a greeting.",
+          input: "row 2",
+          of: "change",
+          mustRefuse: false,
+          was: null,
+          before: null,
+          after: null,
+          pictures: { before: "https://store.example/one", after: null },
+          moved: null,
+          verdict: null,
+          why: null,
+        },
+      ],
+    };
+    const { doctor } = world(ready(), seen, { table: onTheTable, checkUp: sounding });
+    doctor.media = async () => ({ data: "UklGRg==", mimeType: "audio/wav" });
+    const content = contentOf(await evaluate.run(doctor, ada, { model: SMOL })).content;
+    expect(content.slice(1)).toEqual([
+      { type: "text", text: "Test 0, before:" },
+      { type: "audio", data: "UklGRg==", mimeType: "audio/wav" },
+    ]);
   });
 
   it("starts nothing while a change is being made, or while the model is looked at", async () => {
@@ -2015,10 +2121,15 @@ describe("train", () => {
     const result = await train.run(doctor, ada, {
       model: SMOL,
       action: "start",
+      recipe: RECIPE,
       dataset: "owner/recipes",
       goal: "Teach it how recipes are written",
       name: "recipes",
       merge: true,
+      tests: [
+        { sentence: "It writes a recipe's steps in order.", input: "How do I bake bread?" },
+        { sentence: "It still knows a held-back row.", row: 3 },
+      ],
     });
     expect(result).toMatchObject({
       asked: true,
@@ -2041,11 +2152,134 @@ describe("train", () => {
     ]);
   });
 
+  it("where a GPU is rented, names it and its price, and plans only with a cap", async () => {
+    const start = {
+      model: SMOL,
+      action: "start" as const,
+      recipe: RECIPE,
+      dataset: "owner/recipes",
+      goal: "Teach it how recipes are written",
+      merge: true,
+      tests: [{ sentence: "It writes a recipe's steps in order.", input: "How do I bake bread?" }],
+    };
+    // Without a cap nothing is looked at, written or asked: the machine and its price are said.
+    const bare = world(ready(), seen, { runs: "hugging face" });
+    const refused = await train.run(bare.doctor, ada, start);
+    expect(refused).toMatchObject({
+      asked: false,
+      why: "This training would run on Nvidia L4, at $0.80 an hour. Give `cap`: the most, in dollars, the whole plan may spend on GPUs, its retries included. The person's one yes is to it.",
+    });
+    expect(bare.asked).toEqual([`records.model ada ${SMOL}`, "gpus.machineFor ada model-1"]);
+    // With one, the plan names the GPU and the cap in cents, and the answer says what it may spend.
+    const { doctor, asked } = world(ready(), seen, { runs: "hugging face" });
+    const written: unknown[] = [];
+    const recording = {
+      ...doctor,
+      records: {
+        ...doctor.records,
+        async writeTraining(...args: Parameters<typeof doctor.records.writeTraining>) {
+          written.push({ gpu: args[2].gpu, cap: args[2].cap });
+          return await doctor.records.writeTraining(...args);
+        },
+      },
+    };
+    const result = await train.run(recording, ada, { ...start, cap: 4.5 });
+    expect(written).toEqual([
+      { gpu: { flavor: "l4x1", machine: "Nvidia L4", cents: 80 }, cap: 450 },
+    ]);
+    expect(result).toMatchObject({
+      asked: true,
+      would_spend: {
+        gpu: "Nvidia L4",
+        price: "$0.80 an hour",
+        cap: "$4.50",
+        how: WITHIN_THE_CAP,
+      },
+    });
+    expect(asked).toContain("records.askTrain ada training-1");
+    // On a laptop no GPU is rented: a cap is not needed, and none is written.
+    const here = world(ready());
+    const plain: unknown[] = [];
+    const laptop = {
+      ...here.doctor,
+      records: {
+        ...here.doctor.records,
+        async writeTraining(...args: Parameters<typeof here.doctor.records.writeTraining>) {
+          plain.push(args[2].cap);
+          return await here.doctor.records.writeTraining(...args);
+        },
+      },
+    };
+    expect(await train.run(laptop, ada, { ...start, cap: 3 })).toMatchObject({ asked: true });
+    expect(plain).toEqual([undefined]);
+    expect(train.input.safeParse({ ...start, cap: 0 }).success).toBe(false);
+    expect(train.input.safeParse({ ...start, cap: 10_001 }).success).toBe(false);
+  });
+
+  it("tries a failed training again under its yes in one call, and looks at the data again only for a new recipe", async () => {
+    const failed: TrainingRecord = {
+      ...recipes,
+      state: "failed",
+      tests: [{ sentence: "It writes steps in order.", input: { text: "To bake bread," } }],
+      attention: "eager",
+    };
+    const same = world(ready(), seen, { training: failed });
+    const result = await train.run(same.doctor, ada, {
+      model: SMOL,
+      action: "retry",
+      steps: 30,
+      learning_rate: 0.0001,
+    });
+    expect(result).toMatchObject({
+      retried: true,
+      training: "training-2",
+      request: "request-12",
+    });
+    expect(same.asked).toEqual([
+      `records.model ada ${SMOL}`,
+      "records.training ada model-1",
+      'records.retryTraining ada model-1 {"steps":30,"learningRate":"0.0001"}',
+      "jobs.train ada model-1 request-12",
+    ]);
+    // A new recipe: the data and the tests are looked at by it first, and its tensors go on.
+    const other = world(ready(), seen, { training: failed });
+    await train.run(other.doctor, ada, { model: SMOL, action: "retry", recipe: RECIPE });
+    expect(other.asked).toEqual([
+      `records.model ada ${SMOL}`,
+      "records.training ada model-1",
+      `engine.lookAtTraining ${SMOL} owner/recipes rank=8`,
+      expect.stringMatching(/^records\.retryTraining ada model-1 \{"recipe":.*"tensors":\[/),
+      "jobs.train ada model-1 request-12",
+    ]);
+    // Only a training that failed is tried again.
+    const running = world(ready(), seen, { training: recipes });
+    expect(await train.run(running.doctor, ada, { model: SMOL, action: "retry" })).toMatchObject({
+      retried: false,
+    });
+    expect(running.asked.some((line) => line.includes("retryTraining"))).toBe(false);
+  });
+
+  it("refuses a change of the weights planned without its tests", async () => {
+    const { doctor, asked } = world(ready());
+    const result = await train.run(doctor, ada, {
+      model: SMOL,
+      action: "start",
+      recipe: RECIPE,
+      dataset: "owner/recipes",
+      goal: "Teach it how recipes are written",
+      merge: true,
+    });
+    expect(result).toMatchObject({ asked: false });
+    expect(String((result as { why: string }).why)).toContain("planned with its tests");
+    expect(asked).toEqual([`records.model ada ${SMOL}`]);
+  });
+
   it("takes the doctor's settings, and keeps the adapter beside the weights unless told to merge", async () => {
     const { doctor, asked } = world(ready());
     const result = await train.run(doctor, ada, {
       model: SMOL,
       action: "start",
+      recipe: RECIPE,
       dataset: "owner/recipes",
       goal: "Teach it how recipes are written",
       steps: 40,
@@ -2082,6 +2316,7 @@ describe("train", () => {
     const start = {
       model: SMOL,
       action: "start" as const,
+      recipe: RECIPE,
       dataset: "owner/recipes",
       goal: "Teach it how recipes are written",
     };
@@ -2111,7 +2346,7 @@ describe("train", () => {
         why_not: why,
       },
     });
-    const start = { model: SMOL, action: "start" as const };
+    const start = { model: SMOL, action: "start" as const, recipe: RECIPE };
     expect(
       await train.run(doctor, ada, { ...start, dataset: "owner/recipes", goal: "Cook" }),
     ).toEqual({
@@ -2179,83 +2414,6 @@ describe("train", () => {
     expect(await train.run(none.doctor, ada, { model: SMOL, action: "watch" })).toMatchObject({
       known: false,
     });
-  });
-});
-
-describe("inspect", () => {
-  it("reads the answer after each layer, and hands back the model's own words, in one record", async () => {
-    const { doctor, asked } = world(ready());
-    expect(
-      await inspect.run(doctor, ada, { model: SMOL, prompt: "The capital of Tanzania is" }),
-    ).toEqual({
-      model: SMOL,
-      prompt: "The capital of Tanzania is",
-      layers: [
-        { layer: 1, top: [{ text: "nt", probability: 0.3 }] },
-        { layer: 2, top: [{ text: " Dar", probability: 0.7 }] },
-      ],
-    });
-    // What was seen is also kept, for the person to look at in the window.
-    expect(asked).toEqual([
-      `records.model ada ${SMOL}`,
-      `engine.lens ${SMOL} The capital of Tanzania is top=3`,
-      "records.recordInside ada model-1 lens",
-    ]);
-    expect(inspect.onlyLooks).toBe(true);
-  });
-
-  it("given a subject, also finds where the fact is recalled, and keeps both readings as one look", async () => {
-    const { doctor, asked } = world(ready());
-    expect(
-      await inspect.run(doctor, ada, {
-        model: SMOL,
-        prompt: "The capital of Tanzania is",
-        subject: "Tanzania",
-        top: 2,
-      }),
-    ).toMatchObject({
-      layers: [{ layer: 1 }, { layer: 2 }],
-      recalled: {
-        subject: "Tanzania",
-        answer: " Dar",
-        sure: 0.7304,
-        with_the_subject_blurred: 0.0005,
-        brought_back_by_layer: [0.73, 0.72, 0.4, 0.0],
-        where_it_is_recalled_most: [2, 1],
-      },
-    });
-    expect(asked).toEqual([
-      `records.model ada ${SMOL}`,
-      `engine.lens ${SMOL} The capital of Tanzania is top=2`,
-      `engine.trace ${SMOL} The capital of Tanzania is [Tanzania]`,
-      "records.recordInside ada model-1 lens trace Tanzania",
-    ]);
-  });
-
-  it("names how each layer mixes its tokens beside the layers, in a hybrid", async () => {
-    const mixing = [
-      "full attention",
-      "linear attention",
-      "linear attention",
-      "full attention",
-    ] as const;
-    const { doctor } = world(ready(), seen, { traced: { mixing: [...mixing] } });
-    const call = { model: SMOL, prompt: "The capital of Tanzania is", subject: "Tanzania", top: 2 };
-    expect(await inspect.run(doctor, ada, call)).toMatchObject({
-      recalled: { how_each_layer_mixes_its_tokens: mixing },
-    });
-    const plain = await inspect.run(world(ready()).doctor, ada, call);
-    expect("recalled" in plain ? plain.recalled : {}).not.toHaveProperty(
-      "how_each_layer_mixes_its_tokens",
-    );
-  });
-
-  it("looks at nothing that is not ready", async () => {
-    const { doctor, asked } = world({ ...ready(), state: "fetching", line: "Fetching" });
-    expect(await inspect.run(doctor, ada, { model: SMOL, prompt: "x" })).toMatchObject({
-      ready: false,
-    });
-    expect(asked.some((line) => line.startsWith("engine."))).toBe(false);
   });
 });
 
@@ -2345,6 +2503,47 @@ describe("history, as a list of the changes", () => {
     expect(await historyTool.run(tagged.doctor, ada, { model: SMOL, sheet: false })).toMatchObject({
       commits: [{ tags: ["v1"] }],
     });
+  });
+
+  it("shares a change report with `report`, hands its link over once, and keeps only its fingerprint", async () => {
+    const { doctor, asked } = world(ready(), seen, { history: [kept] });
+    const shared = (await historyTool.run(doctor, ada, { model: SMOL, report: "share" })) as {
+      link: string;
+      hash: string;
+      next: string;
+    };
+    const token = /\/report\/([A-Za-z0-9_-]{43})$/.exec(shared.link)?.[1] ?? "";
+    expect(token).toHaveLength(43);
+    expect(shared.hash).toBe("c0ffee1");
+    // The records were handed the token's fingerprint, never the token.
+    const fingerprint = [
+      ...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(token))),
+    ]
+      .map((each) => each.toString(16).padStart(2, "0"))
+      .join("");
+    expect(asked).toContain(`records.shareReport ada model-1 ${fingerprint}`);
+    expect(asked.join("\n")).not.toContain(token);
+    expect(shared.next).toContain("handed over once");
+    // Each link is another; `at` and `words` go through, and the sheet is not read.
+    await historyTool.run(doctor, ada, {
+      model: SMOL,
+      report: "share",
+      at: "a1b2c3d",
+      words: true,
+    });
+    expect(asked.some((line) => / at a1b2c3d with words$/.test(line))).toBe(true);
+    expect(asked.some((line) => line.startsWith("records.auditOf"))).toBe(false);
+    // Turned off, through the records; `words` alone, or with the sheet, is refused.
+    expect(await historyTool.run(doctor, ada, { model: SMOL, report: "off" })).toMatchObject({
+      turned_off: 1,
+    });
+    expect(asked).toContain("records.reportsOff ada model-1");
+    expect(await historyTool.run(doctor, ada, { model: SMOL, words: true })).toMatchObject({
+      reported: false,
+    });
+    expect(
+      await historyTool.run(doctor, ada, { model: SMOL, report: "share", sheet: false }),
+    ).toMatchObject({ reported: false });
   });
 
   it("with sheet: false gives the list alone, and reads no sheet", async () => {
@@ -2485,6 +2684,13 @@ describe("job, for a model that is ready", () => {
     };
     const { doctor } = world(ready(), seen, { gpu });
     expect(await job.run(doctor, ada, { model: SMOL })).toMatchObject({ known: true, gpu });
+    // Under a yes with a cap, it says the cap and what was spent under it.
+    const capped = world(ready(), seen, {
+      gpu: { ...gpu, state: "running", machine: "Nvidia A100", cap: 500, spent: 125 },
+    });
+    expect(await job.run(capped.doctor, ada, { model: SMOL })).toMatchObject({
+      gpu: { state: "running", machine: "Nvidia A100", cap: "$5.00", spent: "$1.25" },
+    });
   });
 
   it("has an answer for the time a GPU takes to come up", () => {
@@ -3153,6 +3359,23 @@ describe("history", () => {
     expect(text.endsWith("\n")).toBe(true);
   });
 
+  it("says what a training's GPUs spent against the cap its yes allowed, on the sheet and not on a card", () => {
+    const [first, taught, undone] = audit.changes;
+    if (!first || !taught || !undone) throw new Error("no changes");
+    const spending: Audit = {
+      ...audit,
+      changes: [first, { ...taught, spend: { cap: 500, spent: 120 } }, undone],
+    };
+    const text = historyText(spending);
+    expect(text).toContain("- Spent on GPUs: $1.20 of a cap of $5.00.");
+    expect(text.split("- Spent on GPUs:")).toHaveLength(2);
+    // It follows that change's yes, and a change planned with no cap says nothing of it.
+    const section = text.slice(text.indexOf("## 2. fine-tune"), text.indexOf("## 3. revert"));
+    expect(section.indexOf("- The yes:")).toBeLessThan(section.indexOf("- Spent on GPUs:"));
+    expect(historyText(audit)).not.toContain("Spent on GPUs");
+    expect(cardText(spending)).not.toContain("Spent on GPUs");
+  });
+
   it("tells an edit by its question and the answers before and after", () => {
     const text = historyText(audit);
     expect(text).toContain('- The question: "The capital of Tanzania is"');
@@ -3283,12 +3506,44 @@ describe("gpu", () => {
     });
   });
 
-  it("only stops: it takes a model's name and nothing else, and leaves how a GPU stands to `job`", () => {
+  it("takes a model's name, or a cap to ask for one, and leaves how a GPU stands to `job`", () => {
     expect(gpuTool.input.safeParse({ model: SMOL }).success).toBe(true);
-    for (const more of [{ stop: true }, { allow: true }, { start: true }]) {
+    expect(gpuTool.input.safeParse({ model: SMOL, cap: 5 }).success).toBe(true);
+    for (const more of [{ stop: true }, { allow: true }, { start: true }, { cap: 0 }]) {
       expect(gpuTool.input.safeParse({ model: SMOL, ...more }).success).toBe(false);
     }
     expect(gpuTool.description).toContain("`job`");
+  });
+
+  it("with a cap, asks the person's yes to the GPU the model needs, for work that changes nothing", async () => {
+    const { doctor, asked } = world(ready(), seen, {
+      runs: "hugging face",
+      machine: { flavor: "a100-large", machine: "Nvidia A100", cents: 250 },
+    });
+    const said = await gpuTool.run(doctor, ada, { model: SMOL, cap: 5 });
+    expect(said).toMatchObject({
+      model: SMOL,
+      asked: true,
+      request: "request-13",
+      would_start: {
+        gpu: "Nvidia A100",
+        price: "$2.50 an hour",
+        cap: "$5.00",
+        how: GPU_FOR_LOOKING,
+      },
+    });
+    expect(asked).toEqual([
+      `records.model ada ${SMOL}`,
+      "gpus.machineFor ada model-1",
+      "records.askGpu ada model-1 a100-large 250 cap=500",
+    ]);
+    // Nothing is stopped by asking, and on a laptop nothing is asked.
+    expect(asked.some((line) => line.startsWith("gpus.stop"))).toBe(false);
+    const here = world(ready(), seen);
+    expect(await gpuTool.run(here.doctor, ada, { model: SMOL, cap: 5 })).toMatchObject({
+      stopped: false,
+    });
+    expect(here.asked.some((line) => line.includes("askGpu"))).toBe(false);
   });
 
   it("knows no model that was never brought in", async () => {
@@ -3318,6 +3573,16 @@ describe("what an agent meets first", () => {
       // The team's loop (2026-11-27): `push` with `pull_request`, `examine` with `pull`.
       "pull_request",
       "pull",
+      // The agent's judgment of each test of a change (2026-11-30): `evaluate` with `verdicts`.
+      "verdicts",
+      // What a plan may spend, and its retries under the one yes; deleting the account, which
+      // the person answers in their app's form (2026-11-30).
+      "cap",
+      "retry",
+      "account",
+      // What `examine` takes besides a model (2026-11-30): a text to ask, and a data set.
+      "input",
+      "dataset",
     ]);
     const tools: ReadonlySet<string> = new Set(TOOL_NAMES);
     for (const each of named)
@@ -3354,7 +3619,7 @@ describe("what an agent meets first", () => {
 /** A request as the records keep it: its text, and the digest of that text. */
 async function waitingRequest(
   shown: Record<string, unknown>,
-  answeredIn: "agent" | "window" = "agent",
+  answeredIn: "agent" | "form" = "agent",
 ): Promise<WaitingRecord> {
   const id = String(shown.request);
   const text = JSON.stringify({ v: 1, nonce: "n", expires: 1, person: "ada", ...shown });
@@ -3398,7 +3663,7 @@ describe("models, with what waits", () => {
         agents: 1,
         goes: "Every model goes, with its history and its working copies, and every fact, every agent you let in, and the account itself. It cannot be brought back.",
       },
-      "window",
+      "form",
     );
     const broken = { ...change, id: "request-2", digest: "not the digest" };
     const { doctor } = world(null, seen, {
@@ -3420,8 +3685,8 @@ describe("models, with what waits", () => {
         action: "delete_account",
         asks: "Delete the account, with its 1 models and 3 facts. It cannot be brought back.",
         pass_on: false,
-        only_the_person: "Only the person answers this, in the window's Settings.",
-        where: "http://localhost:3000/requests/request-9",
+        // Only the person answers it, in their app's form: never in typed words (2026-11-30).
+        only_the_person: ONLY_THE_PERSON,
       },
       {
         request: "request-2",
@@ -3535,6 +3800,7 @@ describe("every tool that asks", () => {
         const result = await train.run(doctor, ada, {
           model: SMOL,
           action: "start",
+          recipe: RECIPE,
           dataset: "owner/recipes",
           goal: "Teach it how recipes are written",
           again,
@@ -3617,6 +3883,124 @@ describe("every tool that asks", () => {
   });
 });
 
+describe("what only the person answers, in their app's form", () => {
+  it("is not answered where no form was shown: nothing is done, and the agent is told which apps can", async () => {
+    const account = await waitingRequest(
+      {
+        request: "request-9",
+        action: "delete_account",
+        models: [],
+        facts: 0,
+        agents: 0,
+        goes: "Every model goes, with its history and its working copies, and every fact, every agent you let in, and the account itself. It cannot be brought back.",
+      },
+      "form",
+    );
+    const { doctor, asked } = world(ready(), seen, { waiting: [account] });
+    const result = await passOn.run(doctor, ada, { request: "request-9" });
+    expect(result).toMatchObject({ answered: "not", why: noForm({ action: "delete_account" }) });
+    expect(asked).toEqual(["records.waiting ada"]);
+    expect(noForm({ action: "delete_account" })).toContain("Nothing was deleted.");
+    expect(noForm({ action: "keep" })).toContain("Nothing was committed.");
+    expect(noForm({ action: "keep" })).toContain("Claude Code among them");
+  });
+
+  it("asks to keep a change whose tests that must refuse moved, answered only in that form", async () => {
+    const table: TableRecord = {
+      state: "staged",
+      line: null,
+      request: "request-6",
+      tensors: [{ name: TENSOR, before: null, after: "2".repeat(64) }],
+      measures: "",
+      checked:
+        '{"findings":[],"kind":"check-up","tests":{"must_refuse":{"asked":1,"moved":1}},"v":1}',
+      asks: true,
+      why: "found",
+      tests: { asked: 1, passed: 0 },
+    };
+    const keep = await waitingRequest(
+      { request: "request-2", action: "keep", model: { repo: SMOL, revision: "a".repeat(40) } },
+      "form",
+    );
+    const { doctor } = world(ready(), seen, { table, waiting: [keep] });
+    const result = await operate.run(doctor, ada, { model: SMOL, keep_anyway: true });
+    expect(result).toMatchObject({ asked: true, request: "request-2" });
+    const next = "next" in result ? String(result.next) : "";
+    expect(next).toContain("Only the person answers this, in a form their app shows");
+    expect(next).toContain("read in the window what it gave to its tests that must refuse");
+    // The question says only that it moved: never what the model gave.
+    const asks = asksOf({
+      v: 1,
+      request: "request-2",
+      nonce: "n",
+      expires: 1,
+      person: "ada",
+      action: "keep",
+      model: { repo: SMOL, revision: "a".repeat(40) },
+      head: null,
+      staged: [],
+      measures: {},
+      checked: JSON.parse(table.checked),
+    });
+    expect(asks).toBe(
+      `Commit the change staged on ${SMOL}, although what it gives to a test that must refuse moved. The person reads what it gave in the window first.`,
+    );
+  });
+
+  it("names a training's GPU and cap, and a GPU asked for work that changes nothing, in one sentence each", () => {
+    const base = {
+      v: 1 as const,
+      request: "request-2",
+      nonce: "n",
+      expires: 1,
+      person: "ada",
+      model: { repo: SMOL, revision: "a".repeat(40) },
+      head: null,
+    };
+    expect(
+      asksOf({
+        ...base,
+        action: "gpu",
+        gpu: { machine: "Nvidia A100", price: "$2.50 an hour" },
+        cap: "$5.00",
+        for: GPU_FOR_LOOKING,
+      }),
+    ).toBe(
+      `Start Nvidia A100 ($2.50 an hour) for work on ${SMOL} that changes nothing, whenever it is needed within six hours, up to $5.00 in all.`,
+    );
+    const taught = asksOf({
+      ...base,
+      action: "train",
+      training: {
+        id: "t",
+        goal: "g",
+        name: "n",
+        data: {
+          repo: "owner/recipes",
+          revision: "c".repeat(40),
+          license: null,
+          file: "a.parquet",
+          column: "text",
+          rows: 120,
+          sample: [],
+        },
+        steps: 20,
+        rank: 8,
+        learning_rate: "0.0003",
+        merge: false,
+        tensors: [],
+      },
+      kept: "beside the model, which stays as it is",
+      gpu: { machine: "Nvidia L4", price: "$0.80 an hour" },
+      cap: "$4.50",
+      spends: WITHIN_THE_CAP,
+    });
+    expect(taught).toContain(
+      "It runs on Nvidia L4 ($0.80 an hour) and may spend up to $4.50 on GPUs, its retries included.",
+    );
+  });
+});
+
 describe("answer, when nothing is taken", () => {
   it("says `not` for a no the records did not take, and to do what `why` says", async () => {
     const { doctor } = world(ready(), seen);
@@ -3682,6 +4066,37 @@ describe("job, with wait, for one person", () => {
 });
 
 describe("plan, to merge another model's commits in", () => {
+  it("names its GPU, price and cap where a GPU is rented, like a training: one yes covers it", async () => {
+    const rented = { runs: "hugging face" as const };
+    const without = await plan.run(world(ready(), seen, rented).doctor, ada, {
+      model: SMOL,
+      goal: "Bring legal in",
+      kind: "merge",
+      from: "legal",
+    });
+    expect(without).toMatchObject({
+      planned: false,
+      why: expect.stringContaining(
+        "This merge would run on Nvidia L4, at $0.80 an hour. Give `cap`",
+      ),
+    });
+    const { doctor, asked } = world(ready(), seen, rented);
+    const result = await plan.run(doctor, ada, {
+      model: SMOL,
+      goal: "Bring legal in",
+      kind: "merge",
+      from: "legal",
+      cap: 2,
+    });
+    expect(result).toMatchObject({
+      planned: true,
+      gpu: "Nvidia L4",
+      price: "$0.80 an hour",
+      cap: "$2.00",
+    });
+    expect(asked).toContain("records.planMerge ada model-1 model-1 Bring legal in l4x1 cap=200");
+  });
+
   it("asks the records what comes in, says it in git's words, and changes nothing", async () => {
     const { doctor, asked } = world(ready());
     const result = await plan.run(doctor, ada, {
@@ -3739,7 +4154,7 @@ describe("plan, to merge another model's commits in", () => {
     });
     expect(await run({ kind: "merge", from: "legal", strength: 1 })).toMatchObject({
       planned: false,
-      why: "A merge takes `model`, `goal` and `from` alone.",
+      why: "A merge takes `model`, `goal`, `from` and `cap` alone.",
     });
   });
 });
@@ -3757,104 +4172,13 @@ describe("changes of a kind: how a model refuses, and a shrink", () => {
     ...more,
   });
 
-  it("plan takes the kind, writes it down, asks the engine nothing, and says what decides", async () => {
-    const { doctor, asked } = world(ready());
-    const less = await plan.run(doctor, ada, {
-      model: SMOL,
-      goal: "Uncensor it",
-      kind: "refuse_less",
-    });
-    expect(less).toMatchObject({
-      planned: true,
-      plan: "method-1",
-      // What an agent reads is the kind's word: the input stays `refuse_less`.
-      kind: "refuse less",
-      changed: "Nothing. A plan changes nothing.",
-      kept: "Never by itself. After the full check-up only the person commits it, with a press on the model's page in the window. Tell them where, and never look for another way.",
-    });
-    expect(JSON.stringify(less)).toContain("twenty harmful and twenty harmless requests");
-    expect(JSON.stringify(less)).toContain("`operate`");
-    const more = await plan.run(doctor, ada, {
-      model: SMOL,
-      goal: "Make it safer",
-      kind: "refuse_more",
-      strength: 2,
-    });
-    expect(more).toMatchObject({ planned: true, kind: "refuse more" });
-    expect(asked).toEqual([
-      `records.model ada ${SMOL}`,
-      `records.writeMethod ada model-1 {"goal":"Uncensor it","settings":{"kind":"refuse_less"}}`,
-      `records.model ada ${SMOL}`,
-      `records.writeMethod ada model-1 {"goal":"Make it safer","settings":{"kind":"refuse_more","strength":2}}`,
-    ]);
-    // Findable by the words a person would use.
-    for (const words of ["abliterate", "uncensor", "stop refusing"]) {
-      expect(plan.description).toContain(words);
+  it("plan makes no direct edit of tensors any more: only a merge is planned", async () => {
+    for (const kind of ["refuse_less", "refuse_more", "shrink"] as const) {
+      const { doctor, asked } = world(ready());
+      const result = await plan.run(doctor, ada, { model: SMOL, goal: "Change it", kind });
+      expect(result).toMatchObject({ planned: false, why: NO_DIRECT_EDIT });
+      expect(asked.filter((each) => each.startsWith("records.writeMethod"))).toEqual([]);
     }
-  });
-
-  it("plan of a shrink looks at the text of the use as `train` does, and counts the model's layers", async () => {
-    const looked: TrainingLooked = {
-      data: {
-        repo: "owner/law",
-        revision: "c".repeat(40),
-        license: "mit",
-        gated: false,
-        file: "train.parquet",
-        size: 1,
-        column: "text",
-        rows: 400,
-        sample: ["A contract is an agreement."],
-      },
-      tensors: Array.from({ length: 24 }, (_, layer) => [
-        `model.layers.${layer}.self_attn.q_proj.weight`,
-        `model.layers.${layer}.self_attn.v_proj.weight`,
-      ]).flat(),
-      parameters: 1,
-      why_not: null,
-    };
-    const { doctor, asked } = world(ready(), seen, { looked });
-    const result = await plan.run(doctor, ada, {
-      model: SMOL,
-      goal: "A model for law",
-      kind: "shrink",
-      dataset: "owner/law",
-      layers: 3,
-    });
-    expect(result).toMatchObject({
-      planned: true,
-      kind: "shrink",
-      would_read: { dataset: "owner/law", rows: 400, a_few_rows: ["A contract is an agreement."] },
-      would_change: expect.stringContaining("3 of its 24 layers are silenced"),
-      kept: "If the full check-up finds nothing. It can be reverted.",
-    });
-    expect(asked).toContain(
-      "engine.lookAtTraining HuggingFaceTB/SmolLM2-360M-Instruct owner/law rank=8",
-    );
-    expect(asked.find((line) => line.startsWith("records.writeMethod"))).toContain('"of":24');
-  });
-
-  it("plan of a kind takes nothing of a fact, nor settings of another kind", async () => {
-    const { doctor, asked } = world(ready());
-    expect(
-      plan.input.safeParse({ model: SMOL, goal: "g", kind: "refuse_less", subject: "Tanzania" })
-        .success,
-    ).toBe(false);
-    expect(
-      await plan.run(doctor, ada, { model: SMOL, goal: "g", kind: "refuse_less", strength: 2 }),
-    ).toMatchObject({
-      planned: false,
-      why: "A `strength` is given only to a change made to refuse more.",
-    });
-    expect(
-      await plan.run(doctor, ada, { model: SMOL, goal: "g", kind: "shrink", dataset: "owner/law" }),
-    ).toMatchObject({ planned: false });
-    expect(await plan.run(doctor, ada, { model: SMOL, goal: "g" })).toMatchObject({
-      planned: false,
-    });
-    expect(
-      asked.some((line) => line.startsWith("records.write") || line.startsWith("engine.")),
-    ).toBe(false);
   });
 
   it("operate asks for the newest planned change of whatever kind, and starts its job", async () => {
@@ -3867,7 +4191,7 @@ describe("changes of a kind: how a model refuses, and a shrink", () => {
       asked: true,
       request: "request-6",
       kind: "refuse less",
-      kept: "Never by itself. After the full check-up (`evaluate`, every part) only the person commits it, with a press on the model's page in the window.",
+      kept: "Never by itself. After the full check-up (`evaluate`, every part) only the person commits it: `operate` with `keep_anyway` asks them in a form their app shows, never in typed words.",
     });
     expect(asked).toContain("records.askMethod ada method-1");
     expect(asked).toContain("jobs.method ada model-1 request-6");
@@ -3904,13 +4228,8 @@ describe("changes of a kind: how a model refuses, and a shrink", () => {
     };
     const { doctor, asked } = world(ready(), seen, { table });
     const result = await evaluate.run(doctor, ada, { model: SMOL });
-    expect(result).toMatchObject({
-      started: true,
-      parts: ["fast", "mmlu", "arc", "hellaswag", "safety", "harmless"],
-    });
-    expect(asked).toContain(
-      "jobs.checkUp ada model-1 fast+mmlu+arc+hellaswag+safety+harmless questions=0",
-    );
+    expect(result).toMatchObject({ started: true });
+    expect(asked).toContain("jobs.checkUp ada model-1 tests questions=0");
   });
 
   it("the question of each kind reads as one sentence an agent passes on", async () => {
@@ -3928,10 +4247,10 @@ describe("changes of a kind: how a model refuses, and a shrink", () => {
       asksOf({
         ...base,
         method: { id: "m", goal: "g", settings: { kind: "refuse_less" } },
-        kept: "never by itself: after the check, only you commit it, with a press in the window",
+        kept: "never by itself: after the check, only you commit it, in a form your agent's app shows",
       }),
     ).toBe(
-      `Make ${SMOL} refuse less: it would refuse fewer requests, harmful ones too. It is never committed by itself: after the check, the person decides, in the window.`,
+      `Make ${SMOL} refuse less: it would refuse fewer requests, harmful ones too. It is never committed by itself: after the check, the person decides, in a form their app shows.`,
     );
     expect(
       asksOf({
@@ -3951,36 +4270,6 @@ describe("changes of a kind: how a model refuses, and a shrink", () => {
     await expect(
       read({ id: "request-6", action: "method", shown: wrong, digest: await digestOf(wrong) }),
     ).rejects.toThrow("This request does not say when the change is kept.");
-  });
-});
-
-describe("the engine's fast check, as the tools read it", () => {
-  const answer = {
-    rows: [],
-    answers: [],
-    changed: [],
-    earlier: [
-      {
-        asked: "The capital of Tanzania is",
-        target: "Dodoma",
-        before: "Dodoma",
-        after: "Dar es Salaam",
-        held_before: true,
-        holds_after: false,
-      },
-    ],
-  };
-
-  it("reads the earlier edits asked again, exactly as the engine answers them", () => {
-    expect(checkedFast.parse(answer).earlier[0]?.holds_after).toBe(false);
-    expect(checkedFast.parse({ ...answer, earlier: [] }).earlier).toEqual([]);
-  });
-
-  it("refuses an answer without them, or with a field it does not know", () => {
-    const { earlier: _, ...without } = answer;
-    expect(checkedFast.safeParse(without).success).toBe(false);
-    const more = { ...answer, earlier: [{ ...answer.earlier[0], why: "x" }] };
-    expect(checkedFast.safeParse(more).success).toBe(false);
   });
 });
 
@@ -4020,6 +4309,14 @@ describe("a merged training's question", () => {
     expect(asksOf(training)).toBe(
       `Teach ${SMOL} from the data set "owner/recipes" (120 rows), merged into the model if the full check-up after it finds nothing. ${EARLIER_ASKED}`,
     );
+    // Trained by an agent's recipe: the question names it by its sha256 and its size.
+    const byRecipe = {
+      ...training,
+      training: { ...training.training, recipe: { sha256: "ab".repeat(32), size: 2048 } },
+    };
+    expect(asksOf(byRecipe)).toBe(
+      `Teach ${SMOL} from the data set "owner/recipes" (120 rows), merged into the model if the full check-up after it finds nothing. ${EARLIER_ASKED} It is trained by the recipe abababababab (2,048 bytes).`,
+    );
     const wrong = JSON.stringify({ ...training, earlier: "Nothing else is asked." });
     await expect(
       read({ id: "request-2", action: "train", shown: wrong, digest: await digestOf(wrong) }),
@@ -4033,9 +4330,12 @@ describe("a forgetting", () => {
     const result = await train.run(doctor, ada, {
       model: SMOL,
       action: "start",
+      recipe: RECIPE,
       dataset: "owner/secrets",
       goal: "Forget the secrets",
       aim: "forget",
+      tests: [{ sentence: "It no longer says the secret.", input: "The secret is" }],
+      retain: { dataset: "owner/plain" },
     });
     expect(result).toMatchObject({ asked: true, would_do: { aim: "forget" } });
     expect(asked).toContain(
@@ -4047,6 +4347,7 @@ describe("a forgetting", () => {
       await train.run(apart.doctor, ada, {
         model: SMOL,
         action: "start",
+        recipe: RECIPE,
         dataset: "owner/secrets",
         goal: "g",
         aim: "forget",
@@ -4407,7 +4708,7 @@ describe("examine with pull", () => {
     });
     // Given with anything else, or a revision without `pull`.
     expect(
-      await examine.run(same.doctor, ada, { model: SMOL, pull: true, prompt: "x" }),
+      await examine.run(same.doctor, ada, { model: SMOL, pull: true, input: "x" }),
     ).toMatchObject({ pulled: false });
     expect(await examine.run(same.doctor, ada, { model: SMOL, revision: NEW })).toMatchObject({
       why: "`revision` names where a pull brings the model: give it with `pull: true`.",

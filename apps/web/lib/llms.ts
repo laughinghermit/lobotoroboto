@@ -3,7 +3,7 @@
 
 import { existsSync } from "node:fs";
 import { join } from "node:path";
-import { guide } from "./guide";
+import { setupStep } from "./agent";
 
 /** Documents of the public repository, with a line for each. */
 const DOCS: [file: string, name: string, note: string][] = [
@@ -36,13 +36,12 @@ export function llmsText(
 ): string {
   const base = new URL(site).origin;
   const repo = repository?.match(/^[\w.-]+\/[\w.-]+$/) ? `https://github.com/${repository}` : null;
-  const start = guide(base)[0]?.entries ?? [];
   const lines: string[] = [
     "# LobotoRoboto",
     "",
-    "> Auditable fine-tuning with LoRA for open language models, as git. Your own AI agent teaches a model from a data set on the Hugging Face Hub, makes it forget a text or a specialist for one use, makes it refuse less or more, or shrinks it, and every change is tested against your facts, committed under your yes, and can be reverted.",
+    "> Change control for AI models: auditable fine-tuning with LoRA for open models of every kind, as git. Your own AI agent teaches a model from a data set on the Hugging Face Hub by a recipe, or makes it forget one; every change is tested in plain words before and after, committed under your yes, hashed, and can be reverted.",
     "",
-    `LobotoRoboto is one remote MCP server, at ${base}/api/mcp, used by your own agent (Claude Code first): it serves its tools and its skills, and signs in through the browser. It needs a Hugging Face account and a way to pay there for GPU time. It opens language models, and image generation models (text to image), in safetensors only, and it speaks git's words: clone, commit, revert, log, diff, branch, tag, merge, push, pull.`,
+    `LobotoRoboto is one remote MCP server, at ${base}/api/mcp, used by your own agent (Claude Code first): it serves its tools and its skills, and signs in through the browser. It needs a Hugging Face account and a way to pay there for GPU time. It opens any model LoRA can fine-tune that the Hugging Face libraries load from safetensors (language, image, speech, embeddings, robotics and more), and it speaks git's words: clone, commit, revert, log, diff, branch, tag, merge, push, pull.`,
     "",
     "## Docs",
     "",
@@ -60,9 +59,10 @@ export function llmsText(
     "",
     `- [MCP server](${base}/api/mcp): the remote MCP server, signed in through the browser`,
   );
-  const setup = start.filter((entry) => entry.command && entry.say.startsWith("claude mcp add"));
-  for (const entry of setup)
-    lines.push(`- \`${entry.say}\`: ${entry.does.replace(/\.$/, "")}, typed in a terminal`);
+  for (const line of setupStep(base).lines)
+    lines.push(
+      `- \`${line}\`: adds LobotoRoboto to Claude Code, its tools and its skills, typed in a terminal`,
+    );
   if (repo) {
     lines.push(
       `- [Skills](${repo}/tree/main/skills): the same skills as Agent Skills folders, for an agent that does not load them from an MCP server`,

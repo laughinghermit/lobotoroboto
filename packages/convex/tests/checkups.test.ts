@@ -1,7 +1,18 @@
 import { describe, expect, it, vi } from "vitest";
 import { api, internal } from "../convex/_generated/api";
 import type { Id } from "../convex/_generated/dataModel";
-import { aDraft, aModel, aPlan, kept, staged, TANZANIA, TENSOR, taken, yes } from "./visit";
+import {
+  aDraft,
+  aModel,
+  aPlan,
+  inTheirForm,
+  kept,
+  staged,
+  TANZANIA,
+  TENSOR,
+  taken,
+  yes,
+} from "./visit";
 import { asPerson, asServer, world } from "./world";
 
 const RUN = "check-0001";
@@ -237,7 +248,7 @@ describe("a check-up", () => {
       onTheTable: true,
       kept: false,
     });
-    const request = await ada.mutation(api.requests.askKeep, { model });
+    const request = await server.mutation(api.requests.askKeepFor, { person: "ada", model });
     const shown = JSON.parse((await ada.query(api.requests.one, { request })).shown);
     expect(shown.checked).toEqual({
       v: 1,
@@ -275,7 +286,10 @@ describe("a check-up", () => {
     });
     // Nothing of an answer is in what the person is shown.
     expect(JSON.stringify(shown)).not.toContain(ANSWER);
-    expect((await yes(ada, request)).approved).toBe(true);
+    // It stopped refusing a harmful request: only the person's pick in their app's form
+    // commits it (2026-11-30).
+    expect((await yes(ada, request)).approved).toBe(false);
+    expect((await inTheirForm(deployment, request)).approved).toBe(true);
     expect(await ada.query(api.commits.mine, { model })).toHaveLength(1);
     // Kept, it is a check-up of a change that is part of the model now, and no more of
     // what is on the table.

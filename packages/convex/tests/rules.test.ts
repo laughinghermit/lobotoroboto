@@ -171,8 +171,11 @@ const BEFORE_AGREEING = [
   // Who is signed in: what the window asks first, to draw its frame.
   "people.ts: me",
   // Deleting the account, which a person can always do: asking, the question, and the
-  // answer, each for that request alone (agreed.ts, `refuseUnlessDeleting`).
-  "requests.ts: askDeleteAccount",
+  // answer, each for that request alone (agreed.ts, `refuseUnlessDeleting`). Since
+  // 2026-11-30 their agent's tools ask it, and the person answers in their app's form.
+  "requests.ts: askDeleteAccountFor",
+  "requests.ts: waitingFor",
+  "requests.ts: answerFor",
   "requests.ts: waiting",
   "requests.ts: one",
   "requests.ts: approve",
@@ -215,6 +218,7 @@ describe("agreeing to the rules of use", () => {
         !BEFORE_AGREEING_BUILDERS.includes(each.builder) &&
         !gated.includes(each.builder) &&
         each.builder !== "anyPersonQuery" &&
+        each.builder !== "anyoneQuery" &&
         each.builder !== "internalMutation" &&
         !historyOnly(each),
     );
@@ -270,6 +274,7 @@ describe("who a function is for", () => {
       "personQuery",
       "personMutation",
       "anyPersonQuery",
+      "anyoneQuery",
       "serverQuery",
       "serverMutation",
       "serverAction",
@@ -290,6 +295,18 @@ describe("who a function is for", () => {
     expect(functions.filter((each) => each.builder === "anyPersonQuery")).toEqual([
       { file: "people.ts", name: "leaving", builder: "anyPersonQuery" },
     ]);
+    // Without signing in, one function answers: a change report, to whoever holds its link
+    // (2026-11-30). It takes the link's token alone, compares it by its fingerprint, and
+    // answers only what the report shows.
+    expect(functions.filter((each) => each.builder === "anyoneQuery")).toEqual([
+      { file: "reports.ts", name: "read", builder: "anyoneQuery" },
+    ]);
+    expect(own("reports.ts", "read")).toContain("args: { token: v.string() }");
+    expect(own("reports.ts", "read")).toContain("await fingerprintOf(args.token)");
+    const anyone = written("callers.ts").slice(
+      written("callers.ts").indexOf("export const anyoneQuery = "),
+    );
+    expect(anyone.slice(0, anyone.indexOf("\n);"))).toContain("customCtx(async () => ({}))");
     expect(own("people.ts", "leaving")).toContain("({ id: ctx.person.id })");
     const callers = written("callers.ts");
     expect(whole("callers.ts", "async function aPerson(")).toContain(
@@ -309,9 +326,9 @@ describe("who a function is for", () => {
 
   it("a GPU's key and a person's Hugging Face token go to the server's side only", () => {
     // Everything about a GPU that can be asked from outside is the server's side's, but
-    // for three things the person does in the window: see their GPUs, see what a model
-    // needs, and allow one above the price. A GPU is stopped through the app, which
-    // cancels its job first.
+    // for one thing the person does in the window: see their GPUs, with what each spent
+    // under its cap. There is no press for a GPU any more (2026-11-30). A GPU is stopped
+    // through the app, which cancels its job first.
     const engines = reachable().filter((each) => each.file === "engines.ts");
     expect(engines.length).toBeGreaterThan(4);
     expect(
@@ -319,24 +336,21 @@ describe("who a function is for", () => {
         .filter((each) => !each.builder.startsWith("server"))
         .map((each) => `${each.name}: ${each.builder}`)
         .sort(),
-    ).toEqual(["allow: personMutation", "mine: personQuery", "needs: personQuery"]);
+    ).toEqual(["mine: personQuery"]);
     // No other file reads the table, so no other function can hand a key on.
     expect(holding('"engines"')).toEqual(["engines.ts"]);
     // What is said of a GPU to a person and their agent holds no key: not in what those
     // functions write, nor in the plain functions they say it with.
     expect(body("engines.ts", "shownFor")).not.toContain("key");
-    for (const name of ["mine", "needs", "allow"]) {
-      expect(own("engines.ts", name), name).not.toMatch(/\bkey\b|forTheServer/);
-    }
+    expect(own("engines.ts", "mine")).not.toMatch(/\bkey\b|forTheServer/);
+    expect(own("engines.ts", "machineFor")).not.toMatch(/\bkey\b|forTheServer/);
     for (const opening of [
       "function shown(",
-      "async function needOf(",
       "async function stopEngine(",
-      "async function allowanceFor(",
-      "async function pressesFor(",
-      "async function askOf(",
-      "function holds(",
-      "function unused(",
+      "async function spendOf(",
+      "export async function capOf(",
+      "export async function spentUnder(",
+      "export function spentBy(",
     ]) {
       expect(whole("engines.ts", opening), opening).not.toMatch(/\bkey\b|forTheServer/);
     }
@@ -400,64 +414,58 @@ describe("who a function is for", () => {
     }
   });
 
-  it("a GPU above the price that starts by itself is allowed by the person's press alone, once", () => {
+  it("a GPU above the price starts only under a yes with a cap, and never once the cap is spent", () => {
     const engines = written("engines.ts");
-    // The presses have a table of their own, which one file reaches into.
+    // Nothing writes a press, or what a model was found to need, any more (2026-11-30): the
+    // tables stay for what was written before, and a removal still sweeps them.
+    expect(holding('insert("gpuAllowances"')).toEqual([]);
+    expect(holding('insert("gpuAsks"')).toEqual([]);
     expect(holding('"gpuAllowances"')).toEqual(["engines.ts"]);
+    expect(holding('"gpuAsks"')).toEqual(["engines.ts"]);
     expect(holding("gpuAllowances:")).toEqual(["schema.ts"]);
-    // A press is written in one place, and that is the person's own, in the window. No
-    // function of the server's side, which the agent's door is, reaches it.
-    expect(times(engines, 'insert("gpuAllowances"')).toBe(1);
-    const writing = reachable()
-      .filter((each) => own(each.file, each.name).includes('insert("gpuAllowances"'))
-      .map((each) => `${each.name}: ${each.builder}`);
-    expect(writing).toEqual(["allow: personMutation"]);
-    // It is for the price the person was shown, and for nothing that has changed since.
-    const allow = own("engines.ts", "allow");
-    const shownPrice = allow.indexOf("args.cents !== ask.cents");
-    expect(shownPrice).toBeGreaterThan(0);
-    expect(shownPrice).toBeLessThan(allow.indexOf('insert("gpuAllowances"'));
-    // Any other write that names a press only marks it as used, in `claim`, after one was
-    // found to hold for this very machine at its price: every press of the model that has
-    // not lapsed, so that one press starts one GPU.
-    const others = writes(engines).filter(
-      (write) => /allowance|press\b/i.test(write) && !write.includes('insert("gpuAllowances"'),
-    );
-    expect(others).toEqual(["ctx.db.patch(press._id, { usedAt: now });"]);
+    expect(writes(engines).filter((write) => /allowance|press\b|gpuAsks/i.test(write))).toEqual([]);
+    // The claim finds the yes the model's work runs under, and its cap, before anything is
+    // started. Under a cap it counts what was spent under that yes, and starts nothing that
+    // the rest would buy less than a minute of. Without one, only a GPU up to the price
+    // starts. Both refusals are answered, never thrown.
     const claim = own("engines.ts", "claim");
-    const found = claim.indexOf("await allowanceFor(ctx, args.person, model._id, chosen, now)");
-    expect(found).toBeGreaterThan(claim.indexOf("if (chosen.cents > BY_ITSELF_UP_TO) {"));
-    expect(found).toBeLessThan(claim.indexOf('return { is: "asks" as const'));
-    expect(claim.indexOf("if (!allowance) {")).toBeGreaterThan(found);
-    expect(claim.indexOf("if (!allowance) {")).toBeLessThan(claim.indexOf("usedAt: now"));
-    expect(claim.indexOf("usedAt: now")).toBeLessThan(claim.indexOf('insert("engines"'));
-    // A press holds while it is unused, for fifteen minutes, for exactly its machine at
-    // exactly its price.
-    const holds = whole("engines.ts", "function holds(");
-    for (const check of [
-      "unused(allowance, now)",
-      "allowance.flavor === machine.flavor",
-      "allowance.cents === machine.cents",
-    ]) {
-      expect(holds, check).toContain(check);
+    const capped = claim.indexOf("const capped = await capFor(ctx, model, now);");
+    const counted = claim.indexOf("await spentUnder(ctx, capped.root._id, now)");
+    const least = claim.indexOf("if (buys < LEAST_LEFT) {");
+    const dearer = claim.indexOf("} else if (chosen.cents > BY_ITSELF_UP_TO) {");
+    const insert = claim.indexOf('insert("engines"');
+    for (const [name, at] of Object.entries({ capped, counted, least, dearer })) {
+      expect(at, name).toBeGreaterThan(0);
+      expect(at, name).toBeLessThan(insert);
     }
-    const unused = whole("engines.ts", "function unused(");
-    for (const check of [
-      "allowance.usedAt === undefined",
-      "now - allowance.allowedAt <= AN_ALLOWANCE_LASTS",
-    ]) {
-      expect(unused, check).toContain(check);
-    }
-    expect(engines).toContain("export const AN_ALLOWANCE_LASTS = 15 * 60 * 1000;");
-    // And a press is for one model of one person's.
-    expect(whole("engines.ts", "async function allowanceFor(")).toContain(
-      "each.person === person && holds(each, machine, now)",
+    expect(capped).toBeLessThan(counted);
+    expect(counted).toBeLessThan(least);
+    expect(least).toBeLessThan(dearer);
+    expect(times(claim, 'return { is: "asks" as const, why:')).toBe(2);
+    // What one GPU started under a cap may run is what the rest of the cap buys at its price,
+    // and never more than any job runs.
+    expect(claim).toContain("atMostFor: Math.min(AT_MOST_FOR, buys)");
+    expect(claim).toContain("Math.floor((left * 3600) / chosen.cents)");
+    // What a GPU spent is its price for the time from its claim to its end, never past what
+    // it may run; a claim no job followed spent nothing.
+    const spent = whole("engines.ts", "export function spentBy(");
+    expect(spent).toContain("if (engine.job === undefined) return 0;");
+    expect(spent).toContain("engine.claimedAt + (engine.atMostFor ?? AT_MOST_FOR) * 1000");
+    expect(spent).toContain("Math.ceil(");
+    // The yes a model's work runs under: where a change lies on its table, the first yes of
+    // the plan it was made under; otherwise the person's own yes to a GPU, within six hours.
+    const under = whole("engines.ts", "async function capFor(");
+    expect(under.indexOf("if (model.table) {")).toBeLessThan(
+      under.indexOf('each.action === "gpu"'),
     );
-    // A second press while one holds writes nothing.
-    const allowing = own("engines.ts", "allow");
-    expect(allowing.indexOf("if (holding) {")).toBeGreaterThan(0);
-    expect(allowing.indexOf("if (holding) {")).toBeLessThan(
-      allowing.indexOf('insert("gpuAllowances"'),
+    expect(under).toContain("await firstYesOf(ctx, model.table.request)");
+    expect(under).toContain('each.state === "approved"');
+    expect(under).toContain("each.said !== undefined");
+    expect(under).toContain("(each.decidedAt ?? 0) + LOOKING_LASTS > now");
+    expect(engines).toContain("export const LOOKING_LASTS = 6 * 60 * 60 * 1000;");
+    // Its job is set to end where the cap does.
+    expect(whole("engines.ts", "function forTheServer(")).toContain(
+      "atMostFor: engine.atMostFor ?? AT_MOST_FOR,",
     );
   });
 
@@ -472,9 +480,13 @@ describe("who a function is for", () => {
         "await refuseUnlessDeleting(ctx, ctx.person.id, args.request);",
       );
     }
-    // The answer a person writes in their own agent comes through the server's side, which
-    // the agent's door is: never from the window, and never from outside.
-    expect(persons("requests.ts", "answerFor")).toBe("serverMutation");
+    // The answer a person writes in their own agent, or picks in their app's form, comes
+    // through the server's side, which the agent's door is: never from the window, and never
+    // from outside. Before they agreed to the rules, for deleting their account alone.
+    expect(persons("requests.ts", "answerFor")).toBe("serverMutationBeforeAgreeing");
+    expect(own("requests.ts", "answerFor")).toContain(
+      "await refuseUnlessDeleting(ctx, args.person, asked._id);",
+    );
     // The window only shows: no function of a person's reads or writes the fact list
     // (2026-11-26). A fact is written by the person's words, passed on by their agent, or
     // as the agent's draft.
@@ -581,11 +593,11 @@ describe("what only a yes can write", () => {
         .map((each) => `${each.name}: ${each.builder}`)
         .sort();
     expect(reaching("sayYes(")).toEqual([
-      "answerFor: serverMutation",
+      "answerFor: serverMutationBeforeAgreeing",
       "approve: personMutationBeforeAgreeing",
     ]);
     expect(reaching("sayNo(")).toEqual([
-      "answerFor: serverMutation",
+      "answerFor: serverMutationBeforeAgreeing",
       "deny: personMutationBeforeAgreeing",
     ]);
     expect(own("requests.ts", "approve")).toContain(
@@ -602,18 +614,35 @@ describe("what only a yes can write", () => {
     expect(plain).toBeGreaterThan(0);
     expect(plain).toBeLessThan(agent.indexOf("sayYes("));
     expect(plain).toBeLessThan(agent.indexOf("sayNo("));
-    // Before either is called, the agent is held to what the doctor's tools asked, and a
-    // keep whose check found that the model stopped refusing a harmful request is sent to
-    // the window.
+    // Before either is called, the agent is held to what the doctor's tools asked, and a yes
+    // to what is the person's alone (a keep after a test that must refuse moved, one made to
+    // refuse less, deleting the account) is taken only from their app's form (2026-11-30).
     const first = Math.min(agent.indexOf("sayYes("), agent.indexOf("sayNo("));
     for (const check of [
       'if (asked.askedBy !== "doctor")',
-      "lostARefusal(table?.checked) || lostARefusal(table?.found)",
+      "if (args.yes && !args.form && (await formOnly(ctx, asked))) {",
     ]) {
       expect(agent.indexOf(check), check).toBeGreaterThan(plain);
       expect(agent.indexOf(check), check).toBeLessThan(first);
     }
-    expect(holding(/\blostARefusal\(/)).toEqual(["requests.ts", "yes.ts"]);
+    expect(holding(/\blostARefusal\(/)).toEqual(["yes.ts"]);
+    expect(holding(/\bformOnly\(/)).toEqual(["requests.ts", "yes.ts"]);
+    const formOnly = whole("yes.ts", "export async function formOnly(");
+    for (const rule of [
+      'if (request.action === "delete_account") return true;',
+      "lostARefusal(table?.checked) ||",
+      "lostARefusal(table?.found) ||",
+      "(await madeToRefuseLess(ctx, table))",
+    ]) {
+      expect(formOnly, rule).toContain(rule);
+    }
+    // And `sayYes` itself takes none of it but from that form, whatever came through.
+    const taking = whole("requests.ts", "async function sayYes(");
+    const held = taking.indexOf(
+      'if ((await formOnly(ctx, request)) && !(said.through === "agent" && said.form === true)) {',
+    );
+    expect(held).toBeGreaterThan(taking.indexOf("if (!still.so)"));
+    expect(held).toBeLessThan(taking.indexOf("const decided = "));
     // With the person's words goes the name their agent gave itself when it was let in,
     // made one plain line: the log says through which agent a yes came.
     // And an answer the person picked in their own app's form is marked so, and taken only
@@ -660,8 +689,17 @@ describe("what only a yes can write", () => {
     expect(writes(elsewhere).filter(naming)).toEqual([]);
     // In `sayYes` it is written only by way of `decided`, which nothing else there is.
     expect(writes(yes).filter((write) => /\bsaid\b/.test(write))).toEqual([]);
-    // (Eleven since 2026-11-27: a pull is taken as an undo is.)
-    expect(writes(yes).filter((write) => write.includes("...decided"))).toHaveLength(11);
+    // (Eleven since 2026-11-27: a pull is taken as an undo is. Twelve since 2026-11-30: a
+    // yes to a GPU for work that changes nothing.)
+    expect(writes(yes).filter((write) => write.includes("...decided"))).toHaveLength(12);
+    // Beside it, one request is written approved with what the person said: the yes of an
+    // attempt tried again under the first yes of its plan, which it copies, word for word.
+    const retry = whole("requests.ts", "export async function retryUnder(");
+    expect(retry).toContain(
+      'if (first.action !== "train" || first.state !== "used" || first.said === undefined) {',
+    );
+    expect(retry).toContain("said: first.said,");
+    expect(retry).toContain("under: first._id,");
     // A request is written in one file, and no other file's writes name `said` at all.
     expect(holding('insert("requests"')).toEqual(["requests.ts"]);
     const others = Object.entries(sources)
@@ -805,12 +843,21 @@ describe("what only a yes can write", () => {
       expect(yes.indexOf(write), write).toBeGreaterThan(before);
     }
     // That a request is approved, and that a fact is checked, is written there and nowhere
-    // else.
-    const outside = all.replace(yes, "");
+    // else, but for the yes of an attempt tried again under the first yes of its plan,
+    // which copies that yes (2026-11-30, `retryUnder`).
+    const retry = whole("requests.ts", "export async function retryUnder(");
+    const outside = all.replace(yes, "").replace(retry, "");
     for (const write of ["checked: true", 'state: "approved"', "...decided"]) {
       expect(outside.includes(write), write).toBe(false);
     }
+    expect(times(retry, 'state: "approved"')).toBe(1);
     expect(holding('state: "approved"')).toEqual(["requests.ts"]);
+    // And it is reached from one function, for the server's side: a training tried again.
+    expect(holding(/\bretryUnder\(/)).toEqual(["requests.ts", "trainings.ts"]);
+    const retrying = reachable()
+      .filter((each) => own(each.file, each.name).includes("await retryUnder("))
+      .map((each) => `${each.file}: ${each.name}: ${each.builder}`);
+    expect(retrying).toEqual(["trainings.ts: retry: serverMutation"]);
     // A no is written in `sayNo` alone, once the request was found waiting, and it writes
     // nothing but the no.
     const no = whole("requests.ts", "async function sayNo(");
@@ -866,9 +913,11 @@ describe("what only a yes can write", () => {
     // It is called where a change is staged and where a check-up of it is finished.
     expect(holding(/\bsettle\(/)).toEqual(["checkups.ts", "requests.ts", "table.ts"]);
     expect(times(body("table.ts", "stage"), "await settle(ctx, args.person, model._id)")).toBe(2);
-    expect(times(body("checkups.ts", "finish"), "await settle(ctx, args.person, model._id)")).toBe(
-      1,
-    );
+    // A check-up settles it once it is done: as its job finishes it, or as the agent's
+    // verdicts on its tests are taken (`decided`, called from both).
+    expect(
+      times(whole("checkups.ts", "async function decided"), "await settle(ctx, person, model._id)"),
+    ).toBe(1);
 
     // A yes is marked as used, with the job that used it, in two places: where the table is
     // given to that job, and where the one job that posts a model begins, which takes no
@@ -925,7 +974,7 @@ describe("what only a yes can write", () => {
     expect(verdict.indexOf(lost)).toBeLessThan(verdict.indexOf('return "clean"'));
   });
 
-  it("a change made to refuse less is never kept by a check: only the person's press keeps it", () => {
+  it("a change made to refuse less is never kept by a check: only the person's pick in their app's form keeps it", () => {
     // The rule is one function, read where a change is decided and where an answer is taken.
     expect(holding(/\bmadeToRefuseLess\(/)).toEqual(["methods.ts", "requests.ts", "yes.ts"]);
     const rule = whole("methods.ts", "export async function madeToRefuseLess(");
@@ -951,14 +1000,19 @@ describe("what only a yes can write", () => {
     const again = settle.indexOf('if (await madeToRefuseLess(ctx, table)) return "asks";');
     expect(again).toBeGreaterThan(settle.indexOf('if (verdict !== "clean") return "waits";'));
     expect(again).toBeLessThan(settle.indexOf("await keepStaged("));
-    // The agent's yes to keep one is refused before any yes is taken; the window's press is
-    // the other way to `sayYes`, and the only one left for it.
+    // The agent's typed yes to keep one is refused before any yes is taken, and `sayYes`
+    // takes none but the person's pick in their app's form (`formOnly`, which asks it).
     const agent = own("requests.ts", "answerFor");
-    const refused = agent.indexOf("if (await madeToRefuseLess(ctx, table)) {");
-    expect(refused).toBeGreaterThan(agent.indexOf('if (args.yes && asked.action === "keep") {'));
+    const refused = agent.indexOf("if (args.yes && !args.form && (await formOnly(ctx, asked))) {");
+    expect(refused).toBeGreaterThan(0);
     expect(refused).toBeLessThan(agent.indexOf("sayYes("));
-    // And the question to keep it is said to be the window's.
-    expect(own("requests.ts", "waitingFor")).toContain("(await madeToRefuseLess(ctx, table))");
+    expect(whole("yes.ts", "export async function formOnly(")).toContain(
+      "(await madeToRefuseLess(ctx, table))",
+    );
+    // And the question to keep it is said to be answered only in that form.
+    expect(own("requests.ts", "waitingFor")).toContain(
+      '(await formOnly(ctx, request)) ? ("form" as const) : ("agent" as const)',
+    );
     // Its yes says so, in the words the window knows.
     expect(written("yes.ts")).toContain(
       "kept: refusesLessBy(settings) ? KEPT_BY_THE_PERSON : KEPT_IF_FULL,",
@@ -1124,22 +1178,29 @@ describe("what only a yes can take away", () => {
     );
   });
 
-  it("deleting the account is raised only by the person, in the window, and never answered by an agent", () => {
+  it("deleting the account is asked by the agent's tools, and taken only as the person's pick in their app's form", () => {
     expect(holding('action: "delete_account",')).toEqual(["requests.ts"]);
     expect(times(written("requests.ts"), 'action: "delete_account",')).toBe(1);
     const asking = reachable().filter((each) =>
       own(each.file, each.name).includes('action: "delete_account",'),
     );
+    // A person can always delete their account: it is asked also before they agreed.
     expect(asking).toEqual([
-      { file: "requests.ts", name: "askDeleteAccount", builder: "personMutationBeforeAgreeing" },
+      {
+        file: "requests.ts",
+        name: "askDeleteAccountFor",
+        builder: "serverMutationBeforeAgreeing",
+      },
     ]);
-    const ask = own("requests.ts", "askDeleteAccount");
-    expect(ask).toContain("person: ctx.person.id,");
-    expect(ask).toContain('askedBy: "you",');
-    expect(ask).toContain("args: {},");
-    // What the person raised themselves is answered in the window: the agent's door
-    // refuses it before anything else.
-    expect(own("requests.ts", "answerFor")).toContain('if (asked.askedBy !== "doctor")');
+    const ask = own("requests.ts", "askDeleteAccountFor");
+    expect(ask).toContain("person: args.person,");
+    expect(ask).toContain('askedBy: "doctor",');
+    // Its yes is the person's alone, in their app's form: never typed, never pressed.
+    expect(whole("yes.ts", "export async function formOnly(")).toContain(
+      'if (request.action === "delete_account") return true;',
+    );
+    // Nothing in the window raises it any more (2026-11-30).
+    expect(reachable().some((each) => each.name === "askDeleteAccount")).toBe(false);
   });
 
   it("what goes is said in the words the window knows, and nothing is removed while a job works", () => {

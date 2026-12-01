@@ -29,30 +29,32 @@ export function Settings({ name }: { name: string | null }) {
   return (
     <Page>
       <Head title="Settings" />
-      <Agent />
-      <Plan />
-      <section className={L.sectionPage}>
-        <h2 className={L.label}>Account</h2>
-        <div className={L.group}>
-          <div className={L.row}>
-            <span className={L.grow}>
-              {name ? `${name}, signed in` : "Signed in"} with Hugging Face
-            </span>
-            <Button className={L.btnPlainSmall} onClick={() => authClient.signOut()}>
-              Sign out
-            </Button>
+      <div className={L.readsBody}>
+        <Agent />
+        <Plan />
+        <section className={L.sectionPage}>
+          <h2 className={L.label}>Account</h2>
+          <div className={L.group}>
+            <div className={L.row}>
+              <span className={L.grow}>
+                {name ? `${name}, signed in` : "Signed in"} with Hugging Face
+              </span>
+              <Button className={L.btnPlainSmall} onClick={() => authClient.signOut()}>
+                Sign out
+              </Button>
+            </div>
+            <Link href="/rules" className={L.rowGo}>
+              <span className={L.grow}>
+                Rules of use
+                <AgreedVersion />
+              </span>
+              <Chevron />
+            </Link>
+            <DeleteAccount.Row />
           </div>
-          <Link href="/rules" className={L.rowGo}>
-            <span className={L.grow}>
-              Rules of use
-              <AgreedVersion />
-            </span>
-            <Chevron />
-          </Link>
-          <DeleteAccount.Row />
-        </div>
-        <DeleteAccount.Question />
-      </section>
+          <DeleteAccount.Question />
+        </section>
+      </div>
     </Page>
   );
 }
@@ -109,7 +111,7 @@ function Agent() {
   );
 }
 
-/** The plan, only where the service limits models; nothing while that is not known. */
+/** The plan, and what a team is: an organization on Hugging Face, kept there. */
 function Plan() {
   const plan = useQuery(api.subscriptions.mine);
   const [trouble, setTrouble] = useState<string | null>(null);
@@ -133,12 +135,11 @@ function Plan() {
     }
   }
 
-  if (!plan?.limited) return null;
   return (
     <section className={L.sectionPage}>
-      <h2 className={L.label}>Plan</h2>
+      <h2 className={L.label}>Plan and team</h2>
       <div className={L.group}>
-        {plan.paid ? (
+        {plan?.limited && plan.paid ? (
           <div className={L.row}>
             <span className={L.grow}>
               Subscribed: {plan.price}.
@@ -155,7 +156,7 @@ function Plan() {
               ) : null}
             </span>
           </div>
-        ) : (
+        ) : plan?.limited ? (
           <div className={L.row}>
             <span className={L.grow}>
               Free: {plan.free === 1 ? "one model" : `${plan.free} models`}.
@@ -164,7 +165,23 @@ function Plan() {
               Subscribe for {plan.price}
             </Button>
           </div>
+        ) : (
+          <div className={L.row}>
+            <span className={L.grow}>
+              Free
+              <small className={L.rowSmall}>Billing is not switched on.</small>
+            </span>
+          </div>
         )}
+        <div className={L.row}>
+          <span className={L.grow}>
+            Teams
+            <small className={L.rowSmall}>
+              A team is an organization on Hugging Face, with its members, roles and reviews. Models
+              from its repositories are listed under its name.
+            </small>
+          </span>
+        </div>
       </div>
       <Trouble>{trouble}</Trouble>
     </section>

@@ -20,7 +20,7 @@ from __future__ import annotations
 import hashlib
 import json
 import re
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import cast
@@ -39,6 +39,7 @@ from huggingface_hub.hf_api import ModelInfo
 
 from lobotoroboto_engine.answers import only_where_said
 from lobotoroboto_engine.image import pipeline as pipelines
+from lobotoroboto_engine.language import quantized
 from lobotoroboto_engine.language.families import (
     about,
     family_of,
@@ -71,6 +72,12 @@ _SMALL = (
     "preprocessor_config.json",
     "processor_config.json",
     "video_preprocessor_config.json",
+    # The words of a tokenizer kept the older way, as BERT's and Whisper's are: a recipe reads them.
+    "vocab.json",
+    "vocab.txt",
+    "merges.txt",
+    "added_tokens.json",
+    "normalizer.json",
 )
 # The weights are `model.safetensors`, or its parts, named as the library names them or, as
 # Qwen 3.5's own repositories name them, `model.safetensors-00001-of-00001.safetensors`.
@@ -97,6 +104,68 @@ class Listed:
     size: int
     sha256: str | None  # the Hub records a sha256 for large files only
     blob: str  # git's own name for the file's bytes, which the Hub records for every file
+
+
+@dataclass(frozen=True)
+class Entry:
+    """A file at the top of a repository, by its path and size."""
+
+    path: str
+    size: int
+
+
+# The most files and folders at the top of a repository that a look names, and the largest
+# configuration it hands on as it is.
+MOST_ENTRIES = 200
+LARGEST_SETTINGS = 200_000
+
+
+@dataclass(frozen=True)
+class Facts:
+    """The raw facts of a model that an agent writes a recipe from, for any kind of model
+    (the owner's word, 2026-11-30): its configuration file as it is (`config.json`, or a
+    pipeline's `model_index.json`), how many of its parameters are stored in each number
+    format, as the Hub counts them, and the files and folders at the top of its repository.
+    What is made of them (the classes it names, the nearest example) is the tools' to say."""
+
+    configuration: str | None
+    settings: dict[str, object] | None
+    formats: dict[str, int]
+    repository: tuple[Entry, ...]
+    folders: tuple[str, ...]
+
+
+def facts_of(
+    listing: Sequence[Listed],
+    formats: Mapping[str, int] | None,
+    folder: Path | None,
+) -> Facts:
+    """A model's raw facts, from its listing on the Hub and its configuration file where it
+    was fetched into `folder` (a pipeline's index first). A configuration larger than a look
+    hands on, or one that cannot be read, is left out."""
+    top = sorted((each for each in listing if "/" not in each.path), key=lambda each: each.path)
+    folders = sorted({each.path.split("/", 1)[0] for each in listing if "/" in each.path})
+    configuration: str | None = None
+    settings: dict[str, object] | None = None
+    for name in (pipelines.INDEX, "config.json"):
+        path = None if folder is None else folder / name
+        if path is None or not path.is_file():
+            continue
+        configuration = name
+        try:
+            if path.stat().st_size <= LARGEST_SETTINGS:
+                read: object = json.loads(path.read_text(encoding="utf-8"))
+                settings = cast(dict[str, object], read) if isinstance(read, dict) else None
+        except (OSError, ValueError):
+            settings = None
+        break
+    return Facts(
+        configuration=configuration,
+        settings=settings,
+        formats={str(key): int(value) for key, value in (formats or {}).items()},
+        repository=tuple(Entry(each.path, each.size) for each in top[:MOST_ENTRIES]),
+        folders=tuple(folders[:MOST_ENTRIES]),
+    )
 
 
 @dataclass(frozen=True)
@@ -127,10 +196,26 @@ class Look:
     # What kind of model it is, where it is not a language model: "image", for a model that
     # makes pictures from words (text to image). Left out for a language model.
     kind: str | None = only_where_said()
+    # The raw facts an agent writes a recipe from: left out where the Hub could not be read.
+    facts: Facts | None = only_where_said()  # noqa: RUF009  (a frozen dataclass, never shared)
 
     @property
     def can_open(self) -> bool:
         return self.why_not is None
+
+
+def any_kind(config: Mapping[str, object]) -> str:
+    """The kind of a model, for any model a recipe can train: its family where it is a
+    language model the library writes text with, and otherwise its own kind as its
+    configuration names it. Only what cannot be read at all is refused."""
+    try:
+        return family_of(config)
+    except Refused:
+        quantized.refuse_what_is_not_opened(config)
+        kind = config.get("model_type")
+        if not isinstance(kind, str) or not kind:
+            raise
+        return kind
 
 
 def wanted(
@@ -238,6 +323,7 @@ def look(
     gated = bool(info.gated)
     license_name = info.card_data.get("license") if info.card_data else None
     parameters = info.safetensors.total if info.safetensors else None
+    formats = info.safetensors.parameters if info.safetensors else None
     if pipelines.is_image_model(file.path for file in listing):
         return _look_at_an_image_model(
             repo,
@@ -248,6 +334,7 @@ def look(
             refused=GATED_OR_PRIVATE if gated and own is None else None,
             license_name=license_name if isinstance(license_name, str) else None,
             parameters=parameters,
+            formats=formats,
         )
     nothing: frozenset[str] = frozenset()
     indexed = nothing if gated and own is None else _indexed(repo, info.sha, listing, store)
@@ -258,6 +345,8 @@ def look(
     why_not: str | None = None
     alone: str | None = None
     own_code: bool | None = None
+    # Where its configuration was fetched: none for a model nobody's own access opens.
+    read_in: Path | None = None
     loose = any(each.path.endswith(".safetensors") and "/" not in each.path for each in listing)
     if gated and own is None:
         why_not = GATED_OR_PRIVATE
@@ -277,9 +366,10 @@ def look(
             folder,
             fetchable=not store.is_mounted(repo, info.sha),
         )
+        read_in = folder
         try:
             config = read_config(folder)
-            family = family_of(config)
+            family = any_kind(config)
             layers = layers_of(config)
             if needs_own_code(config):
                 own_code = True
@@ -304,6 +394,7 @@ def look(
         layers=layers,
         language_model_only=alone,
         runs_own_code=own_code,
+        facts=facts_of(listing, formats, read_in),
     )
 
 
@@ -334,16 +425,19 @@ def _look_at_an_image_model(
     refused: str | None,
     license_name: str | None,
     parameters: int | None,
+    formats: Mapping[str, int] | None = None,
 ) -> Look:
     """What is known of an image model before its weights are fetched: its
     `model_index.json` is fetched, a small file, and read as plain data."""
     files: tuple[Listed, ...] = ()
     kind: str | None = None
     why_not = refused
+    read_in: Path | None = None
     if why_not is None:
         index = next(file for file in listing if file.path == pipelines.INDEX)
         folder = store.originals(repo, revision)
         _fetch_one(repo, revision, index, folder, fetchable=not store.is_mounted(repo, revision))
+        read_in = folder
         try:
             pipeline = pipelines.index_of(folder)
             pipeline.denoiser  # noqa: B018  (refuses a pipeline with no denoiser)
@@ -367,6 +461,7 @@ def _look_at_an_image_model(
         kind="image",
         # Where only its own code opens it, that code is among its files, run as published.
         runs_own_code=True if any(file.path.endswith(".py") for file in files) else None,
+        facts=facts_of(listing, formats, read_in),
     )
 
 

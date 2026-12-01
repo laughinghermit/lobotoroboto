@@ -30,9 +30,9 @@ export const InHistory = createContext(false);
  * What an event is, and so what its mark says. `>`: the person's own words, as in a
  * terminal. A small dot: the agent did it, or it happened. Blue: it waits for the person.
  * Green with a check: a change that is as it should be. Amber: a check found something.
- * A ring: work that runs.
+ * A ring: work that runs. A larger dot in the ink: a kept commit, a node of the chain.
  */
-export type Kind = "plain" | "you" | "waits" | "ok" | "found" | "runs";
+export type Kind = "plain" | "you" | "waits" | "ok" | "found" | "runs" | "commit";
 
 /**
  * Whom a line is from, said in the first column: the person ("You": what they asked, their
@@ -121,8 +121,8 @@ export function FoldWords({
     <CollapsibleTrigger
       className={`${inHistory ? L.foldInHistory : L.foldOnPage} ${L.foldInk[ink]} ${place}${warn ? " warn" : good ? " good" : ""}`}
     >
-      {children}
       <Chevron className={inHistory ? L.turnsInHistory : L.turns} />
+      {children}
     </CollapsibleTrigger>
   );
 }

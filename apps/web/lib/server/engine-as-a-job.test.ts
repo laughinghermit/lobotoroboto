@@ -69,9 +69,9 @@ describe("a call to a person's own engine", () => {
   it("goes to their job, with their sign-in and the job's own key", async () => {
     vi.mocked(reach).mockResolvedValue(place());
     const seen = door([]);
-    expect(await callEngine(WHO, "/say", { prompt: "x" }, shape)).toEqual({ answer: "Dodoma" });
+    expect(await callEngine(WHO, "/show", { prompt: "x" }, shape)).toEqual({ answer: "Dodoma" });
     expect(reach).toHaveBeenCalledWith(WHO);
-    expect(seen[0]?.url).toBe("https://6b06ee43b6a90bbe997d9672--8787.hf.jobs/say");
+    expect(seen[0]?.url).toBe("https://6b06ee43b6a90bbe997d9672--8787.hf.jobs/show");
     expect(seen[0]?.headers.get("authorization")).toBe("Bearer a-person's-token");
     expect(seen[0]?.headers.get("x-engine-key")).toBe("k".repeat(43));
   });
@@ -86,7 +86,7 @@ describe("a call to a person's own engine", () => {
   it("does not wait for a GPU that is coming up: it says so, and asks nothing of it", async () => {
     vi.mocked(reach).mockRejectedValue(STARTING);
     const seen = door([]);
-    await expect(callEngine(WHO, "/say", {}, shape)).rejects.toBe(STARTING);
+    await expect(callEngine(WHO, "/show", {}, shape)).rejects.toBe(STARTING);
     expect(reach).toHaveBeenCalledTimes(1);
     expect(seen).toHaveLength(0);
   });
@@ -97,7 +97,7 @@ describe("a call to a person's own engine", () => {
     const lines: string[] = [];
     const wanted = vi.fn(async () => true);
     expect(
-      await callEngineOrStarting(WHO, "/refusing/change", {}, shape, {
+      await callEngineOrStarting(WHO, "/train/steps", {}, shape, {
         onLine: (said) => void lines.push(said),
         stillWanted: wanted,
       }),
@@ -112,7 +112,7 @@ describe("a call to a person's own engine", () => {
   it("in a job's step, ends at once where the work is no longer wanted while a GPU comes up", async () => {
     vi.mocked(reach).mockRejectedValue(STARTING);
     await expect(
-      callEngineOrStarting(WHO, "/refusing/change", {}, shape, { stillWanted: () => false }),
+      callEngineOrStarting(WHO, "/train/steps", {}, shape, { stillWanted: () => false }),
     ).rejects.toBeInstanceOf(EngineStopped);
     expect(reach).toHaveBeenCalledTimes(1);
   });
@@ -120,12 +120,12 @@ describe("a call to a person's own engine", () => {
   it("in a job's step, answers as the engine answers once it is up", async () => {
     vi.mocked(reach).mockResolvedValue(place());
     door([]);
-    expect(await callEngineOrStarting(WHO, "/say", {}, shape)).toEqual({ answer: "Dodoma" });
+    expect(await callEngineOrStarting(WHO, "/show", {}, shape)).toEqual({ answer: "Dodoma" });
   });
 
   it("says why no engine can be had, as a refusal with its reason", async () => {
     vi.mocked(reach).mockRejectedValue(new NoEngine("Your sign-in with Hugging Face has run out."));
-    const refused = await callEngine(WHO, "/say", {}, shape).catch((error: unknown) => error);
+    const refused = await callEngine(WHO, "/show", {}, shape).catch((error: unknown) => error);
     expect(refused).toBeInstanceOf(EngineRefused);
     expect((refused as EngineRefused).reason).toBe("Your sign-in with Hugging Face has run out.");
   });
@@ -136,12 +136,12 @@ describe("a call to a person's own engine", () => {
     });
     vi.mocked(reach).mockResolvedValueOnce(place(silent)).mockResolvedValue(place());
     const seen = door([503]);
-    expect(await callEngineOrStarting(WHO, "/say", {}, shape)).toEqual({
+    expect(await callEngineOrStarting(WHO, "/show", {}, shape)).toEqual({
       starting: "Starting a GPU: Nvidia T4, $0.40 an hour",
     });
     expect(silent).toHaveBeenCalledTimes(1);
     // The next look goes on with the next one.
-    expect(await callEngineOrStarting(WHO, "/say", {}, shape)).toEqual({ answer: "Dodoma" });
+    expect(await callEngineOrStarting(WHO, "/show", {}, shape)).toEqual({ answer: "Dodoma" });
     expect(seen).toHaveLength(2);
   });
 
@@ -151,7 +151,7 @@ describe("a call to a person's own engine", () => {
     });
     vi.mocked(reach).mockResolvedValue(place(silent));
     door([401]);
-    await expect(callEngine(WHO, "/say", {}, shape)).rejects.toThrow("did not accept the key");
+    await expect(callEngine(WHO, "/show", {}, shape)).rejects.toThrow("did not accept the key");
     expect(silent).not.toHaveBeenCalled();
   });
 });

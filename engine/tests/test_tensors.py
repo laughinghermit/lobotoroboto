@@ -6,11 +6,10 @@ from typing import Any
 
 import pytest
 import torch
-from conftest import Tiny
+from conftest import Tiny, next_logits
 
 from lobotoroboto_engine.language import tensors
 from lobotoroboto_engine.language.opening import open_model
-from lobotoroboto_engine.language.saying import say
 from lobotoroboto_engine.language.tensors import Overlay
 from lobotoroboto_engine.refusal import Refused
 
@@ -85,7 +84,7 @@ def test_two_states_of_a_tensor_are_told_apart(tiny: Tiny) -> None:
 
 def test_a_model_opens_as_its_history_has_it(tiny: Tiny) -> None:
     plain = open_model(tiny.store, tiny.repo, tiny.revision, tiny.files)
-    before = say(plain, "The capital of France is", more=0)
+    before = next_logits(plain, "The capital of France is")
 
     changed = _own(tiny) * -3
     name = tensors.keep(tiny.store, changed)
@@ -96,14 +95,14 @@ def test_a_model_opens_as_its_history_has_it(tiny: Tiny) -> None:
     laid = model.get_parameter(TENSOR)
     assert torch.equal(laid.cpu(), changed.to(torch.float32))
     assert edited.overlays == (Overlay(TENSOR, name),)
-    after = say(edited, "The capital of France is", more=0)
-    assert [each.probability for each in after.next] != [each.probability for each in before.next]
+    after = next_logits(edited, "The capital of France is")
+    assert after != before
 
     # With nothing laid over it, it is the model's own files again: the original bytes.
     again = open_model(tiny.store, tiny.repo, tiny.revision, tiny.files)
     own: Any = again.model
     assert torch.equal(own.get_parameter(TENSOR).cpu(), _own(tiny).to(torch.float32))
-    assert say(again, "The capital of France is", more=0) == before
+    assert next_logits(again, "The capital of France is") == before
 
 
 def test_what_is_laid_over_a_model_has_to_fit_it(tiny: Tiny) -> None:

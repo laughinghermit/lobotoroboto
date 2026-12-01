@@ -22,9 +22,46 @@ export type OutlineChange = {
   tested: { tests: { asked: string; passed: boolean }[] } | null;
   undoes: string | null;
   data: DataUse | null;
-  taught?: { aim?: string } | null;
+  taught?: { aim?: string; refuses?: string; retain?: DataUse } | null;
   method?: { settings: { kind: string; data?: unknown; refusesLess?: unknown } } | null;
 };
+
+/**
+ * What a commit did with a data set (2026-11-30): learned from it, forgot it, kept doing it
+ * as it did while it forgot (its rows to keep), or was shrunk for its use (a commit from
+ * before).
+ */
+export type DataRole = "learned" | "forgot" | "kept" | "shrunk";
+
+/** What the list of data sets reads of a commit, whatever else its data says. */
+export type UsingChange<D extends DataUse> = {
+  commit: string;
+  data: D | null;
+  taught?: { aim?: string; retain?: D } | null;
+  method?: { settings: { kind: string; data?: unknown } } | null;
+};
+
+/**
+ * Every data set the commits used, by repository in the order of their names, each with the
+ * commits that used it, in their order, and what each did with it: the knowledge bundle and
+ * the window's map both read it, so that it is worked out once.
+ */
+export function dataUsesOf<D extends DataUse>(
+  changes: UsingChange<D>[],
+): Map<string, { change: string; role: DataRole; data: D }[]> {
+  const found = new Map<string, { change: string; role: DataRole; data: D }[]>();
+  const add = (change: string, role: DataRole, data: D) =>
+    found.set(data.repo, [...(found.get(data.repo) ?? []), { change, role, data }]);
+  for (const change of changes) {
+    const settings = change.method?.settings;
+    if (change.data) add(change.commit, forgetting(change) ? "forgot" : "learned", change.data);
+    else if (settings?.kind === "shrink" && settings.data) {
+      add(change.commit, "shrunk", settings.data as D);
+    }
+    if (change.taught?.retain) add(change.commit, "kept", change.taught.retain);
+  }
+  return new Map([...found].sort(([one], [other]) => (one < other ? -1 : one > other ? 1 : 0)));
+}
 
 /** What the outline reads of one of the person's facts. */
 export type OutlineFact = { fact: string; subject: string; prompts: string[] };
@@ -40,9 +77,13 @@ export type OutlineGraph = {
 export const forgetting = (change: Pick<OutlineChange, "taught">) =>
   change.taught?.aim === "forget";
 
-/** Whether a commit made the model refuse less, or brought in a change that did. */
-export const refusingLess = (change: Pick<OutlineChange, "kind" | "method">) =>
+/**
+ * Whether a commit made the model refuse less, or brought in a change that did: a direct
+ * edit from before, or a teaching labelled as one (2026-11-30).
+ */
+export const refusingLess = (change: Pick<OutlineChange, "kind" | "method" | "taught">) =>
   change.kind === "refuse_less" ||
+  change.taught?.refuses === "less" ||
   ((change.method?.settings.kind === "merge" || change.method?.settings.kind === "pull") &&
     change.method.settings.refusesLess === true);
 
@@ -141,7 +182,19 @@ export type KnowledgeMap = {
     notAsked: number;
     commits: (MapCommit & { changed: boolean })[];
   }[];
-  data: { repo: string; commits: MapCommit[] }[];
+  /** Each data set the commits used, with each commit that used it and what it did with it. */
+  data: { repo: string; commits: (MapCommit & { role: DataRole })[]; roles: DataRole[] }[];
+  /**
+   * The tests that stand on the model, as counts (2026-11-30): never their words. Nothing
+   * where the records were not asked for them.
+   */
+  tests: {
+    stand: number;
+    passes: number;
+    fails: number;
+    changed: number;
+    mustRefuse: number;
+  } | null;
 };
 
 const shortOf = (hash: string | null | undefined) => (hash ? hash.slice(0, 7) : null);
@@ -151,6 +204,7 @@ export function knowledgeMap(
   changes: OutlineChange[],
   facts: OutlineFact[],
   graph: OutlineGraph | null,
+  standing: { verdict: "passes" | "fails" | "changed"; mustRefuse: boolean }[] | null = null,
 ): KnowledgeMap {
   const outline = outlineOf(changes, facts);
   const edges = new Map((graph?.edges ?? []).map((edge) => [edge.fact, edge.state]));
@@ -195,9 +249,24 @@ export function knowledgeMap(
         })),
       };
     }),
-    data: outline.dataRepos.map((repo) => ({
+    data: [...dataUsesOf(changes)].map(([repo, uses]) => ({
       repo,
-      commits: outline.usedBy(repo).map(named),
+      commits: uses.flatMap((use) => {
+        const change = changes.find((each) => each.commit === use.change);
+        return change ? [{ ...named(change), role: use.role }] : [];
+      }),
+      roles: [...new Set(uses.map((use) => use.role))],
     })),
+    tests:
+      standing === null
+        ? null
+        : {
+            stand: standing.length,
+            passes: standing.filter((each) => !each.mustRefuse && each.verdict === "passes").length,
+            fails: standing.filter((each) => !each.mustRefuse && each.verdict === "fails").length,
+            changed: standing.filter((each) => !each.mustRefuse && each.verdict === "changed")
+              .length,
+            mustRefuse: standing.filter((each) => each.mustRefuse).length,
+          },
   };
 }

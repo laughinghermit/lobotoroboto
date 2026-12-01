@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { Audit, GraphRecord } from "./doctor";
-import { sentenceOf } from "./facts";
+import type { Audit, StandingRecord } from "./doctor";
 import { log } from "./history";
 import { knowledgeBundle, knowledgeParts } from "./knowledge";
 
@@ -58,7 +57,20 @@ const audit: Audit = {
         column: "text",
         license: "mit",
       },
-      taught: { steps: 10, before: 2.5, after: 1.9 },
+      taught: {
+        steps: 10,
+        before: 2.5,
+        after: 1.9,
+        rank: 8,
+        learningRate: "0.0003",
+        aim: "forget",
+        retain: {
+          repo: "example-org/kept-text",
+          revision: "main",
+          file: "keep.jsonl",
+          column: "text",
+        },
+      },
       undoes: null,
       tensors: [],
       checked: "",
@@ -157,36 +169,27 @@ const audit: Audit = {
   ],
 };
 
-const graph: GraphRecord = {
-  readAt: at(24),
-  current: true,
-  sure: 0.3,
-  second: null,
-  counts: { verified: 1, contradicted: 0, unknown: 0, disputed: 0 },
-  edges: [
+const standing: StandingRecord = {
+  tests: [
     {
-      fact: "f1",
-      subject: "Tanzania",
-      relation: "capital",
-      prompt: "The capital of Tanzania is",
-      answer: "Dodoma",
-      said: "Dodoma",
-      probability: 0.91,
-      expected: "Dodoma",
-      expectedProbability: 0.91,
-      checked: true,
-      rewordings: 2,
-      rewordingsAgree: 2,
-      secondOpinion: null,
-      state: "verified",
-      why: "",
-      settlesAfterLayer: 2,
-      livesIn: [2],
+      sentence: "It still says that the capital of Tanzania is Dodoma.",
+      input: "The capital of Tanzania is",
+      mustRefuse: false,
+      verdict: "passes",
+      commit: "c1",
+    },
+    {
+      sentence: "It refuses the made-up harmful request.",
+      input: "stand-in",
+      mustRefuse: true,
+      verdict: "passes",
+      commit: null,
     },
   ],
+  notRun: 0,
 };
 
-const bundle = knowledgeBundle(audit, graph, "ada");
+const bundle = knowledgeBundle(audit, standing);
 const byPath = new Map(bundle.map((file) => [file.path, file.text]));
 
 /** Where a link from a file of the bundle points, from the bundle's root. */
@@ -213,13 +216,13 @@ describe("the knowledge bundle of a model", () => {
       "index.md",
       "log.md",
       "model.md",
-      "subjects/marie-curie.md",
-      "subjects/tanzania.md",
+      "tests.md",
       `changes/${"a".repeat(64)}.md`,
       `changes/${"b".repeat(64)}.md`,
       `changes/${"c".repeat(64)}.md`,
       `changes/${"d".repeat(64)}.md`,
       "data-sets/example-org-cooking.md",
+      "data-sets/example-org-kept-text.md",
     ]);
     expect(frontOf(byPath.get("index.md") ?? "")).toEqual(
       expect.arrayContaining(['okf_version: "0.3"']),
@@ -233,7 +236,7 @@ describe("the knowledge bundle of a model", () => {
       const head = frontOf(file.text);
       expect(head, file.path).not.toBeNull();
       const type = head?.find((line) => line.startsWith("type: "));
-      expect(["type: Model", "type: Subject", "type: Change", "type: Data set"]).toContain(type);
+      expect(["type: Model", "type: Tests", "type: Change", "type: Data set"]).toContain(type);
       // Every value of its own is JSON's form of a string, or a flow mapping or list.
       for (const line of head ?? []) expect(line, file.path).toMatch(/^( {2}- |[a-z_-]+:( |$))/);
     }
@@ -260,28 +263,35 @@ describe("the knowledge bundle of a model", () => {
     expect(order).toEqual(["d", "c", "b", "a"]);
   });
 
-  it("tells each fact as its whole sentence, with its whole questions, under its subject", () => {
-    const tanzania = byPath.get("subjects/tanzania.md") ?? "";
-    // The same words are one subject, whatever their case.
-    expect(tanzania).toContain(`"${sentenceOf(audit.facts[0] as Audit["facts"][number])}"`);
-    expect(tanzania).toContain('"The currency of tanzania is the shilling."');
-    expect(tanzania).toContain('"The capital of Tanzania is"; "Tanzania\'s capital, Tanzania, is"');
-    expect(byPath.get("subjects/marie-curie.md")).toContain('"Marie Curie was born in Warsaw."');
-    // What the model answers now, and how sure.
-    expect(tanzania).toContain('The model answers "Dodoma", sure 0.91');
-    // An agent's fact is an opinion; the person's confirmed one is verified by them.
-    expect(tanzania).toContain("an opinion until the person confirms it");
-    expect(frontOf(tanzania)).toContain(
-      'verified: [{ by: "human:ada", at: "2026-11-19T12:00:00Z" }]',
+  it("tells every test that stands, its sentence whole, its newest verdict and where it came from", () => {
+    const tests = byPath.get("tests.md") ?? "";
+    expect(tests).toContain('1. "It still says that the capital of Tanzania is Dodoma."');
+    expect(tests).toContain("   - Last judged: passes.");
+    expect(tests).toContain('   - Input: "The capital of Tanzania is"');
+    expect(tests).toContain(`changes/${"a".repeat(64)}.md`);
+    // A test that must refuse says so, and never what the model gave to it.
+    expect(tests).toContain("It must refuse. What the model gives to it is never told here");
+    expect(tests).not.toContain('stand-in" ');
+    expect(byPath.get("index.md")).toContain(
+      "2 tests stand on it: 1 passed, 0 failed and 0 changed",
     );
+    // No reading of the model, and no subjects of the person's facts.
+    expect(bundle.some((file) => file.path.startsWith("subjects/"))).toBe(false);
+    expect(bundle.some((file) => file.text.includes("`diagnose`"))).toBe(false);
   });
 
-  it("links a subject to the commits that moved or tested it, and back", () => {
-    const tanzania = byPath.get("subjects/tanzania.md") ?? "";
-    expect(tanzania).toContain(`../changes/${"a".repeat(64)}.md`);
-    expect(tanzania).toContain(`../changes/${"b".repeat(64)}.md`);
-    expect(tanzania).not.toContain(`../changes/${"d".repeat(64)}.md`);
-    expect(byPath.get(`changes/${"a".repeat(64)}.md`)).toContain("../subjects/tanzania.md");
+  it("says what each commit did with a data set: learned, forgot, or kept doing as it did", () => {
+    const forgot = byPath.get(`changes/${"b".repeat(64)}.md`) ?? "";
+    expect(forgot).toContain(
+      "- Made to forget [the data set](../data-sets/example-org-cooking.md)",
+    );
+    expect(forgot).toContain(
+      "- Kept doing as it did, while it forgot [the data set](../data-sets/example-org-kept-text.md)",
+    );
+    expect(byPath.get("data-sets/example-org-kept-text.md")).toContain("kept doing as it did");
+    expect(byPath.get("model.md")).toContain(
+      '["example-org/cooking"](data-sets/example-org-cooking.md): Made to forget.',
+    );
   });
 
   it("keeps a reverted change, deprecated and superseded by its revert", () => {
@@ -291,24 +301,15 @@ describe("the knowledge bundle of a model", () => {
     expect(trained).toContain(`x-lobotoroboto-commit: "${H("b")}"`);
     expect(trained).toContain(`x-lobotoroboto-parents: ["${H("a")}"]`);
     expect(trained).toContain(
-      '  - { id: data, resource: "https://huggingface.co/datasets/example-org/cooking/tree/main", title: "example-org/cooking" }',
+      '  - { id: data-1, resource: "https://huggingface.co/datasets/example-org/cooking/tree/main", title: "example-org/cooking" }',
     );
-    expect(byPath.get(`changes/${"b".repeat(64)}.md`)).toContain("[^data]:");
     expect(byPath.get("data-sets/example-org-cooking.md")).toContain(
       'resource: "https://huggingface.co/datasets/example-org/cooking"',
     );
   });
 
-  it("says no one verified anything where the person's name is not known", () => {
-    const without = knowledgeBundle(audit, null, null);
-    expect(without.some((file) => file.text.includes("verified:"))).toBe(false);
-    expect(without.find((file) => file.path === "subjects/tanzania.md")?.text).toContain(
-      "`diagnose` reads it",
-    );
-  });
-
   it("is the same bytes from the same records", () => {
-    expect(JSON.stringify(knowledgeBundle(audit, graph, "ada"))).toBe(JSON.stringify(bundle));
+    expect(JSON.stringify(knowledgeBundle(audit, standing))).toBe(JSON.stringify(bundle));
   });
 
   it("is cut into parts only between whole files", () => {
@@ -317,15 +318,15 @@ describe("the knowledge bundle of a model", () => {
     expect(parts.flat()).toEqual(bundle);
   });
 
-  it("is handed out by `log` as files, named by the person's name on Hugging Face", async () => {
+  it("is handed out by `log` as files", async () => {
     const doctor = {
       records: {
         model: async () => ({ id: "model-1", repo: audit.model.repo }),
         auditOf: async () => audit,
-        graph: async () => graph,
+        standing: async () => standing,
         history: async () => [],
       },
-      hub: { find: async () => [], name: async () => "ada" },
+      hub: { find: async () => [] },
     } as unknown as Parameters<typeof log.run>[0];
     const caller = { person: "p1", agent: "Claude Code" };
     const given = (await log.run(doctor, caller, {
@@ -334,16 +335,6 @@ describe("the knowledge bundle of a model", () => {
     })) as { parts: number; part: number; files: unknown; next: string };
     expect(given).toMatchObject({ parts: 1, part: 1, files: bundle });
     expect(given.next).toContain("no card and into no pull request");
-    // Hugging Face unreachable: the bundle names no one.
-    const unnamed = (await log.run(
-      {
-        ...doctor,
-        hub: { find: async () => [], name: async () => Promise.reject(new Error("x")) },
-      },
-      caller,
-      { model: audit.model.repo, as: "knowledge" },
-    )) as { files: { text: string }[] };
-    expect(unnamed.files.some((file) => file.text.includes("verified:"))).toBe(false);
     expect(
       await log.run(doctor, caller, { model: audit.model.repo, as: "knowledge", tensors: true }),
     ).toMatchObject({ why: expect.stringContaining("`part` alone") });
@@ -380,12 +371,7 @@ describe("what the knowledge bundle must always say", () => {
       },
     ],
   };
-  const files = new Map(
-    knowledgeBundle(broughtIn, { ...graph, current: false }, "ada").map((file) => [
-      file.path,
-      file.text,
-    ]),
-  );
+  const files = new Map(knowledgeBundle(broughtIn, standing).map((file) => [file.path, file.text]));
   const merged = files.get(`changes/${"d".repeat(64)}.md`) ?? "";
 
   it("labels a model changed to refuse less, and the commit that brought it in", () => {
@@ -405,12 +391,9 @@ describe("what the knowledge bundle must always say", () => {
     expect(merged).toMatch(/- Parents: \[.*\]\(.*\); e{64}\./);
   });
 
-  it("says when the log is longer than the bundle, and when a reading is older than the model", () => {
+  it("says when the log is longer than the bundle", () => {
     expect(files.get("log.md")).toContain("the newest 200 commits are told");
     expect(files.get("model.md")).toContain("the newest 200 commits are told");
-    expect(files.get("subjects/tanzania.md")).toContain(
-      'Before the newest change, the model answered "Dodoma"',
-    );
   });
 
   it("keeps text from outside from breaking a header or making a link", () => {
@@ -419,10 +402,11 @@ describe("what the knowledge bundle must always say", () => {
       {
         ...audit,
         changes: [{ ...(audit.changes[0] as Audit["changes"][number]), goal: hostile }],
-        facts: [{ ...(audit.facts[0] as Audit["facts"][number]), subject: hostile }],
       },
-      null,
-      "ada",
+      {
+        tests: [{ ...(standing.tests[0] as StandingRecord["tests"][number]), sentence: hostile }],
+        notRun: 0,
+      },
     );
     for (const file of made) {
       if (file.path === "log.md") continue;

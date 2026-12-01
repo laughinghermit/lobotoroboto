@@ -23,10 +23,57 @@ export const KEPT_BESIDE = "beside the model, which stays as it is";
 export const EARLIER_ASKED =
   "The edits of facts committed in this model before it are asked again with what it learned laid over: one that no longer holds is a finding, and then it is not committed by itself.";
 // A change made to refuse less is never kept by itself, whatever the check after it finds:
-// only the person keeps it, with a press in the window, after reading what the check found
-// (yes.ts, `verdictOf`).
+// only the person keeps it, by their own answer in the form their agent's app shows, after
+// reading in the window what it gave to its tests that must refuse (yes.ts, `verdictOf`;
+// the owner's word, 2026-11-30).
 export const KEPT_BY_THE_PERSON =
-  "never by itself: after the check, only you commit it, with a press in the window";
+  "never by itself: after the check, only you commit it, in a form your agent's app shows";
+
+/** A price an hour as a person reads it, from cents: "$0.40 an hour". */
+export function priceOf(cents: number): string {
+  return `$${(cents / 100).toFixed(2)} an hour`;
+}
+
+/** An amount as a person reads it, from cents: "$5.00". */
+export function dollarsOf(cents: number): string {
+  return `$${(cents / 100).toFixed(2)}`;
+}
+
+/**
+ * What the one yes to a plan with a cap allows (2026-11-30): part of what the yes is for, in
+ * the same way. yes.ts writes it beside the GPU and the cap, and a request that says
+ * anything else there is not shown as a question.
+ */
+export const WITHIN_THE_CAP =
+  "This one yes allows that GPU, at whatever price Hugging Face asks for it then, and every retry of this training under it, within the cap. Nothing more is started under it once the cap is spent.";
+
+/**
+ * What a training's cap keeps for the check-up after it (2026-11-30), in cents: a fifth of the
+ * cap, and at least ten minutes of its GPU. The training stops taking steps before it spends
+ * this, so that its tests can still run under the same yes.
+ */
+export function reserveOf(cap: number, cents: number): number {
+  return Math.max(Math.ceil(cap / 5), Math.ceil((cents * 10) / 60));
+}
+
+/** The least of a cap that leaves five minutes of training beside its reserve, in cents. */
+export function leastCapOf(cents: number): number {
+  const training = Math.ceil((cents * 5) / 60);
+  let cap = training;
+  while (cap - reserveOf(cap, cents) < training) cap++;
+  return cap;
+}
+
+/** The same, for a merge or a pull, which is made once: there is no retry of it. */
+export const WITHIN_THE_CAP_OF_A_KIND =
+  "This one yes allows that GPU, at whatever price Hugging Face asks for it then, within the cap. Nothing more is started under it once the cap is spent.";
+
+/**
+ * What a yes to a GPU for work on a model that changes nothing allows (2026-11-30): part of
+ * what the yes is for, in the same way.
+ */
+export const GPU_FOR_LOOKING =
+  "It starts that GPU, at whatever price Hugging Face asks for it then, whenever work on this model that changes nothing needs one, within six hours of your yes, until the cap is spent. Hugging Face bills you for it by the minute.";
 
 // What goes when a model is removed, and when an account is deleted. These are part of
 // what the yes is for, in the same way: yes.ts writes them, and a request that says
@@ -177,13 +224,46 @@ export type ShownTrain = Numbered & {
     // Said only of a forgetting, which is always merged: the model is to do worse on the
     // text, while it holds ordinary text still.
     aim?: "forget";
+    // The recipe it is trained by: its sha256, and its size in bytes.
+    recipe?: { sha256: string; size: number };
+    // Its tests in plain words (2026-11-30): each sentence, its input, and whether the
+    // model must refuse it. Text from outside.
+    tests?: { sentence: string; input: string; must_refuse?: true }[];
+    // A forgetting's rows to keep, shown as its data is.
+    retain?: {
+      repo: string;
+      revision: string;
+      license: string | null;
+      file: string;
+      column: string;
+      rows: number;
+      sample: string[];
+    };
+    // A teaching of how readily it refuses: less, or more.
+    refuses?: "less" | "more";
   };
   // Merged, it is kept under this yes if the full check-up finds nothing. Otherwise it
-  // stays beside the model.
-  kept: typeof KEPT_IF_FULL | typeof KEPT_BESIDE;
+  // stays beside the model. One that makes it refuse less is kept by the person alone.
+  kept: typeof KEPT_IF_FULL | typeof KEPT_BESIDE | typeof KEPT_BY_THE_PERSON;
   // Merged, what the full check-up asks besides. Left out by a request from before
   // 2026-11-27, and of a training kept beside the model.
   earlier?: typeof EARLIER_ASKED;
+  // Where a GPU is rented for it (2026-11-30): the machine its plan would run on, its price
+  // an hour, the most the whole plan may spend ("$5.00"), and what the one yes allows within
+  // it. All three, or none.
+  gpu?: { machine: string; price: string };
+  cap?: string;
+  spends?: typeof WITHIN_THE_CAP;
+};
+
+/** A yes to a GPU for work on a model that changes nothing, up to a cap (2026-11-30). */
+export type ShownGpu = Numbered & {
+  action: "gpu";
+  model: ShownModel;
+  head: string | null;
+  gpu: { machine: string; price: string };
+  cap: string;
+  for: typeof GPU_FOR_LOOKING;
 };
 
 /** A change of a kind's settings, as its yes reads them. The data set's rows are text from outside. */
@@ -263,6 +343,10 @@ export type ShownMethod = Numbered & {
   // A change made to refuse less is never kept by itself. Any other is kept under this yes
   // if the full check-up finds nothing.
   kept: typeof KEPT_BY_THE_PERSON | typeof KEPT_IF_FULL;
+  // Where a GPU is rented for it (2026-11-30): as a training's. All three, or none.
+  gpu?: { machine: string; price: string };
+  cap?: string;
+  spends?: typeof WITHIN_THE_CAP_OF_A_KIND;
 };
 
 export type ShownUndo = Numbered & {
@@ -360,7 +444,8 @@ export type Shown =
   | ShownFacts
   | ShownFactChanges
   | ShownRemoveModel
-  | ShownDeleteAccount;
+  | ShownDeleteAccount
+  | ShownGpu;
 
 /** The kinds of change that are neither an answer nor a teaching, which this window knows. */
 const KINDS: readonly unknown[] = ["refuse_less", "refuse_more", "shrink", "merge", "pull"];
@@ -419,7 +504,12 @@ export async function read(request: {
   }
   if (
     shown.action === "train" &&
-    shown.kept !== (shown.training?.merge ? KEPT_IF_FULL : KEPT_BESIDE)
+    shown.kept !==
+      (shown.training?.refuses === "less"
+        ? KEPT_BY_THE_PERSON
+        : shown.training?.merge
+          ? KEPT_IF_FULL
+          : KEPT_BESIDE)
   ) {
     throw new NotAsShown(unsaid);
   }
@@ -439,6 +529,35 @@ export async function read(request: {
     (shown.training.aim !== "forget" || !shown.training.merge)
   ) {
     throw new NotAsShown(unsaid);
+  }
+  // What a yes may spend on GPUs is said whole, in words this window knows: the machine, its
+  // price, the cap, and what the yes allows within it. All of them, or none.
+  const unspent = "This request does not say what it may spend. Do not approve it.";
+  const amount = (text: unknown) => typeof text === "string" && /^\$\d+\.\d\d$/.test(text);
+  const machine = (gpu: unknown) =>
+    typeof gpu === "object" &&
+    gpu !== null &&
+    typeof (gpu as { machine?: unknown }).machine === "string" &&
+    typeof (gpu as { price?: unknown }).price === "string";
+  if (
+    shown.action === "train" &&
+    (shown.cap !== undefined || shown.spends !== undefined || shown.gpu !== undefined) &&
+    (!amount(shown.cap) || shown.spends !== WITHIN_THE_CAP || !machine(shown.gpu))
+  ) {
+    throw new NotAsShown(unspent);
+  }
+  if (
+    shown.action === "method" &&
+    (shown.cap !== undefined || shown.spends !== undefined || shown.gpu !== undefined) &&
+    (!amount(shown.cap) || shown.spends !== WITHIN_THE_CAP_OF_A_KIND || !machine(shown.gpu))
+  ) {
+    throw new NotAsShown(unspent);
+  }
+  if (
+    shown.action === "gpu" &&
+    (!amount(shown.cap) || shown.for !== GPU_FOR_LOOKING || !machine(shown.gpu))
+  ) {
+    throw new NotAsShown(unspent);
   }
   // A change made to refuse less is never kept by itself, and says so in the words this
   // window knows. Any other kind is kept only if the full check-up finds nothing.

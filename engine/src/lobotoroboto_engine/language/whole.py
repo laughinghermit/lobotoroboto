@@ -48,10 +48,6 @@ SAID = (
     "This model also reads images or sound. LobotoRoboto works on its language model alone "
     "and leaves the rest of it exactly as it is."
 )
-# What a check-up says of such a model, once.
-TEXT_ONLY = (
-    "This model also reads images or sound: the check-up measures its language model on text alone."
-)
 
 
 def _whole(text: str) -> Refused:

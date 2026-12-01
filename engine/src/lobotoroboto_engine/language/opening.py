@@ -145,7 +145,7 @@ def open_model(
     files: Sequence[FileRecord],
     *,
     overlays: Sequence[Overlay] = (),
-    compute: torch.dtype = torch.float32,
+    compute: torch.dtype | None = None,
     device: torch.device | None = None,
     attention: Attention | None = None,
 ) -> Opened:
@@ -155,7 +155,8 @@ def open_model(
     else, or the same names with other bytes, is refused. `overlays` are the tensors that
     kept changes gave the model: each is laid over the model's own, and each is first
     checked against its name, byte for byte. With no `device` named, it computes where
-    `device_to_use` says. `attention` is the library's own setting of that name; with none
+    `device_to_use` says, in the number format `computes_in` says unless `compute` names
+    one. `attention` is the library's own setting of that name; with none
     named, the library picks, and a model its own code opens that fails to load is opened
     once more with the library's plain attention (`SAFER`). How it ran is in `ran`.
     """
@@ -179,6 +180,8 @@ def open_model(
         folder, files, said, headers, lambda names: tensors.originals(folder, files, names)
     )
     stored_as = stored_format(folder, files, storage)
+    if compute is None:
+        compute = computes_in(stored_as, where)
 
     model, loading, in_whole, whole_opened = _loaded(
         folder, said, family, own_code, compute, attention=attention
@@ -241,6 +244,19 @@ def open_model(
         ran=ran_of(model, compute),
         own_code=own_code,
     )
+
+
+def computes_in(stored_as: str, where: torch.device) -> torch.dtype:
+    """The number format a model computes in: on a GPU, exactly the half precision it is
+    stored in (bfloat16 where the GPU computes in it itself, from NVIDIA's Ampere on;
+    float16), so that what is computed is what is stored; everywhere else, 32 bits."""
+    if where.type != "cuda":
+        return torch.float32
+    if stored_as == "BF16" and torch.cuda.is_bf16_supported(including_emulation=False):
+        return torch.bfloat16
+    if stored_as == "F16":
+        return torch.float16
+    return torch.float32
 
 
 def ran_of(model: Any, compute: torch.dtype) -> Ran:
@@ -495,15 +511,6 @@ def rounded(opened: Opened, name: str, values: torch.Tensor) -> torch.Tensor:
     if opened.storage is not None:
         return quantized.rounded(opened.storage, name, values)
     return values.detach().to(tensors.format_named(opened.stored_as))
-
-
-def stored_size(opened: Opened, name: str) -> int:
-    """How many bytes one number of a tensor takes in the model's files."""
-    if opened.storage is not None:
-        found = opened.storage.formats.get(name)
-        if found is not None:
-            return tensors.size_of(found)
-    return tensors.size_of(opened.stored_as)
 
 
 def kept(store: LocalStore, opened: Opened, name: str, values: torch.Tensor) -> list[Changed]:

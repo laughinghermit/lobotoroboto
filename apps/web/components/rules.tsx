@@ -29,22 +29,18 @@ export function RulesWords() {
 /** The version the rules stand at, as the head of a page says it. */
 export const VERSION_LINE = `Version ${RULES_VERSION}.`;
 
-/** `inWindow`: the window's list stands beside them, so no way back is drawn here. */
-export function Rules({ inWindow = false }: { inWindow?: boolean }) {
+/** The rules of use as a page: beside the list in the window, or in a frame of their own. */
+export function Rules() {
   return (
-    <Page reads={inWindow ? undefined : true}>
-      <Head title={RULES.title} back={inWindow ? undefined : { href: "/", name: "LobotoRoboto" }}>
-        <p className={L.fine}>
+    <Page>
+      <Head title={RULES.title}>
+        <p className={L.headSays}>
           {VERSION_LINE} <AgreedWhen />
         </p>
       </Head>
-      {inWindow ? (
-        <div className={L.readsBody}>
-          <RulesWords />
-        </div>
-      ) : (
+      <div className={L.readsBody}>
         <RulesWords />
-      )}
+      </div>
     </Page>
   );
 }

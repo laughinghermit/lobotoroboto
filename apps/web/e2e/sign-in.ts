@@ -24,7 +24,6 @@ import {
   renewed,
   SITE,
   say,
-  sheet,
   signedUp,
   startAuthorization,
   theDoor,
@@ -195,7 +194,7 @@ try {
   await page.goto(SITE);
 
   say("The person has no agent yet");
-  const steps = sheet(page, "Tell your agent what you want");
+  const steps = page.locator("section.matter.start");
   await steps.waitFor();
   hold(
     (await steps.getByText("Add LobotoRoboto to Claude Code, in a terminal:").count()) === 1 &&

@@ -48,14 +48,14 @@ describe("a call to the engine", () => {
       line({ done: { answer: "Dodoma" } }),
     ]);
     const lines: string[] = [];
-    const found = await callEngine(null, "/say", { prompt: "x" }, shape, {
+    const found = await callEngine(null, "/show", { prompt: "x" }, shape, {
       onLine: (said) => {
         lines.push(said);
       },
     });
     expect(found).toEqual({ answer: "Dodoma" });
     expect(lines).toEqual(["The engine has the call.", "Trying the edit at layer 10"]);
-    expect(seen[0]?.url).toBe("http://127.0.0.1:8787/say");
+    expect(seen[0]?.url).toBe("http://127.0.0.1:8787/show");
     expect(seen[0]?.headers.get("x-engine-key")).toBe("k".repeat(40));
     expect(JSON.parse(seen[0]?.body ?? "")).toEqual({ prompt: "x" });
   });
@@ -63,7 +63,7 @@ describe("a call to the engine", () => {
   it("puts a line together that arrived in pieces", async () => {
     const whole = line({ done: { answer: "Dar es Salaam" } });
     engineSaying([line({ line: "one" }) + whole.slice(0, 9), whole.slice(9, 20), whole.slice(20)]);
-    expect(await callEngine(null, "/say", {}, shape)).toEqual({ answer: "Dar es Salaam" });
+    expect(await callEngine(null, "/show", {}, shape)).toEqual({ answer: "Dar es Salaam" });
   });
 
   it("passes a refusal on in the engine's own words", async () => {
@@ -75,27 +75,27 @@ describe("a call to the engine", () => {
 
   it("says that the engine failed, and nothing of what went wrong inside it", async () => {
     engineSaying([line({ failed: "The engine could not finish this work." })]);
-    await expect(callEngine(null, "/say", {}, shape)).rejects.toBeInstanceOf(EngineFailed);
+    await expect(callEngine(null, "/show", {}, shape)).rejects.toBeInstanceOf(EngineFailed);
     engineSaying([line({ line: "one" })]);
-    await expect(callEngine(null, "/say", {}, shape)).rejects.toThrow(
+    await expect(callEngine(null, "/show", {}, shape)).rejects.toThrow(
       "The engine stopped answering before it finished.",
     );
     engineSaying([], 401);
-    await expect(callEngine(null, "/say", {}, shape)).rejects.toThrow("did not accept the key");
+    await expect(callEngine(null, "/show", {}, shape)).rejects.toThrow("did not accept the key");
     engineSaying([], 500);
-    await expect(callEngine(null, "/say", {}, shape)).rejects.toThrow("answered with 500");
+    await expect(callEngine(null, "/show", {}, shape)).rejects.toThrow("answered with 500");
   });
 
   it("takes an answer only if it has the shape it should have", async () => {
     engineSaying([line({ done: { answer: "x", more: "than was asked" } })]);
-    await expect(callEngine(null, "/say", {}, shape)).rejects.toThrow();
+    await expect(callEngine(null, "/show", {}, shape)).rejects.toThrow();
     engineSaying([line({ done: { answer: 7 } })]);
-    await expect(callEngine(null, "/say", {}, shape)).rejects.toThrow();
+    await expect(callEngine(null, "/show", {}, shape)).rejects.toThrow();
   });
 
   it("says so when the engine was stopped", async () => {
     engineSaying([line({ stopped: true })]);
-    await expect(callEngine(null, "/say", {}, shape)).rejects.toBeInstanceOf(EngineStopped);
+    await expect(callEngine(null, "/show", {}, shape)).rejects.toBeInstanceOf(EngineStopped);
   });
 
   it("ends as soon as its work is no longer wanted, on a line or on a beat", async () => {
@@ -108,7 +108,7 @@ describe("a call to the engine", () => {
     const wanted = [true, true, false];
     const asked = vi.fn(async () => wanted.shift() ?? false);
     await expect(
-      callEngine(null, "/refusing/change", {}, shape, { stillWanted: asked }),
+      callEngine(null, "/train/steps", {}, shape, { stillWanted: asked }),
     ).rejects.toBeInstanceOf(EngineStopped);
     // It was asked at the line and at each beat, and the answer that came after was not
     // taken.
@@ -119,9 +119,7 @@ describe("a call to the engine", () => {
 
   it("goes on to its answer while its work is wanted", async () => {
     const seen = engineSaying([line({ beat: true }), line({ done: { answer: "Dodoma" } })]);
-    expect(
-      await callEngine(null, "/refusing/change", {}, shape, { stillWanted: () => true }),
-    ).toEqual({
+    expect(await callEngine(null, "/train/steps", {}, shape, { stillWanted: () => true })).toEqual({
       answer: "Dodoma",
     });
     expect(seen[0]?.signal?.aborted).toBe(false);
@@ -131,7 +129,7 @@ describe("a call to the engine", () => {
     const caller = new AbortController();
     const seen = engineSaying([line({ line: "one" }), line({ done: { answer: "late" } })]);
     await expect(
-      callEngine(null, "/say", {}, shape, {
+      callEngine(null, "/show", {}, shape, {
         signal: caller.signal,
         onLine: () => caller.abort(),
       }),

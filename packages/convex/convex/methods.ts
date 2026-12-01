@@ -15,90 +15,20 @@ import type { Doc, Id } from "./_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "./_generated/server";
 import { personQuery, serverMutation, serverQuery } from "./callers";
 import { theirModel } from "./models";
-import { methodMade, methodSettings } from "./schema";
-import { properData } from "./trainings";
-import { plainLine } from "./words";
+import { methodMade } from "./schema";
 
 /** How strongly a change made to refuse more strengthens refusing, as the engine holds it. */
 export const LEAST_STRENGTH = 0.1;
 export const MOST_STRENGTH = 4;
 // The most methods kept of one model. Older ones go, unless something stands on them.
 const MOST_KEPT = 30;
-// The most layers a model may have to be told of.
-const MOST_LAYERS = 1_000;
 
 export async function theirMethod(ctx: QueryCtx, person: string, id: Id<"methods">) {
   const method = await ctx.db.get(id);
-  if (!method || method.person !== person) throw new ConvexError("That plan is not here.");
+  if (!method || method.person !== person)
+    throw new ConvexError("That plan is not here. Plan the change again.");
   return method;
 }
-
-/** The settings of a change of a kind, made proper to be kept, or a refusal. */
-function properSettings(settings: Doc<"methods">["settings"]): Doc<"methods">["settings"] {
-  switch (settings.kind) {
-    case "refuse_less":
-      return { kind: "refuse_less" };
-    case "refuse_more": {
-      const { strength } = settings;
-      if (
-        !Number.isFinite(strength) ||
-        strength < LEAST_STRENGTH ||
-        strength > MOST_STRENGTH ||
-        Math.abs(Math.round(strength * 100) - strength * 100) > 1e-9
-      ) {
-        throw new ConvexError(
-          `A change made to refuse more has a strength from ${LEAST_STRENGTH} to ${MOST_STRENGTH}, to at most two places.`,
-        );
-      }
-      return { kind: "refuse_more", strength };
-    }
-    case "shrink": {
-      const { layers, of } = settings;
-      if (!Number.isSafeInteger(of) || of < 1 || of > MOST_LAYERS) {
-        throw new ConvexError("A shrink says how many layers the model has.");
-      }
-      // At most a quarter of the model, and never its first or its last layer: the engine
-      // holds this too, and refuses it in a sentence.
-      const most = Math.floor(of / 4);
-      if (most < 1) {
-        throw new ConvexError(
-          `This model has ${of} layers, too few to shrink: a shrink silences at most a quarter of them.`,
-        );
-      }
-      if (!Number.isSafeInteger(layers) || layers < 1 || layers > most) {
-        throw new ConvexError(
-          `A shrink silences at least 1 layer and at most a quarter of the model's ${of} layers, which is ${most}.`,
-        );
-      }
-      return { kind: "shrink", data: properData(settings.data, "A shrink"), layers, of };
-    }
-    case "merge":
-      // What a merge brings is the records' own to settle, from both models' logs: never
-      // what a caller says (merges.ts, `planFor`).
-      throw new ConvexError("A merge is planned with `plan`, `kind` merge and `from`, alone.");
-    case "pull":
-      // What a pull brings is the engine's to compare, before anything is asked (pulls.ts).
-      throw new ConvexError("A pull is asked with `examine`, `pull` true, alone.");
-  }
-}
-
-/** Writes a change of a kind down for a person. Nothing changes, and nothing is made. */
-export const write = serverMutation({
-  args: {
-    person: v.string(),
-    model: v.id("models"),
-    goal: v.string(),
-    settings: methodSettings,
-  },
-  handler: async (ctx, args) => {
-    const model = await theirModel(ctx, args.person, args.model);
-    if (model.state !== "ready") throw new ConvexError("The model is not ready.");
-    const goal = plainLine(args.goal, 200, "The goal");
-    // Which models this can be done to is the engine's to say: it finds where a model writes
-    // into its stream from the model itself, and refuses in a sentence where it cannot.
-    return await keepPlan(ctx, model, goal, properSettings(args.settings));
-  },
-});
 
 /**
  * Writes down a plan of a change of a kind, with settings that were made proper: the
@@ -109,6 +39,8 @@ export async function keepPlan(
   model: Doc<"models">,
   goal: string,
   settings: Doc<"methods">["settings"],
+  recipe: Pick<Doc<"methods">, "recipe" | "attention"> | null = null,
+  spending: Pick<Doc<"methods">, "gpu" | "cap"> = {},
 ): Promise<Id<"methods">> {
   {
     const earlier = await ctx.db
@@ -141,6 +73,13 @@ export async function keepPlan(
       goal,
       settings,
       state: "planned",
+      // For a merge: the recipe the tests it brings run by (merges.ts).
+      ...(recipe?.recipe ? { recipe: recipe.recipe } : {}),
+      ...(recipe?.attention ? { attention: recipe.attention } : {}),
+      // Its GPU and cap, where one is rented (2026-11-30).
+      ...(spending.gpu !== undefined && spending.cap !== undefined
+        ? { gpu: spending.gpu, cap: spending.cap }
+        : {}),
     });
   }
 }
@@ -292,9 +231,29 @@ export async function madeToRefuseLess(
   ctx: QueryCtx,
   table: Doc<"models">["table"] | undefined,
 ): Promise<boolean> {
+  // A teaching from a data set of the behaviour wanted, labelled as one that makes it
+  // refuse less (2026-11-30).
+  if (table?.training !== undefined) {
+    return (await ctx.db.get(table.training))?.refuses === "less";
+  }
   if (table?.method === undefined) return false;
   const method = await ctx.db.get(table.method);
   return method === null || refusesLessBy(method.settings);
+}
+
+/**
+ * Why a change of a kind is not made: a direct edit of named tensors (a refusal direction
+ * taken out or strengthened, layers silenced) is no longer made, for any model (the
+ * owner's word, 2026-11-30). Its commits made before stay readable and revertible.
+ */
+export const NO_DIRECT_EDIT =
+  "A direct edit of tensors is no longer made. How readily a model refuses is taught from a data set of the behaviour wanted: `train` with `refuses`. Commits made that way before stay in the log, and can be reverted.";
+
+/** Whether a change of a kind is a direct edit, which is no longer made. */
+export function aDirectEdit(settings: Doc<"methods">["settings"]): boolean {
+  return (
+    settings.kind === "refuse_less" || settings.kind === "refuse_more" || settings.kind === "shrink"
+  );
 }
 
 /**

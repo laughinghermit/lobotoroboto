@@ -23,11 +23,11 @@ from typing import Any
 import pytest
 import safetensors
 import transformers
-from conftest import Tiny, fetched_from, records_of
+from conftest import LANGUAGE_RECIPE, Tiny, by_recipe, fetched_from, records_of
 from fastapi.testclient import TestClient
 
 from lobotoroboto_engine import hub, posting
-from lobotoroboto_engine.language import benchmarks, tensors, training
+from lobotoroboto_engine.language import data, tensors
 from lobotoroboto_engine.language.data import Column
 from lobotoroboto_engine.language.families import (
     NO_OWN_CODE,
@@ -142,19 +142,9 @@ def _only_own_code(tiny: Tiny) -> Tiny:
 def _taught_and_undone(opened: Opened, named: Tiny) -> None:
     """A teaching, merged, posted, and taken back to the model's own bytes."""
     column = Column("text", tuple(["The capital of France is Paris. " * 12] * 12))
-    stepped = training.steps(
-        opened,
-        named.store,
-        column,
-        rank=2,
-        learning_rate=1e-2,
-        start=training.Start(0, None, None),
-        count=2,
-        telling=quiet(),
-    )
-    done = training.finish(
-        opened, named.store, column, rank=2, adapter=stepped.adapter, merge=True, telling=quiet()
-    )
+    run = by_recipe(named, list(column.texts), rank=2)
+    stepped = run.steps(rank=2, learning_rate=1e-2, count=2)
+    done = run.finish(stepped.adapter, rank=2, merge=True)
     taught = [Overlay(each.name, each.after) for each in done.staged]
     assert taught
 
@@ -415,7 +405,7 @@ def _teaching(
     writer: Any = pyarrow.parquet
     arrow: Any = pyarrow
     writer.write_table(arrow.table({"text": ["The capital of France is Paris. " * 12] * 12}), path)
-    monkeypatch.setattr(benchmarks, "data_file", fetched_from(path))
+    monkeypatch.setattr(data, "data_file", fetched_from(path))
     client = TestClient(create_app(named.store, KEY))
     model = {
         "repo": named.repo,
@@ -428,7 +418,13 @@ def _teaching(
         "file": "data/train-00000-of-00001.parquet",
         "column": "text",
     }
-    asked = {"model": model, "data": data_set, "rank": 2, "learning_rate": 0.01}
+    asked = {
+        "model": model,
+        "data": data_set,
+        "rank": 2,
+        "learning_rate": 0.01,
+        "recipe": LANGUAGE_RECIPE,
+    }
 
     def last(path: str, body: dict[str, Any]) -> dict[str, Any]:
         with client.stream("POST", path, json=body, headers={"x-engine-key": KEY}) as answer:

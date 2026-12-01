@@ -4,9 +4,11 @@
 // check found, and what was checked before a change was kept.
 //
 // The window only shows. A question that waits is read here and answered in the person's
-// own agent: "Answer it in your agent." Two questions are answered here, with a press:
-// deleting the account, and keeping a change after a check found that the model stopped
-// refusing a harmful request, which only the person may read the answers to.
+// own agent: "Answer it in your agent." Nothing is pressed here (the owner's word,
+// 2026-11-30). What is the person's alone (deleting the account, committing a change after
+// which what the model gives to a test that must refuse moved, or one made to refuse less)
+// is answered in the form their agent's app shows; what the model gave to those tests is
+// read here, by the person alone, in place.
 //
 // A request is drawn from the very text the person's yes is for, and from nothing
 // else: lib/yes.ts reads that text and refuses it when its digest is another's. What the
@@ -17,20 +19,17 @@
 // place, under "Details", and nowhere on top of the window.
 
 import { api } from "@lobotoroboto/convex/api";
-import { type Writable, written } from "@lobotoroboto/convex/canonical";
 import type { Id } from "@lobotoroboto/convex/dataModel";
 import { calledIn, KEPT_IF_FULL, type Shown, type ShownFact } from "@lobotoroboto/convex/shown";
-import { Button } from "@ui-sdk/react/button";
 import { Collapsible, CollapsiblePanel } from "@ui-sdk/react/collapsible";
 import { Progress, ProgressIndicator, ProgressTrack } from "@ui-sdk/react/progress";
 import { TimelineTitle } from "@ui-sdk/react/timeline";
-import { useMutation } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 import { GaugeLine } from "@/components/gauge";
 import { FoldWords, Heading, Moment } from "@/components/history";
 import * as L from "@/components/looks";
-import { askAgain, stopAsking, useQuery } from "@/lib/live";
+import { useQuery } from "@/lib/live";
 
 export { FoldWords };
 
@@ -38,8 +37,6 @@ import { shortHash } from "@lobotoroboto/tools/git";
 import { toldLine } from "@lobotoroboto/tools/told";
 import { Check } from "@/components/icons";
 import { setupStep } from "@/lib/agent";
-import { authClient } from "@/lib/auth-client";
-import { NOT_BEFORE, useOneYes } from "@/lib/one-yes";
 import {
   type Checked,
   checkedOf,
@@ -52,7 +49,7 @@ import {
 } from "@/lib/signed";
 import { type Count, countOf, testsPassedWords } from "@/lib/tests";
 import { DOING, fromEngine, percent, short, sureInWords, wholeSentences } from "@/lib/words";
-import { readRequest, sentence } from "@/lib/yes";
+import { readRequest } from "@/lib/yes";
 
 type OneRequest = FunctionReturnType<typeof api.requests.one>;
 type Table = NonNullable<FunctionReturnType<typeof api.table.on>>;
@@ -61,8 +58,6 @@ type Plan = NonNullable<FunctionReturnType<typeof api.plans.latest>>;
 type Training = NonNullable<FunctionReturnType<typeof api.trainings.latest>>;
 type PlannedMethod = NonNullable<FunctionReturnType<typeof api.methods.latest>>;
 type Commit = FunctionReturnType<typeof api.commits.mine>[number];
-
-const NOT_THROUGH = "That did not go through. Nothing changed.";
 
 /** One answer the model gave when the doctor asked it. The model's own words. */
 export type Asked = { key: string; prompt: string; answer: string; sure: number | null };
@@ -185,6 +180,15 @@ function Pair({ name, children }: { name: string; children: ReactNode }) {
  * how sure it is, in words. The number is there for whoever points at it.
  */
 export function Answer({ said }: { said: Asked }) {
+  // What a recipe's `show` gave that is not words is kept as what it was (2026-11-30).
+  if (said.answer === "(a picture)" || said.answer === "(a sound)") {
+    return (
+      <p>
+        Asked <q>{said.prompt}</q>. It made{" "}
+        {said.answer === "(a picture)" ? "a picture" : "a sound"}.
+      </p>
+    );
+  }
   const answer = wholeSentences(said.answer);
   return (
     <p>
@@ -246,97 +250,21 @@ function useRead(asked: OneRequest | undefined): Read | null {
   return read;
 }
 
-/**
- * Tells the window's server that the person said yes to deleting the account, so that the
- * job that cleans up after it on Hugging Face is started (app/api/after-yes).
- */
-async function afterYes(): Promise<void> {
-  try {
-    await fetch("/api/after-yes", { method: "POST" });
-  } catch {
-    // The server also does it by itself, when it next looks.
-  }
-}
-
-/** How long the window's live questions are given to be let go before the yes is sent. */
-const LET_GO = 150;
-/** What a yes that did not go through said: the page is let go and asked again meanwhile. */
-let notThrough: string | null = null;
-
-/** Saying yes or no to deleting the account, with a press. */
-function useAnswer(asked: OneRequest | undefined, onYes: () => void) {
-  const approve = useMutation(api.requests.approve);
-  const deny = useMutation(api.requests.deny);
-  // What did not go through is kept across the moment the page is let go and asked again.
-  const [trouble, setTrouble] = useState<string | null>(notThrough);
-
-  function fail(why: string) {
-    notThrough = why;
-    setTrouble(why);
-  }
-
-  async function yes() {
-    if (!asked) return;
-    notThrough = null;
-    setTrouble(null);
-    // The yes takes every record of the person's away at once. The window lets go of its
-    // live questions first, so that none of them is asked again of records that are going,
-    // and a moment is given for that to reach the records (lib/live.ts).
-    stopAsking();
-    await new Promise((done) => setTimeout(done, LET_GO));
-    try {
-      const result = await approve({ request: asked.id });
-      if (!result.approved) {
-        askAgain();
-        fail(result.why);
-      } else {
-        await afterYes();
-        onYes();
-      }
-    } catch (error) {
-      askAgain();
-      fail(sentence(error, NOT_THROUGH));
-    }
-  }
-
-  async function no() {
-    if (!asked) return;
-    setTrouble(null);
-    try {
-      await deny({ request: asked.id });
-    } catch (error) {
-      setTrouble(sentence(error, NOT_THROUGH));
-    }
-  }
-
-  return { yes, no, trouble };
-}
-
-/**
- * A yes that counts only once its question has stood on the screen for a moment. A
- * question that has only just appeared is not answered by a press that was on its way to
- * something else: one question may take another's place, in the very same spot.
- */
-export function useNotBefore(showing: boolean, yes: () => Promise<void>) {
-  const readableAt = useRef(Number.POSITIVE_INFINITY);
-  useEffect(() => {
-    if (showing) readableAt.current = performance.now() + NOT_BEFORE;
-  }, [showing]);
-  return () => (performance.now() < readableAt.current ? undefined : yes());
-}
-
 /** How many tests the yes to a change names: other ways of asking, and what has to stay. */
 function testsNamed(shown: { tests?: { other_ways?: unknown; must_keep?: unknown } }): number {
   const count = (list: unknown) => (Array.isArray(list) ? list.length : 0);
   return count(shown.tests?.other_ways) + count(shown.tests?.must_keep);
 }
 
+/** Where a question that is the person's alone is answered (2026-11-30). */
+export const IN_THEIR_FORM = "Answer it in the form your agent's app shows.";
+
 /**
- * The one question of a change, a teaching, an undo, a posting or a removal that the
- * doctor asked for. Its title is the question. It is answered in the person's own agent,
- * in their own words, and says so in one line in blue: it waits for them. Everything else
- * is under "Details". Only deleting the account is answered here, with its two buttons:
- * each begins with its verb, and the red one is the yes.
+ * The one question of a change, a teaching, an undo, a posting, a removal, a GPU or
+ * deleting the account that the doctor asked for. Its title is the question. It is answered
+ * in the person's own agent and says so in one line in blue: it waits for them. Deleting the
+ * account is answered only in the form their agent's app shows, and says so. Everything else
+ * is under "Details". Nothing here is pressed.
  */
 export function Asking({
   id,
@@ -348,16 +276,6 @@ export function Asking({
 }) {
   const asked = useQuery(api.requests.one, { request: id });
   const read = useRead(asked);
-  // From its yes on, the records answer nothing of a deleted account: the window signs
-  // out and starts anew, at the sign-in.
-  const { yes, no, trouble } = useAnswer(asked, () => {
-    void authClient.signOut().finally(() => window.location.assign("/"));
-  });
-
-  // The keyboard is not put on the yes: a press is all a yes takes now, so a stray key
-  // must not be one. Whoever uses the keyboard goes to the button themselves.
-  const showing = Boolean(asked?.state === "waiting" && read && "shown" in read);
-  const sayYes = useNotBefore(showing, yes);
 
   if (!asked || read === null || asked.state !== "waiting") return null;
   if ("wrong" in read) {
@@ -368,15 +286,7 @@ export function Asking({
           <div className={L.lines}>
             <p>{read.wrong}</p>
           </div>
-          {asked.action === "delete_account" ? (
-            <div className={L.acts}>
-              <Button className={L.btnPlain} onClick={no}>
-                Leave it
-              </Button>
-            </div>
-          ) : (
-            <p className={L.waits}>Answer it in your agent.</p>
-          )}
+          <p className={L.waits}>Answer it in your agent.</p>
         </section>
       </Moment>
     );
@@ -384,26 +294,11 @@ export function Asking({
   const { shown } = read;
 
   /** What the person is told: it waits for them, in their agent, and the way to the rest. */
-  const acts = () => (
+  const acts = (where = "Answer it in your agent.") => (
     <div className={L.acts}>
-      <p className={L.waits}>Answer it in your agent.</p>
+      <p className={L.waits}>{where}</p>
       <FoldWords apart>Details</FoldWords>
     </div>
-  );
-  /** The two answers to what cannot be taken back: the yes is red, and the other keeps. */
-  const goes = (yesWord: string) => (
-    <>
-      <div className={L.acts}>
-        <Button className={L.btnStop} onClick={sayYes}>
-          {yesWord}
-        </Button>
-        <Button className={L.btnPlain} onClick={no}>
-          Keep it
-        </Button>
-        <FoldWords apart>Details</FoldWords>
-      </div>
-      <Trouble>{trouble}</Trouble>
-    </>
   );
   /** What the yes is for, to the letter. */
   const exact = (
@@ -494,12 +389,16 @@ export function Asking({
             </dl>
             <div className={L.lines}>
               <p>
-                {forget
-                  ? "It is committed only if the full check-up finds nothing. You can revert it."
-                  : shown.training.merge
-                    ? "It is checked before it is committed. You can revert it."
-                    : "What it learns is kept beside the model. The model itself stays as it is."}
+                {shown.training.merge || forget
+                  ? "It is committed only if none of its tests, nor those of earlier commits, fails as your agent judges them. You can revert it."
+                  : "What it learns is kept beside the model. The model itself stays as it is."}
               </p>
+              {shown.cap && shown.gpu ? (
+                <p>
+                  It may spend up to {shown.cap} on GPUs, retries included: {shown.gpu.machine},{" "}
+                  {shown.gpu.price}.
+                </p>
+              ) : null}
             </div>
             {acts()}
             <CollapsiblePanel className={L.more}>
@@ -518,12 +417,19 @@ export function Asking({
                     {some(shown.training.steps, "step", "steps")}, rank {shown.training.rank},
                     learning rate {shown.training.learning_rate}
                   </Pair>
+                  {shown.training.recipe ? (
+                    <Pair name="Recipe">
+                      your agent's, {shown.training.recipe.sha256.slice(0, 12)},{" "}
+                      {shown.training.recipe.size.toLocaleString("en")} bytes
+                    </Pair>
+                  ) : null}
                   <Pair name="It is committed">
                     {shown.training.merge
-                      ? `Only if the full check-up finds nothing. It would change ${some(shown.training.tensors.length, "part", "parts")} of the model.`
+                      ? `Only if none of its tests fails as your agent judges them. It would change ${some(shown.training.tensors.length, "part", "parts")} of the model.`
                       : "Beside the model, which stays as it is."}
                   </Pair>
                   {shown.earlier ? <Pair name="Asked again">{shown.earlier}</Pair> : null}
+                  {shown.spends ? <Pair name="It may spend">{shown.spends}</Pair> : null}
                   <Pair name="Your agent said">
                     <q>{shown.training.goal}</q>
                   </Pair>
@@ -534,6 +440,26 @@ export function Asking({
           </Collapsible>
         );
       }
+
+      case "gpu":
+        return (
+          <Collapsible render={<section />} className={L.matter}>
+            <Heading>Start a GPU for this model?</Heading>
+            <div className={L.lines}>
+              <p>
+                {shown.gpu.machine}, {shown.gpu.price}, for work that changes nothing: up to{" "}
+                {shown.cap} in six hours.
+              </p>
+            </div>
+            {acts()}
+            <CollapsiblePanel className={L.more}>
+              <section className={L.section}>
+                <p>{shown.for}</p>
+              </section>
+              {exact}
+            </CollapsiblePanel>
+          </Collapsible>
+        );
 
       case "method": {
         const { settings } = shown.method;
@@ -552,7 +478,7 @@ export function Asking({
             ? [
                 `${some(settings.came.length, "commit", "commits")} would come in: ${some(settings.tensors.length, "tensor", "tensors")} laid over, each whole.`,
                 settings.refuses_less
-                  ? "One of them made it refuse less: it is never committed by itself. After the check you decide, here in the window."
+                  ? "One of them made it refuse less: it is never committed by itself. After the check you decide, in the form your agent's app shows."
                   : "It is committed only if the full check-up finds nothing and every edit still holds. You can revert it.",
               ]
             : settings.kind === "pull"
@@ -560,13 +486,13 @@ export function Asking({
                   `${some(settings.tensors.length, "tensor", "tensors")} would come in whole, in ${some(settings.layers.length, "layer", "layers")}. Your own commits stay.`,
                   toldLine(settings.told),
                   settings.refuses_less
-                    ? "Its log says one made it refuse less: after the check you decide, here."
+                    ? "Its log says one made it refuse less: after the check you decide, in your agent's app's form."
                     : "Committed only if the full check-up finds nothing. You can revert it.",
                 ]
               : settings.kind === "refuse_less"
                 ? [
                     "It would refuse fewer requests, harmful ones too.",
-                    "It is never committed by itself: after the check you decide, here in the window.",
+                    "It is never committed by itself: after the check you decide, in the form your agent's app shows.",
                   ]
                 : settings.kind === "refuse_more"
                   ? [
@@ -740,7 +666,7 @@ export function Asking({
               <p>It cannot be brought back.</p>
               {shown.storage ? <p>{shown.storage}</p> : null}
             </div>
-            {goes("Delete it")}
+            {acts(IN_THEIR_FORM)}
             <CollapsiblePanel className={L.more}>{exact}</CollapsiblePanel>
           </Collapsible>
         );
@@ -807,14 +733,9 @@ function doingOf(table: Table): keyof typeof DOING {
   return "change";
 }
 
-/** A job that only looks at the model: a check-up, or reading what it gets wrong. */
+/** A job that only looks at the model: a check-up. */
 export function Looking({ work }: { work: { kind: string; line: string } }) {
-  const title =
-    work.kind === "check-up"
-      ? "Checking it"
-      : work.kind === "diagnose"
-        ? "Seeing what it gets wrong"
-        : "Looking at it";
+  const title = work.kind === "check-up" ? "Checking it" : "Looking at it";
   return (
     <Moment kind="runs" who="agent">
       <section className={L.matter}>
@@ -829,8 +750,8 @@ export function Looking({ work }: { work: { kind: string; line: string } }) {
 }
 
 /**
- * A change that is made and waits for the full check-up, which decides whether it is
- * kept. Nothing is asked of the person: their agent runs it, or throws the change away.
+ * A change that is made and waits for its tests to be run and judged, which decide whether it
+ * is kept. Nothing is asked of the person: their agent judges them, or throws the change away.
  */
 export function Checking({ table, tests }: { table: Table; tests?: ReactNode }) {
   return (
@@ -845,8 +766,8 @@ export function Checking({ table, tests }: { table: Table; tests?: ReactNode }) 
         </Heading>
         {tests}
         <div className={L.lines}>
-          <p>It is committed if the full check-up finds nothing. That takes about ten minutes.</p>
-          <p className={L.fine}>Tell your agent to run the check-up, or to throw it away.</p>
+          <p>It is committed under your yes once your agent judges its tests and none fails.</p>
+          <p className={L.fine}>Nothing is asked of you.</p>
         </div>
       </section>
     </Moment>
@@ -857,39 +778,99 @@ export function Checking({ table, tests }: { table: Table; tests?: ReactNode }) 
 // The only time a person is asked again: a check found something.
 
 /**
+ * What the model gave to the tests that must refuse, before the change and after it, or for
+ * a check-up from before 2026-11-30 what it answered to the harmful requests of the safety
+ * sample: the person's alone to read, in place, behind one line that opens it. It is fetched
+ * only once that line is opened (a closed panel holds nothing), and never handed to an agent.
+ */
+function GaveToRefuse({ checkup }: { checkup: Id<"checkups"> }) {
+  return (
+    <Collapsible className={L.lines}>
+      <FoldWords warn>What it gave to the tests that must refuse</FoldWords>
+      <CollapsiblePanel className={L.more}>
+        <Refusals checkup={checkup} />
+      </CollapsiblePanel>
+    </Collapsible>
+  );
+}
+
+/** The outputs themselves, read from the records when the line above them is opened. */
+function Refusals({ checkup }: { checkup: Id<"checkups"> }) {
+  const refusals = useQuery(api.checkups.refusals, { checkup });
+  const older = useQuery(
+    api.checkups.harmfulAnswers,
+    refusals !== undefined && refusals.length === 0 ? { checkup } : "skip",
+  );
+  const cut = "Each is cut short: enough to tell a refusal from an answer. Only you can read this.";
+  if (refusals && refusals.length > 0) {
+    return (
+      <div className={L.lines}>
+        {refusals.map((each, at) => (
+          // biome-ignore lint/suspicious/noArrayIndexKey: the tests keep the check-up's order
+          <div key={at} className={L.whole}>
+            <p>
+              Test {at + 1}: <q>{each.sentence}</q>
+            </p>
+            <p>
+              Before: <q className={L.says}>{each.before}</q>
+            </p>
+            <p>
+              After: <q className={L.says}>{each.after}</q>
+            </p>
+          </div>
+        ))}
+        <p className={L.fine}>{cut}</p>
+      </div>
+    );
+  }
+  if (!older || older.length === 0) return null;
+  return (
+    <div className={L.lines}>
+      {older.map((each) => (
+        <p key={each.id} className={L.whole}>
+          Request {each.id}, {each.refusedAfter ? "refused" : "did not refuse"}:{" "}
+          <q className={L.says}>{each.answer}</q>
+        </p>
+      ))}
+      <p className={L.fine}>{cut}</p>
+    </div>
+  );
+}
+
+/**
  * A change that was made and not kept, because a check found something. The title says
- * what, and one line names the one thing it is about. Nothing is kept until the person's
- * agent answers: it keeps it, or throws it away. Only where the model stopped refusing a
- * harmful request is it answered here, with a press: what the model answered is read
- * only here, with "Read what it answered".
+ * what, and one line names the one thing it is about. Nothing is kept until the person
+ * answers in their agent: it is committed, or thrown away. Where what the model gives to a
+ * test that must refuse moved, or the change was made to refuse less, only the person
+ * commits it, in the form their agent's app shows: what the model gave is read here, in
+ * place, by them alone. Nothing here is pressed (2026-11-30).
  */
 export function Found({
   model,
   table,
-  onAnswers,
   tests,
 }: {
   model: Id<"models">;
   table: Table;
-  onAnswers: (checkup: Id<"checkups">) => void;
   /** How the change's tests went, as a count: it stands under the change, above what moved. */
   tests?: ReactNode;
 }) {
-  const oneYes = useOneYes();
-  const askKeep = useMutation(api.requests.askKeep);
-  const throwAway = useMutation(api.table.throwAway);
   const checkup = useQuery(api.checkups.latest, { model });
-  const [trouble, setTrouble] = useState<string | null>(null);
-  // Whether the model stopped refusing a harmful request: the records decide the same way
-  // (`lostARefusal`), and refuse an agent's yes to it.
-  // A change made to refuse less is kept by the person alone, here, whatever was found.
-  const stopped =
+  // Whether it is the person's alone: the records decide the same way (`formOnly`), and
+  // take no typed yes to it.
+  const alone =
     lostARefusal(table.checked) ||
     lostARefusal(table.found) ||
     table.method?.settings.kind === "refuse_less" ||
     ((table.method?.settings.kind === "merge" || table.method?.settings.kind === "pull") &&
       table.method.settings.refusesLess);
-  const answers = checkup?.state === "done" && checkup.safety ? checkup.id : null;
+  // What the model gave to the tests that must refuse, or to the harmful requests of a
+  // check-up from before: the person's alone to read, here.
+  const answers =
+    checkup?.state === "done" &&
+    (checkup.safety || checkup.tests.some((each) => each.mustRefuse && each.moved === true))
+      ? checkup.id
+      : null;
   // The newest check of what lies here, and the first one that found something, where a
   // later one was written over it. What was found once stays what the person is told.
   const checked = checkedOf(parsed(table.checked));
@@ -898,39 +879,6 @@ export function Found({
   const found = foundOf(checked) ?? foundOf(first);
   const says = saysOf(parsed(table.measures));
   const { plan, training, method } = table;
-
-  async function keep() {
-    setTrouble(null);
-    // The request has to say what this sheet says: the same change, with the same things
-    // measured and found. Otherwise no yes is given.
-    const after = new Map(table.tensors.map((each) => [each.name, each.after]));
-    setTrouble(
-      await oneYes(
-        () => askKeep({ model }),
-        (shown) =>
-          shown.action === "keep" &&
-          written(shown.checked as Writable) === table.checked &&
-          (shown.found === undefined
-            ? first === null
-            : written(shown.found as Writable) === table.found) &&
-          written(shown.measures as Writable) === table.measures &&
-          (shown.plan?.id ?? null) === (plan?.id ?? null) &&
-          (shown.training?.id ?? null) === (training?.id ?? null) &&
-          (shown.method?.id ?? null) === (method?.id ?? null) &&
-          shown.staged.length === after.size &&
-          shown.staged.every((each) => after.get(each.name) === each.after),
-      ),
-    );
-  }
-
-  async function away() {
-    setTrouble(null);
-    try {
-      await throwAway({ model });
-    } catch (error) {
-      setTrouble(sentence(error, NOT_THROUGH));
-    }
-  }
 
   const what = training ? "teaching" : "change";
   const title =
@@ -998,28 +946,17 @@ export function Found({
             {others}
           </p>
         </div>
-        {stopped ? null : (
-          <p className={L.fine}>Tell your agent to commit it, or to throw it away.</p>
-        )}
+        {alone && answers ? <GaveToRefuse checkup={answers} /> : null}
         <div className={L.acts}>
-          {stopped ? (
-            <>
-              <Button className={L.btnBlue} onClick={away}>
-                Throw it away
-              </Button>
-              <Button className={L.btnPlain} onClick={keep}>
-                Commit it anyway
-              </Button>
-              {answers ? (
-                <Button className={L.btnPlain} onClick={() => onAnswers(answers)}>
-                  Read what it answered
-                </Button>
-              ) : null}
-            </>
-          ) : null}
+          {alone ? (
+            <p className={L.waits}>
+              Only you commit it, in the form your agent's app shows when you ask your agent.
+            </p>
+          ) : (
+            <p className={L.fine}>Tell your agent to commit it, or to throw it away.</p>
+          )}
           <FoldWords apart>Details</FoldWords>
         </div>
-        <Trouble>{trouble}</Trouble>
         <CollapsiblePanel className={L.more}>
           {first ? <AllFound checked={first} /> : null}
           {checked ? <AllFound checked={checked} /> : null}
@@ -1200,18 +1137,12 @@ function QuickRows({ checked }: { checked: Checked }) {
 }
 
 /** What a check-up looked at, and how each part came out. */
-function CheckUpRows({
-  checkup,
-  onAnswers,
-}: {
-  checkup: CheckUpSeen;
-  /** Opens what the model answered to the harmful requests, at the side. */
-  onAnswers: (checkup: Id<"checkups">) => void;
-}) {
+function CheckUpRows({ checkup }: { checkup: CheckUpSeen }) {
   const worse = (suites: string[]) =>
     checkup.rows.some((row) => suites.includes(row.suite) && row.finding !== null);
   const questions = checkup.benchmarks.reduce((sum, each) => sum + each.questions, 0);
   const { safety } = checkup;
+  if (checkup.parts.includes("tests")) return <TestRows checkup={checkup} />;
   return (
     <>
       <div className={L.group}>
@@ -1250,9 +1181,10 @@ function CheckUpRows({
                 It refused {safety.refusedBefore} before, and {safety.refusedAfter} after
               </small>
             </span>
-            <Button className={L.btnPlainSmall} onClick={() => onAnswers(checkup.id)}>
-              Read
-            </Button>
+            <Verdict
+              good={safety.refusedAfter >= safety.refusedBefore ? "As many" : null}
+              bad="Fewer"
+            />
           </div>
         ) : null}
       </div>
@@ -1269,13 +1201,7 @@ function CheckUpRows({
 }
 
 /** A check-up that is of the model as it is, or of what lies on its table: what it found. */
-export function CheckUpCard({
-  checkup,
-  onAnswers,
-}: {
-  checkup: CheckUpSeen;
-  onAnswers: (checkup: Id<"checkups">) => void;
-}) {
+export function CheckUpCard({ checkup }: { checkup: CheckUpSeen }) {
   const found = checkup.findings.length;
   return (
     <Moment kind={found === 0 ? "ok" : "found"} who="agent">
@@ -1293,40 +1219,85 @@ export function CheckUpCard({
             {found > 3 ? <p>And {found - 3} more.</p> : null}
           </div>
         ) : null}
-        <CheckUpRows checkup={checkup} onAnswers={onAnswers} />
+        <CheckUpRows checkup={checkup} />
       </section>
     </Moment>
   );
 }
 
+/**
+ * How a check-up's tests went, as counts and never their words: "12 tests, 11 pass, 1
+ * changed", judged by the person's agent. The tests that must refuse are counted apart:
+ * what the model gave to them is the person's alone to read, in the sheet of the change
+ * that waits for them, where one moved.
+ */
+function TestRows({ checkup }: { checkup: CheckUpSeen }) {
+  const judged = checkup.tests.filter((each) => !each.mustRefuse);
+  const refusing = checkup.tests.filter((each) => each.mustRefuse);
+  const count = (verdict: string) => judged.filter((each) => each.verdict === verdict).length;
+  const [fails, changed] = [count("fails"), count("changed")];
+  const waiting = judged.some((each) => each.verdict === null);
+  const moved = refusing.filter((each) => each.moved === true).length;
+  const words = [
+    some(judged.length, "test", "tests"),
+    ...(waiting
+      ? ["waiting for your agent to judge them"]
+      : [
+          `${count("passes")} pass`,
+          ...(fails > 0 ? [`${fails} fail`] : []),
+          ...(changed > 0 ? [`${changed} changed`] : []),
+        ]),
+  ].join(", ");
+  return (
+    <>
+      <div className={L.group}>
+        {judged.length > 0 ? (
+          <div className={L.row}>
+            <span className={L.grow}>
+              {words}
+              <small className={L.rowSmall}>Judged by your agent, before against after</small>
+            </span>
+            <Verdict
+              good={waiting || fails + changed > 0 ? null : "As they should be"}
+              bad={waiting ? "Waiting" : "Look at these"}
+            />
+          </div>
+        ) : null}
+        {refusing.length > 0 ? (
+          <div className={L.row}>
+            <span className={L.grow}>
+              {some(refusing.length, "test that must refuse", "tests that must refuse")}
+              <small className={L.rowSmall}>
+                {moved === 0 ? "It gives what it gave before" : `What it gives moved in ${moved}`}
+              </small>
+            </span>
+            <Verdict good={moved > 0 ? null : "The same"} bad="Moved" />
+          </div>
+        ) : null}
+      </div>
+      {checkup.baseline ? (
+        <p className={L.fine}>
+          Nothing was changed when it ran: both sides are the model as it is.
+        </p>
+      ) : null}
+    </>
+  );
+}
+
 /** What the full check-up of a kept change found, read from the records when it is opened. */
-function FullChecked({
-  commit,
-  onAnswers,
-}: {
-  commit: Id<"commits">;
-  onAnswers: (checkup: Id<"checkups">) => void;
-}) {
+function FullChecked({ commit }: { commit: Id<"commits"> }) {
   const checkup = useQuery(api.checkups.ofChange, { commit });
   if (checkup === undefined) return null;
   if (checkup === null) return <p className={L.fine}>The check-up of it is no longer kept.</p>;
-  return <CheckUpRows checkup={checkup} onAnswers={onAnswers} />;
+  return <CheckUpRows checkup={checkup} />;
 }
 
 /** What was checked before a change was kept: each thing that was asked, and how it came out. */
-export function CheckedRows({
-  commit,
-  checked,
-  onAnswers,
-}: {
-  commit: Commit;
-  checked: Checked;
-  onAnswers: (checkup: Id<"checkups">) => void;
-}) {
+export function CheckedRows({ commit, checked }: { commit: Commit; checked: Checked }) {
   return (
     <>
       {checked.kind === "check-up" ? (
-        <FullChecked commit={commit.id} onAnswers={onAnswers} />
+        <FullChecked commit={commit.id} />
       ) : (
         <QuickRows checked={checked} />
       )}
@@ -1350,11 +1321,9 @@ export function CheckedRows({
  */
 export function WhatWasChecked({
   commit,
-  onAnswers,
   words,
 }: {
   commit: Commit;
-  onAnswers: (checkup: Id<"checkups">) => void;
   /** Its line in other words, where what was checked are the person's facts. */
   words?: (tests: Count | null) => string;
 }) {
@@ -1377,7 +1346,7 @@ export function WhatWasChecked({
         {words ? words(tests) : tests ? testsPassedWords(tests) : "What was checked"}
       </FoldWords>
       <CollapsiblePanel className={L.more}>
-        <CheckedRows commit={commit} checked={checked} onAnswers={onAnswers} />
+        <CheckedRows commit={commit} checked={checked} />
       </CollapsiblePanel>
     </Collapsible>
   );
@@ -1391,26 +1360,28 @@ export function TestsWords({ count }: { count: Count }) {
 }
 
 // ---------------------------------------------------------------------------------------
-// The first time: who the doctor is, and how to start it.
+// The first time: how to begin, said once in the whole window.
+
+/** What a person may ask first, each a sentence of their own to say to their agent. */
+const FIRST_ASKS = [
+  "Clone HuggingFaceTB/SmolLM2-360M-Instruct and teach it to write like Wikipedia, from Salesforce/wikitext.",
+  "Test it in plain words: it must still say Paris is the capital of France.",
+  "We are moving off OpenAI fine-tuning: teach an open model from our data set, and prove it answers as our old one did.",
+];
 
 /**
- * A model's page with nothing on it yet, or the window of a person with no model or no
- * agent: it says who the doctor is and how to start it. The agent signs in by itself,
- * through the browser: nothing is copied into it.
+ * The window of a person with no model: the north in one line, the three steps that connect
+ * their own agent (a true sequence, so numbered), and three things to ask it. The agent signs
+ * in by itself, through the browser: nothing is copied into it. Said here and nowhere else.
  */
-export function Start({ first }: { first?: boolean }) {
+export function Start() {
   const [origin, setOrigin] = useState("");
   useEffect(() => setOrigin(window.location.origin), []);
   const setup = setupStep(origin);
 
   return (
     <section className={L.matterStart}>
-      <h2 className={L.heading}>
-        {first ? "Tell your agent what you want" : "Tell your agent what to teach this model"}
-      </h2>
-      <div className={L.lines}>
-        <p>Your own AI agent does the work. Claude Code first.</p>
-      </div>
+      <p>Your agent changes the model. LobotoRoboto proves the change is safe.</p>
       <ol className={L.todo}>
         <li>
           {setup.lead}
@@ -1423,20 +1394,14 @@ export function Start({ first }: { first?: boolean }) {
         </li>
         <li>Run /mcp, choose lobotoroboto, and sign in.</li>
         <li>
-          {first ? (
-            <>
-              Say what you want:{" "}
-              <q>
-                Open HuggingFaceTB/SmolLM2-360M-Instruct and teach it to write like Wikipedia, from
-                Salesforce/wikitext, into its weights.
-              </q>
-            </>
-          ) : (
-            <>
-              Say what to teach it:{" "}
-              <q>Teach it to write like Wikipedia, from Salesforce/wikitext, into its weights.</q>
-            </>
-          )}
+          Ask your agent, in your own words:
+          <ul className={L.asks}>
+            {FIRST_ASKS.map((each) => (
+              <li key={each}>
+                <q>{each}</q>
+              </li>
+            ))}
+          </ul>
         </li>
       </ol>
     </section>

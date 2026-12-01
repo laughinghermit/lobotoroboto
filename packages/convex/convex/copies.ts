@@ -23,12 +23,14 @@ import type { Doc, Id } from "./_generated/dataModel";
 import type { QueryCtx } from "./_generated/server";
 import { serverMutation } from "./callers";
 import { auditOf } from "./cases";
+import { recipeOfModel } from "./checkups";
 import { commitNamed, overlayAt } from "./commits";
 import { sealFor } from "./hashes";
 import { refuseLeaving } from "./leaving";
 import { refusesLessBy } from "./methods";
 import { calledAlike, calledOf, refuseMoreModels, theirModel } from "./models";
 import { refuseBeyondFree } from "./subscriptions";
+import { standingAt } from "./tests";
 import { latestPosting, underWay, WORK_UNDER_WAY } from "./yes";
 
 /**
@@ -171,6 +173,7 @@ export const startFor = serverMutation({
     const refusesLess = told.some(
       (each) =>
         (each.kind === "refuse_less" ||
+          each.taught?.refuses === "less" ||
           (each.method !== undefined &&
             each.method !== null &&
             refusesLessBy(each.method.settings))) &&
@@ -193,6 +196,8 @@ export const startFor = serverMutation({
       family: source.family,
       parameters: source.parameters,
       ...(source.layers !== undefined ? { layers: source.layers } : {}),
+      // A branch is made of what the model it is a branch of is made of.
+      ...(source.about !== undefined ? { about: source.about } : {}),
       size: source.size,
       files: source.files,
       state: "ready",
@@ -217,7 +222,16 @@ export const startFor = serverMutation({
       // so the chain runs through (hashes.ts).
       ...(await sealFor(ctx, source, [point?._id ?? null], { kind: "copy", changes, checked: "" })),
     });
-    await ctx.db.insert("copies", { person: args.person, model: copy, began });
+    // The tests that stood on the other model where the branch begins, and the recipe that
+    // runs them: they stand on the branch from here on, whatever becomes of the other model.
+    const recipe = await recipeOfModel(ctx, source);
+    const kept = {
+      began,
+      standing: await standingAt(ctx, point?._id ?? null),
+      ...(recipe?.recipe ? { recipe: recipe.recipe } : {}),
+      ...(recipe?.attention ? { attention: recipe.attention } : {}),
+    };
+    await ctx.db.insert("copies", { person: args.person, model: copy, ...kept });
     await ctx.db.patch(copy, {
       head: commit,
       tensors: changes.map((change) => ({ name: change.name, sha256: change.after, by: commit })),

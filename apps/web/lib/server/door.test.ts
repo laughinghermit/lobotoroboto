@@ -4,17 +4,27 @@
 
 import { createHash } from "node:crypto";
 import { readdirSync, readFileSync } from "node:fs";
-import { join } from "node:path";
+import { join, relative, sep } from "node:path";
 import type { Doctor } from "@lobotoroboto/tools";
 import { getFunctionName } from "convex/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { SKILL_FILES } from "./skills.generated";
 
 let doctor: Doctor;
+// Whether the person has agreed to the rules of use as they stand, as the records tell the door.
+let agreed = true;
 vi.mock("@/lib/server/as-server", () => ({
   convexAsServer: async () => ({
     mutation: async (reference: never) =>
       getFunctionName(reference) === "agents:door"
-        ? { person: "ada", agent: "g", name: "Claude Code", expiresAt: 4e9, agreed: true }
+        ? {
+            person: "ada",
+            agent: "g",
+            name: "Claude Code",
+            expiresAt: 4e9,
+            agreed,
+            ...(agreed ? {} : { notAgreed: "Agree to the rules of use first." }),
+          }
         : null,
     query: async () => null,
     action: async () => null,
@@ -87,6 +97,16 @@ async function rpc(method: string, params: Record<string, unknown>, caps: Caps =
 /** What a tool answered, read back from its text. */
 const said = (result: Json) => JSON.parse(result.content[0].text);
 
+/** The same, for a person who has not agreed to the rules of use as they stand, with forms. */
+async function rpcNotAgreed(method: string, params: Record<string, unknown>) {
+  agreed = false;
+  try {
+    return await rpc(method, params, { forms: true });
+  } finally {
+    agreed = true;
+  }
+}
+
 const MODEL = {
   id: "m1",
   repo: "tiny/model",
@@ -130,6 +150,10 @@ function records() {
       asked.push(["answer", ...args]);
       return args[2] ? { approved: true } : { approved: false, why: "The person said no." };
     },
+    askDeleteAccount: async (person: string) => {
+      asked.push(["askDeleteAccount", person]);
+      return "request-14";
+    },
   };
   doctor = {
     records: made,
@@ -141,7 +165,7 @@ function records() {
     },
     // An engine whose GPU is still coming up.
     engine: {
-      lens: async () => {
+      show: async () => {
         const { EngineStarting } = await import("@/lib/server/engine");
         throw new EngineStarting("A GPU is starting: Nvidia T4, $0.40 an hour.", "Starting a GPU");
       },
@@ -241,9 +265,25 @@ describe("the skills", () => {
       // Its entry: the frontmatter as written, and one file, with its digest and size.
       expect(skill.uri).toBe(`skill://${name}/SKILL.md`);
       expect(skill.frontmatter.description.length).toBeGreaterThan(0);
-      expect(skill.resources).toEqual([
-        { uri: skill.uri, digest: `sha256:${sha}`, size: bytes.length },
-      ]);
+      // Its files: SKILL.md, and any beside it (the training skill's example recipes),
+      // each with its digest and size.
+      const folder = join(SKILLS, name);
+      const besides = readdirSync(folder, { recursive: true, withFileTypes: true })
+        .filter((entry) => entry.isFile())
+        .map((entry) => join(entry.parentPath, entry.name))
+        .filter((path) => path !== join(folder, "SKILL.md"))
+        .map((path) => {
+          const held = readFileSync(path);
+          return {
+            uri: `skill://${name}/${relative(folder, path).split(sep).join("/")}`,
+            digest: `sha256:${createHash("sha256").update(held).digest("hex")}`,
+            size: held.length,
+          };
+        });
+      const byUri = (a: { uri: string }, b: { uri: string }) => (a.uri < b.uri ? -1 : 1);
+      expect([...(skill.resources as { uri: string }[])].sort(byUri)).toEqual(
+        [{ uri: skill.uri, digest: `sha256:${sha}`, size: bytes.length }, ...besides].sort(byUri),
+      );
       const got = await rpc("skills/get", { uri: skill.uri });
       expect(got.body.result.skill).toEqual(skill);
       // And the file itself, read as a resource: the very bytes of the repository's file.
@@ -251,6 +291,56 @@ describe("the skills", () => {
       const [contents] = read.body.result.contents;
       expect(Buffer.from(contents.text, "utf8").equals(bytes), name).toBe(true);
     }
+  });
+});
+
+describe("the shipped recipes", () => {
+  it("are, byte for byte, the ones a laptop's engine runs (engine's shipped.py)", () => {
+    const listed = readFileSync(
+      join(import.meta.dirname, "../../../../engine/src/lobotoroboto_engine/shipped.py"),
+      "utf8",
+    );
+    const shipped = Object.fromEntries(
+      [...listed.matchAll(/"([a-z]+)": "([0-9a-f]{64})"/g)].map((match) => [match[1], match[2]]),
+    );
+    const served = Object.fromEntries(
+      Object.entries(SKILL_FILES)
+        .filter(([path]) => /^train\/recipes\/[a-z]+\.py$/.test(path))
+        .map(([path, text]) => [
+          path.slice("train/recipes/".length, -".py".length),
+          createHash("sha256").update(text, "utf8").digest("hex"),
+        ]),
+    );
+    expect(Object.keys(served).length).toBeGreaterThan(1);
+    expect(served).toEqual(shipped);
+  });
+});
+
+describe("what a model made, handed to be seen", () => {
+  it("hands a picture as MCP image content after its text, with a line naming it", async () => {
+    records();
+    (doctor as unknown as Record<string, unknown>).examples = {
+      "train/recipes/language.py": "def open(model): ...",
+    };
+    Object.assign(doctor.records, {
+      recipeOf: async () => null,
+      recordLook: async () => undefined,
+    });
+    (doctor as unknown as { engine: unknown }).engine = {
+      show: async () => ({
+        outputs: [{ input: "a red bird", before: { picture: true, output: "aGVsbG8=" } }],
+      }),
+    };
+    const answered = await rpc("tools/call", {
+      name: "examine",
+      arguments: { model: "tiny/model", input: "a red bird" },
+    });
+    const content = answered.body.result.content as Json[];
+    expect(JSON.parse(content[0]?.text)).toMatchObject({ asked: true, picture: true });
+    expect(content.slice(1)).toEqual([
+      { type: "text", text: "What it made:" },
+      { type: "image", data: "aGVsbG8=", mimeType: "image/jpeg" },
+    ]);
   });
 });
 
@@ -298,7 +388,7 @@ describe("the yes in the person's own app's form", () => {
     ]);
   });
 
-  it("takes nothing where the person closed the form, and asks nothing for the window's own", async () => {
+  it("takes nothing where the person closed the form, and no typed yes for what is theirs alone", async () => {
     const { asked, now } = records();
     const closed = await rpc(
       "tools/call",
@@ -311,15 +401,79 @@ describe("the yes in the person's own app's form", () => {
       { forms: true },
     );
     expect(said(closed.body.result)).toMatchObject({ answered: "not" });
-    now.waiting = [{ ...TRAIN, answeredIn: "window" }];
-    const windows = await rpc(
+    // What is the person's alone (2026-11-30) is asked in the form as well...
+    now.waiting = [{ ...TRAIN, action: "keep", answeredIn: "form" }];
+    const asking = await rpc(
       "tools/call",
       { name: "answer", arguments: { request: "request-1" } },
       { forms: true },
     );
-    expect(windows.body.result.resultType).not.toBe("input_required");
-    expect(said(windows.body.result)).toMatchObject({ answered: "not" });
+    expect(asking.body.result.resultType).toBe("input_required");
+    // ...and where it comes back closed, a typed yes is not taken, and nothing reaches the
+    // records: the agent is told so, and which apps ask.
+    const typed = await rpc(
+      "tools/call",
+      {
+        name: "answer",
+        arguments: { request: "request-1", approve: true, words: "I approve" },
+        inputResponses: { yes: { action: "cancel" } },
+        requestState: "digest-of-the-text",
+      },
+      { forms: true },
+    );
+    expect(said(typed.body.result)).toMatchObject({
+      answered: "not",
+      why: expect.stringContaining("Nothing was committed."),
+    });
     expect(asked).toEqual([]);
+    // A typed no is the person's no all the same.
+    await rpc(
+      "tools/call",
+      {
+        name: "answer",
+        arguments: { request: "request-1", approve: false, words: "No, throw it away" },
+        inputResponses: { yes: { action: "cancel" } },
+        requestState: "digest-of-the-text",
+      },
+      { forms: true },
+    );
+    expect(asked).toEqual([
+      ["answer", "ada", "request-1", false, "No, throw it away", "Claude Code"],
+    ]);
+  });
+
+  it("lets a person who has not agreed to the rules delete their account through their agent, and nothing else", async () => {
+    const { asked, now } = records();
+    now.waiting = [{ ...TRAIN, action: "delete_account", model: null, answeredIn: "form" }];
+    // The door holds every other tool back until they agree.
+    const held = await rpcNotAgreed("tools/call", { name: "models", arguments: {} });
+    expect(held.body.result.isError).toBe(true);
+    // Asking to delete it, and passing on their pick in the form, go through.
+    const asking = await rpcNotAgreed("tools/call", {
+      name: "remove",
+      arguments: { account: true },
+    });
+    expect(asking.body.result.isError).not.toBe(true);
+    expect(said(asking.body.result)).toMatchObject({ asked: true, request: "request-14" });
+    const picked = await rpcNotAgreed("tools/call", {
+      name: "answer",
+      arguments: { request: "request-1" },
+      inputResponses: { yes: { action: "accept", content: { answer: "yes" } } },
+      requestState: "digest-of-the-text",
+    });
+    expect(said(picked.body.result)).toMatchObject({ answered: "yes" });
+    expect(asked).toEqual([
+      ["askDeleteAccount", "ada"],
+      [
+        "answer",
+        "ada",
+        "request-1",
+        true,
+        "I approve",
+        "Claude Code",
+        { shown: "digest-of-the-text" },
+      ],
+    ]);
   });
 
   it("takes the typed yes, as typed, where the form came back cancelled or could not be shown", async () => {
@@ -454,7 +608,10 @@ describe("long work as a task", () => {
 
   it("a GPU that comes up: a task that ends once it is up, saying to call again", async () => {
     const { now } = records();
-    const call = { name: "inspect", arguments: { model: "tiny/model", prompt: "Paris is" } };
+    const call = {
+      name: "examine",
+      arguments: { model: "tiny/model", input: "Paris is", recipe: "def open(model): ..." },
+    };
     // Without tasks, as before: what is starting and its price, and to ask again.
     expect(said((await rpc("tools/call", call)).body.result)).toMatchObject({ gpu: "starting" });
     const task = (await rpc("tools/call", call, { tasks: true })).body.result;
@@ -464,7 +621,7 @@ describe("long work as a task", () => {
     now.gpu = { state: "running", machine: "Nvidia T4", price: "$0.40 an hour", since: 1 };
     const up = (await rpc("tasks/get", { taskId: task.taskId })).body.result;
     expect(up.status).toBe("completed");
-    expect(said(up.result).next).toContain("call `inspect` again");
+    expect(said(up.result).next).toContain("call `examine` again");
   });
 
   it("refuses a task's name it did not give", async () => {

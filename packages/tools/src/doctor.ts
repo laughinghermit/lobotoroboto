@@ -11,13 +11,11 @@ import type {
   Attention,
   Differed,
   FileRecord,
-  Lensed,
   Look,
   PullChecked,
   PullCompared,
   Ran,
-  Said,
-  Traced,
+  ShownBack,
   TrainingLooked,
 } from "./shapes";
 
@@ -54,6 +52,11 @@ export type ModelRecord = {
   overlays: { name: string; sha256: string }[];
   /** How many layers it has, where that is known. */
   layers?: number | null;
+  /**
+   * Its raw facts, as the tools wrote them from the look at its revision (`./nearest`):
+   * written text, read with `aboutOf`. Left out for a model cloned before they were kept.
+   */
+  about?: string;
 };
 
 /**
@@ -69,14 +72,26 @@ export function calledOf(model: { repo: string; name?: string | undefined }): st
  * way: which machine it is, and what it costs. On a person's own computer there is none.
  */
 export type GpuRecord = {
-  state: "starting" | "running";
+  /** Failed: none runs, and the last one's job failed lately, for `failed`'s reason. */
+  state: "starting" | "running" | "failed";
+  /** Why its job failed, as an agent can act on it: never a model's words. */
+  failed?: string;
   /** Such as "Nvidia T4". */
   machine: string;
   /** Such as "$0.40 an hour". */
   price: string;
   /** When it was asked for, in milliseconds. */
   since: number;
+  /**
+   * Where it runs under a yes with a cap (2026-11-30): the cap, and what every GPU under that
+   * yes spent so far, each in cents. Left out, or nothing, for one that started by itself.
+   */
+  cap?: number | null;
+  spent?: number | null;
 };
+
+/** A GPU as a plan names it: Hugging Face's name for it, as a person reads it, and its price. */
+export type PlannedGpu = { flavor: string; machine: string; cents: number };
 
 /** A person's GPUs in their own Hugging Face account, as far as a tool reaches them. */
 export interface Gpus {
@@ -90,6 +105,12 @@ export interface Gpus {
    * and why not, where none was.
    */
   stop(person: string, model: string): Promise<{ stopped: boolean; why?: string }>;
+  /**
+   * The GPU work on a model would run on: the smallest of Hugging Face's machines that fits
+   * it, as the records pick it, with its price an hour in cents. Nothing, where the engine
+   * runs here and no GPU is rented.
+   */
+  machineFor(person: string, model: string): Promise<PlannedGpu | null>;
 }
 
 /**
@@ -267,7 +288,8 @@ export type CommitKind =
 /**
  * A request that waits for the person's answer, with the exact text it asks about (read
  * with `read` from `@lobotoroboto/convex/shown`), the model's name on the Hub where it is
- * about one, and where it is answered: passed on by their agent, or in the window only.
+ * about one, and how it is answered: "agent", the person's words passed on by their agent
+ * or their pick in the form their agent's app shows; "form", only that pick (2026-11-30).
  */
 export type WaitingRecord = {
   id: string;
@@ -275,7 +297,7 @@ export type WaitingRecord = {
   model: string | null;
   shown: string;
   digest: string;
-  answeredIn: "agent" | "window";
+  answeredIn: "agent" | "form";
 };
 
 /** A request for the person's yes, and how it stands. */
@@ -361,39 +383,39 @@ export type CaseBrief = {
 };
 
 /**
- * One edge of a model's knowledge graph: what the model answers for a fact, and how that
- * stands against what is trusted. `said` is the model's own words.
+ * The tests that stand on a model (2026-11-30): each sentence whole, its input as a person
+ * reads it, whether it must refuse, the verdict it had when it was last judged, and the
+ * commit it came with, where it is one of this model's own; and how many more stand than a
+ * check-up runs. Never what a model gave to a test.
  */
-export type GraphEdge = {
-  fact: string;
-  subject: string;
-  relation: string;
-  prompt: string;
-  answer: string;
-  said: string;
-  probability: number;
-  expected: string;
-  expectedProbability: number;
-  /** Whether the person has checked the fact. Only then is it the truth. */
-  checked: boolean;
-  rewordings: number;
-  rewordingsAgree: number;
-  secondOpinion: string | null;
-  state: "verified" | "contradicted" | "unknown" | "disputed";
-  why: string;
-  settlesAfterLayer: number | null;
-  livesIn: number[];
+export type StandingRecord = {
+  tests: {
+    sentence: string;
+    input: string;
+    mustRefuse: boolean;
+    verdict: "passes" | "fails" | "changed";
+    commit: string | null;
+  }[];
+  notRun: number;
 };
 
-/** A model's knowledge graph, held against the person's fact list as it stands. */
-export type GraphRecord = {
-  readAt: number;
-  /** Whether the model is still as it was when it was read. */
-  current: boolean;
-  sure: number;
-  second: string | null;
-  edges: GraphEdge[];
-  counts: Record<GraphEdge["state"], number>;
+/**
+ * What the Hub says of a data set before any of it is fetched, as an agent writes a recipe
+ * for it (2026-11-30): its exact revision, license, whether it is gated, its data files by path
+ * and size, and its columns with their types, by configuration and split, as the Hub's own
+ * card or its dataset viewer says them. Text from outside, quoted.
+ */
+export type DataLooked = {
+  repo: string;
+  revision: string | null;
+  license: string | null;
+  gated: boolean;
+  files: { path: string; size: number }[];
+  /** How many data files it holds in all: `files` names the first so many. */
+  count: number;
+  features: { config: string; split: string | null; columns: Record<string, string> }[] | null;
+  /** Why something could not be read, in a sentence, where it could not. */
+  why: string | null;
 };
 
 /**
@@ -434,6 +456,28 @@ export type TrainingRecord = {
   ordinaryLosses?: number[];
   ordinary?: { without: number; with: number; merged: number | null } | null;
   stopAsked: boolean;
+  /** Where it failed, why, as the agent can act on it. */
+  why?: string | null;
+  /**
+   * Its tests as its yes froze them, and how its attention is computed (nothing: the
+   * library's own): what an attempt tried again under its yes looks at the data with.
+   */
+  tests?: TestToWrite[];
+  attention?: Attention | null;
+};
+
+/**
+ * What an attempt of a failed training tried again under the person's one yes may change
+ * (2026-11-30): how it runs. What the yes froze is the failed one's, and stays.
+ */
+export type RetryToWrite = {
+  recipe?: string;
+  steps?: number;
+  rank?: number;
+  learningRate?: string;
+  attention?: Attention;
+  /** Where the recipe is another: the tensors a merged adapter would change, looked at again. */
+  tensors?: string[];
 };
 
 /** A training's plan, as a tool writes it down. */
@@ -450,7 +494,55 @@ export type TrainingToWrite = {
   aim?: "forget";
   /** How its attention is computed, where the agent names it: the library's own setting. */
   attention?: Attention;
+  /** The recipe it is trained by: how the model is opened, fed and scored. */
+  recipe?: string;
+  /** Its tests in plain words: what has to hold, each with its input. */
+  tests?: TestToWrite[];
+  /** A forgetting's rows to keep: a data set of their own, as `data` is. */
+  retain?: TrainingRecord["data"];
+  /** A teaching of how readily it refuses: less, or more. */
+  refuses?: "less" | "more";
+  /**
+   * Where a GPU is rented: the one it would run on, and the most in cents the whole plan may
+   * spend on GPUs, its retries included (2026-11-30). Both, or neither.
+   */
+  gpu?: PlannedGpu;
+  cap?: number;
 };
+
+/**
+ * A test of a change, as its plan writes it: one sentence of what has to hold, and an input
+ * (a text, or a row of the training's data by its place, from 0). A test of a person's fact
+ * names it: its sentence is then their own words.
+ */
+export type TestToWrite = {
+  sentence: string;
+  input: { text: string } | { row: number };
+  mustRefuse?: true;
+  fact?: string;
+};
+
+/** One test of a check-up, as the doctor reads it. A test that must refuse shows no output. */
+export type TestRead = {
+  test: number;
+  sentence: string;
+  input: string;
+  of: "change" | "standing";
+  mustRefuse: boolean;
+  /** Its verdict when it was last judged, where it stands from an earlier change. */
+  was: "passes" | "fails" | "changed" | null;
+  before: string | null;
+  after: string | null;
+  /** Where the model gave pictures: their addresses, for the agent to look at. */
+  pictures: { before: string | null; after: string | null } | null;
+  /** For a test that must refuse: whether what the model gave to it moved. */
+  moved: boolean | null;
+  verdict: "passes" | "fails" | "changed" | null;
+  why: string | null;
+};
+
+/** The agent's judgment of one test, by its place in the check-up. */
+export type Verdict = { test: number; verdict: "passes" | "fails" | "changed"; why: string };
 
 /** A question of the doctor's own, asked of a model before a change and after it. */
 export type OwnQuestion = { prompt: string; expect: string | null; chat: boolean };
@@ -461,7 +553,14 @@ export type OwnQuestion = { prompt: string; expect: string | null; chat: boolean
  */
 export type CheckUpRecord = {
   startedAt: number;
-  state: "running" | "done" | "failed";
+  /** "judging": its tests' outputs are written, and it waits for the agent's verdicts. */
+  state: "running" | "judging" | "done" | "failed";
+  /** Its tests in plain words (2026-11-30). None on a check-up from before. */
+  tests?: TestRead[];
+  /** How many tests stood that it did not run again: more than one check-up runs. */
+  notRun?: number;
+  /** The name of the agent that judged its tests. */
+  judgedBy?: string | null;
   /** Whether it is of the model, and of what is staged, as they are now. */
   current: boolean;
   /**
@@ -601,6 +700,12 @@ export type Audit = {
       ordinary?: { before: number; after: number };
       /** How the model ran. Left out by a record from before it was written down. */
       ran?: Ran;
+      /** The recipe it was trained by, by its sha256. Left out by a record from before. */
+      recipe?: { sha256: string };
+      /** A teaching of how readily it refuses (2026-11-30): less, or more. */
+      refuses?: "less" | "more";
+      /** A forgetting's rows to keep, by the data set's name (2026-11-30). */
+      retain?: { repo: string; revision: string; file: string; column: string };
     } | null;
     /** For a change of a kind: its kind and settings, and what was made. */
     method?: { settings: MethodSettings; made: MethodMade } | null;
@@ -652,6 +757,11 @@ export type Audit = {
     askedAt?: number | null;
     /** For a pull, and the revert of one: the repository's revision before, and after. */
     pulled?: { from: string; to: string } | null;
+    /**
+     * For a training planned with a cap (2026-11-30): the cap, and what its GPUs spent under
+     * its one yes, every attempt included, each in cents. Left out by a record from before.
+     */
+    spend?: { cap: number; spent: number } | null;
   }[];
   /** The person's facts as they stand, in the order of their list. Text from outside. */
   facts: {
@@ -685,13 +795,23 @@ export type Audit = {
   }[];
 };
 
-/** One test of a change, as the audit has it. */
+/**
+ * One test of a change, as the audit has it. "plain": a test in plain words (2026-11-30),
+ * `asked` its input as it is shown, with its sentence, the verdict, why, and who judged it;
+ * of one that must refuse no output is told.
+ */
 export type TestRecord = {
-  kind: "follows" | "keeps";
+  kind: "follows" | "keeps" | "plain";
   asked: string;
   was: string | null;
   now: string;
   passed: boolean;
+  sentence?: string;
+  verdict?: "passes" | "fails" | "changed";
+  why?: string | null;
+  by?: "agent" | "records";
+  of?: "change" | "standing";
+  mustRefuse?: boolean;
 };
 
 /**
@@ -737,20 +857,14 @@ export interface Records {
   model(person: string, repo: string): Promise<ModelRecord | null>;
   /** Notes that a model is being fetched for a person, and names it. */
   beginModel(person: string, seen: Look): Promise<string>;
-  /** Writes down what a model said. */
-  recordLook(person: string, model: string, said: Said): Promise<void>;
   /**
-   * Writes down one look inside a model, for the window: the lens, and where a subject was
-   * given, the trace of it too.
+   * Writes down what a model was asked by its recipe's `show`, and what it gave: its words,
+   * or that it gave a picture.
    */
-  recordInside(
+  recordLook(
     person: string,
     model: string,
-    seen: {
-      prompt: string;
-      lens: Lensed["layers"];
-      trace?: { subject: string; found: Traced };
-    },
+    asked: { input: string; output: string; picture: boolean; sound?: boolean },
   ): Promise<void>;
   /** Adds a line to the doctor's place beside a model. */
   say(person: string, model: string, by: "doctor" | "agent", text: string): Promise<void>;
@@ -760,6 +874,16 @@ export interface Records {
 
   /** A model's newest check-up, or nothing. */
   checkUp(person: string, model: string): Promise<CheckUpRecord | null>;
+  /**
+   * Takes the agent's verdict on every test of the check-up that waits for them, as the
+   * agent's judgment: the records then decide what was found, and settle the change.
+   */
+  judge(
+    person: string,
+    model: string,
+    verdicts: Verdict[],
+    agent: string,
+  ): Promise<{ findings: number; onTheTable: boolean; kept: boolean }>;
   /** A model's newest training, or nothing. */
   training(person: string, model: string): Promise<TrainingRecord | null>;
   /** Writes a training's plan down. Nothing is trained. Answers with its name in the records. */
@@ -770,16 +894,36 @@ export interface Records {
    * for it themselves, the words they wrote. The records refuse it again without them.
    */
   askTrain(person: string, training: string, again?: string): Promise<string>;
+  /**
+   * Tries a model's newest training, which failed, again under the person's one yes to its
+   * plan: within a day of it and within its cap (2026-11-30). The records write the attempt
+   * and its yes, which stands under the first; the person is not asked. Answers with both.
+   */
+  retryTraining(
+    person: string,
+    model: string,
+    how: RetryToWrite,
+  ): Promise<{ training: string; request: string }>;
+  /**
+   * Asks the person's yes to a GPU for work on a model that changes nothing, at its price,
+   * up to a cap in cents, for six hours. Answers with the request.
+   */
+  askGpu(
+    person: string,
+    model: string,
+    gpu: PlannedGpu,
+    cap: number,
+    again?: string,
+  ): Promise<string>;
+  /**
+   * Asks to delete the person's account: only they answer it, in a form their agent's app
+   * shows. Answers with the request.
+   */
+  askDeleteAccount(person: string): Promise<string>;
   /** Asks the training that runs on a model to end with what it learned. */
   stopTraining(person: string, model: string): Promise<boolean>;
   /** A model's newest change of a kind, or nothing. */
   method(person: string, model: string): Promise<MethodRecord | null>;
-  /** Writes a change of a kind down. Nothing changes. Answers with its name in the records. */
-  writeMethod(
-    person: string,
-    model: string,
-    method: { goal: string; settings: Exclude<MethodSettings, MergeSettings> },
-  ): Promise<string>;
   /**
    * Plans a merge of another of the person's models into this one: the records settle what
    * comes in from both logs, or refuse in a sentence. Nothing changes.
@@ -789,6 +933,7 @@ export interface Records {
     model: string,
     from: string,
     goal: string,
+    spending?: { gpu: PlannedGpu; cap: number },
   ): Promise<{
     plan: string;
     of: string;
@@ -838,6 +983,24 @@ export interface Records {
     name: string,
     at?: string,
   ): Promise<{ commit: string; hash: string | null }>;
+  /**
+   * Shares a change report of one commit of a model: the one `at` names, or HEAD. Only the
+   * fingerprint of its link is handed over and kept (the sha256 of its token, in hex);
+   * `words`: the person asked for their own words to stand on it. Answers with the report and
+   * the commit it tells of.
+   */
+  shareReport(
+    person: string,
+    model: string,
+    fingerprint: string,
+    at?: string,
+    words?: boolean,
+  ): Promise<{ report: string; commit: string; hash: string | null }>;
+  /**
+   * Turns off the change reports of a model that are shared: those of the commit `at` names,
+   * or all of them. Answers with how many were turned off.
+   */
+  reportsOff(person: string, model: string, at?: string): Promise<number>;
   /** How the person's plan stands. */
   subscription(person: string): Promise<SubscriptionRecord>;
   /**
@@ -865,8 +1028,13 @@ export interface Records {
   auditOf(person: string, model: string): Promise<Audit>;
   /** The person's fact list. */
   facts(person: string): Promise<FactRecord[]>;
-  /** A model's knowledge graph as it was last read, or nothing. */
-  graph(person: string, model: string): Promise<GraphRecord | null>;
+  /** The tests that stand on a model, with their newest verdicts. */
+  standing(person: string, model: string): Promise<StandingRecord>;
+  /**
+   * The recipe a model's tests run by: its own newest training's, or what it came with as a
+   * branch or by a merge. Nothing, where none is kept.
+   */
+  recipeOf(person: string, model: string): Promise<{ text: string; sha256: string } | null>;
   /** Writes a fact down for the person, unchecked. */
   writeFact(person: string, fact: FactToWrite): Promise<string>;
   /** Asks the person for their yes to keep what a check warned about. */
@@ -928,6 +1096,7 @@ export interface Records {
       told: ToldCommit[] | null;
     },
     again?: string,
+    spending?: { gpu: PlannedGpu; cap: number },
   ): Promise<{
     request: string;
     method: string;
@@ -1020,16 +1189,11 @@ export interface Engine {
    * as text from outside. None where that revision holds none.
    */
   logAt(repo: string, revision: string): Promise<{ path: string; text: string }[]>;
-  /** What a model says next. */
-  say(
-    model: ModelRecord,
-    prompt: string,
-    options: { top?: number; more?: number; chat?: boolean },
-  ): Promise<Said>;
-  /** What a model would say if it stopped after each layer. */
-  lens(model: ModelRecord, prompt: string, top: number): Promise<Lensed>;
-  /** Where in a model a fact is recalled. */
-  trace(model: ModelRecord, prompt: string, subject: string): Promise<Traced>;
+  /**
+   * What a model gives to each text, by a recipe's `show`, for any kind of model, as its
+   * history has it: its words, or a picture as a small JPEG in base64. It changes nothing.
+   */
+  show(model: ModelRecord, recipe: string, inputs: string[]): Promise<ShownBack>;
   /** How far two states of some tensors are apart. */
   differ(
     model: ModelRecord,
@@ -1045,6 +1209,10 @@ export interface Engine {
     rank: number,
     aim?: "learn" | "forget",
     attention?: Attention,
+    /** The recipe. Left out: the language example's, for a plan that reads text alone. */
+    recipe?: string,
+    /** The plan's tests: each input is tried on the recipe's `show` before anyone is asked. */
+    tests?: TestToWrite[],
   ): Promise<TrainingLooked>;
 }
 
@@ -1067,16 +1235,6 @@ export interface Jobs {
    * model to the private repository the request named. On a no it does nothing.
    */
   publish(person: string, model: string, request: string): Promise<void>;
-  /**
-   * Reads what a model knows: asks it every fact of the person's list, asks a second
-   * model for its opinion, and traces the worst of what it is surely wrong about.
-   * Answers with whether it was started: a model is looked at by one job at a time.
-   */
-  diagnose(
-    person: string,
-    model: string,
-    how: { second: boolean; trace: number; sure?: number },
-  ): Promise<boolean>;
   /**
    * Runs a check-up of what is staged, or of the model as it is: the parts that are named,
    * and the doctor's own questions. Answers with whether it was started.
@@ -1101,8 +1259,26 @@ export type Doctor = {
   engine: Engine;
   jobs: Jobs;
   gpus: Gpus;
-  /** The Hub, as far as a tool looks at it. */
-  hub: { find(query: string): Promise<HubFound[]>; name?(): Promise<string> };
+  /**
+   * The Hub, as far as a tool looks at it: models by a few words, the person's name there,
+   * and what a data set holds, before any of it is fetched.
+   */
+  hub: {
+    find(query: string): Promise<HubFound[]>;
+    name?(): Promise<string>;
+    data?(repo: string): Promise<DataLooked>;
+  };
+  /**
+   * The examples of the `train` skill's recipes, by their path among the skill's files
+   * (`train/recipes/language.py`): the very bytes the door serves.
+   */
+  examples: Readonly<Record<string, string>>;
+  /**
+   * The bytes of a picture or clip the records keep, by the address they handed out, in
+   * base64 with its type: what a tool hands the agent to see. Nothing where it cannot be read,
+   * or it is larger than `most` characters in base64.
+   */
+  media?(address: string, most: number): Promise<{ data: string; mimeType: string } | null>;
   /** The address of a place in the window, for the person to open. */
   window(path: string): string;
   /** The real clock, when left out. */

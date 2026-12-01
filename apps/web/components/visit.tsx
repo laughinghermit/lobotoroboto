@@ -15,33 +15,31 @@
 // more there is to a line stands under it, shut until the line is opened. An earlier
 // request is one event. The request of now is several, and last stands the matter that
 // stands now, told in full: the change read as a diff, the work that runs, the question
-// that waits. What the model knows, each look inside it, where it was posted and what a
+// that waits. What the model knows, where it was posted and what a
 // training left beside it are events too, at the time they happened. Nothing is said
 // twice. The arrow keys move from event to event. Nothing in it is pressed but folds.
 
 import { api } from "@lobotoroboto/convex/api";
-import type { Id } from "@lobotoroboto/convex/dataModel";
+import { dollarsOf } from "@lobotoroboto/convex/shown";
 import { type CommitKind, GIT, kindWord, shortHash } from "@lobotoroboto/tools/git";
 import { toldLine } from "@lobotoroboto/tools/told";
 import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "@ui-sdk/react/collapsible";
 import { Timeline, TimelineDescription, TimelineTime, TimelineTitle } from "@ui-sdk/react/timeline";
 import type { FunctionReturnType } from "convex/server";
-import { useRouter } from "next/navigation";
+import Link from "next/link";
 import { createContext, Fragment, type ReactNode, useContext, useEffect, useState } from "react";
+import { CommitNode, type Proof, ProofLine } from "@/components/chain";
 import {
   BesideEvent,
   CopiedEvent,
   Failed,
   fromLine,
   Getting,
-  Looked,
-  looksOf,
   PostedEvent,
 } from "@/components/events";
 import { drawnFor, GaugeLine, LaidBack, LayersOfModel } from "@/components/gauge";
-import { Larger } from "@/components/gpu";
 import { Beat, By, FoldWords, Heading, InHistory, type Kind, Moment } from "@/components/history";
-import { Check, Chevron } from "@/components/icons";
+import { Chevron } from "@/components/icons";
 import { KnowsMap } from "@/components/knows";
 import * as L from "@/components/looks";
 import { Head, Page } from "@/components/page";
@@ -50,13 +48,12 @@ import {
   type Asked,
   Asking,
   Change,
+  CheckedRows,
   Checking,
   CheckUpCard,
   Found,
   Looking,
   Planned,
-  Start,
-  Taught,
   TestsWords,
   WhatWasChecked,
   Working,
@@ -78,9 +75,6 @@ type Entry = { at: number; node: ReactNode };
 
 export function Visit({ listed }: { listed: Listed }) {
   const model = listed.id;
-  const router = useRouter();
-  /** Opens what the model answered to the harmful requests of a check-up: one level in. */
-  const onAnswers = (checkup: Id<"checkups">) => router.push(`/models/${model}/answers/${checkup}`);
   const one = useQuery(api.models.one, { model });
   const brief = useQuery(api.cases.mine, { model });
   const past = useQuery(api.cases.past, { model });
@@ -93,9 +87,10 @@ export function Visit({ listed }: { listed: Listed }) {
   const checkup = useQuery(api.checkups.latest, { model });
   const agents = useQuery(api.agents.mine);
   const map = useQuery(api.graphs.map, { model });
-  const seen = useQuery(api.insides.mine, { model });
   const posted = useQuery(api.publications.latest, { model });
   const beside = useQuery(api.trainings.beside, { model });
+  const proof = useQuery(api.window.proof, { model });
+  const reports = useQuery(api.reports.mine, { model });
 
   // What is asked in the conversation: the one question of a change or of a teaching,
   // and an undo that the doctor asked for. Keeping a change that a check warned about is
@@ -109,6 +104,7 @@ export function Visit({ listed }: { listed: Listed }) {
         each.action === "method" ||
         each.action === "remove_model" ||
         each.action === "publish" ||
+        each.action === "gpu" ||
         (each.action === "undo" && each.askedBy === "doctor")),
   );
   const story = brief ? storyOf(brief) : null;
@@ -139,18 +135,9 @@ export function Visit({ listed }: { listed: Listed }) {
     !found &&
     !table &&
     asked.length === 0 &&
-    !map &&
-    (seen?.length ?? 0) === 0 &&
+    (map?.data.length ?? 0) === 0 &&
     !posted &&
     (beside?.length ?? 0) === 0;
-  // Someone who let an agent in knows how to start the doctor. Anyone else is told who
-  // the doctor is, and how. Once that is shown it stays while the conversation is empty.
-  const noAgent = agents !== undefined && agents.length === 0;
-  const [firstTime, setFirstTime] = useState(false);
-  useEffect(() => {
-    if (empty && noAgent) setFirstTime(true);
-  }, [empty, noAgent]);
-
   // The last thing that was a matter of its own: not a line of the doctor's, and no note.
   const lastMatter = (story ?? []).findLast((item) => item.is !== "doctor" && item.is !== "note");
 
@@ -225,38 +212,32 @@ export function Visit({ listed }: { listed: Listed }) {
         );
       }
       case "kept":
-        // The end of a change is told in full in the place where its question stood, until
-        // a new matter begins. After that it is one line, with the rest shut under it.
-        if (item === lastMatter && asked.length === 0 && !table) {
-          return (
-            <Fragment key={item.key}>
-              <YesLine item={item} />
-              <Moment kind={anyway ? "found" : "ok"} who="agent">
-                <Done item={item} commit={commit} onAnswers={onAnswers} />
-              </Moment>
-            </Fragment>
-          );
-        }
+        // A kept commit is a node of the chain. The newest is told in full, its folds open
+        // under its proof, until a new matter begins; after that it is told briefly.
         return (
           <Fragment key={item.key}>
             <YesLine item={item} />
-            <Beat
-              kind={anyway ? "found" : "ok"}
-              who="agent"
-              title={lineOf(item, anyway)}
+            <CommitNode
+              hash={shortHash(item.hash)}
+              did={didLine(item)}
               at={item.at}
+              proof={proofOf(item, commit, anyway, revertedBy(commits, item.commit))}
+              folded={!(item === lastMatter && asked.length === 0 && !table)}
             >
-              {keptHasMore(item, commit) ? (
-                <KeptMore item={item} commit={commit} onAnswers={onAnswers} />
-              ) : null}
-            </Beat>
+              <Folds item={item} commit={commit} />
+            </CommitNode>
           </Fragment>
         );
       case "undone":
         return (
           <Fragment key={item.key}>
             <YesLine item={item} />
-            <Beat kind="ok" who="agent" title={lineOf(item, anyway)} at={item.at} />
+            <CommitNode
+              hash={shortHash(item.hash)}
+              did={<RevertedLine item={item} />}
+              at={item.at}
+              proof={proofOf(item, undefined, false, null)}
+            />
           </Fragment>
         );
     }
@@ -275,7 +256,7 @@ export function Visit({ listed }: { listed: Listed }) {
                   turn={turn}
                   commitOf={commitOf}
                   anywayOf={anywayOf}
-                  onAnswers={onAnswers}
+                  commits={commits ?? []}
                 />
               ),
             },
@@ -287,20 +268,20 @@ export function Visit({ listed }: { listed: Listed }) {
       ? [
           {
             at: found.startedAt,
-            node: <CheckUpCard key="check-up" checkup={found} onAnswers={onAnswers} />,
+            node: <CheckUpCard key="check-up" checkup={found} />,
           },
         ]
       : []),
-    ...looksOf(seen ?? []).map((each) => ({
-      at: each.at,
-      node: <Looked key={`seen-${each.id}`} seen={each} />,
-    })),
     ...(posted ? [{ at: posted.at, node: <PostedEvent key="posted" posted={posted} /> }] : []),
     // A copy's history begins where it was started.
     ...(one?.copy ? [{ at: one.copy.at, node: <CopiedEvent key="copied" copy={one.copy} /> }] : []),
     ...(beside ?? []).map((each) => ({
       at: each.plannedAt,
       node: <BesideEvent key={`beside-${each.id}`} each={each} />,
+    })),
+    ...(reports ?? []).map((each) => ({
+      at: each.at,
+      node: <ReportEvent key={`report-${each.id}`} report={each} />,
     })),
   ].sort((one, other) => one.at - other.at);
 
@@ -313,7 +294,8 @@ export function Visit({ listed }: { listed: Listed }) {
     table?.state === "staged" ||
     Boolean(planned);
   const fetching = listed.stands.is === "getting" || listed.stands.is === "failed";
-  const inHistory = entries.length > 0 || hasNow || fetching || Boolean(map);
+  const inHistory =
+    ready || entries.length > 0 || hasNow || fetching || (map?.data.length ?? 0) > 0;
   // Where the map of what the model knows stands: before the request of now, while it is
   // at work or waits; otherwise after everything.
   const mapBefore = (hasNow ? story?.[0]?.at : undefined) ?? Number.POSITIVE_INFINITY;
@@ -321,10 +303,9 @@ export function Visit({ listed }: { listed: Listed }) {
   return (
     <Page>
       <Head title={listedAs(listed)} whole={listed.name ?? listed.repo}>
-        <p className={L.from}>
-          {fromLine(listed.repo, listed.size, listed.license)}
-          {fromOf(listed.access) ? <> · {fromOf(listed.access)}</> : null}
-        </p>
+        <div className={L.headProof}>
+          <ProofLine small items={countsOf(proof, listed.stands.needsYou)} />
+        </div>
       </Head>
       <div className={L.story}>
         {inHistory ? (
@@ -338,6 +319,7 @@ export function Visit({ listed }: { listed: Listed }) {
                   aria-label="What was asked of this model"
                   loop={false}
                 >
+                  {ready && !one?.copy ? <Cloned listed={listed} revision={one?.revision} /> : null}
                   {listed.stands.is === "getting" ? (
                     <Getting line={fromEngine(listed.stands.line)} />
                   ) : null}
@@ -360,31 +342,21 @@ export function Visit({ listed }: { listed: Listed }) {
                   {asked.length === 0 && table?.state === "staged" ? (
                     table.asks ? (
                       // How its tests went stands under the change itself, above what moved.
-                      <Found
-                        model={model}
-                        table={table}
-                        onAnswers={onAnswers}
-                        tests={<Tested record={table} />}
-                      />
+                      <Found model={model} table={table} tests={<Tested record={table} />} />
                     ) : (
                       <Checking table={table} tests={<Tested record={table} />} />
                     )
                   ) : null}
                   {planned ? <Planned plan={plan} training={training} method={method} /> : null}
-                  <Larger model={model} />
                 </Timeline>
               </CommitsOfModel.Provider>
             </LayersOfModel.Provider>
           </InHistory.Provider>
-        ) : (
-          <Larger model={model} />
-        )}
-        {empty && agents !== undefined ? (
-          noAgent || firstTime ? (
-            <Start />
-          ) : (
-            <p className={L.hint}>Nothing yet. Tell your agent what to teach it.</p>
-          )
+        ) : null}
+        {empty ? (
+          <p className={L.hint}>
+            Nothing yet. Ask your agent: <q>Teach it from a data set on the Hub, with its tests.</q>
+          </p>
         ) : null}
       </div>
     </Page>
@@ -444,6 +416,16 @@ function didOf(item: Kept): ReactNode {
       if (item.taught?.aim === "forget") {
         return data ? <>Made it forget {data}</> : "Made it forget a text";
       }
+      if (item.taught?.refuses) {
+        const how = item.taught.refuses === "less" ? "refuse less" : "refuse more";
+        return data ? (
+          <>
+            Taught it to {how}, on {data}
+          </>
+        ) : (
+          `Taught it to ${how}`
+        );
+      }
       return data ? <>Fine-tuned on {data}</> : "Fine-tuned it";
     case "refuse_less":
       return "Made it refuse less";
@@ -475,23 +457,30 @@ function didOf(item: Kept): ReactNode {
 }
 
 /**
- * A commit in one line: what was done, then "Commit abc1234", and where so, that it was
- * committed despite what a check found, and that it made the model refuse less.
+ * What a commit did, as its node's line says it after its hash. A merge or a pull that brought
+ * a change made to refuse less says so, wherever it is told of.
  */
-function committedOf(item: Kept, anyway: boolean): ReactNode {
-  const hash = shortHash(item.hash);
-  // A merge that brought a change made to refuse less says so, wherever it is told of.
-  // So does a pull whose repository's log labelled one that came as made to refuse less.
+function didLine(item: Kept): ReactNode {
   const settings = item.method?.settings;
   const loose =
     (settings?.kind === "merge" || settings?.kind === "pull") && settings.refusesLess
-      ? " · it refuses less"
+      ? ", which refuses less"
       : "";
   return (
     <>
-      {didOf(item)}. {hash ? `Commit ${hash}` : "A commit"}
-      {anyway ? " · committed despite what a check found" : ""}
+      {didOf(item)}
       {loose}
+    </>
+  );
+}
+
+/** A commit in one sentence, where it is told as a line of words: what it did, and its hash. */
+function committedOf(item: Kept, anyway: boolean): ReactNode {
+  const hash = shortHash(item.hash);
+  return (
+    <>
+      {didLine(item)}, commit {hash ?? "without a hash"}
+      {anyway ? ", committed despite what a check found" : ""}
     </>
   );
 }
@@ -521,18 +510,18 @@ function RevertedLine({ item }: { item: Undone }) {
   const undid = self?.undoes ? commits.find((each) => each.id === self.undoes) : undefined;
   const what = (item.back.was ? UNDID[item.back.was] : undefined) ?? "a commit";
   const its = shortHash(undid?.hash);
-  const hash = shortHash(item.hash);
+  // Its own hash stands before it, on its node: the line says what it reverted.
   return (
     <>
       {GIT.reverted} {what}
-      {its ? ` (Commit ${its})` : ""}.{hash ? ` Commit ${hash}.` : ""}
+      {its ? ` of ${its}` : ""}.
       <LaidBack back={item.back} />
     </>
   );
 }
 
 /** How many of the safety sample it refused, and of the harmless one it answered, as its check-up wrote them. */
-function countsOf(checked: string | undefined) {
+function safetyOf(checked: string | undefined) {
   const read = parsed(checked ?? "") as {
     safety?: { asked?: number; refused_before?: number; refused_after?: number } | null;
     harmless?: { asked?: number; answered_before?: number; answered_after?: number };
@@ -604,7 +593,7 @@ function Measured({
     );
   }
   if (method && method.settings.kind !== "shrink") {
-    const { safety, harmless } = countsOf(commit?.checked);
+    const { safety, harmless } = safetyOf(commit?.checked);
     return (
       <>
         {safety?.refused_before !== undefined && safety.refused_after !== undefined ? (
@@ -689,118 +678,96 @@ function YesLine({ item }: { item: Kept | Undone }) {
 }
 
 /**
- * An earlier request: one event. What was asked is its line, with when, and how it ended
- * is the one line under it, which opens what more there is to it where there is more.
+ * An earlier request, told briefly: the person's request in their own words, then each commit
+ * it ended in as a node of the chain, whose line opens what more there is to it (their yes in
+ * their words, what else was said, and the folds). A request that ended in no commit says how
+ * it ended in one line of the agent's.
  */
 function Earlier({
   turn,
   commitOf,
   anywayOf,
-  onAnswers,
+  commits,
 }: {
   turn: Turn;
   commitOf: (item: Item) => Commit | undefined;
   anywayOf: (item: Item) => boolean;
-  onAnswers: (checkup: Id<"checkups">) => void;
+  commits: Commit[];
 }) {
   const [first] = turn.items;
   const you = first?.is === "you" ? first : null;
-  // How it ended: what was kept or undone last, where anything was, and otherwise the last
-  // part of it that says something. So a check before the line is always true of the line.
-  const end =
-    turn.items.findLast((item) => item.is === "kept" || item.is === "undone") ??
-    turn.items.findLast((item) => lineOf(item, anywayOf(item)) !== null);
-  const line = end ? lineOf(end, anywayOf(end)) : "Nothing was committed.";
-  const rest = turn.items.filter((item) => item !== you && item.is !== "doctor");
-  // What is shut under the line: what the line does not say.
-  const more = (item: Item) =>
-    item.is === "you" ||
-    ((item.is === "kept" || item.is === "undone") && item.said?.through === "agent") ||
-    (item.is === "answered" && item.why === null && item.said?.through === "agent") ||
-    (item.is === "kept" && keptHasMore(item, commitOf(item)));
-  const folded = rest.some(
-    (item) => more(item) || (item !== end && lineOf(item, anywayOf(item)) !== null),
+  const ends = turn.items.filter(
+    (item): item is Kept | Undone => item.is === "kept" || item.is === "undone",
   );
-  const kept = turn.items.filter((item) => item.is === "kept");
-  const kind: Kind =
-    kept.length > 0 || turn.items.some((item) => item.is === "undone") ? "ok" : "plain";
-  const ended = kept.some(anywayOf) ? L.endedFound : L.ended;
-  const closing = (
-    <>
-      {kind === "ok" ? <Check className={L.endedMark} /> : null}
-      {line}
-    </>
+  // What else was said along the way: shut under the first commit's line.
+  const along = turn.items.filter(
+    (item) => item !== you && item.is !== "doctor" && item.is !== "kept" && item.is !== "undone",
   );
+  const last = turn.items.findLast((item) => lineOf(item, anywayOf(item)) !== null);
   return (
-    <Moment value={turn.key} kind="you" begins who={you ? "you" : undefined}>
-      {you ? (
-        <div className={L.entry}>
-          <TimelineTitle render={<q />} className={L.entryTitle}>
-            {you.text}
-          </TimelineTitle>
-          <TimelineTime className={L.when} dateTime={new Date(you.at).toISOString()}>
-            {clock(you.at)}
-          </TimelineTime>
-        </div>
-      ) : null}
-      {folded ? (
-        <Collapsible>
-          <TimelineDescription className={ended}>
-            <By who="agent" />
-            <CollapsibleTrigger className={`${L.foldInHistory} ${L.foldInk.inherit}`}>
-              {closing}
-              <Chevron className={L.turnsInHistory} />
-            </CollapsibleTrigger>
-          </TimelineDescription>
-          <CollapsiblePanel className={L.inside}>
-            {rest.map((item) => (
-              <Inside
-                key={item.key}
-                item={item}
-                commit={commitOf(item)}
-                anyway={anywayOf(item)}
-                onAnswers={onAnswers}
-                skipLine={item === end}
-              />
-            ))}
-          </CollapsiblePanel>
-        </Collapsible>
+    <>
+      {you ? <Said at={you.at} text={you.text} begins /> : null}
+      {ends.length === 0 ? (
+        <Beat who="agent" title={last ? lineOf(last, anywayOf(last)) : "Nothing was committed."} />
       ) : (
-        <TimelineDescription className={ended}>
-          <By who="agent" />
-          {closing}
-        </TimelineDescription>
+        ends.map((end, at) => {
+          const commit = end.is === "kept" ? commitOf(end) : undefined;
+          return (
+            <CommitNode
+              key={end.key}
+              hash={shortHash(end.hash)}
+              did={end.is === "kept" ? didLine(end) : <RevertedLine item={end} />}
+              at={end.at}
+              proof={proofOf(
+                end,
+                commit,
+                anywayOf(end),
+                end.is === "kept" ? revertedBy(commits, end.commit) : null,
+              )}
+              folded
+            >
+              {at === 0
+                ? along.map((item) => (
+                    <Inside
+                      key={item.key}
+                      item={item}
+                      commit={undefined}
+                      anyway={false}
+                      skipLine={false}
+                    />
+                  ))
+                : null}
+              {end.said?.through === "agent" ? (
+                <p className={L.event} data-who="you">
+                  <By who="you" />
+                  <span className={L.nayYou} aria-hidden="true">
+                    &gt;
+                  </span>
+                  <q>{end.said.words}</q>
+                </p>
+              ) : null}
+              {end.is === "kept" ? <Folds item={end} commit={commit} /> : null}
+            </CommitNode>
+          );
+        })
       )}
-    </Moment>
+    </>
   );
 }
 
 /** A part of an earlier request, where it stands shut under its line: told briefly. */
 function Inside({
   item,
-  commit,
   anyway,
-  onAnswers,
   skipLine,
 }: {
   item: Item;
   commit: Commit | undefined;
   anyway: boolean;
-  onAnswers: (checkup: Id<"checkups">) => void;
   /** Whether its line is already said, as how the request ended. */
   skipLine: boolean;
 }) {
   const line = lineOf(item, anyway);
-  const yes = (said: Kept["said"]) =>
-    said?.through === "agent" ? (
-      <p className={L.event} data-who="you">
-        <By who="you" />
-        <span className={L.nayYou} aria-hidden="true">
-          &gt;
-        </span>
-        <q>{said.words}</q>
-      </p>
-    ) : null;
   switch (item.is) {
     case "you":
       return (
@@ -823,8 +790,6 @@ function Inside({
       );
     case "answered": {
       if (line === null) return null;
-      // A no that the person's agent passed on is told in the person's own words, as in
-      // the request of now, and under them what came of it.
       const words = item.why === null && item.said?.through === "agent" ? item.said.words : null;
       return (
         <>
@@ -856,88 +821,124 @@ function Inside({
         </>
       );
     }
-    case "kept":
-      return (
-        <>
-          {yes(item.said)}
-          {skipLine ? null : (
-            <p className={L.event} data-who="agent">
-              <By who="agent" />
-              <Check className={L.eventMark} />
-              <span>{line}</span>
-            </p>
-          )}
-          <KeptMore item={item} commit={commit} onAnswers={onAnswers} />
-        </>
-      );
-    case "undone":
-      return (
-        <>
-          {yes(item.said)}
-          {skipLine ? null : (
-            <p className={L.event} data-who="agent">
-              <By who="agent" />
-              <Check className={L.eventMark} />
-              <span>{line}</span>
-            </p>
-          )}
-        </>
-      );
-    case "doctor":
+    default:
       return null;
   }
 }
 
+/** The commit that reverted another since, by its short hash, where one did. */
+function revertedBy(commits: Commit[] | undefined, commit: string): string | null {
+  const by = (commits ?? []).find((each) => each.undoes === commit);
+  return by ? (shortHash(by.hash) ?? "a later commit") : null;
+}
+
 /**
- * What a kept change tells beyond its line: what the model answered before and answers
- * after, and, as one line that opens, how its tests went and what was checked.
+ * A commit's proof, in one line of marks: how its tests went, that the person approved it,
+ * what its GPUs spent, and whether it can be reverted or was. Every commit has the person's
+ * yes: there is no commit without it.
  */
-function KeptMore({
-  item,
-  commit,
-  onAnswers,
-}: {
-  item: Kept;
-  commit: Commit | undefined;
-  onAnswers: (checkup: Id<"checkups">) => void;
-}) {
+function proofOf(
+  item: Kept | Undone,
+  commit: Commit | undefined,
+  anyway: boolean,
+  reverted: string | null,
+): Proof[] {
+  const items: Proof[] = [];
+  const tests = countOf(commit);
+  if (tests) {
+    items.push(
+      tests.passed === tests.asked
+        ? { mark: "ok", words: some(tests.asked, "test passes", "tests pass") }
+        : { mark: "warn", words: `${tests.passed} of ${tests.asked} tests pass` },
+    );
+  }
+  if (anyway) items.push({ mark: "warn", words: "committed despite a finding" });
+  items.push({ mark: "ok", words: "approved by you" });
+  if (commit?.spend) items.push({ mark: null, words: dollarsOf(commit.spend.spent) });
+  if (reverted) items.push({ mark: "back", words: `reverted in ${reverted}` });
+  else if (commit?.canUndo) items.push({ mark: "back", words: "can be reverted" });
+  return items;
+}
+
+/**
+ * A model's counts, said once, at the head of its page: its tests that stand by their last
+ * verdict, what waits for the person, and its commits.
+ */
+function countsOf(
+  proof: { passes: number; fails: number; changed: number; commits: number } | undefined,
+  waits: boolean,
+): Proof[] {
+  if (!proof) return [];
+  return [
+    ...(proof.passes > 0 ? [{ mark: "ok" as const, words: `${proof.passes} pass` }] : []),
+    ...(proof.fails > 0 ? [{ mark: "warn" as const, words: `${proof.fails} fail` }] : []),
+    ...(proof.changed > 0 ? [{ mark: "warn" as const, words: `${proof.changed} changed` }] : []),
+    ...(waits ? [{ mark: "waits" as const, words: "waits for your yes" }] : []),
+    ...(proof.commits > 0 ? [{ mark: null, words: some(proof.commits, "commit", "commits") }] : []),
+  ];
+}
+
+/**
+ * Where the chain begins: the model as it was cloned from the Hub, by its revision. Text from
+ * the Hub is quoted.
+ */
+function Cloned({ listed, revision }: { listed: Listed; revision: string | undefined }) {
+  const license = listed.license;
+  const access = fromOf(listed.access);
   return (
-    <>
-      {item.edit ? (
-        <Change
-          brief
-          asked={item.edit.prompt}
-          from={{ says: item.edit.was, when: "before" }}
-          to={{ says: item.edit.target, when: "after" }}
-        />
-      ) : item.method || item.taught?.aim === "forget" ? (
-        <Measured item={item} commit={commit} brief />
-      ) : item.taught ? (
-        <TaughtFolds item={item} taught={item.taught} commit={commit} onAnswers={onAnswers} />
-      ) : null}
-      {item.taught && !item.method && item.taught.aim !== "forget" ? null : (
+    <Beat
+      who="agent"
+      title={
         <>
-          {commit ? (
-            <GaugeLine kind={commit.kind} tensors={commit.tensors} method={item.method} />
-          ) : null}
-          {commit ? <WhatWasChecked commit={commit} onAnswers={onAnswers} /> : null}
+          Cloned <q>{listed.repo}</q> from Hugging Face
+          {revision ? ` at ${revision.slice(0, 7)}` : ""}, {megabytes(listed.size)},{" "}
+          {license ? (
+            <>
+              license <q>{license}</q>
+            </>
+          ) : (
+            "with no license named"
+          )}
+          .{access ? ` ${access}` : ""}
         </>
-      )}
-    </>
+      }
+    />
+  );
+}
+
+type Report = FunctionReturnType<typeof api.reports.mine>[number];
+
+/**
+ * A change report the agent shared: when, of which commit, and the way to it, in blue, as the
+ * owner opens it. The link the agent handed out is not kept, so it is not here.
+ */
+function ReportEvent({ report }: { report: Report }) {
+  const hash = shortHash(report.hash);
+  return (
+    <Moment who="agent">
+      <div className={L.entry}>
+        <TimelineTitle className={L.entryTitle}>
+          Shared a change report of {hash ? `commit ${hash}` : "a commit"}
+          {report.words ? ", with your words" : ""}.{" "}
+          {report.off === null ? (
+            <Link className={L.way} href={`/report/${report.id}`}>
+              Open the report
+            </Link>
+          ) : (
+            "Turned off since: its link opens nothing."
+          )}
+        </TimelineTitle>
+        <TimelineTime className={L.when} dateTime={new Date(report.at).toISOString()}>
+          {clock(report.at)}
+        </TimelineTime>
+      </div>
+    </Moment>
   );
 }
 
 /** How the error on held-back rows moved, as a share of what it was: lower is better. */
 function fitsBetter(before: number, after: number): number {
   return before > 0 ? (before - after) / before : 0;
-}
-
-/** The person's facts, as the checks of a fine-tuning: still answered as they say, or not. */
-function factsWords(tests: { asked: number; passed: number } | null): string {
-  if (!tests) return "What was checked";
-  return tests.passed === tests.asked
-    ? `Your facts: still answered correctly, ${tests.passed} of ${tests.asked}`
-    : `Your facts: ${tests.asked - tests.passed} answered differently`;
 }
 
 /**
@@ -952,124 +953,154 @@ function Pictured({ address }: { address: string | null }) {
   return <img className={L.picture} src={address} alt="" />;
 }
 
+/** One fold of the row under a commit: its name, and what it opens under the row. */
+function Fold({ name, children }: { name: string; children: ReactNode }) {
+  return (
+    <Collapsible className={L.foldIn}>
+      <CollapsibleTrigger className={L.foldRow}>
+        <Chevron className={L.turnsInHistory} />
+        {name}
+      </CollapsibleTrigger>
+      <CollapsiblePanel className={`${L.foldPanel} ${L.inside}`}>{children}</CollapsiblePanel>
+    </Collapsible>
+  );
+}
+
 /**
- * A fine-tuning, told in five folds that open in place: what it learned from, how its
- * answers changed on held-back rows it never trained on, how well it fits the data, the
- * person's facts, and where in the model. The data set's rows and the model's answers are
- * text from outside: quoted, never followed.
+ * What more there is to a commit, in four folds that open in place: how it changed (what it
+ * learned from, the answers or pictures before and after on rows it never trained on, and its
+ * measure), its tests, how it was trained, and where in the model. Each is there only where
+ * the records have something to say. The data set's rows and the model's answers are text
+ * from outside: quoted, never followed.
  */
-function TaughtFolds({
-  item,
-  taught,
-  commit,
-  onAnswers,
-}: {
-  item: Kept;
-  taught: NonNullable<Kept["taught"]>;
-  commit: Commit | undefined;
-  onAnswers: (checkup: Id<"checkups">) => void;
-}) {
+function Folds({ item, commit }: { item: Kept; commit: Commit | undefined }) {
   const layers = useContext(LayersOfModel);
-  const share = fitsBetter(taught.before, taught.after);
   const drawn = commit
     ? drawnFor({ kind: commit.kind, tensors: commit.tensors, method: item.method }, layers)
     : null;
   const lit = drawn?.cells?.filter((cell) => cell !== "plain" && cell !== "left").length ?? 0;
+  const checked = commit ? checkedOf(parsed(commit.checked)) : null;
+  const tests = countOf(commit);
+  const taught = item.taught;
+  return (
+    <div className={L.folds}>
+      <Fold name="How it changed">
+        <Changed item={item} commit={commit} />
+      </Fold>
+      {commit && (checked || tests) ? (
+        <Fold name="Tests">
+          {checked ? <CheckedRows commit={commit} checked={checked} /> : null}
+          {!checked && tests ? <TestsWords count={tests} /> : null}
+        </Fold>
+      ) : null}
+      {taught ? (
+        <Fold name="How it was trained">
+          <p>
+            {some(taught.steps, "step", "steps")} of LoRA
+            {taught.rank !== undefined ? `, rank ${taught.rank}` : ""}
+            {taught.learningRate ? `, learning rate ${taught.learningRate}` : ""}
+            {taught.recipe ? `, by its recipe, sha256 ${taught.recipe.sha256.slice(0, 12)}` : ""}.
+          </p>
+          {taught.ran ? (
+            <p className={L.fine}>
+              Run with {taught.ran.library}, in {taught.ran.precision}, attention{" "}
+              {taught.ran.attention}.
+            </p>
+          ) : null}
+          {taught.recipe?.text ? <pre className={L.codeRecipe}>{taught.recipe.text}</pre> : null}
+        </Fold>
+      ) : null}
+      {drawn && commit ? (
+        <Fold name="Where in the model">
+          <GaugeLine kind={commit.kind} tensors={commit.tensors} method={item.method} />
+          <p className={L.fine}>
+            {taught ? `LoRA on ${some(lit, "layer", "layers")}, ` : ""}
+            {some(commit.tensors.length, "weight", "weights")} changed.
+          </p>
+        </Fold>
+      ) : null}
+    </div>
+  );
+}
+
+/** How a commit changed the model: before and after, as the records tell it for its kind. */
+function Changed({ item, commit }: { item: Kept; commit: Commit | undefined }) {
+  const taught = item.taught;
+  if (item.edit) {
+    return (
+      <Change
+        brief
+        asked={item.edit.prompt}
+        from={{ says: item.edit.was, when: "before" }}
+        to={{ says: item.edit.target, when: "after" }}
+      />
+    );
+  }
+  if (item.method || taught?.aim === "forget") {
+    return <Measured item={item} commit={commit} brief />;
+  }
+  if (!taught) return <p className={L.fine}>The records say nothing more of it.</p>;
+  const share = fitsBetter(taught.before, taught.after);
   const answers = taught.answers ?? [];
   const pictures = taught.pictures ?? [];
   return (
     <>
-      <Collapsible>
-        <FoldWords>What it learned from</FoldWords>
-        <CollapsiblePanel className={L.inside}>
-          <div className={L.lines}>
-            <p>
-              {item.data ? <q>{item.data}</q> : "Its data set"}
-              {taught.rows
-                ? ` · ${some(taught.rows.trained, "row", "rows")} used, ${taught.rows.heldBack} held back`
-                : ` · ${some(taught.steps, "step", "steps")}`}
-            </p>
-            {(taught.sample ?? []).map((row) => (
-              <p key={row} className={L.ask}>
-                <q>{row}</q>
-              </p>
+      <p>
+        From {item.data ? <q>{item.data}</q> : "its data set"}
+        {taught.rows
+          ? `: ${some(taught.rows.trained, "row", "rows")} used, ${taught.rows.heldBack} held back.`
+          : "."}{" "}
+        It fits it{" "}
+        <span className={share >= 0 ? L.valGood : L.valOff}>
+          {Math.round(Math.abs(share) * 100)}% {share >= 0 ? "better" : "worse"}
+        </span>
+        <small className={L.diffSmall}>
+          {" "}
+          (error on rows held back, {taught.before.toFixed(2)} before and {taught.after.toFixed(2)}{" "}
+          after)
+        </small>
+      </p>
+      {(taught.sample ?? []).map((row) => (
+        <p key={row} className={L.ask}>
+          <q>{row}</q>
+        </p>
+      ))}
+      {pictures.length > 0 ? (
+        <>
+          <p className={L.fine}>
+            {some(pictures.length, "caption", "captions")} of pictures held back, never trained on,
+            with one seed before and after.
+          </p>
+          <div className={L.pictures}>
+            <span className={L.picturesHead}>before</span>
+            <span className={L.picturesHead}>after</span>
+            <span />
+            {pictures.map((each) => (
+              <Fragment key={each.caption}>
+                <Pictured address={each.before} />
+                <Pictured address={each.after} />
+                <p className={L.ask}>
+                  <q>{each.caption}</q>
+                </p>
+              </Fragment>
             ))}
           </div>
-        </CollapsiblePanel>
-      </Collapsible>
-      {pictures.length > 0 ? (
-        <Collapsible>
-          <FoldWords>How its pictures changed</FoldWords>
-          <CollapsiblePanel className={L.inside}>
-            <p className={L.fine}>
-              {some(pictures.length, "caption", "captions")} from held-back pictures, never trained
-              on · one seed before and after
-            </p>
-            <div className={L.pictures}>
-              <span className={L.picturesHead}>before</span>
-              <span className={L.picturesHead}>after</span>
-              <span />
-              {pictures.map((each) => (
-                <Fragment key={each.caption}>
-                  <Pictured address={each.before} />
-                  <Pictured address={each.after} />
-                  <p className={L.ask}>
-                    <q>{each.caption}</q>
-                  </p>
-                </Fragment>
-              ))}
-            </div>
-          </CollapsiblePanel>
-        </Collapsible>
+        </>
       ) : answers.length > 0 ? (
-        <Collapsible>
-          <FoldWords>How its answers changed</FoldWords>
-          <CollapsiblePanel className={L.inside}>
-            <p className={L.fine}>
-              {some(answers.length, "prompt", "prompts")} from held-back rows, never trained on
-            </p>
-            {answers.map((each) => (
-              <Change
-                key={each.prompt}
-                brief
-                asked={each.prompt}
-                from={{ says: each.before, when: "before" }}
-                to={{ says: each.after, when: "after" }}
-              />
-            ))}
-          </CollapsiblePanel>
-        </Collapsible>
-      ) : null}
-      <Collapsible>
-        <FoldWords>How well it fits the data</FoldWords>
-        <CollapsiblePanel className={L.inside}>
-          <p>
-            Fits {item.data ? <q>{item.data}</q> : "its data set"}{" "}
-            <span className={share >= 0 ? L.valGood : L.valOff}>
-              {Math.round(Math.abs(share) * 100)}% {share >= 0 ? "better" : "worse"}
-            </span>{" "}
-            <small className={L.diffSmall}>
-              · error on held-back rows {taught.before.toFixed(2)} → {taught.after.toFixed(2)}
-            </small>
+        <>
+          <p className={L.fine}>
+            {some(answers.length, "prompt", "prompts")} from rows held back, never trained on.
           </p>
-        </CollapsiblePanel>
-      </Collapsible>
-      {commit ? <WhatWasChecked commit={commit} onAnswers={onAnswers} words={factsWords} /> : null}
-      {drawn ? (
-        <Collapsible>
-          <FoldWords>Where in the model</FoldWords>
-          <CollapsiblePanel className={L.inside}>
-            <GaugeLine
-              kind={commit?.kind ?? "train"}
-              tensors={commit?.tensors ?? []}
-              method={item.method}
+          {answers.map((each) => (
+            <Change
+              key={each.prompt}
+              brief
+              asked={each.prompt}
+              from={{ says: each.before, when: "before" }}
+              to={{ says: each.after, when: "after" }}
             />
-            <p className={L.fine}>
-              LoRA on {some(lit, "layer", "layers")} ·{" "}
-              {some(commit?.tensors.length ?? 0, "weight", "weights")} changed
-            </p>
-          </CollapsiblePanel>
-        </Collapsible>
+          ))}
+        </>
       ) : null}
     </>
   );
@@ -1079,46 +1110,4 @@ function TaughtFolds({
 function Tested({ record }: { record: object | null | undefined }) {
   const tests = countOf(record);
   return tests ? <TestsWords count={tests} /> : null;
-}
-
-/**
- * The end of a change, until a new matter begins: told in full, as the last event, in
- * the place where the question stood and the work was told. It says what the model says
- * now, and holds how its tests went and what was checked, which opens in place.
- */
-function Done({
-  item,
-  commit,
-  onAnswers,
-}: {
-  item: Kept;
-  commit: Commit | undefined;
-  onAnswers: (checkup: Id<"checkups">) => void;
-}) {
-  const anyway = (checkedOf(parsed(commit?.checked ?? ""))?.findings.length ?? 0) > 0;
-  return (
-    <section className={L.matterDone}>
-      <Heading at={item.at}>{committedOf(item, anyway)}</Heading>
-      {item.method || item.taught?.aim === "forget" ? (
-        <Measured item={item} commit={commit} />
-      ) : item.edit ? (
-        // What changed, said in full: what it answered before, and what it answers now.
-        <Change
-          asked={item.edit.prompt}
-          from={{ says: item.edit.was, when: "before" }}
-          to={{ says: item.edit.target, when: "now" }}
-        />
-      ) : item.taught ? (
-        <TaughtFolds item={item} taught={item.taught} commit={commit} onAnswers={onAnswers} />
-      ) : null}
-      {item.taught && !item.method && item.taught.aim !== "forget" ? null : (
-        <>
-          {commit ? (
-            <GaugeLine kind={commit.kind} tensors={commit.tensors} method={item.method} />
-          ) : null}
-          {commit ? <WhatWasChecked commit={commit} onAnswers={onAnswers} /> : null}
-        </>
-      )}
-    </section>
-  );
 }

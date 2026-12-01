@@ -16,6 +16,7 @@ import { shortHash } from "./git";
 import { ASK_THEM } from "./operate";
 import { readRepositoryLog } from "./repository-log";
 import type { FileRecord } from "./shapes";
+import { spendingFor } from "./spending";
 import { toldLine } from "./told";
 
 /**
@@ -65,6 +66,7 @@ export async function pullModel(
   model: ModelRecord,
   revision: string | undefined,
   again: string | undefined,
+  cap?: number,
 ) {
   const called = calledOf(model);
   const no = (why: string) => ({ model: called, pulled: false as const, why });
@@ -76,9 +78,9 @@ export async function pullModel(
   const before = await doctor.engine.filesOf(model.repo, model.revision);
   const planned = filesForPull(model.repo, newer.revision, model.files, before, newer.files);
   // Anything else than this model's own merged work: what others merged comes in.
-  if ("why" in planned) return await pullIn(doctor, caller, model, newer, again);
+  if ("why" in planned) return await pullIn(doctor, caller, model, newer, again, cap);
   const checked = await doctor.engine.checkPull(model, newer.revision, planned.files);
-  if (checked.unexplained.length > 0) return await pullIn(doctor, caller, model, newer, again);
+  if (checked.unexplained.length > 0) return await pullIn(doctor, caller, model, newer, again, cap);
   const request = await doctor.records.askPull(
     caller.person,
     model.id,
@@ -141,10 +143,14 @@ async function pullIn(
   model: ModelRecord,
   newer: { revision: string; files: HubFile[] },
   again: string | undefined,
+  cap: number | undefined,
 ) {
   const called = calledOf(model);
   const no = (why: string) => ({ model: called, pulled: false as const, why });
   const at = `${model.repo} at ${newer.revision.slice(0, 7)}`;
+  // Where a GPU is rented, it names it, its price and the most it may spend (2026-11-30).
+  const spent = await spendingFor(doctor, caller.person, model.id, cap, "This pull");
+  if ("why" in spent) return no(`${spent.why} Nothing was asked.`);
   const compared = await doctor.engine.comparePull(model, newer.revision, newer.files);
   const [first] = compared.collisions;
   if (first) {
@@ -176,6 +182,7 @@ async function pullIn(
       told,
     },
     again,
+    ...(spent.spending ? [spent.spending] : []),
   );
   // The job only waits until the person has answered. It can do nothing before a yes.
   await doctor.jobs.method(caller.person, model.id, asked.request);
@@ -190,11 +197,11 @@ async function pullIn(
     ...(asked.refusesLess
       ? {
           refuses_less:
-            "The repository's log labels a commit that came as made to refuse less: this pull is never committed by itself, only by the person's press on the model's page in the window, and it is labelled as refusing less from then on.",
+            "The repository's log labels a commit that came as made to refuse less: this pull is never committed by itself, only by the person's own answer in a form their app shows, and it is labelled as refusing less from then on.",
         }
       : {}),
     kept: asked.refusesLess
-      ? "Never by itself. After the full check-up (`evaluate`, every part) only the person commits it, with a press on the model's page in the window."
+      ? "Never by itself. After the full check-up (`evaluate`, every part) only the person commits it: `operate` with `keep_anyway` asks them in a form their app shows, never in typed words."
       : "If the full check-up after it finds nothing, with the tests of this model's own commits asked again. You run it: `evaluate`, with every part.",
     next: `${ASK_THEM} One yes is all it takes to stage it. Ask \`job\` how it stands, then run \`evaluate\` with every part.`,
   };

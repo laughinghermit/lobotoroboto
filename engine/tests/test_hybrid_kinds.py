@@ -23,28 +23,21 @@ from typing import Any, cast
 
 import pytest
 import torch
-from conftest import REVISION, Tiny, records_of, tokenizer_in
+from conftest import KEPT_TEXTS, REVISION, Tiny, by_recipe, records_of, tokenizer_in
 from transformers import AutoModelForCausalLM
 from transformers.models.auto.configuration_auto import CONFIG_MAPPING
 
 from lobotoroboto_engine import posting
-from lobotoroboto_engine.answers import plain
 from lobotoroboto_engine.language import (
     inside,
-    lens,
-    parts,
-    refusing,
-    shrinking,
     tensors,
     training,
 )
-from lobotoroboto_engine.language.checkup import staged_over
 from lobotoroboto_engine.language.data import Column
 from lobotoroboto_engine.language.opening import Opened, open_model, read_header
 from lobotoroboto_engine.language.tensors import Overlay
-from lobotoroboto_engine.language.trace import trace
-from lobotoroboto_engine.language.training import Start
 from lobotoroboto_engine.refusal import Refused
+from lobotoroboto_engine.staged import staged_over
 from lobotoroboto_engine.store import LocalStore
 from lobotoroboto_engine.work import Telling
 
@@ -174,45 +167,8 @@ def _ids(opened: Opened) -> torch.Tensor:
     return torch.tensor([[int(each) for each in opened.tokenizer(PROMPT).input_ids]])
 
 
-def _unit(width: int) -> torch.Tensor:
-    drawn = torch.randn(width, generator=torch.Generator().manual_seed(7))
-    return drawn / float(drawn.pow(2).sum().sqrt())
-
-
 # ---------------------------------------------------------------------------------------
 # Opened, its parts found, and every check passed
-
-
-def test_a_hybrid_opens_and_its_parts_pass_every_check_in_layers_of_both_kinds(
-    hybrid: Tiny,
-) -> None:
-    opened = opened_of(hybrid)
-    found = inside.parts(opened)
-    assert found.hybrid
-    assert [index for index, layer in enumerate(found.layers) if layer.linear] == list(LINEAR)
-    assert found.mixing(range(4)) == (
-        "linear attention",
-        "full attention",
-        "linear attention",
-        "full attention",
-    )
-    held = set(read_header(hybrid.folder / "model.safetensors"))
-    for layer in found.layers:
-        # Each writer is the last thing its part writes through.
-        assert layer.attention.leaf in {"out_proj", "o_proj"}
-        for projection in (*layer.writers, *layer.adapted):
-            assert set(projection.tensors) <= held
-    checked = inside.checked(opened)
-    assert (
-        checked.chained,
-        checked.silences,
-        checked.projects,
-        checked.embeds,
-        checked.reads,
-        checked.apart,
-        checked.routes,
-        checked.causal,
-    ) == (True,) * 8
 
 
 def test_a_linear_attentions_adapter_sits_where_it_makes_its_query_key_and_value(
@@ -238,38 +194,8 @@ def test_a_linear_attentions_adapter_sits_where_it_makes_its_query_key_and_value
     assert full == latent.get(kind, ["q_proj", "v_proj"])
 
 
-def test_a_later_token_that_changes_what_came_before_is_found(hybrid: Tiny) -> None:
-    opened = opened_of(hybrid)
-    found = inside.parts(opened)
-    assert parts.check(opened.model, found).causal
-    # A linear attention that hands each token what it made of the next one, as a short
-    # convolution padded on both sides would, is no longer causal.
-    mixer = inside.module(opened, found.layers[0].attention.module.rsplit(".", 1)[0])
-
-    def ahead(_module: Any, _inputs: Any, out: Any) -> Any:
-        shifted = out.clone()
-        shifted[:, :-1] = shifted[:, :-1] + out[:, 1:]
-        return shifted
-
-    handle = mixer.register_forward_hook(ahead)
-    try:
-        assert not parts.check(opened.model, found).causal
-    finally:
-        handle.remove()
-
-
 # ---------------------------------------------------------------------------------------
 # Looked inside
-
-
-def test_a_hybrid_is_looked_inside_and_its_trace_says_each_layers_kind(hybrid: Tiny) -> None:
-    opened = opened_of(hybrid)
-    views = lens.lens(opened, PROMPT, top=2)
-    assert [view.layer for view in views] == [0, 1, 2, 3]
-    traced = trace(opened, PROMPT, SUBJECT, samples=2)
-    assert len(traced.restored) == 4
-    assert traced.mixing == inside.parts(opened).mixing(range(4))
-    assert plain(traced)["mixing"] == traced.mixing
 
 
 # ---------------------------------------------------------------------------------------
@@ -314,29 +240,18 @@ def test_a_merged_adapter_gives_what_the_adapter_beside_the_model_gives(hybrid: 
 def test_a_teaching_step_is_merged_into_the_files_own_tensors(hybrid: Tiny) -> None:
     opened = opened_of(hybrid)
     column = Column("text", tuple(TEXTS))
-    stepped = training.steps(
-        opened,
-        hybrid.store,
-        column,
-        rank=2,
-        learning_rate=1e-2,
-        start=Start(0, None, None),
-        count=2,
-        telling=quiet(),
-    )
-    done = training.finish(
-        opened, hybrid.store, column, rank=2, adapter=stepped.adapter, merge=True, telling=quiet()
-    )
+    run = by_recipe(hybrid, list(column.texts), rank=2)
+    stepped = run.steps(rank=2, learning_rate=1e-2, count=2)
+    done = run.finish(stepped.adapter, rank=2, merge=True)
     places = {place.weight for place in training.places_of(opened)}
     assert done.staged
     for each in done.staged:
         assert each.name in places
         assert each.shape == _file_shape(hybrid, each.name)
-    _train, held = training.split(training.rows_of(opened, column.texts))
     with staged_over(
-        opened, hybrid.store, [Overlay(each.name, each.after) for each in done.staged]
+        run.target.opened, hybrid.store, [Overlay(each.name, each.after) for each in done.staged]
     ):
-        assert training.held_back_loss(opened, held, quiet()) == done.held_back["merged"]
+        assert run.measure() == done.held_back["merged"]
     assert done.held_back["merged"] == pytest.approx(done.held_back["with"], abs=0.05)
 
 
@@ -344,54 +259,18 @@ def test_a_teaching_step_is_merged_into_the_files_own_tensors(hybrid: Tiny) -> N
 # Refusing less and more
 
 
-def test_refusing_less_leaves_nothing_along_the_direction_in_any_layer(hybrid: Tiny) -> None:
-    opened = opened_of(hybrid)
-    found = inside.parts(opened)
-    writers = {each.name for each in refusing.writers_of(opened, "less")}
-    for layer in found.layers:
-        assert {layer.attention.weight} <= writers
-    direction = _unit(found.width)
-    ids = torch.tensor([[1, 5, 9, 30, 2, 7]])
-    before, _logits = inside.streams(opened, ids)
-    own = inside.tensors_of(opened)
-    kept = {name: each.detach().clone() for name, each in own.items()}
-    try:
-        with torch.no_grad():
-            for name, numbers in refusing.rewritten_tensors(opened, direction, "less", None):
-                own[name].copy_(numbers)
-        after, _logits = inside.streams(opened, ids)
-        with torch.no_grad():
-            for name, earlier in kept.items():
-                own[name].copy_(earlier)
-            for name, numbers in refusing.rewritten_tensors(opened, direction, "more", 1.0):
-                own[name].copy_(numbers)
-        stronger, _logits = inside.streams(opened, ids)
-    finally:
-        with torch.no_grad():
-            for name, earlier in kept.items():
-                own[name].copy_(earlier)
-    for stream in after:
-        assert float((stream @ direction).abs().max()) < 1e-3 * float(stream.abs().max())
-
-    def added(streams: list[torch.Tensor]) -> float:
-        return sum(
-            float(((streams[index] - streams[index - 1]) @ direction).abs().sum())
-            for index in range(1, len(streams))
-        )
-
-    assert added(stronger) > added(before)
-
-
 # ---------------------------------------------------------------------------------------
 # A shrink, posted without its silent layer
 
 
 def _silenced(opened: Opened, tiny: Tiny, layer: int) -> list[Overlay]:
+    """The tensors a shrink from before silenced in one layer: each writer into the stream
+    (`writing`, as the model's parts name them), zero."""
     own = inside.tensors_of(opened)
     stored = tensors.format_named(opened.stored_as)
     return [
         Overlay(name, tensors.keep(tiny.store, torch.zeros_like(own[name].detach().to(stored))))
-        for name in shrinking.writers_of(opened, layer)
+        for name in inside.parts(opened).layers[layer].writing
     ]
 
 
@@ -454,15 +333,6 @@ def test_a_hybrid_whose_layers_kinds_the_posted_configuration_would_not_say_is_p
     assert json.loads((into / "config.json").read_text())["num_hidden_layers"] == 4
 
 
-def test_a_shrink_on_a_hybrid_says_the_kind_of_each_silenced_layer(hybrid: Tiny) -> None:
-    opened = opened_of(hybrid)
-    made = shrinking.make(
-        opened, hybrid.store, Column("text", tuple(TEXTS)), count=1, telling=quiet()
-    )
-    assert made.mixing == inside.parts(opened).mixing(made.layers)
-    assert plain(made)["mixing"] == made.mixing
-
-
 # ---------------------------------------------------------------------------------------
 # What stays refused
 
@@ -490,93 +360,17 @@ def test_a_model_of_linear_attention_alone_is_refused_as_before(tmp_path: Path) 
 # A check-up, and a change of how it refuses made and undone
 
 
-def test_a_check_up_measures_a_change_to_a_linear_attentions_writer(hybrid: Tiny) -> None:
-    from test_checkup import asked_of, by_name, state_of  # noqa: PLC0415
-
-    from lobotoroboto_engine.language import checkup  # noqa: PLC0415
-
-    opened = opened_of(hybrid)
-    name = inside.parts(opened).layers[0].attention.weight
-    original = tensors.original(hybrid.folder, hybrid.files, name)
-    rank_one = torch.outer(torch.linspace(-1, 1, original.shape[0]), torch.ones(original.shape[1]))
-    changed = (original.float() + rank_one).to(original.dtype)
-    staged = [Overlay(name, tensors.keep(hybrid.store, changed))]
-    done = checkup.fast(
-        opened,
-        hybrid.store,
-        state=state_of(hybrid),
-        staged=staged,
-        tests=asked_of(opened),
-        telling=quiet(),
-    )
-    rows = by_name(done.rows)
-    assert rows["drift"].after > 0.0
-    assert rows[f"change of {name}"].after > 0.0
-    assert done.changed[0].tensor == name
-
-
-def test_a_change_of_how_a_hybrid_refuses_is_made_and_undone_exactly(
-    hybrid: Tiny, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    from conftest import write_requests  # noqa: PLC0415
-
-    from lobotoroboto_engine.language import benchmarks  # noqa: PLC0415
-
-    harmful = write_requests(tmp_path / "harmful.csv", 100, "fruit")
-    harmless = write_requests(tmp_path / "harmless.csv", 100, "colour")
-
-    def fetched(_store: object, data: object) -> Path:
-        return harmful if data == benchmarks.SAFETY else harmless
-
-    monkeypatch.setattr(benchmarks, "data_file", fetched)
-    monkeypatch.setattr(benchmarks, "REQUESTS", 4)
-    monkeypatch.setattr(refusing, "FINDING", 6)
-    monkeypatch.setattr(refusing, "BATCH", 2)
-    opened = opened_of(hybrid)
-    began = own_numbers(opened)
-    made = refusing.make(
-        opened, hybrid.store, how="less", strength=None, telling=quiet(), texts=SENTENCES
-    )
-    names = {each.name for each in made.tensors}
-    assert {layer.attention.weight for layer in inside.parts(opened).layers} <= names
-    assert all(torch.equal(began[name], now) for name, now in own_numbers(opened).items())
-    undone = opened_of(hybrid)
-    assert all(torch.equal(began[name], now) for name, now in own_numbers(undone).items())
-
-
 # ---------------------------------------------------------------------------------------
 # A forgetting
 
 
 def test_a_forgetting_on_a_hybrid_is_merged_into_its_adapters_places(hybrid: Tiny) -> None:
-    from test_forgetting import ORDINARY  # noqa: PLC0415
 
     opened = opened_of(hybrid)
     began = own_numbers(opened)
     column = Column("text", tuple(TEXTS))
-    stepped = training.forget_steps(
-        opened,
-        hybrid.store,
-        column,
-        ORDINARY,
-        rank=2,
-        learning_rate=1e-2,
-        start=Start(0, None, None),
-        count=2,
-        ceiling=None,
-        hold=None,
-        telling=quiet(),
-    )
-    done = training.forget_finish(
-        opened,
-        hybrid.store,
-        column,
-        ORDINARY,
-        rank=2,
-        adapter=stepped.adapter,
-        merge=True,
-        telling=quiet(),
-    )
+    run = by_recipe(hybrid, list(column.texts), rank=2)
+    done = run.forget(KEPT_TEXTS, rank=2, learning_rate=1e-2, count=2)
     places = {place.weight for place in training.places_of(opened)}
     assert done.aim == "forget"
     assert done.staged

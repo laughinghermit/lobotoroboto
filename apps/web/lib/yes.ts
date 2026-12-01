@@ -1,8 +1,9 @@
-// Saying yes, from the browser's side.
+// Reading a request, from the browser's side.
 //
-// A yes in the window is a press, by the person who is signed in, for the exact text the
-// page shows. Before a yes is offered, the request's digest is made again here, from that
-// very text. If the two differ, no yes is offered (docs/design.md, "Consent").
+// The window shows a question that waits for the person exactly as its text says it, and is
+// answered in the person's own agent: nothing in the window is a yes (2026-11-30). Before a
+// question is shown, the request's digest is made again here, from that very text. If the
+// two differ, it is not shown as a question (docs/design.md, "Consent").
 
 import { read, type Shown } from "@lobotoroboto/convex/shown";
 
@@ -22,17 +23,4 @@ export function readRequest(asked: Asked): Promise<Shown> {
 export function sentence(error: unknown, otherwise: string): string {
   const mine = error instanceof Error && "data" in error && typeof error.data === "string";
   return mine ? (error.data as string) : otherwise;
-}
-
-/** Tells the job that waits on a request that the person has answered. */
-export async function wake(request: string): Promise<void> {
-  try {
-    await fetch("/api/wake", {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ request }),
-    });
-  } catch {
-    // The job also looks by itself, every so often.
-  }
 }

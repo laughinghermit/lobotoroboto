@@ -17,7 +17,6 @@
 import { api } from "@lobotoroboto/convex/api";
 import type { Id } from "@lobotoroboto/convex/dataModel";
 import { RULES } from "@lobotoroboto/convex/rulesOfUse";
-import { Avatar, AvatarFallback } from "@ui-sdk/react/avatar";
 import {
   NavigationMenu,
   NavigationMenuItem,
@@ -28,7 +27,8 @@ import { Resizable, ResizableHandle, ResizablePanel } from "@ui-sdk/react/resiza
 import { Authenticated, AuthLoading, Unauthenticated } from "convex/react";
 import Link from "next/link";
 import { Agreed } from "@/components/agree";
-import { Answers } from "@/components/answers";
+import { Bare } from "@/components/bare";
+import { StateMark } from "@/components/chain";
 import { SignIn } from "@/components/first";
 import { GUIDE_TITLE, Guide } from "@/components/guide";
 import * as L from "@/components/looks";
@@ -38,26 +38,21 @@ import { Settings } from "@/components/pages";
 import { Rules } from "@/components/rules";
 import { Scroll } from "@/components/scroll";
 import { Start } from "@/components/sheets";
-import { Status, YOURS_ALONE } from "@/components/status";
+import { READ_ONLY, Status, YOURS_ALONE } from "@/components/status";
 import { Visit } from "@/components/visit";
 import { useQuery } from "@/lib/live";
 import { usePanes } from "@/lib/room";
-import { happening, listedAs, tabTitle } from "@/lib/words";
+import { groupsOf, listedAs, markOf, tabTitle } from "@/lib/words";
 
-/**
- * What is shown when it is not a model's own page. "answers" is one level in from a
- * model's page, and says which model in the address.
- */
-type Shown = "settings" | "rules" | "guide" | "answers";
+/** What is shown when it is not a model's own page. */
+type Shown = "settings" | "rules" | "guide";
 
 type Asked = {
   model?: Id<"models">;
   page?: Shown;
-  /** The check-up whose answers are read, on the page "answers". */
-  checkup?: Id<"checkups">;
 };
 
-export function Window({ model, page, checkup }: Asked) {
+export function Window({ model, page }: Asked) {
   return (
     <>
       <AuthLoading>
@@ -67,7 +62,7 @@ export function Window({ model, page, checkup }: Asked) {
         <SignIn />
       </Unauthenticated>
       <Authenticated>
-        <SignedIn model={model} page={page} checkup={checkup} />
+        <SignedIn model={model} page={page} />
       </Authenticated>
     </>
   );
@@ -84,7 +79,9 @@ export function RulesInPlace() {
         <Waiting />
       </AuthLoading>
       <Unauthenticated>
-        <Rules />
+        <Bare says={READ_ONLY}>
+          <Rules />
+        </Bare>
       </Unauthenticated>
       <Authenticated>
         <SignedIn page="rules" />
@@ -101,7 +98,9 @@ export function GuideInPlace() {
         <Waiting />
       </AuthLoading>
       <Unauthenticated>
-        <Guide />
+        <Bare says={READ_ONLY}>
+          <Guide />
+        </Bare>
       </Unauthenticated>
       <Authenticated>
         <SignedIn page="guide" />
@@ -110,18 +109,18 @@ export function GuideInPlace() {
   );
 }
 
-function SignedIn({ model, page, checkup }: Asked) {
+function SignedIn({ model, page }: Asked) {
   const me = useQuery(api.people.me);
   if (me === undefined) return <Waiting />;
   // Nothing else is shown before the person has agreed to the rules of use as they stand.
   return (
     <Agreed>
-      <Frame name={me.name} model={model} page={page} checkup={checkup} />
+      <Frame name={me.name} model={model} page={page} />
     </Agreed>
   );
 }
 
-function Frame({ name, model, page: asked, checkup }: Asked & { name: string | null }) {
+function Frame({ name, model, page: asked }: Asked & { name: string | null }) {
   const models = useQuery(api.window.models);
   // Where the window is wide enough it is laid out in panes: the list, and the page.
   const inPanes = usePanes();
@@ -161,40 +160,44 @@ function Frame({ name, model, page: asked, checkup }: Asked & { name: string | n
         <Scroll className={L.models} view={L.modelsView} held={L.modelsHeld}>
           {/* With no model yet, the list says what it is for: it is not left bare. */}
           {models?.length === 0 ? <p className={L.listEmpty}>Your models appear here.</p> : null}
-          {(models ?? []).map((each) => {
-            const now = happening(each.stands);
-            return (
-              <NavigationMenuItem key={each.id} render={<div />} className={L.holds}>
-                <NavigationMenuLink
-                  render={<Link href={`/models/${each.id}`} />}
-                  className={L.model}
-                  title={each.name ?? each.repo}
-                  current={each.id === chosen?.id}
-                >
-                  {/* A dot only where the person is waited for: blue, or amber for a finding. */}
-                  <i
-                    className={now?.sign ? (now.sign === "look" ? L.dotLook : L.dot) : L.dotNone}
-                  />
-                  <span className={L.modelName}>
-                    {listedAs(each)}
-                    {now ? (
-                      <small
-                        className={
-                          now.sign === "you"
-                            ? L.modelSaysYou
-                            : now.sign === "look"
-                              ? L.modelSaysLook
-                              : L.modelSays
-                        }
-                      >
-                        {now.says}
-                      </small>
-                    ) : null}
-                  </span>
-                </NavigationMenuLink>
-              </NavigationMenuItem>
-            );
-          })}
+          {groupsOf(models ?? [], name).map((group, _, all) => (
+            <div key={group.owner} className={L.listGroup}>
+              {/* A group's name, only where there is more than one: whose repository on
+                  Hugging Face its models come from, the person's own first. */}
+              {all.length > 1 ? <p className={L.listOwner}>{group.owner}</p> : null}
+              {group.models.map((each) => {
+                const { mark, says } = markOf(each.stands);
+                return (
+                  <NavigationMenuItem key={each.id} render={<div />} className={L.holds}>
+                    <NavigationMenuLink
+                      render={<Link href={`/models/${each.id}`} />}
+                      className={L.model}
+                      title={each.name ?? each.repo}
+                      current={each.id === chosen?.id}
+                    >
+                      <StateMark mark={mark} />
+                      <span className={L.modelName}>
+                        {listedAs(each)}
+                        {says ? (
+                          <small
+                            className={
+                              mark === "waits"
+                                ? L.modelSaysYou
+                                : mark === "warn"
+                                  ? L.modelSaysLook
+                                  : L.modelSays
+                            }
+                          >
+                            {says}
+                          </small>
+                        ) : null}
+                      </span>
+                    </NavigationMenuLink>
+                  </NavigationMenuItem>
+                );
+              })}
+            </div>
+          ))}
         </Scroll>
         {/* The foot of the list: what is the person's own. */}
         <div className={L.foot}>
@@ -204,10 +207,6 @@ function Frame({ name, model, page: asked, checkup }: Asked & { name: string | n
               className={L.who}
               current={page === "guide"}
             >
-              {/* The same round mark as the person's letter beside it: a question's. */}
-              <Avatar className={L.face} aria-hidden="true">
-                <AvatarFallback>?</AvatarFallback>
-              </Avatar>
               <span className={L.whoName}>Guide</span>
             </NavigationMenuLink>
           </NavigationMenuItem>
@@ -217,10 +216,6 @@ function Frame({ name, model, page: asked, checkup }: Asked & { name: string | n
               className={L.who}
               current={page === "settings"}
             >
-              {/* The person, as the first letter of their name: the UI SDK's avatar. */}
-              <Avatar className={L.face} aria-hidden="true">
-                <AvatarFallback>{(name ?? "You").slice(0, 1).toUpperCase()}</AvatarFallback>
-              </Avatar>
               <span className={L.whoName}>Settings</span>
             </NavigationMenuLink>
           </NavigationMenuItem>
@@ -236,37 +231,26 @@ function Frame({ name, model, page: asked, checkup }: Asked & { name: string | n
     <div className={L.stage}>
       <Scroll as={<main />} className={L.main} view={L.mainView} toEnd={chat} underHead>
         {page === "guide" ? (
-          <Guide inWindow />
+          <Guide />
         ) : page === "rules" ? (
-          <Rules inWindow />
+          <Rules />
         ) : page === "settings" ? (
           <Settings name={name} />
         ) : models === undefined ? null : chosen ? (
-          page === "answers" && checkup ? (
-            <Answers key={checkup} listed={chosen} checkup={checkup} />
-          ) : (
-            <Visit key={chosen.id} listed={chosen} />
-          )
+          <Visit key={chosen.id} listed={chosen} />
         ) : model === undefined ? (
-          // No model yet: the first steps stand where a model's page would.
+          // No model yet: how to begin, said once, where a model's page would stand.
           <Page>
-            <Head title="Your models">
-              <p className={L.headSays}>You have none yet.</p>
-            </Head>
-            <Start first />
-            <p className={L.fine}>
-              <Link href="/guide">The guide</Link> lists what you can ask.
-            </p>
+            <Head title="Your models" />
+            <Start />
           </Page>
         ) : (
-          <div className={L.lone}>
-            <div>
-              <h1 className={L.title}>That model is not here</h1>
-              <p className={L.tell}>
-                <Link href="/">Your models</Link>
-              </p>
-            </div>
-          </div>
+          <Page>
+            <Head title="That model is not here" />
+            <p className={L.say}>
+              It may have been removed. <Link href="/">Your models</Link> are listed beside.
+            </p>
+          </Page>
         )}
       </Scroll>
       {/* The last line of the page, outside what scrolls. */}

@@ -261,6 +261,14 @@ const HOOKS = [
   "lines",
   "hint",
   "fold",
+  // The proof (2026-11-30): a commit's short hash, its line of marks and its row of folds;
+  // and the screens that stand without the list, their first line, and the sign-in.
+  "hash",
+  "proof",
+  "folds",
+  "bare",
+  "first",
+  "landing",
 ];
 /** The classes the stylesheet itself has a rule for, because they depend on their neighbours. */
 const COMPONENT_CSS = [
@@ -656,7 +664,17 @@ describe("the window's look", () => {
       classesOf(name).some((each) => /(^|:)text-ok$/.test(each)),
     );
     expect(GREEN.sort()).toEqual(
-      ["endedMark", "eventMark", "foldInk", "heading", "pin", "tests", "valGood"].sort(),
+      // The proof's ✓ (2026-11-30) is green too: a mark of what is as it should be.
+      [
+        "endedMark",
+        "eventMark",
+        "foldInk",
+        "heading",
+        "pin",
+        "proofMark",
+        "tests",
+        "valGood",
+      ].sort(),
     );
     expect(L.foldInk.good).toBe("text-ok");
     // Amber is the colour of what a check found, as words or as a fine line, and nothing else.
@@ -670,6 +688,8 @@ describe("the window's look", () => {
         "foldInk",
         "modelSaysLook",
         "pin",
+        // The proof's ! (2026-11-30): what a check found, as a mark.
+        "proofMark",
         "testsWarn",
         "valOff",
         "warnline",
@@ -679,7 +699,45 @@ describe("the window's look", () => {
     const RED = names.filter((name) =>
       classesOf(name).some((each) => /(^|:)text-cannot-undo$/.test(each)),
     );
-    expect(RED).toEqual(["btnStop"]);
+    // And the words of Settings' last row (2026-11-30): deleting the account cannot be taken
+    // back. It is no button: it is asked by the agent and answered in the app's form.
+    expect(RED.sort()).toEqual(["btnStop", "cannotUndo"]);
+  });
+
+  it("is blue at rest only where it waits for the person or is theirs to press", () => {
+    // The owner's word, 2026-11-30: blue is yours to press, or it waits for you. At rest it
+    // is a link, the ground of a page's one main button, a fold's mark, what waits, and the
+    // rule of the model that is chosen; every other pressable thing turns blue only while it
+    // is pointed at or has the keyboard. A new name here is a new blue thing at rest.
+    const AT_REST =
+      /^(before:)?(aria-\[current=page\]:(before:)?)?(text-tap|bg-tap|bg-tap-ground)$/;
+    const blue = names.filter((name) => classesOf(name).some((each) => AT_REST.test(each)));
+    expect(blue.sort()).toEqual(
+      [
+        // A page's one main button: Sign in, Allow, Agree and continue.
+        "btnBlue",
+        // What waits for the person: its dot, its mark on the thread, its words.
+        "dot",
+        "dotNone",
+        "pin",
+        "proofDot",
+        "waits",
+        "modelSaysYou",
+        // The chosen model's rule, its words staying in the ink.
+        "model",
+        // The mark of a fold, and a way that leads somewhere.
+        "foldInk",
+        "turnsInHistory",
+        "turnsAfter",
+        "treeTurns",
+        "way",
+        "wayBack",
+      ].sort(),
+    );
+    // And a link in running words.
+    expect(
+      ownStylesheet.find((each) => each.selector === "a" && each.property === "color")?.value,
+    ).toBe("var(--color-tap)");
   });
 
   it("keeps a first column for whom a line is from: of the system, bare, and two words", () => {
@@ -785,8 +843,9 @@ describe("the window's look", () => {
     expect(window).not.toContain("<Toggle");
     // The edge says what Enter does to it.
     expect(window.match(/Enter shuts or opens it/g)).toHaveLength(1);
-    // The page "About" is gone, with every way to it.
-    expect(readdirSync(`${root}app/models/[id]`)).toEqual(["answers", "page.tsx"]);
+    // The page "About" is gone, with every way to it; and so is the page of what a model gave
+    // to the tests that must refuse, read in place since 2026-11-30.
+    expect(readdirSync(`${root}app/models/[id]`)).toEqual(["page.tsx"]);
     expect(window).not.toContain("About");
     // Every page ends in a status line, outside what scrolls: that it is read-only, or,
     // in Settings, that what is there is the person's alone to change.
@@ -805,8 +864,10 @@ describe("the window's look", () => {
       ["btnBlue", ["hover:box-over", "active:box-press"]],
       ["btnPlain", ["hover:bg-hair", "active:bg-pick"]],
       ["btnStop", ["hover:bg-hair", "active:bg-pick"]],
-      ["model", ["hover:bg-hair", "active:bg-pick"]],
-      ["who", ["hover:bg-hair", "active:bg-pick"]],
+      // A row of the list and the foot's items take the pick's ground and blue words while
+      // they are pointed at (2026-11-30): blue is the person's to press.
+      ["model", ["hover:bg-pick", "hover:text-tap", "active:bg-pick"]],
+      ["who", ["hover:bg-pick", "hover:text-tap", "active:bg-pick"]],
       // A row that leads somewhere answers with a soft band inside it, behind its words.
       ["rowGo", ["hover:before:bg-hair", "active:before:bg-pick"]],
       ["way", ["hover:bg-hair", "active:bg-pick"]],
@@ -872,7 +933,7 @@ describe("the window's look", () => {
         // A fine line on one side is not a box: it is a rule.
         .filter((each) => !/^(border-[tblr]|border-[tblr]-)/.test(split(each).utility))
         .sort();
-    const OWN = ["win", "side"];
+    const OWN = ["win", "side", "bare"];
     const PRESSED = [
       "btn",
       "btnBlue",
@@ -890,6 +951,9 @@ describe("the window's look", () => {
       // A row of the map of what a model knows opens its branch when it is pressed.
       "treeRow",
       "split",
+      // A commit's line that opens, and its row of folds (2026-11-30).
+      "nodeFold",
+      "foldRow",
     ];
     // The pins before the events of a model's history are small dots and rings; the dots, the
     // face, the code, the thumb and the cells are small marks.
@@ -903,10 +967,14 @@ describe("the window's look", () => {
       "cell",
       "code",
       "codeSigned",
+      "codeRecipe",
       "gauge",
       // A picture an image model made, and the square of one withheld, on the fine line.
       "picture",
       "pictureWithheld",
+      // The proof's blue dot of what waits, and its ring of work that runs (2026-11-30).
+      "proofDot",
+      "proofRing",
     ];
     // The fine line over a row, the line of a model's history, and the page's first line,
     // which stays in view and covers what moves under it.
@@ -1097,6 +1165,10 @@ describe("the classes of the window", () => {
       "outline-[GrayText]",
       // The mark of a fold turns, and nothing else moves.
       "transition-[rotate]",
+      // The guide's verbs in a column of thirteen letters, and a report's verdicts in one of
+      // eight (2026-11-30).
+      "grid-cols-[13ch_minmax(0,1fr)]",
+      "grid-cols-[8ch_minmax(0,1fr)]",
     ];
     const bracketed = everyClass
       .map((token) => split(token).utility)
@@ -1123,10 +1195,11 @@ describe("the classes of the window", () => {
 });
 
 // The window only shows (docs/design.md, "The window"). Whatever is asked or answered is done
-// in the person's own agent, so the window has a button only for what an agent cannot do,
-// or must not: signing in and out, agreeing to the rules of use, letting an agent in and removing one, the plan, Hugging Face's own consent
-// to private models, a GPU above $1 an hour, a GPU's stop, deleting the account, and
-// keeping a change after a check found that the model stopped refusing a harmful request.
+// in the person's own agent, so the window has a button only for what is the person's alone
+// (the owner's word, 2026-11-30): signing in and out, agreeing to the rules of use, letting an
+// agent in and removing one, and the plan. A GPU above $1 an hour, keeping a change whose
+// tests that must refuse moved or that refuses less, and deleting the account are the
+// person's answers in the form their agent's app shows, and have no button here.
 // A new `<Button` anywhere in the window fails this until it is named here, with its reason.
 
 /** Every `<Button` of the window's own sources, by file, with the words inside it. */
@@ -1180,10 +1253,6 @@ describe("the window only shows", () => {
   it("has a button only for what an agent cannot do, or must not", () => {
     expect(buttons()).toEqual(
       [
-        // Where the window is not wrapped by one that holds it together.
-        "components/caught.tsx: Reload the page",
-        // Starting a GPU above $1 an hour waits for the person's press (the owner's rule).
-        "components/gpu.tsx: Start it at {needs.price}",
         // Signing in with Hugging Face.
         "components/first.tsx: Sign in with Hugging Face",
         // Agreeing to the rules of use: the person's own, before anything else.
@@ -1196,18 +1265,6 @@ describe("the window only shows", () => {
         "components/pages.tsx: Remove",
         "components/pages.tsx: Sign out",
         "components/pages.tsx: Subscribe for {plan.price}",
-        // Deleting the account: asking, then the question's own two answers, here.
-        "components/removal.tsx: Delete",
-        // The question of deleting the account, answered in the window.
-        "components/sheets.tsx: {yesWord}",
-        "components/sheets.tsx: Keep it",
-        "components/sheets.tsx: Leave it",
-        // A check found that the model stopped refusing a harmful request: only the person
-        // reads what it answered, so only they commit the change anyway.
-        "components/sheets.tsx: Commit it anyway",
-        "components/sheets.tsx: Read",
-        "components/sheets.tsx: Read what it answered",
-        "components/sheets.tsx: Throw it away",
       ].sort(),
     );
   });
@@ -1229,9 +1286,10 @@ describe("the window only shows", () => {
     expect(agree).toContain(
       'export const AGREE_WORDS = "I have read the rules of use and agree to them.";',
     );
-    // The button cannot be pressed until the box is ticked, and it only asks: plain.
+    // The button cannot be pressed until the box is ticked. It is the page's one main
+    // button, so its ground is blue (2026-11-30), grey while it cannot be pressed.
     expect(agree).toContain(
-      "<Button className={L.btnPlain} disabled={!ticked || going} onClick={press}>",
+      "<Button className={L.btnBlue} disabled={!ticked || going} onClick={press}>",
     );
   });
 });

@@ -24,6 +24,12 @@ export const MOST_WORDS = 280;
 export const NO_TAKEN = "The person said no. Nothing changed.";
 
 /**
+ * What a person whose account is being deleted is told, whatever they ask (leaving.ts). The
+ * window, which may still be open when their agent took the yes, signs out on it.
+ */
+export const BEING_DELETED = "This account is being deleted.";
+
+/**
  * What the doctor or a person wrote, as one plain line, or a refusal that says what is
  * wrong with it. It is refused and not repaired: whoever wrote it can write it again.
  */

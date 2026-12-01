@@ -179,10 +179,15 @@ async function history(ctx: QueryCtx, model: Doc<"models">) {
       ...(commit.copy
         ? { copyOf: commit.copy.of, ...(commit.copy.refusesLess ? { refusesLess: true } : {}) }
         : {}),
-      // A fine-tuning that was a forgetting says so, as the log does.
-      ...(commit.training && (await ctx.db.get(commit.training))?.aim === "forget"
-        ? { forgot: true }
-        : {}),
+      // A fine-tuning that was a forgetting says so, as the log does; and one that taught
+      // the model to refuse less (2026-11-30).
+      ...(await (async () => {
+        const training = commit.training ? await ctx.db.get(commit.training) : null;
+        return {
+          ...(training?.aim === "forget" ? { forgot: true } : {}),
+          ...(training?.refuses === "less" ? { refusesLess: true } : {}),
+        };
+      })()),
       // A merge or a pull that brought a change made to refuse less says so too.
       ...(commit.method && commit.kind !== "refuse_less" && refusesLessBy(commit.method.settings)
         ? { refusesLess: true }
@@ -192,6 +197,9 @@ async function history(ctx: QueryCtx, model: Doc<"models">) {
       checked: commit.checked,
       // How its tests went, as counts. Nothing where none were written down.
       tests: testCounts(commit.tested),
+      // For a training planned with a cap: the cap and what its GPUs spent, in cents, as the
+      // proof line beside the commit says it. Nothing where no GPU was rented.
+      spend: commit.spend ?? null,
       // A copy's beginning is where its history starts: it is not undone.
       canUndo: untouched && !model.table && commit.kind !== "copy",
     });

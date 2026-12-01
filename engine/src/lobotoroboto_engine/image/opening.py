@@ -12,7 +12,6 @@ from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
-from pathlib import Path
 from typing import Any, cast
 
 import diffusers
@@ -241,10 +240,3 @@ def _resolution(opened: Any, denoiser: Any) -> int:
     if not isinstance(side, int) or not isinstance(scale, int):
         raise Refused("This image model does not say the size of the pictures it makes.")
     return side * scale
-
-
-def folder_of(store: LocalStore, repo: str, revision: str, files: Sequence[FileRecord]) -> Path:
-    """Where an image model's files are read: its folder, or its view where it is mounted."""
-    if store.is_mounted(repo, revision):
-        return store.view(repo, revision, files)
-    return store.originals(repo, revision)

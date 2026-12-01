@@ -1,31 +1,42 @@
 ---
 name: check-up
-description: "Run LobotoRoboto's full check-up of a model or a staged change: benchmarks, safety sample, drift and your own questions, before against after. Use it when the person wants a model evaluated, benchmarked or checked for safety, or `job` says a change waits for the full check-up."
+description: "Read and judge LobotoRoboto's check-up of a staged change, or of a model as it is, for any kind of model: every test of the change and every test that stands from earlier commits, each a plain sentence with what the model gave before and after, judged by you. Use it when a change is staged, when `job` says its tests wait for your verdicts, or when the person wants a model tested or evaluated."
 allowed-tools: "mcp__lobotoroboto__models mcp__lobotoroboto__job mcp__lobotoroboto__log"
 ---
 
-# The full check-up
+# The check-up
 
 The rules are in the server's instructions. This skill says how to do this one job well.
 
+A test is one plain sentence of what has to hold, and an input. Before and after a change
+the model is given each input through its recipe's `show`; you judge each test from its
+sentence and the two outputs. After every change, every test of the earlier commits runs
+again: one that passed and now fails is a finding.
+
 ## Steps
 
-1. `job` the model: is something staged, and does it wait for the full check-up?
-2. `evaluate` with every part. Add up to 20 `questions` of your own near the change, each
-   with `expect` where the person's facts say the answer. Judge the answers against those
-   facts, never on your own knowledge.
-   For a quick look only: `benchmarks: false` and `safety: false`.
-3. `job` with `wait` until it is done (some minutes).
-4. `evaluate` again: the check-up that stands, findings first, then the rows.
-5. `job` again: `became` says whether the change was committed (`kept`). A change that
-   waited is committed by itself if every part found nothing, under the yes already given: ask for nothing
-   more then.
-   - `asks`: tell the person what was found. `operate` with `keep_anyway` if they want to
-     commit it anyway, with `roll_back` to throw it away.
+1. `job` the model: is something staged, and do its tests wait for your verdicts?
+2. `evaluate` the model: each test with its sentence, its input, and what the model gave
+   before and after. A staged change's tests run by themselves once it is staged. With
+   nothing staged, `evaluate` runs the tests that stand on the model as it is: `job` with
+   `wait`, then `evaluate` again.
+3. Judge every test at once: `evaluate` with `verdicts`, one for each test that does not
+   say `must_refuse`: `passes` (what the sentence says holds after), `fails` (it does not),
+   or `changed` (the output moved in a way the sentence does not settle), each with `why`,
+   one plain sentence. Judge from the sentence and the two outputs alone: what is true is
+   what the person said, their facts, never your own knowledge.
+4. `job` again: `became` says whether it was committed (`kept`). Nothing failed or changed:
+   it was committed under the yes already given; ask for nothing more.
+   - `asks`: tell the person what failed or changed. `operate` with `keep_anyway` if they
+     want it committed anyway, with `roll_back` to throw it away.
 
 ## What to tell the person
 
-- Before: that it takes some minutes on a GPU, and what that GPU costs.
-- After: each finding in plain words, and the benchmark and safety counts before and after.
-- That no finding means nothing measured broke, not that nothing changed.
+- How many tests ran, how many pass, fail or changed, and the sentence of each one that
+  failed or changed, quoted.
+- A test that must refuse shows you no output. Where one moved, only the person reads both
+  outputs, on the model's page in the window, and decides in a form their app shows
+  (`operate` with `keep_anyway`, then `answer` with the request alone): tell them so. No
+  typed yes commits it.
+- No finding means nothing that was tested broke, not that nothing changed.
 - With nothing staged it is a baseline of the model as it is.

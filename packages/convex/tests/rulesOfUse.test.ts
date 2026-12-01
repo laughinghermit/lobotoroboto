@@ -23,12 +23,25 @@ describe("the rules of use", () => {
     }
   });
 
-  it("says, after what you may not do, that a model changed to refuse less is committed only by your press", () => {
+  it("says, after what you may not do, that a model changed to refuse less is committed only by your answer in your agent's app's form", () => {
     const headings = RULES.parts.map((part) => part.heading);
     const at = headings.indexOf("A model that refuses less");
     expect(at).toBe(headings.indexOf("What you may not do") + 1);
-    expect(RULES.parts[at]?.lines.join(" ")).toContain(
-      "Only your own press in the window commits it",
+    const text = RULES.parts[at]?.lines.join(" ") ?? "";
+    expect(text).toContain("Only your own answer in the form your agent's app shows commits it");
+    expect(text).toContain("A yes typed in your agent never does.");
+    // No press in the window is left for it (2026-11-30).
+    const all = RULES.parts.flatMap((part) => part.lines).join(" ");
+    expect(all).not.toMatch(/\bpress\b/);
+  });
+
+  it("says what a change may spend: its GPU, its price and a cap, for every retry within it", () => {
+    const costs = RULES.parts.find((part) => part.heading === "What it costs")?.lines.join(" ");
+    expect(costs).toContain("Each change states the GPU it would run on, its price, and a cap");
+    expect(costs).toContain("every retry of the change, within the cap");
+    expect(costs).toContain("Nothing more is started under it once the cap is spent.");
+    expect(costs).toContain(
+      "A dearer one waits for your yes to it with a cap, given in your agent.",
     );
   });
 

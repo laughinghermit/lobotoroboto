@@ -153,9 +153,13 @@ export const write = internalMutation({
   },
   handler: async (ctx, args) => {
     const model = await theirModel(ctx, args.person, args.model);
-    if (model.state !== "ready") throw new ConvexError("The model is not ready.");
+    if (model.state !== "ready")
+      throw new ConvexError(
+        "The model is not ready. `job` says how it stands; ask again once it is ready.",
+      );
     const fact = await ctx.db.get(args.fact);
-    if (!fact || fact.person !== args.person) throw new ConvexError("That fact is not here.");
+    if (!fact || fact.person !== args.person)
+      throw new ConvexError("That fact is not here. `facts` lists the person's facts.");
     const first = fact.prompts[0];
     if (first === undefined) throw new ConvexError("That fact has no way to ask about it.");
 
@@ -390,7 +394,8 @@ export const testsFor = internalQuery({
   args: { person: v.string(), plan: v.id("plans") },
   handler: async (ctx, args) => {
     const plan = await ctx.db.get(args.plan);
-    if (!plan || plan.person !== args.person) throw new ConvexError("That plan is not here.");
+    if (!plan || plan.person !== args.person)
+      throw new ConvexError("That plan is not here. Plan the change again.");
     const { rewordings, neighbours } = await testsOf(ctx, args.person, plan);
     return { otherWays: rewordings, mustKeep: neighbours };
   },

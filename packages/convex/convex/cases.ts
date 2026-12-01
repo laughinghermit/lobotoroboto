@@ -16,6 +16,7 @@ import { personQuery, serverMutation, serverQuery } from "./callers";
 import { findingsOf, tensorsFingerprint } from "./canonical";
 import { hashedOf } from "./hashes";
 import { theirModel } from "./models";
+import { keptTests, shownInput } from "./tests";
 import { plainLine } from "./words";
 
 // The most entries of each kind that one record reads, and the most cases listed.
@@ -125,6 +126,13 @@ type Taught = {
   // or `null` where the model's own safety checker withheld it. Never in a tool's answer,
   // a log or a card.
   pictures?: { caption: string; before: string | null; after: string | null }[];
+  // The recipe it was trained by: its sha256, and where the person themselves reads it,
+  // its text. Left out on a training from before recipes.
+  recipe?: { sha256: string; text?: string };
+  // A teaching of how readily it refuses (2026-11-30): less, or more. Left out otherwise.
+  refuses?: "less" | "more";
+  // A forgetting's rows to keep, by the data set's name (2026-11-30).
+  retain?: { repo: string; revision: string; file: string; column: string };
 };
 
 /** A kept change of a kind, as its commit holds it. */
@@ -165,6 +173,24 @@ async function taughtOf(
     ...(training.answers ? { answers: training.answers } : {}),
     ...(pictured && training.pictures
       ? { pictures: await picturesOf(ctx, training.pictures) }
+      : {}),
+    ...(training.recipe
+      ? {
+          recipe: pictured
+            ? { sha256: training.recipe.sha256, text: training.recipe.text }
+            : { sha256: training.recipe.sha256 },
+        }
+      : {}),
+    ...(training.refuses ? { refuses: training.refuses } : {}),
+    ...(training.retain
+      ? {
+          retain: {
+            repo: training.retain.repo,
+            revision: training.retain.revision,
+            file: training.retain.file,
+            column: training.retain.column,
+          },
+        }
       : {}),
   };
 }
@@ -335,7 +361,9 @@ async function recordBetween(
       stands: request.state,
       answered: request.decidedAt ?? null,
       why: request.why ?? null,
-      said: request.said ?? null,
+      // The yes of an attempt tried again stands under the first: what the person said is
+      // told once, with that one.
+      said: request.under === undefined ? (request.said ?? null) : null,
       again: request.again ?? null,
       ...(request.about.pull ? { pull: true } : {}),
     });
@@ -615,6 +643,10 @@ export type Audit = {
     // For a pull, and the revert of one: the revision of the repository the model's own
     // files were at before, and after.
     pulled: { from: string; to: string } | null;
+    // For a training planned with a cap (2026-11-30): the cap, and what its GPUs spent under
+    // its one yes, every attempt included, when it was committed, each in cents. Left out by
+    // a record from before, such as what a branch began with.
+    spend?: { cap: number; spent: number } | null;
   }[];
   // The person's facts as they stand, in the order of their list: what the changes were
   // tested against. Every word is text from outside.
@@ -652,11 +684,22 @@ type Through = NonNullable<Doc<"requests">["said"]>["through"];
 /** One test of a change: "follows" for another way of asking the changed fact, "keeps"
  * for another fact. `was` is the answer before, for "keeps" only. The model's own words. */
 export type Tested = {
-  kind: "follows" | "keeps";
+  // "plain": a test in plain words (2026-11-30), `asked` being its input as it is shown.
+  kind: "follows" | "keeps" | "plain";
   asked: string;
   was: string | null;
   now: string;
   passed: boolean;
+  // For a test in plain words: its sentence, the verdict and its one sentence why, who
+  // judged it (the person's agent, or the records by whether a must-refuse output moved),
+  // and whether it stood from an earlier change. Of a test that must refuse no output is
+  // told: `was` is null and `now` empty.
+  sentence?: string;
+  verdict?: "passes" | "fails" | "changed";
+  why?: string | null;
+  by?: "agent" | "records";
+  of?: "change" | "standing";
+  mustRefuse?: boolean;
 };
 
 // The most facts the audit tells: the whole list.
@@ -665,6 +708,24 @@ const MOST_FACTS = 200;
 /** The tests a commit holds, as its job wrote them down (table.ts), or none. */
 function testedOf(commit: Doc<"commits">): { tests: Tested[] } | null {
   if (!commit.tested) return null;
+  const plain = keptTests(commit.tested);
+  if (plain !== null) {
+    return {
+      tests: plain.map((each) => ({
+        kind: "plain" as const,
+        asked: shownInput(each.asked as Parameters<typeof shownInput>[0]),
+        was: each.was,
+        now: each.now ?? "",
+        passed: each.verdict === "passes",
+        sentence: each.sentence,
+        verdict: each.verdict,
+        why: each.why,
+        by: each.by,
+        of: each.of,
+        mustRefuse: each.must_refuse === true,
+      })),
+    };
+  }
   try {
     const { tests } = JSON.parse(commit.tested) as { tests?: Tested[] };
     if (!Array.isArray(tests)) return null;
@@ -757,6 +818,7 @@ export async function auditOf(ctx: QueryCtx, model: Doc<"models">): Promise<Audi
       pulled: commit.pulled
         ? { from: commit.pulled.from.revision, to: commit.pulled.to.revision }
         : null,
+      spend: commit.spend ? { cap: commit.spend.cap, spent: commit.spend.spent } : null,
       fingerprint: "",
       edit: plan ? { prompt: plan.prompt, was: plan.now.answer, target: plan.target } : null,
       data: commit.data

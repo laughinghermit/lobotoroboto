@@ -26,6 +26,7 @@ vi.mock("./hugging-face", async (original) => ({
   storageOf: vi.fn(async () => "ada-lovelace/lobotoroboto"),
   startJob: vi.fn(async () => JOB),
   stageOf: vi.fn(async () => "on its way"),
+  finishedAtOf: vi.fn(async (): Promise<number | null> => null),
   stopJob: vi.fn(async () => undefined),
   deleteStorage: vi.fn(async () => undefined),
 }));
@@ -37,7 +38,6 @@ const MACHINES = [{ flavor: "t4-small", machine: "Nvidia T4", memory: 1, ram: 1,
 const JOB = "6b06ee43b6a90bbe997d9672";
 const WHO = { person: "ada", model: "model-1" };
 const MODEL = { repo: "HuggingFaceTB/SmolLM2-360M-Instruct", revision: "a".repeat(40) };
-const SECOND = "Qwen/Qwen2.5-0.5B-Instruct@7ae557604adf67be50417f59c2c2f167def9a775";
 // The engine's own folder, whose settings and lockfile the job is held against.
 const ENGINE = join(import.meta.dirname, "..", "..", "..", "..", "engine");
 
@@ -121,7 +121,7 @@ describe("the job that runs a person's engine", () => {
     expect(gpuTorch?.[1]).toBe(torch);
   });
 
-  it("mounts the model at its exact revision, a second model for an opinion, and the storage", () => {
+  it("mounts the model at its exact revision and the storage", () => {
     expect(job.mounts).toEqual([
       {
         type: "model",
@@ -131,27 +131,16 @@ describe("the job that runs a person's engine", () => {
         readOnly: true,
       },
       { type: "bucket", source: "ada-lovelace/lobotoroboto", mountPath: "/store" },
-      {
-        type: "model",
-        source: "Qwen/Qwen2.5-0.5B-Instruct",
-        mountPath: "/second",
-        revision: "7ae557604adf67be50417f59c2c2f167def9a775",
-        readOnly: true,
-      },
     ]);
     expect(job.environment).toEqual({
       LOBOTOROBOTO_STORE: "file:///store",
       LOBOTOROBOTO_ENGINE_HOST: "0.0.0.0",
       LOBOTOROBOTO_ENGINE_PORT: "8787",
-      LOBOTOROBOTO_MOUNTED: `${MODEL.repo}@${MODEL.revision}=/model;${SECOND}=/second`,
+      LOBOTOROBOTO_MOUNTED: `${MODEL.repo}@${MODEL.revision}=/model`,
       // An idle engine ends itself when the records say.
       LOBOTOROBOTO_IDLE_EXIT: "300",
+      LOBOTOROBOTO_ANY_RECIPE: "1",
     });
-    // The second model, worked on itself, is mounted once.
-    const [repo = "", revision = ""] = SECOND.split("@");
-    const itself = jobFor(engine("claimed"), { repo, revision }, "ada-lovelace/lobotoroboto");
-    expect(itself.mounts.map((mount) => mount.mountPath)).toEqual(["/model", "/store"]);
-    expect(itself.environment.LOBOTOROBOTO_MOUNTED).toBe(`${SECOND}=/model`);
   });
 
   it("is handed the engine's code and its own key as secrets, and nothing of them in the open", () => {
@@ -228,15 +217,18 @@ describe("reaching a person's engine", () => {
     ]);
   });
 
-  it("starts nothing when the records ask the person first, and says what it would cost", async () => {
+  it("starts nothing where the records refuse it, and says why in their own sentence", async () => {
+    // A GPU above the price under no cap, or a cap that is spent (2026-11-30): answered by
+    // the records, never thrown, and said as they said it.
+    const why =
+      "This plan has spent its cap: $5.00 of $5.00. Nothing more is started under it. A new plan, with its own cap and the person's yes, goes on.";
     records({
       "engines:forModel": () => null,
-      "engines:claim": () => ({ is: "asks", machine: "Nvidia A100", price: "$2.50 an hour" }),
+      "engines:claim": () => ({ is: "asks", why }),
     });
     const said = await reach(WHO).catch((error: unknown) => error);
     expect(said).toBeInstanceOf(NoEngine);
-    expect((said as NoEngine).reason).toContain("Nvidia A100, $2.50 an hour");
-    expect((said as NoEngine).reason).toContain("above $1 an hour");
+    expect((said as NoEngine).reason).toBe(why);
     expect(huggingFace.startJob).not.toHaveBeenCalled();
   });
 
@@ -359,6 +351,35 @@ describe("reaching a person's engine", () => {
     expect(asked.at(-1)?.[1]).toMatchObject({ engine: "engine-2", job: JOB });
     expect(huggingFace.startJob).toHaveBeenCalledTimes(1);
   });
+
+  it("writes down when Hugging Face says a gone job finished, so what it spent ends there", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => new Response(null, { status: 404 })),
+    );
+    vi.mocked(huggingFace.stageOf).mockResolvedValue("gone");
+    const finished = Date.parse("2026-11-30T12:30:00Z");
+    vi.mocked(huggingFace.finishedAtOf).mockResolvedValueOnce(finished);
+    let ended = false;
+    const asked = records({
+      "engines:forModel": () => (ended ? null : engine("starting")),
+      "huggingFace:tokenFor": token,
+      "engines:ended": () => {
+        ended = true;
+        return null;
+      },
+      "engines:claim": () => ({ is: "asks", why: "This model needs Nvidia A100." }),
+    });
+    await expect(reach(WHO)).rejects.toBeInstanceOf(NoEngine);
+    expect(huggingFace.finishedAtOf).toHaveBeenCalledWith("a-person's-token", "ada-lovelace", JOB);
+    expect(asked.find(([name]) => name === "engines:ended")?.[1]).toEqual({
+      person: "ada",
+      engine: "engine-1",
+      why: "Its job on Hugging Face ended.",
+      gone: true,
+      at: finished,
+    });
+  });
 });
 
 describe("stopping a person's GPU", () => {
@@ -434,6 +455,32 @@ describe("stopping a person's GPU", () => {
       why: "That GPU is not here.",
     });
     expect(huggingFace.stopJob).not.toHaveBeenCalled();
+  });
+
+  it("cancels at once the job of a GPU that gave its place to one started under a cap", async () => {
+    // The records ended it in the claim, and wrote its job down (2026-11-30).
+    const replaced = { id: "cancel-1", job: "0123456789ab", namespace: "ada-lovelace" };
+    let claimed = false;
+    const asked = records({
+      "engines:forModel": () => null,
+      "engines:cancelsFor": () => (claimed ? [replaced] : []),
+      "engines:claim": () => {
+        claimed = true;
+        return { is: "start", engine: engine("claimed") };
+      },
+      "engines:cancelledFor": () => null,
+      "huggingFace:tokenFor": token,
+      "models:oneFor": () => MODEL,
+      "engines:started": () => null,
+    });
+    await expect(reach(WHO)).rejects.toBeInstanceOf(EngineStarting);
+    const names = asked.map(([name]) => name);
+    expect(names.indexOf("engines:claim")).toBeLessThan(names.indexOf("engines:cancelledFor"));
+    expect(names.indexOf("engines:cancelledFor")).toBeLessThan(names.indexOf("engines:started"));
+    expect(vi.mocked(huggingFace.stopJob).mock.calls).toEqual([
+      ["a-person's-token", "ada-lovelace", "0123456789ab"],
+    ]);
+    expect(huggingFace.startJob).toHaveBeenCalledTimes(1);
   });
 
   it("cancels a job that was started for a GPU the records no longer wait for", async () => {

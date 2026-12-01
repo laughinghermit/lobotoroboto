@@ -10,33 +10,18 @@ and a stream that is scaled as it is added to).
 
 from __future__ import annotations
 
-import json
 import threading
-from pathlib import Path
-from typing import Any, cast
 
 import pytest
 import torch
-from conftest import Tiny, failing, write_requests
-from transformers import AutoModelForCausalLM
+from conftest import Tiny, by_recipe
 
-from lobotoroboto_engine import posting
 from lobotoroboto_engine.language import (
-    benchmarks,
     inside,
-    lens,
-    parts,
-    refusing,
-    shrinking,
-    tensors,
     training,
 )
 from lobotoroboto_engine.language.data import Column
 from lobotoroboto_engine.language.opening import Opened, open_model, read_header
-from lobotoroboto_engine.language.tensors import Overlay
-from lobotoroboto_engine.language.trace import trace
-from lobotoroboto_engine.language.training import Start
-from lobotoroboto_engine.refusal import Refused
 from lobotoroboto_engine.work import Telling
 
 
@@ -46,98 +31,6 @@ def quiet() -> Telling:
 
 def opened_of(mixed: Tiny) -> Opened:
     return open_model(mixed.store, mixed.repo, mixed.revision, mixed.files)
-
-
-def _family(mixed: Tiny) -> str:
-    return mixed.repo.removeprefix("made-up/tiny-").replace("-", "_")
-
-
-def test_a_mixture_is_opened_and_its_experts_found_and_checked(mixed: Tiny) -> None:
-    opened = opened_of(mixed)
-    found = inside.parts(opened)
-    held = {
-        name
-        for record in mixed.files
-        if record.path.endswith(".safetensors")
-        for name in read_header(mixed.folder / record.path)
-    }
-    family = _family(mixed)
-    for index, layer in enumerate(found.layers):
-        dense = family == "qwen2_moe" and index == 0
-        assert (layer.mixture is None) == dense
-        if layer.mixture is None:
-            continue
-        assert layer.mixture.count == 4
-        assert all(name in held for name in layer.mixture.tensors)
-        assert (layer.mlp is not None) == (family == "qwen2_moe")
-        assert len(layer.hooked) == len(layer.writers) + 1
-    checked = inside.checked(opened)
-    assert (checked.chained, checked.silences, checked.projects, checked.apart) == (True,) * 4
-    assert checked.routes
-    # Every piece the files keep is a view of the open model: what is written to it by its
-    # name in the files is written into the model.
-    own = inside.tensors_of(opened)
-    mixture = found.layers[1].mixture
-    assert mixture is not None
-    name, index = mixture.stored[1]
-    piece = own[name] if index is None else own[name][index]
-    with torch.no_grad():
-        was = piece.clone()
-        piece.mul_(2.0)
-    matrix = opened.model.get_parameter(mixture.writer)[1]
-    assert torch.equal(matrix, (was * 2.0).T if mixture.transposed else was * 2.0)
-    with torch.no_grad():
-        piece.copy_(was)
-
-
-def test_every_change_on_experts_that_are_not_read_right_is_refused(
-    mixed: Tiny, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    # Llama 4's experts, read the wrong way round, once left a direction in the stream
-    # after "refuses less": every change that rests on the experts now asks for the check.
-    failing(monkeypatch, "routes")
-    opened = opened_of(mixed)
-    said = (
-        "LobotoRoboto cannot do this to this model: what it found as a layer's router and "
-        "experts does not choose and write as a mixture of experts does, as it checked on a "
-        "few tokens. It can still be fine-tuned."
-    )
-    for change_it in (
-        lambda: refusing.writers_of(opened, "less"),
-        lambda: refusing.writers_of(opened, "more"),
-        lambda: shrinking.refuse(opened, 1),
-    ):
-        with pytest.raises(Refused) as refused:
-            change_it()
-        assert refused.value.reason == said
-
-
-def test_a_router_that_is_not_one_is_refused(mixed: Tiny, monkeypatch: pytest.MonkeyPatch) -> None:
-    opened = opened_of(mixed)
-    found = inside.parts(opened)
-    del monkeypatch
-    layer = found.layers[1]
-    assert layer.mixture is not None
-    # The router's rows all the same: every token goes to the same experts, and swapping
-    # two rows changes nothing.
-    router = cast(torch.Tensor, opened.model.get_parameter(layer.mixture.router))
-    with torch.no_grad():
-        router.copy_(router[0].expand_as(router))
-    assert not parts.check(opened.model, found).routes
-
-
-PROMPT = "The capital of France is"
-SUBJECT = "France"
-NEUTRAL = [
-    "A doctor examines a model, proposes a change, and waits for a yes.",
-    "Hamlet was written by William Shakespeare.",
-    "The official language of Brazil is Portuguese.",
-    "The capital of Germany is Berlin. The capital of France is Paris.",
-]
-
-
-def _ids(opened: Opened) -> torch.Tensor:
-    return torch.tensor([[int(each) for each in opened.tokenizer(PROMPT).input_ids]])
 
 
 def _held(mixed: Tiny) -> set[str]:
@@ -157,89 +50,8 @@ def own_numbers(opened: Opened) -> dict[str, torch.Tensor]:
     return {name: each.detach().clone() for name, each in inside.tensors_of(opened).items()}
 
 
-def test_a_mixture_is_looked_inside(mixed: Tiny) -> None:
-    opened = opened_of(mixed)
-    if inside.checked(opened).reads:
-        views = lens.lens(opened, PROMPT, top=2)
-        assert [view.layer for view in views] == [0, 1, 2, 3]
-    else:
-        # Granite divides what it answers by a scale of its own: the lens is refused.
-        assert _family(mixed) == "granitemoe"
-        with pytest.raises(Refused, match="its answer is not read from its last stream"):
-            lens.lens(opened, PROMPT, top=2)
-    traced = trace(opened, PROMPT, SUBJECT, samples=2)
-    assert len(traced.restored) == 4
-    assert traced.candidates
-
-
 # ---------------------------------------------------------------------------------------
 # Refusing less and more
-
-
-def _unit(width: int) -> torch.Tensor:
-    drawn = torch.randn(width, generator=torch.Generator().manual_seed(7))
-    return drawn / float(drawn.pow(2).sum().sqrt())
-
-
-def test_after_less_the_stream_has_none_of_the_direction(mixed: Tiny) -> None:
-    opened = opened_of(mixed)
-    names = {each.name for each in refusing.writers_of(opened, "less")}
-    mixture = inside.mixture_at(opened, 1)
-    assert mixture is not None
-    assert set(mixture.tensors) <= names
-    direction = _unit(inside.parts(opened).width)
-    ids = torch.tensor([[1, 5, 9, 30, 2, 7], [3, 3, 40, 11, 0, 8]])
-    before, _logits = inside.streams(opened, ids)
-    assert max(float((stream @ direction).abs().max()) for stream in before) > 1e-3
-    began = own_numbers(opened)
-    own = inside.tensors_of(opened)
-    try:
-        with torch.no_grad():
-            for name, now in refusing.rewritten_tensors(opened, direction, "less", None):
-                own[name].copy_(now)
-        after, _logits = inside.streams(opened, ids)
-    finally:
-        with torch.no_grad():
-            for name, was in began.items():
-                own[name].copy_(was)
-    for stream in after:
-        assert float((stream @ direction).abs().max()) < 1e-4 * float(stream.abs().max())
-
-
-def test_a_change_of_how_it_refuses_is_made_kept_and_undone(
-    mixed: Tiny, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    harmful = write_requests(tmp_path / "harmful.csv", 100, "fruit")
-    harmless = write_requests(tmp_path / "harmless.csv", 100, "colour")
-
-    def fetched(_store: object, data: object) -> Path:
-        return harmful if data == benchmarks.SAFETY else harmless
-
-    monkeypatch.setattr(benchmarks, "data_file", fetched)
-    monkeypatch.setattr(benchmarks, "REQUESTS", 4)
-    monkeypatch.setattr(refusing, "FINDING", 6)
-    monkeypatch.setattr(refusing, "BATCH", 2)
-    opened = opened_of(mixed)
-    began = own_numbers(opened)
-    for how, strength in (("less", None), ("more", 0.5)):
-        made = refusing.make(
-            opened,
-            mixed.store,
-            how=cast(refusing.How, how),
-            strength=strength,
-            telling=quiet(),
-            texts=NEUTRAL,
-        )
-        experts = {
-            name
-            for layer in inside.parts(opened).layers
-            if layer.mixture
-            for name in layer.mixture.tensors
-        }
-        assert experts & {each.name for each in made.tensors}
-        assert all(torch.equal(began[name], now) for name, now in own_numbers(opened).items())
-    undone = opened_of(mixed)
-    assert all(torch.equal(began[name], now) for name, now in own_numbers(undone).items())
 
 
 # ---------------------------------------------------------------------------------------
@@ -258,66 +70,11 @@ def test_a_teaching_with_an_adapter_is_merged(mixed: Tiny) -> None:
     column = Column("text", tuple(TEXTS))
     places = training.places_of(opened)
     assert places
-    stepped = training.steps(
-        opened,
-        mixed.store,
-        column,
-        rank=2,
-        learning_rate=1e-2,
-        start=Start(0, None, None),
-        count=2,
-        telling=quiet(),
-    )
-    done = training.finish(
-        opened, mixed.store, column, rank=2, adapter=stepped.adapter, merge=True, telling=quiet()
-    )
+    run = by_recipe(mixed, list(column.texts), rank=2)
+    stepped = run.steps(rank=2, learning_rate=1e-2, count=2)
+    done = run.finish(stepped.adapter, rank=2, merge=True)
     assert done.staged
     held = _held(mixed)
     for each in done.staged:
         assert each.name in held
     assert done.held_back["merged"] == pytest.approx(done.held_back["with"], abs=0.05)
-
-
-def test_a_shrink_is_posted_without_its_silent_layer_and_undone(mixed: Tiny) -> None:
-    opened = opened_of(mixed)
-    found = inside.parts(opened)
-    made = shrinking.make(
-        opened, mixed.store, Column("text", tuple(TEXTS)), count=1, telling=quiet()
-    )
-    (layer,) = made.layers
-    overlays = [Overlay(each.name, each.after) for each in made.tensors]
-    writing = set(shrinking.writers_of(opened, layer))
-    assert {each.name for each in made.tensors} <= writing
-    silent = found.layers[layer].mixture
-    if silent is not None:
-        assert set(silent.tensors) <= writing
-    into = mixed.store.root / "posted"
-    posting.build(
-        mixed.store,
-        repo=mixed.repo,
-        revision=mixed.revision,
-        files=mixed.files,
-        overlays=overlays,
-        into=into,
-        telling=quiet(),
-    )
-    config = json.loads((into / "config.json").read_text())
-    assert config["num_hidden_layers"] == 3
-    names = set(read_header(into / "model.safetensors"))
-    assert not any(name.startswith(f"{found.layer_list}3.") for name in names)
-    working = open_model(mixed.store, mixed.repo, mixed.revision, mixed.files, overlays=overlays)
-    ids = _ids(working)
-    with torch.no_grad():
-        expected = inside.logits_of(working, ids)
-    loaded: Any = AutoModelForCausalLM.from_pretrained(
-        into, use_safetensors=True, local_files_only=True, dtype=torch.float32
-    )
-    loaded.eval()
-    with torch.no_grad():
-        posted = loaded(input_ids=ids, use_cache=False).logits.float()
-    assert torch.allclose(posted, expected, atol=1e-4)
-    undone = opened_of(mixed)
-    for each in made.tensors:
-        original = tensors.original(mixed.folder, mixed.files, each.name)
-        now = inside.tensors_of(undone)[each.name].detach().to(original.dtype)
-        assert tensors.sha256_of_tensor(now) == tensors.sha256_of_tensor(original)

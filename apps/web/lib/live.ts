@@ -2,11 +2,11 @@
 
 // The window's live questions to the records, `useQuery`, with one way to stop them all.
 //
-// Deleting the account is answered in the window, and the yes takes the person's records
-// away in one step: every question the window still holds open would be asked again, and
-// refused ("This account is being deleted."), once for each. So the press stops them first
-// (`stopAsking`), and starts them again if the yes did not go through (`askAgain`).
-// Everything of the window asks through here, and nothing asks through Convex's own
+// Deleting the account takes the person's records away in one step, under their pick in the
+// form their agent's app shows (2026-11-30): every question the window still holds open is
+// then asked again, and refused ("This account is being deleted."), once for each. So the
+// first refusal stops them all (`stopAsking`, components/caught.tsx), and the window signs
+// out. Everything of the window asks through here, and nothing asks through Convex's own
 // `useQuery` (lib/live.test.ts holds that).
 
 import { useQuery as ask } from "convex/react";
@@ -15,19 +15,10 @@ import { useSyncExternalStore } from "react";
 let stopped = false;
 const listeners = new Set<() => void>();
 
-function tell(to: boolean) {
-  stopped = to;
-  for (const listener of listeners) listener();
-}
-
-/** Every live question of the window is let go, until `askAgain`. */
+/** Every live question of the window is let go, until the page is loaded anew. */
 export function stopAsking(): void {
-  tell(true);
-}
-
-/** The live questions are asked again. */
-export function askAgain(): void {
-  tell(false);
+  stopped = true;
+  for (const listener of listeners) listener();
 }
 
 function subscribe(listener: () => void) {
@@ -37,7 +28,7 @@ function subscribe(listener: () => void) {
   };
 }
 
-/** Convex's `useQuery`, which asks nothing while `stopAsking` holds. */
+/** Convex's `useQuery`, which asks nothing once `stopAsking` was called. */
 export const useQuery: typeof ask = (query, ...args) => {
   const held = useSyncExternalStore(
     subscribe,

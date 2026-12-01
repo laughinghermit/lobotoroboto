@@ -8,14 +8,12 @@
 import { answer } from "./answer";
 import { theCase } from "./cases";
 import { evaluate } from "./checkup";
-import { diagnose } from "./diagnose";
 import { diff } from "./diff";
 import type { Tool } from "./doctor";
 import { examine } from "./examine";
 import { facts } from "./facts";
 import { gpu } from "./gpu";
 import { log } from "./history";
-import { inspect } from "./inspect";
 import { job } from "./job";
 import { models } from "./models";
 import { operate } from "./operate";
@@ -26,7 +24,7 @@ import { revert } from "./revert";
 import { search } from "./search";
 import { train } from "./train";
 
-export { takeAnswer } from "./answer";
+export { noForm, takeAnswer } from "./answer";
 export type {
   Audit,
   Caller,
@@ -36,6 +34,7 @@ export type {
   Clock,
   CommitKind,
   CommitRecord,
+  DataLooked,
   Doctor,
   Engine,
   FactRecord,
@@ -43,8 +42,6 @@ export type {
   FactToWrite,
   GpuRecord,
   Gpus,
-  GraphEdge,
-  GraphRecord,
   HubFound,
   Jobs,
   MethodMade,
@@ -56,6 +53,7 @@ export type {
   PublicationRecord,
   Records,
   RequestRecord,
+  StandingRecord,
   SubscriptionRecord,
   TableRecord,
   Tool,
@@ -64,6 +62,7 @@ export type {
   WaitingRecord,
 } from "./doctor";
 export { REAL_CLOCK, whileItStarts } from "./doctor";
+export { aboutOf, aboutText } from "./examine";
 export { CHOICE, CHOICES, formOf, forTheirApp, IN_THEIR_APP, pickedIn } from "./form";
 export { BEFORE_GIT, GIT, kindWord, shortHash } from "./git";
 // LobotoRoboto's version (`VERSION`, the tools' own package's), which the door reports as
@@ -92,6 +91,15 @@ export {
   measuresOfTraining,
   testedOf,
 } from "./measured";
+export { type Content, contentOf, MEDIA, type Media, mediaOf, withMedia } from "./media";
+export {
+  classesOf,
+  EXAMPLES,
+  type Example,
+  examplePath,
+  nearestExample,
+  trimmedSettings,
+} from "./nearest";
 export {
   ENTRY_NOTE,
   entriesOf,
@@ -125,8 +133,6 @@ export const TOOL_NAMES = [
   "examine",
   "case",
   "facts",
-  "diagnose",
-  "inspect",
   "plan",
   "operate",
   "answer",
@@ -154,6 +160,7 @@ export const WAITS_FOR_A_YES: ReadonlySet<ToolName> = new Set([
   "facts",
   "remove",
   "push",
+  "gpu",
 ]);
 
 /** The tools, in the order of `TOOL_NAMES`. */
@@ -163,8 +170,6 @@ export const tools = [
   examine,
   theCase,
   facts,
-  diagnose,
-  inspect,
   plan,
   operate,
   answer,

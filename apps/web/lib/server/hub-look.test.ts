@@ -117,13 +117,26 @@ describe("the app's look at a model on the Hub", () => {
         { path: "special_tokens_map.json", size: 655, sha256: null, blob: "b".repeat(40) },
         { path: "tokenizer.json", size: 2_104_556, sha256: null, blob: "b".repeat(40) },
         { path: "tokenizer_config.json", size: 3764, sha256: null, blob: "b".repeat(40) },
+        // The tokenizer's words kept the older way: a recipe may read them.
+        { path: "vocab.json", size: 800_662, sha256: null, blob: "b".repeat(40) },
       ],
-      size: 725_784_865,
+      size: 726_585_527,
       parameters: 361_821_120,
       family: "llama",
       why_not: null,
       access: "public",
       layers: 32,
+      // The raw facts an agent writes a recipe from, as the engine's own look gives them.
+      facts: {
+        configuration: "config.json",
+        settings: { model_type: "llama", num_hidden_layers: 32 },
+        formats: { BF16: 361_821_120 },
+        repository: SMOL_FILES.filter((file) => file.type !== "directory").map((file) => ({
+          path: file.path,
+          size: file.size,
+        })),
+        folders: ["onnx"],
+      },
     });
     // The files are listed at the revision that was named, and with nobody's token.
     expect(vi.mocked(hub.listFiles).mock.calls[0]?.[0]).toEqual({
@@ -358,12 +371,11 @@ describe("the app's look at a model on the Hub", () => {
     // A kind the app cannot judge is left to the engine: nothing is said against it.
     onTheHub({ config: { model_type: "mamba" } });
     expect(await lookOnTheHub(SMOL)).toMatchObject({ family: "mamba", why_not: null });
+    // Any other model is its own kind, which a recipe trains: nothing is said against it.
     onTheHub({ config: { model_type: "t5", is_encoder_decoder: true } });
-    const other = await lookOnTheHub(SMOL);
-    expect(other.family).toBeNull();
-    expect(other.why_not).toBe(SAID.notOnlyText("t5"));
+    expect(await lookOnTheHub(SMOL)).toMatchObject({ family: "t5", why_not: null });
     onTheHub({ config: { model_type: "gemma3", vision_config: {}, text_config: {} } });
-    expect((await lookOnTheHub(SMOL)).why_not).toBe(SAID.notOnlyText("gemma3"));
+    expect(await lookOnTheHub(SMOL)).toMatchObject({ family: "gemma3", why_not: null });
     onTheHub({ config: { architectures: ["X"] } });
     expect((await lookOnTheHub(SMOL)).why_not).toBe(SAID.noKind);
     onTheHub({ config: undefined });
@@ -482,7 +494,7 @@ describe("the app's look at a model on the Hub", () => {
       });
     });
 
-    it("refuses, in the engine's words, where its language model is not told apart", async () => {
+    it("takes a model whose language model is not told apart as its own kind, for a recipe", async () => {
       for (const config of [
         { model_type: "gemma3", vision_config: {}, text_config: {} },
         { model_type: "x", vision_config: {} },
@@ -492,7 +504,8 @@ describe("the app's look at a model on the Hub", () => {
       ]) {
         onTheHub({ config });
         const seen = await lookOnTheHub(SMOL);
-        expect(seen.why_not).toBe(SAID.notOnlyText(config.model_type));
+        expect(seen.why_not).toBeNull();
+        expect(seen.family).toBe(config.model_type);
         expect(seen).not.toHaveProperty("language_model_only");
       }
     });

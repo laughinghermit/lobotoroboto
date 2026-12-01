@@ -814,9 +814,6 @@ def post(
 # the files sent was changed there since. A pull request sends a file whole, so a file changed
 # there since would be undone by merging it.
 
-# The repository's own log: a folder with one file for each commit, named by its hash. A
-# pull request adds the files of its own commits that are not there yet, and nothing else.
-LOG_FOLDER = "lobotoroboto-log"
 LOG_ENTRY = re.compile(r"lobotoroboto-log/[0-9a-f]{64}\.md")
 # The most commits of a repository's main branch that are read to find where a model began.
 _MOST_COMMITS = 10_000

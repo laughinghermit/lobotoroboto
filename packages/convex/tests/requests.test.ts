@@ -137,15 +137,16 @@ describe("a request for a yes", () => {
     expect(await ada.query(api.requests.waiting, {})).toHaveLength(1);
   });
 
-  it("is listed for the agent with its text, its model and where it is answered", async () => {
-    const { deployment, ada, server, model, fact } = await begun();
+  it("is listed for the agent with its text, its model and how it is answered", async () => {
+    const { deployment, server, model, fact } = await begun();
     const plan = await aPlan(deployment, model, fact);
     const change = await server.mutation(internal.requests.askChangeFor, { person: "ada", plan });
-    const account = await ada.mutation(api.requests.askDeleteAccount, {});
+    const account = await server.mutation(api.requests.askDeleteAccountFor, { person: "ada" });
     const listed = await server.query(api.requests.waitingFor, { person: "ada" });
+    // Deleting the account is the person's alone, in the form their agent's app shows.
     expect(listed.map((each) => [each.id, each.action, each.answeredIn])).toEqual([
       [change, "change", "agent"],
-      [account, "delete_account", "window"],
+      [account, "delete_account", "form"],
     ]);
     const [first] = listed;
     expect(first?.model).toBe("tiny/model");
@@ -285,6 +286,9 @@ describe("a request for a yes", () => {
 
   it("waits with at most seven others", async () => {
     const { deployment, server, fact } = await begun();
+    // A change lies on one model's table, which the person may ask to keep themselves.
+    const own = await aModel(deployment, "ada", "tiny/own");
+    await staged(deployment, asPerson(deployment, "ada"), own, fact);
     for (let each = 0; each < 8; each++) {
       const model = await aModel(deployment, "ada", `tiny/model-${each}`);
       await server.mutation(internal.requests.askChangeFor, {
@@ -300,8 +304,8 @@ describe("a request for a yes", () => {
       }),
     ).rejects.toThrow("Too many requests are waiting for an answer.");
     // The doctor's questions leave room for the person's own: those are counted apart.
-    const { person: ada } = { person: asPerson(deployment, "ada") };
-    expect(await ada.mutation(api.requests.askDeleteAccount, {})).toBeTruthy();
+    const ada = asPerson(deployment, "ada");
+    expect(await ada.mutation(api.requests.askKeep, { model: own })).toBeTruthy();
     expect(await ada.query(api.requests.waiting, {})).toHaveLength(9);
   });
 });

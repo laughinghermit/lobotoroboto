@@ -26,22 +26,12 @@ from __future__ import annotations
 
 import json
 import os
-import tempfile
 import threading
-import time
-from pathlib import Path
 from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
 
-from lobotoroboto_engine import posting, server
-from lobotoroboto_engine.image import data as pictures_data
-from lobotoroboto_engine.image import training as image_training
-from lobotoroboto_engine.image.opening import open_image_model
-from lobotoroboto_engine.language.benchmarks import DataFile
-from lobotoroboto_engine.language.tensors import Overlay
-from lobotoroboto_engine.store import FileRecord, LocalStore, sha256_of
 from lobotoroboto_engine.work import Telling
 
 pytestmark = pytest.mark.real
@@ -94,131 +84,3 @@ def done(client: TestClient, path: str, body: dict[str, Any]) -> Any:
     last = lines[-1]
     assert "done" in last, last
     return last["done"]
-
-
-def test_an_image_model_is_taught_merged_checked_and_taken_back() -> None:
-    root = Path(os.environ.get("LOBOTOROBOTO_TEST_STORE") or tempfile.mkdtemp())
-    store = LocalStore(root)
-    client = TestClient(server.create_app(store, KEY))
-    began = time.monotonic()
-
-    seen = done(client, "/look", {"repo": REPO, "revision": REVISION})
-    assert seen["why_not"] is None
-    assert seen["kind"] == "image"
-    said("looked", files=len(seen["files"]), bytes=seen["size"], family=seen["family"])
-    fetched = done(client, "/fetch", {"repo": REPO, "revision": REVISION})
-    files = fetched["files"]
-    records = tuple(FileRecord(each["path"], each["size"], each["sha256"]) for each in files)
-    model = {"repo": REPO, "revision": REVISION, "files": files}
-    said("fetched", files=len(files), seconds=round(time.monotonic() - began))
-
-    looked = done(
-        client,
-        "/train/look",
-        {
-            "model": model,
-            "data": {"repo": DATA["repo"], "revision": DATA["revision"]},
-            "rank": RANK,
-        },
-    )
-    assert looked["why_not"] is None, looked["why_not"]
-    assert looked["data"]["image"] == "image"
-    said(
-        "training looked at",
-        pictures=looked["data"]["rows"],
-        tensors=len(looked["tensors"]),
-        parameters=looked["parameters"],
-    )
-
-    asked: dict[str, Any] = {
-        "model": model,
-        "data": DATA,
-        "rank": RANK,
-        "learning_rate": LEARNING_RATE,
-    }
-    start: dict[str, Any] = {"step": 0, "adapter": None, "optimizer": None}
-    losses: list[float] = []
-    while start["step"] < STEPS:
-        calls = min(50, STEPS - start["step"])
-        stepped = done(client, "/train/steps", {**asked, "from": start, "steps": calls})
-        losses += stepped["losses"]
-        start = {
-            "step": stepped["step"],
-            "adapter": stepped["adapter"],
-            "optimizer": stepped["optimizer"],
-        }
-        said(
-            "trained",
-            step=start["step"],
-            mean_loss=sum(stepped["losses"]) / len(stepped["losses"]),
-            seconds=round(time.monotonic() - began),
-        )
-
-    finished = done(client, "/train/finish", {**asked, "adapter": start["adapter"], "merge": True})
-    held = finished["held_back"]
-    said(
-        "finished",
-        held_back=held,
-        better=(held["without"] - held["merged"]) / held["without"],
-        relative_change=finished["relative_change"],
-        staged=len(finished["staged"]),
-        findings=len(finished["findings"]),
-        rows=finished["rows"],
-        pictures=len(finished["pictures"]),
-        seconds=round(time.monotonic() - began),
-    )
-    for index, pictured in enumerate(finished["pictures"]):
-        for side in ("before", "after"):
-            print(json.dumps({"picture": index, "side": side, "jpeg": pictured[side]}), flush=True)
-    assert len(finished["pictures"]) == 3
-    assert held["with"] < held["without"]
-    assert finished["findings"] == []
-
-    staged = [{"name": each["name"], "sha256": each["after"]} for each in finished["staged"]]
-    fast = done(client, "/checkup/fast", {"model": model, "staged": staged, "made_by": "training"})
-    findings = [row for row in fast["rows"] if row["finding"] is not None]
-    said("checked", rows=len(fast["rows"]), findings=len(findings), note=fast["text_only"])
-    assert fast["text_only"] == image_training.WORDS_DO_NOT_APPLY
-    assert findings == []
-
-    # The way back.
-    overlays = [Overlay(each["name"], each["sha256"]) for each in staged]
-    built = root / "built"
-    posting.build(
-        store,
-        repo=REPO,
-        revision=REVISION,
-        files=records,
-        overlays=overlays,
-        into=built,
-        telling=quiet(),
-    )
-    changed = [record.path for record in records if sha256_of(built / record.path) != record.sha256]
-    denoiser = "unet/" if any(r.path.startswith("unet/") for r in records) else "transformer/"
-    assert changed
-    assert all(path.startswith(denoiser) and path.endswith(".safetensors") for path in changed)
-    back = root / "back"
-    posting.build(
-        store,
-        repo=REPO,
-        revision=REVISION,
-        files=records,
-        overlays=[],
-        into=back,
-        telling=quiet(),
-    )
-    same = all(sha256_of(back / record.path) == record.sha256 for record in records)
-    said("way back", files_changed_by_the_commit=changed, all_files_as_they_were_after_revert=same)
-    assert same
-
-    # Opened a second time beside the engine's own open copy: on a 24 GB GPU that fits a small
-    # model only (Sana 600M in f32 does not; its run says so).
-    reopened = open_image_model(store, REPO, REVISION, records, overlays=overlays)
-    pictures = pictures_data.pictures_of(
-        store, DataFile(DATA["repo"], DATA["revision"], DATA["file"]), DATA["column"]
-    )
-    _train, held_back = image_training.split(pictures)
-    again = image_training.held_back_loss(reopened, pictures, held_back, quiet())
-    said("reopened with the commit", held_back=again, seconds=round(time.monotonic() - began))
-    # The same numbers, up to what a GPU computes in another order.
-    assert abs(again - held["merged"]) <= 1e-3 * held["merged"]

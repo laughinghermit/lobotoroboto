@@ -23,11 +23,9 @@ from lobotoroboto_engine.image import pipeline as pipelines
 from lobotoroboto_engine.image import training
 from lobotoroboto_engine.image.opening import ImageOpened, open_image_model
 from lobotoroboto_engine.language import tensors
-from lobotoroboto_engine.language.checkup import staged_over
-from lobotoroboto_engine.language.tensors import Overlay
 from lobotoroboto_engine.language.training import Start
 from lobotoroboto_engine.refusal import Refused
-from lobotoroboto_engine.store import FileRecord, LocalStore, sha256_of
+from lobotoroboto_engine.store import FileRecord
 from lobotoroboto_engine.work import Telling
 
 FILE = "data/train-00000-of-00001.parquet"
@@ -141,26 +139,6 @@ def test_a_picture_too_large_is_refused_before_it_is_decoded(
         pictures_data.decoded(b"not a picture", 8)
 
 
-def test_training_lowers_the_loss_on_the_held_back_pictures(
-    opened: ImageOpened, image_model: Tiny, pictures: pictures_data.Pictures
-) -> None:
-    _train, held_back = training.split(pictures)
-    before = training.held_back_loss(opened, pictures, held_back, quiet())
-    # The same noise every time: measured twice, it is the same number.
-    assert training.held_back_loss(opened, pictures, held_back, quiet()) == before
-    stepped = trained(opened, image_model, pictures, 30)
-    assert len(stepped.losses) == 30
-    places = training.places_of(opened)
-    from lobotoroboto_engine.language.training import adapted, adapter_of  # noqa: PLC0415
-
-    adapter = adapter_of(image_model.store, stepped.adapter, places, 4)
-    with adapted(opened.denoiser, places, adapter, 4, alpha=4):
-        after = training.held_back_loss(opened, pictures, held_back, quiet())
-    assert after < before
-    # The open model ends as it began.
-    assert training.held_back_loss(opened, pictures, held_back, quiet()) == before
-
-
 def test_ten_steps_at_once_are_five_and_five(
     opened: ImageOpened, image_model: Tiny, pictures: pictures_data.Pictures
 ) -> None:
@@ -171,51 +149,6 @@ def test_ten_steps_at_once_are_five_and_five(
     )
     assert (twice.step, twice.adapter, twice.optimizer) == (10, once.adapter, once.optimizer)
     assert half.losses + twice.losses == once.losses
-
-
-def test_a_finished_training_is_merged_and_draws_three_pictures_before_and_after(
-    opened: ImageOpened, image_model: Tiny, pictures: pictures_data.Pictures
-) -> None:
-    stepped = trained(opened, image_model, pictures, 30)
-    ended = training.finish(
-        opened,
-        image_model.store,
-        pictures,
-        rank=4,
-        adapter=stepped.adapter,
-        merge=True,
-        telling=quiet(),
-    )
-    held = ended.held_back
-    assert held["merged"] is not None
-    assert held["with"] is not None
-    assert held["without"] is not None
-    assert held["with"] < held["without"]
-    assert ended.findings == ()
-    assert ended.rows == {"trained": 21, "held_back": 3}
-    assert ended.kind == "image"
-    # One tensor for each projection, every one of them the denoiser's own.
-    assert {each.name for each in ended.staged} == {
-        place.weight for place in training.places_of(opened)
-    }
-    assert len(ended.pictures) == 3
-    for pictured in ended.pictures:
-        for made in (pictured.before, pictured.after):
-            picture = Image.open(io.BytesIO(base64.b64decode(made)))
-            assert picture.format == "JPEG"
-            assert picture.size == (8, 8)
-    # Made again, from the same seed, the pictures are the same.
-    again = training.finish(
-        opened,
-        image_model.store,
-        pictures,
-        rank=4,
-        adapter=stepped.adapter,
-        merge=True,
-        telling=quiet(),
-    )
-    assert again.pictures == ended.pictures
-    assert again.staged == ended.staged
 
 
 def test_a_picture_the_models_safety_checker_blacked_out_is_withheld() -> None:
@@ -234,92 +167,6 @@ def test_a_picture_the_models_safety_checker_blacked_out_is_withheld() -> None:
     # A pipeline with no safety checker says nothing, and every picture is kept.
     opened = SimpleNamespace(resolution=8, pipeline=unchecked)
     assert all(training.drawn(opened, ["flagged"]))
-
-
-def test_the_merged_model_is_what_is_measured_and_opens_again_with_it(
-    opened: ImageOpened, image_model: Tiny, pictures: pictures_data.Pictures
-) -> None:
-    stepped = trained(opened, image_model, pictures, 20)
-    ended = training.finish(
-        opened,
-        image_model.store,
-        pictures,
-        rank=4,
-        adapter=stepped.adapter,
-        merge=True,
-        telling=quiet(),
-    )
-    overlays = [Overlay(each.name, each.after) for each in ended.staged]
-    _train, held_back = training.split(pictures)
-    with staged_over(opened.denoiser, image_model.store, overlays):
-        staged = training.held_back_loss(opened, pictures, held_back, quiet())
-    reopened = open_image_model(
-        image_model.store,
-        image_model.repo,
-        image_model.revision,
-        image_model.files,
-        overlays=overlays,
-    )
-    assert training.held_back_loss(reopened, pictures, held_back, quiet()) == staged
-    assert staged == ended.held_back["merged"]
-
-
-def test_it_is_posted_with_every_other_file_as_it_was_and_the_way_back_is_exact(
-    opened: ImageOpened, image_model: Tiny, pictures: pictures_data.Pictures, tmp_path: Path
-) -> None:
-    stepped = trained(opened, image_model, pictures, 10)
-    ended = training.finish(
-        opened,
-        image_model.store,
-        pictures,
-        rank=4,
-        adapter=stepped.adapter,
-        merge=True,
-        telling=quiet(),
-    )
-    overlays = [Overlay(each.name, each.after) for each in ended.staged]
-    built = tmp_path / "built"
-    written = posting.build(
-        image_model.store,
-        repo=image_model.repo,
-        revision=image_model.revision,
-        files=image_model.files,
-        overlays=overlays,
-        into=built,
-        telling=quiet(),
-    )
-    assert sorted(written) == sorted(record.path for record in image_model.files)
-    changed = "unet/diffusion_pytorch_model.safetensors"
-    for record in image_model.files:
-        same = sha256_of(built / record.path) == record.sha256
-        assert same == (record.path != changed), record.path
-    # In the changed file, each staged tensor is the kept one, and every other is as it was.
-    import safetensors.torch  # noqa: PLC0415
-
-    load_file: Any = getattr(safetensors.torch, "load_file")  # noqa: B009
-
-    was = load_file(image_model.folder / changed)
-    now = load_file(built / changed)
-    staged = {each.name: each.after for each in ended.staged}
-    assert set(was) == set(now)
-    for name in was:
-        if name in staged:
-            assert tensors.sha256_of_tensor(now[name]) == staged[name]
-        else:
-            assert torch.equal(now[name], was[name]), name
-    # The way back: the model as it was is its own files, byte for byte.
-    back = tmp_path / "back"
-    posting.build(
-        image_model.store,
-        repo=image_model.repo,
-        revision=image_model.revision,
-        files=image_model.files,
-        overlays=[],
-        into=back,
-        telling=quiet(),
-    )
-    for record in image_model.files:
-        assert sha256_of(back / record.path) == record.sha256
 
 
 def test_a_tensor_is_named_in_the_denoisers_files_only(image_model: Tiny) -> None:
@@ -517,117 +364,6 @@ def test_an_image_model_is_looked_at_and_fetched_by_its_parts(
     assert set(hub.fetch(seen, image_model.store, here_only=True)) == set(image_model.files)
     info.gated = "manual"
     assert hub.look(image_model.repo, image_model.store).why_not == hub.GATED_OR_PRIVATE
-
-
-def test_a_mounted_image_model_opens_trains_and_is_posted_through_its_view(
-    image_model: Tiny, pictures: pictures_data.Pictures, tmp_path: Path
-) -> None:
-    import shutil  # noqa: PLC0415
-
-    # A job mounts the whole repository, which holds more than the records name.
-    mount = tmp_path / "mount"
-    shutil.copytree(image_model.folder, mount)
-    (mount / "unet" / "diffusion_pytorch_model.fp16.safetensors").write_bytes(b"another copy")
-    (mount / "README.md").write_text("a card")
-    store = LocalStore(tmp_path / "job-store", {(image_model.repo, image_model.revision): mount})
-    opened = open_image_model(store, image_model.repo, image_model.revision, image_model.files)
-    stepped = training.steps(
-        opened,
-        store,
-        pictures,
-        rank=4,
-        learning_rate=1e-2,
-        start=Start(0, None, None),
-        count=5,
-        telling=quiet(),
-    )
-    ended = training.finish(
-        opened, store, pictures, rank=4, adapter=stepped.adapter, merge=True, telling=quiet()
-    )
-    overlays = [Overlay(each.name, each.after) for each in ended.staged]
-    built = tmp_path / "built"
-    written = posting.build(
-        store,
-        repo=image_model.repo,
-        revision=image_model.revision,
-        files=image_model.files,
-        overlays=overlays,
-        into=built,
-        telling=quiet(),
-    )
-    assert sorted(written) == sorted(record.path for record in image_model.files)
-    assert not (built / "README.md").exists()
-    changed = [
-        record.path
-        for record in image_model.files
-        if sha256_of(built / record.path) != record.sha256
-    ]
-    assert changed == ["unet/diffusion_pytorch_model.safetensors"]
-    found = tensors.original(mount, image_model.files, ended.staged[0].name)
-    assert tuple(found.shape) == tuple(ended.staged[0].shape)
-
-
-def test_an_adapter_kept_beside_an_image_model_is_one_peft_reads_onto_its_unet(
-    opened: ImageOpened, image_model: Tiny, pictures: pictures_data.Pictures
-) -> None:
-    from peft import PeftModel  # noqa: PLC0415  (only to prove the folder is PEFT's own)
-
-    stepped = trained(opened, image_model, pictures, 10)
-    ended = training.finish(
-        opened,
-        image_model.store,
-        pictures,
-        rank=4,
-        adapter=stepped.adapter,
-        merge=False,
-        telling=quiet(),
-    )
-    assert ended.staged == ()
-    assert ended.held_back["merged"] is None
-    folder = image_model.store.peft(stepped.adapter)
-    # The same input through the open model with the engine's adapter, and through a fresh
-    # copy of its UNet with PEFT's reading of the folder, gives the same prediction.
-    places = training.places_of(opened)
-    from lobotoroboto_engine.language.training import adapted, adapter_of  # noqa: PLC0415
-
-    unet: Any = opened.denoiser.model
-    torch.manual_seed(0)
-    noisy = torch.randn(1, 4, 8, 8)
-    words = torch.randn(1, 16, 8)
-    step = torch.tensor([10])
-    adapter = adapter_of(image_model.store, stepped.adapter, places, 4)
-    with torch.no_grad(), adapted(opened.denoiser, places, adapter, 4, alpha=4):
-        ours = unet(noisy, step, words, return_dict=False)[0]
-    kind: Any = unet.__class__
-    copy: Any = kind.from_config(unet.config)
-    copy.load_state_dict(unet.state_dict())
-    peft_model: Any = PeftModel.from_pretrained(copy, str(folder))
-    with torch.no_grad():
-        theirs = peft_model(noisy, step, words, return_dict=False)[0]
-    assert torch.allclose(ours, theirs, atol=1e-6)
-    with torch.no_grad():
-        plain = unet(noisy, step, words, return_dict=False)[0]
-    assert not torch.allclose(plain, ours)
-
-
-def test_a_model_that_predicts_the_velocity_is_taught_against_it(
-    opened: ImageOpened, image_model: Tiny, pictures: pictures_data.Pictures
-) -> None:
-    # As Stable Diffusion 2 at 768 pixels is: its scheduler says `v_prediction`.
-    opened.pipeline.scheduler.register_to_config(prediction_type="v_prediction")
-    _train, held_back = training.split(pictures)
-    before = training.held_back_loss(opened, pictures, held_back, quiet())
-    stepped = trained(opened, image_model, pictures, 30)
-    places = training.places_of(opened)
-    from lobotoroboto_engine.language.training import adapted, adapter_of  # noqa: PLC0415
-
-    adapter = adapter_of(image_model.store, stepped.adapter, places, 4)
-    with adapted(opened.denoiser, places, adapter, 4, alpha=4):
-        after = training.held_back_loss(opened, pictures, held_back, quiet())
-    assert after < before
-    # What it is measured against is the velocity, not the noise.
-    opened.pipeline.scheduler.register_to_config(prediction_type="epsilon")
-    assert training.held_back_loss(opened, pictures, held_back, quiet()) != before
 
 
 def test_a_kind_of_image_model_that_is_not_trained_is_not_opened() -> None:

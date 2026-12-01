@@ -22,11 +22,7 @@ import {
   type FileRecord,
   measuresOfMerge,
   measuresOfPull,
-  measuresOfRefusing,
-  measuresOfShrink,
   pullCompared,
-  refusingMade,
-  shrunk,
 } from "@lobotoroboto/tools";
 import { ConvexError } from "convex/values";
 import { createHook, FatalError, getWorkflowMetadata, sleep } from "workflow";
@@ -252,53 +248,11 @@ async function make(
       });
       return await stage(settings.tensors, measuresOfPull(settings.tensors.length));
     }
-    if (settings.kind === "shrink") {
-      const result = await callEngineOrStarting(
-        { person: job.person, model: job.model },
-        "/shrinking/change",
-        { model: work.model, data: settings.data, layers: settings.layers },
-        shrunk,
-        options,
-      );
-      if (isStarting(result)) return result;
-      await convex.mutation(api.methods.made, {
-        person: job.person,
-        method,
-        run,
-        made: {
-          kind: "shrink",
-          layers: result.layers,
-          before: result.before,
-          after: result.after,
-          smallerBy: result.smaller_by,
-        },
-      });
-      return await stage(result.tensors, measuresOfShrink(result));
-    }
-    const result = await callEngineOrStarting(
-      { person: job.person, model: job.model },
-      "/refusing/change",
-      settings.kind === "refuse_less"
-        ? { model: work.model, how: "less" }
-        : { model: work.model, how: "more", strength: settings.strength },
-      refusingMade,
-      options,
+    // A direct edit of tensors is no longer made (2026-11-30): the records refuse a yes to
+    // one, and a job that finds one makes nothing.
+    throw new FatalError(
+      "A direct edit of tensors is no longer made. How readily a model refuses is taught from a data set: `train` with `refuses`.",
     );
-    if (isStarting(result)) return result;
-    await convex.mutation(api.methods.made, {
-      person: job.person,
-      method,
-      run,
-      made: {
-        kind: settings.kind,
-        layer: result.layer,
-        measure: result.measure,
-        harmfulRead: result.harmful_read,
-        harmlessRead: result.harmless_read,
-        drift: result.drift,
-      },
-    });
-    return await stage(result.tensors, measuresOfRefusing(result));
   } catch (error) {
     if (error instanceof EngineStopped && !wanted) return "stopped";
     // The engine said no, and why. Trying again would get the same answer.

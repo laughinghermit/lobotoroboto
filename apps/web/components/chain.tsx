@@ -1,0 +1,118 @@
+"use client";
+
+// The history as a visible hash chain (the owner's north, 2026-11-30: change control for AI
+// models). Every kept commit is a node on the history's thread: its short hash in full ink,
+// what it did, and under it one line of proof, as a CI's status line is: how its tests went,
+// the person's yes, what it spent, whether it can be reverted. The marks carry the meaning:
+// green ✓ as it should be, amber ! what a check found, blue ● waits for the person, ↺ it can
+// be taken back. The same line says a model's proof at the head of its page, and a commit's
+// on its change report.
+
+import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "@ui-sdk/react/collapsible";
+import { TimelineTime, TimelineTitle } from "@ui-sdk/react/timeline";
+import type { ReactNode } from "react";
+import { Moment } from "@/components/history";
+import { Back, Bang, Check, Chevron } from "@/components/icons";
+import * as L from "@/components/looks";
+import { clock } from "@/lib/words";
+
+/** One item of proof: its mark, and a few words that say it. */
+export type Proof = { mark: "ok" | "warn" | "waits" | "back" | null; words: string };
+
+/** The mark of an item: drawn, since the face has no ✓ and no ↺; a screen reader has the words. */
+function Mark({ mark }: { mark: NonNullable<Proof["mark"]> }) {
+  if (mark === "waits") return <i className={L.proofDot} aria-hidden="true" />;
+  const Drawn = mark === "ok" ? Check : mark === "warn" ? Bang : Back;
+  return <Drawn className={L.proofMark[mark]} />;
+}
+
+/** A model's state in the list, as the same marks say it; a ring while work runs on it. */
+export function StateMark({ mark }: { mark: "ok" | "warn" | "waits" | "runs" | null }) {
+  return (
+    <span className={L.listMark} aria-hidden="true">
+      {mark === "runs" ? <i className={L.proofRing} /> : mark ? <Mark mark={mark} /> : null}
+    </span>
+  );
+}
+
+/** One line of proof: its items set apart by room, never by dots. Nothing where it has none. */
+export function ProofLine({ items, small }: { items: Proof[]; small?: boolean }) {
+  if (items.length === 0) return null;
+  return (
+    <p className={small ? L.proofSmall : L.proof}>
+      {items.map((each) => (
+        <span key={each.words} className={L.proofItem}>
+          {each.mark ? <Mark mark={each.mark} /> : null}
+          {each.words}
+        </span>
+      ))}
+    </p>
+  );
+}
+
+/**
+ * One kept commit, as a node on the thread: its short hash, what it did and when, its line
+ * of proof, and what more there is to it. `folded`: what more there is opens under its line,
+ * as an earlier change is told briefly; otherwise it stands under the proof, as the change of
+ * now is told in full.
+ */
+export function CommitNode({
+  hash,
+  did,
+  at,
+  proof,
+  folded,
+  children,
+}: {
+  hash: string | null;
+  did: ReactNode;
+  at?: number | undefined;
+  proof: Proof[];
+  folded?: boolean;
+  children?: ReactNode;
+}) {
+  const when =
+    at === undefined ? null : (
+      <TimelineTime className={L.when} dateTime={new Date(at).toISOString()}>
+        {clock(at)}
+      </TimelineTime>
+    );
+  const line = (
+    <>
+      {hash ? <span className={L.hash}>{hash}</span> : null}
+      <span className={L.did}>{did}</span>
+    </>
+  );
+  return (
+    <Moment kind="commit" who="agent">
+      {folded && children ? (
+        <Collapsible>
+          <div className={L.entry}>
+            <TimelineTitle className={L.nodeTitle}>
+              <CollapsibleTrigger className={L.nodeFold}>
+                {line}
+                <Chevron className={L.turnsAfter} />
+              </CollapsibleTrigger>
+            </TimelineTitle>
+            {when}
+          </div>
+          <div className={L.nodeBody}>
+            <ProofLine items={proof} />
+            <CollapsiblePanel className={L.inside}>{children}</CollapsiblePanel>
+          </div>
+        </Collapsible>
+      ) : (
+        <>
+          <div className={L.entry}>
+            <TimelineTitle className={L.nodeTitle}>{line}</TimelineTitle>
+            {when}
+          </div>
+          <div className={L.nodeBody}>
+            <ProofLine items={proof} />
+            {children ? <div className={L.folds}>{children}</div> : null}
+          </div>
+        </>
+      )}
+    </Moment>
+  );
+}

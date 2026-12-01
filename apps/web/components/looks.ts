@@ -54,6 +54,8 @@ export const fineCan = "fine m-0 max-w-none text-small text-note";
 /** What a part of a page says of itself. */
 export const say = "say max-w-read text-note";
 /** What a page says of itself, at the far end of its first line. */
+/** A model's counts, at the far end of its page's first line. */
+export const headProof = "ml-auto flex min-w-0 justify-end overflow-hidden";
 export const headSays = "say ml-auto min-w-0 max-w-read truncate text-right text-small text-note";
 /** Where the model is from, in one quiet line under its name. */
 export const from = "from ml-auto min-w-0 truncate text-right text-small text-note";
@@ -156,11 +158,11 @@ export const rest = "rest";
 /** What opens in place, under the buttons of the sheet that holds it. */
 export const more = "more mt-4 grid gap-4 border-t border-t-line pt-4";
 export const inside =
-  "inside relative mt-1 grid gap-1 pl-c3 before:absolute before:top-0 before:left-c05 before:h-3 before:w-c15 before:rounded-bl-sm before:border-b before:border-l before:border-b-line before:border-l-line";
+  "inside relative mt-1 grid max-w-read gap-1 pl-c3 before:absolute before:top-0 before:left-c05 before:h-3 before:w-c15 before:rounded-bl-sm before:border-b before:border-l before:border-b-line before:border-l-line";
 
 /** What waits for you, what is at work, and how it ended stand on the page itself: no box. */
 export const matter = "matter [.moment>&]:relative [.page>.section_&]:mt-2";
-export const matterStart = "matter start";
+export const matterStart = "matter start grid gap-6 max-w-read";
 export const matterDone = "matter done [.moment>&]:relative";
 export const heading = "mb-1 pr-c10 text-body font-strong [.moment.ok>.matter_&]:text-ok";
 export const acts =
@@ -169,11 +171,22 @@ export const acts =
 export const pair =
   "pair mb-4 grid grid-cols-[6rem_1fr] items-baseline gap-x-3 gap-y-2 [.more_&]:mb-0";
 export const pairName = "text-small text-note";
+/** The guide: its verbs in a column of thirteen letters, "pull request" the longest. */
+export const pairGuide = "pair grid grid-cols-[13ch_minmax(0,1fr)] items-baseline gap-x-3 gap-y-3";
+/** The guide's verb, the word a line is said for: in the strong ink. */
+export const verb = "font-strong text-ink";
 export const pairValue = "min-w-0 wrap-anywhere";
 export const pairSmall = "block text-note";
 export const todo = "todo mt-3 grid list-decimal gap-4 pl-c35";
+/** Things to say, each a quoted sentence, under a step. */
+export const asks = "mt-2 grid gap-2 text-note";
 export const code =
   "code m-0 rounded-md bg-fill p-3 font-mono text-small font-plain wrap-anywhere whitespace-pre-wrap select-all";
+/**
+ * A recipe, as code is read: every line as it was written, never reflowed or broken, in its
+ * own scroll both ways (2026-11-30).
+ */
+export const codeRecipe = `code signed m-0 max-h-60 max-w-full overflow-auto rounded-md bg-fill p-3 font-mono text-small font-plain whitespace-pre select-text`;
 export const codeSigned = `code signed m-0 max-h-60 overflow-auto rounded-md bg-fill p-3 font-mono text-small font-plain wrap-anywhere whitespace-pre-wrap select-text`;
 
 // ---------------------------------------------------------------------------------------
@@ -191,6 +204,8 @@ export const valOff = "val off whitespace-nowrap font-medium text-warn tabular-n
 export const valGood = "val good whitespace-nowrap text-ok tabular-nums";
 export const named = "named m-0 flex min-w-0 flex-1 items-center gap-3 font-inherit";
 export const whole = "whole basis-full";
+/** Red: what it names cannot be taken back. */
+export const cannotUndo = "font-medium text-cannot-undo";
 
 // ---------------------------------------------------------------------------------------
 // Blue words that open something in place, right under themselves, with a mark that turns
@@ -214,10 +229,12 @@ export const foldInk = {
 /** "Details", at the far end of a sheet's buttons (on a page, a little apart and smaller). */
 export const foldActsOnPage = "ml-2 text-small narrow:ml-0";
 export const foldActsInHistory = "ml-0 narrow:ml-0";
-/** The mark that turns, after a fold's words. */
+/** The mark that turns, before a fold's words. */
 export const turns =
   "size-3 transition-[rotate] group-aria-expanded/fold:rotate-90 motion-reduce:transition-none";
-export const turnsInHistory = `${turns} ml-c1 align-baseline text-tap`;
+export const turnsInHistory = `${turns} mr-c1 align-baseline text-tap`;
+/** The same, at the far end of a commit's line, after its hash and words. */
+export const turnsAfter = `${turns} ml-c1 align-baseline text-tap`;
 
 // The map of what a model knows: the UI SDK's tree, its rows on the history's own lines. A
 // row that opens has the fold's mark, which turns while it is open; one that does not keeps
@@ -245,15 +262,16 @@ export const history = "history grid";
 export const moment =
   "group/moment relative rounded-sm pb-2 pl-moment last:pb-0 focus-visible:outline-offset-near";
 export const momentBegins = "begins mt-4 first:mt-0";
-const PIN =
-  "pin absolute top-0 left-by grid h-6 w-c2 place-items-center before:size-1 before:rounded-full";
+const PIN = "pin absolute top-0 left-by grid h-6 w-c2 place-items-center before:rounded-full";
 export const pin: Record<Kind, string> = {
-  plain: `${PIN} text-ok before:bg-mark`,
+  plain: `${PIN} text-ok before:size-1 before:bg-mark`,
   you: `${PIN} font-strong text-ink before:hidden before:bg-mark`,
-  waits: `${PIN} text-ok before:bg-tap`,
+  waits: `${PIN} text-ok before:size-1 before:bg-tap`,
   ok: `${PIN} text-ok before:hidden before:bg-mark`,
-  found: `${PIN} text-ok before:bg-warn-mark`,
-  runs: `${PIN} text-ok before:bg-ground before:box-ring`,
+  found: `${PIN} text-ok before:size-1 before:bg-warn-mark`,
+  runs: `${PIN} text-ok before:size-1 before:bg-ground before:box-ring`,
+  // A kept commit: a node on the thread, larger, in the full ink.
+  commit: `${PIN} text-ok before:size-2 before:bg-ink`,
 };
 export const thread =
   "thread absolute top-6 bottom-0 left-thread w-px bg-line group-last/moment:hidden group-data-[last]/moment:hidden";
@@ -314,7 +332,10 @@ export const modelsHeld = "held grid gap-1 pr-3 narrow:flex narrow:flex-wrap";
 /** What the list says while it holds no model. */
 export const listEmpty = "fine px-2 py-1 text-small text-note narrow:hidden";
 export const model =
-  "model flex min-w-0 items-center gap-2 rounded-md p-2 font-plain text-ink hover:bg-hair hover:no-underline active:bg-pick aria-[current=page]:bg-pick aria-[current=page]:font-medium coarse:min-h-11 narrow:flex-none forced-colors:aria-[current=page]:outline";
+  "model relative flex min-w-0 items-start gap-2 rounded-md p-2 font-plain text-ink before:absolute before:inset-y-2 before:left-0 before:w-hair before:rounded-full hover:bg-pick hover:text-tap hover:no-underline active:bg-pick aria-[current=page]:bg-pick aria-[current=page]:font-medium aria-[current=page]:before:bg-tap coarse:min-h-11 narrow:flex-none forced-colors:aria-[current=page]:outline";
+/** A group of models, and its name: whose repository on Hugging Face they come from. */
+export const listGroup = "grid gap-1";
+export const listOwner = "px-2 pt-3 pb-1 text-small text-note first:pt-0";
 export const modelName = "min-w-0 flex-1 overflow-hidden text-ellipsis whitespace-nowrap";
 export const modelSays = "block overflow-hidden font-plain text-ellipsis text-note narrow:hidden";
 export const modelSaysYou =
@@ -330,13 +351,13 @@ export const dotNone =
 export const foot =
   "foot mt-auto flex h-bar flex-none items-center border-t border-t-line px-3 narrow:contents";
 export const who =
-  "who flex flex-1 items-center gap-2 rounded-md px-2 py-1 text-left font-plain text-ink hover:bg-hair hover:no-underline active:bg-pick aria-[current=page]:bg-pick aria-[current=page]:font-medium coarse:min-h-11 coarse:min-w-11 coarse:justify-center narrow:order-2 narrow:m-0 forced-colors:aria-[current=page]:outline";
+  "who flex flex-1 items-center gap-2 rounded-md px-2 py-1 text-left font-plain text-ink hover:bg-pick hover:text-tap hover:no-underline active:bg-pick aria-[current=page]:bg-pick aria-[current=page]:font-medium coarse:min-h-11 coarse:min-w-11 coarse:justify-center narrow:order-2 narrow:m-0 forced-colors:aria-[current=page]:outline";
 export const face =
   "face grid size-6 flex-none place-items-center rounded-full bg-ground text-small font-strong text-note box-face forced-colors:border";
 export const whoName = "name narrow:hidden";
 export const stage = "stage flex min-h-0 min-w-0 flex-1 flex-col";
-export const main = "main min-h-0 min-w-0 flex-1 overflow-hidden";
-export const mainView = "h-full min-h-0 scroll-pt-scroll";
+export const main = "main min-h-0 min-w-0 flex-1 overflow-hidden print:overflow-visible";
+export const mainView = "h-full min-h-0 scroll-pt-scroll print:h-auto";
 export const view = "h-full min-h-0";
 export const status = "status flex min-h-bar flex-none flex-col";
 export const statusLine =
@@ -351,3 +372,64 @@ export const rail =
 /** The same bar on a page with a head: it begins under the head, never across it. */
 export const railUnder = `${rail} mt-bar`;
 export const thumb = "thumb w-1 rounded-sm bg-mark hover:bg-note data-dragging:bg-note";
+
+// ---------------------------------------------------------------------------------------
+// The proof (the owner's north, 2026-11-30): a commit as a node on the history's thread, its
+// short hash in full ink, and one line of marks beside it, as a CI's status line. The same
+// line says a model's counts at its head and a commit's on its report.
+
+/** The short hash: seven letters of the mono's even widths, then room to ten letters. */
+export const hash = "hash mr-c3 font-medium text-ink tabular-nums";
+/** What the commit did, after its hash. */
+export const did = "text-ink";
+export const nodeTitle = "min-w-0 flex-1 wrap-anywhere";
+/** An earlier commit's line opens what more there is to it: its words keep their ink. */
+export const nodeFold = `${FOLD} block min-h-0 w-full text-left font-inherit text-inherit ${HIT}`;
+/** Under the line: the proof and what opens, begun under what the commit did. */
+export const nodeBody = "grid gap-1 pl-c10";
+export const proof = "proof flex flex-wrap items-center gap-x-4 gap-y-1 text-note tabular-nums";
+export const proofSmall = `${proof} text-small`;
+export const proofItem = "inline-flex items-center gap-c1 whitespace-nowrap";
+export const proofMark: Record<"ok" | "warn" | "back", string> = {
+  ok: "text-ok",
+  warn: "text-warn",
+  back: "text-note",
+};
+/** Blue: it waits for the person. */
+export const proofDot =
+  "dot inline-block size-2 flex-none rounded-full bg-tap forced-colors:forced-color-adjust-none";
+/** A ring: work runs on it. */
+export const proofRing = "dot inline-block size-2 flex-none rounded-full box-ring";
+/** The column of a model's mark in the list, level with its name's line. */
+export const listMark = "grid h-6 w-4 flex-none place-items-center";
+/** The folds under a commit, in one row; each opens under the row, not inside it. */
+export const folds = "folds flex flex-wrap items-center gap-x-6 gap-y-1";
+export const foldIn = "contents";
+export const foldRow = `${FOLD} inline-flex min-h-0 font-inherit text-note hover:text-tap ${HIT}`;
+export const foldPanel = "order-1 basis-full";
+
+// ---------------------------------------------------------------------------------------
+// A screen without the list beside it: the same first line, gutter and status line.
+
+export const bare = "win bare flex h-dvh flex-col overflow-hidden bg-ground print:h-auto";
+export const firstLine =
+  "head first flex h-bar flex-none items-center gap-x-6 border-b border-b-line px-gutter";
+export const brandLink =
+  "flex flex-none items-center text-head font-strong whitespace-nowrap text-ink hover:text-tap hover:no-underline";
+
+// The sign-in: the north, and beside it a change as the window tells it.
+export const landing =
+  "landing grid content-start gap-16 px-gutter pt-12 pb-16 panes:flex panes:items-start panes:gap-12";
+export const landingSay = "grid content-start justify-items-start gap-6 max-w-lone panes:flex-none";
+export const markLanding = "block";
+export const north = "text-sign font-strong tracking-sign";
+export const claims = "grid gap-2";
+export const claim = "flex items-center gap-c1";
+export const claimMark = "text-mark";
+/** A change report: its commit, as its node says it, the page's one heading under the name. */
+export const reportTitle = "text-head font-strong";
+/** One test of a report: its verdict in a column, then its sentence and the reason. */
+export const reportTest = "grid grid-cols-[8ch_minmax(0,1fr)] items-baseline gap-x-3";
+// The excerpt keeps its proof line on one line, as the history it shows does at full width.
+export const landingShow =
+  "grid min-w-0 content-start max-w-read panes:flex-1 panes:pt-24 [&_.proof]:flex-nowrap [&_.proof]:gap-x-2 [&_.proof]:text-small";

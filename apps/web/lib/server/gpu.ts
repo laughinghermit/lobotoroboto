@@ -21,6 +21,8 @@ import { type Forgotten, forgetAt, OUT_OF_TIME, type Place } from "./forget";
 import {
   addressOf,
   deleteStorage,
+  failureOf,
+  finishedAtOf,
   HuggingFaceRefused,
   type JobAsked,
   type Mount,
@@ -73,12 +75,6 @@ const DISAGREE = "The engine does not fit this image: its packages do not agree 
 const PORT = 8787;
 // How long an engine is given to say that it is up, in milliseconds.
 const ASKED_FOR = 10_000;
-// A second, other model that is asked for its opinion when a model's knowledge is read
-// (workflows/diagnose.ts). It is mounted beside the model, and costs nothing unless read.
-const SECOND = {
-  repo: "Qwen/Qwen2.5-0.5B-Instruct",
-  revision: "7ae557604adf67be50417f59c2c2f167def9a775",
-};
 
 /**
  * Whether the engine is a job in a person's own account, and not one on this computer.
@@ -144,16 +140,6 @@ export function jobFor(
     { type: "bucket", source: storage, mountPath: "/store" },
   ];
   const mounted = [`${model.repo}@${model.revision}=/model`];
-  if (model.repo !== SECOND.repo || model.revision !== SECOND.revision) {
-    mounts.push({
-      type: "model",
-      source: SECOND.repo,
-      mountPath: "/second",
-      revision: SECOND.revision,
-      readOnly: true,
-    });
-    mounted.push(`${SECOND.repo}@${SECOND.revision}=/second`);
-  }
   // Only a machine without a GPU is not asked to see one.
   const { command, secrets } = starting(!engine.flavor.startsWith("cpu"));
   return {
@@ -165,6 +151,8 @@ export function jobFor(
       LOBOTOROBOTO_ENGINE_PORT: String(PORT),
       LOBOTOROBOTO_MOUNTED: mounted.join(";"),
       LOBOTOROBOTO_IDLE_EXIT: String(engine.idleFor),
+      // The person's own job: any training recipe runs here, their agent's own among them.
+      LOBOTOROBOTO_ANY_RECIPE: "1",
     },
     // The key is the job's own. The engine answers nobody without it.
     secrets: { ...secrets, LOBOTOROBOTO_ENGINE_KEY: engine.key },
@@ -277,15 +265,14 @@ export async function reach(who: Whose): Promise<Reached> {
         ...at,
         machines: await machines(),
       });
-      if (claimed.is === "asks") {
-        throw new NoEngine(
-          `This model needs a larger GPU: ${claimed.machine}, ${claimed.price}. A GPU above ` +
-            "$1 an hour starts only when the person presses to start it on the model's page " +
-            "in the window. Their agent cannot. Once they have, ask again.",
-        );
-      }
+      // Nothing starts: a dearer GPU under no cap, or a cap that is spent. The records say
+      // why, and what goes on, in their own sentence.
+      if (claimed.is === "asks") throw new NoEngine(claimed.why);
       engine = claimed.engine;
       if (claimed.is === "start") {
+        // A GPU of the model's that ran outside the cap its work is now under gave its place
+        // to this one: the records wrote its job down, and it is cancelled at once.
+        await cancelLeftJobs(who.person).catch(() => undefined);
         await start(convex, who, engine);
         throw onItsWay(engine);
       }
@@ -312,11 +299,19 @@ export async function reach(who: Whose): Promise<Reached> {
       return plainly(error);
     }
     if (stage === "gone") {
+      // When it finished, where Hugging Face says: what it spent is counted to then.
+      const finished = await finishedAtOf(token, namespace, job).catch(() => null);
+      // Where it failed, why, as its agent can act on it (2026-11-30).
+      const failed = await failureOf(token, namespace, job).catch(() => null);
       await convex.mutation(api.engines.ended, {
         person: who.person,
         engine: found.id,
-        why: "Its job on Hugging Face ended.",
+        why: failed
+          ? `Its job on Hugging Face failed: ${failed}`
+          : "Its job on Hugging Face ended.",
+        ...(failed ? { failed } : {}),
         gone: true,
+        ...(finished === null ? {} : { at: finished }),
       });
       // The next one is started here and now, and the caller is told it is on its way.
       await reach(who);

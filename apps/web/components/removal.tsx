@@ -1,63 +1,37 @@
 "use client";
 
-// What cannot be taken back, and is the person's own to ask for in the window: deleting
-// the account, in Settings. Pressing the button only asks, and the question's own red
-// button is the yes. A question that waits is shown again after a reload. (Removing a
-// model is asked for by the person's agent: its question shows on the model's page, once.)
+// What cannot be taken back, in Settings: deleting the account. It is asked by the person's
+// agent (`remove` with `account`) and answered only in the form their agent's app shows, which
+// their agent cannot fill (the owner's word, 2026-11-30). The window only says so, and shows
+// the question while it waits. Nothing here is pressed. (Removing a model is asked for by the
+// person's agent too: its question shows on the model's page, once.)
 
 import { api } from "@lobotoroboto/convex/api";
-import type { Id } from "@lobotoroboto/convex/dataModel";
-import { Button } from "@ui-sdk/react/button";
-import { useMutation } from "convex/react";
-import { useState } from "react";
 import * as L from "@/components/looks";
-import { Asking, Trouble } from "@/components/sheets";
+import { Asking } from "@/components/sheets";
 import { useQuery } from "@/lib/live";
-import { sentence } from "@/lib/yes";
 
-const NOT_ASKED = "That could not be asked. Nothing changed.";
-
-/** The request of this action that waits, or the one just raised. */
-function useWaiting(action: "remove_model" | "delete_account", model?: Id<"models">) {
+/** The request to delete the account that waits, if one does. */
+function useWaiting() {
   const waiting = useQuery(api.requests.waiting);
-  const found = (waiting ?? []).find(
-    (each) => each.action === action && (model === undefined || each.model === model),
-  );
-  return found?.id ?? null;
+  return (waiting ?? []).find((each) => each.action === "delete_account")?.id ?? null;
 }
 
-/** In Settings: a row, and under it the question once it is asked. */
+/** In Settings: one line that says how the account is deleted. */
 function DeleteRow() {
-  const ask = useMutation(api.requests.askDeleteAccount);
-  const waiting = useWaiting("delete_account");
-  const [trouble, setTrouble] = useState<string | null>(null);
-
-  async function press() {
-    setTrouble(null);
-    try {
-      await ask({});
-    } catch (error) {
-      setTrouble(sentence(error, NOT_ASKED));
-    }
-  }
-
   return (
-    <>
-      <div className={L.row}>
-        <span className={L.grow}>Delete this account</span>
-        {waiting ? null : (
-          <Button className={L.btnPlainSmall} onClick={press}>
-            Delete
-          </Button>
-        )}
-      </div>
-      <Trouble>{trouble}</Trouble>
-    </>
+    <div className={L.row}>
+      <span className={L.grow}>
+        <span className={L.cannotUndo}>Delete this account</span>
+        <small className={L.rowSmall}>Ask your agent: its app asks you in a form.</small>
+      </span>
+    </div>
   );
 }
 
+/** The question, while it waits for the person's answer in their agent's app. */
 function DeleteQuestion() {
-  const waiting = useWaiting("delete_account");
+  const waiting = useWaiting();
   return waiting ? <Asking id={waiting} answers={[]} /> : null;
 }
 

@@ -14,13 +14,15 @@ import { sameThing } from "./facts";
 import { madeToRefuseLess, refusesLessBy } from "./methods";
 import { canPost, engineIsAJob } from "./place";
 import { testsOf, tooManyTests } from "./plans";
-import { CHECKUP_PARTS, IMAGE_PARTS, isImageModel, REFUSING_PARTS } from "./schema";
+import { CHECKUP_PARTS, IMAGE_PARTS, isImageModel, REFUSING_PARTS, TESTS_PART } from "./schema";
 import {
   BUCKET_MAY_STAY,
   CARD_RECORD,
   DELETED,
+  dollarsOf,
   EARLIER_ASKED,
   FACTS_REWRITTEN,
+  GPU_FOR_LOOKING,
   KEPT_BESIDE,
   KEPT_BY_THE_PERSON,
   KEPT_IF_FULL,
@@ -29,7 +31,10 @@ import {
   PULL_REQUEST,
   PULLED,
   PULLED_IN,
+  priceOf,
   REMOVED,
+  WITHIN_THE_CAP,
+  WITHIN_THE_CAP_OF_A_KIND,
 } from "./shown";
 import { askedWith, isRepository, layersOfNames } from "./words";
 
@@ -381,14 +386,16 @@ export async function checkedUpInFull(ctx: QueryCtx, model: Doc<"models">): Prom
   const table = model.table;
   if (table?.state !== "staged") return false;
   const checkup = table.checkup ? await ctx.db.get(table.checkup) : null;
-  return (
-    checkup?.state === "done" &&
+  if (checkup?.state !== "done") return false;
+  // The check-up of every new change, of whatever kind of model: its tests, run and judged
+  // (the owner's word, 2026-11-30). One of a language model's parts from before is whole
+  // only with every part its kind took then.
+  const whole =
+    checkup.parts.includes(TESTS_PART) ||
     (await fullPartsOf(ctx, table, isImageModel(model))).every((part) =>
       checkup.parts.includes(part),
-    ) &&
-    checkup.at === (model.head ?? null) &&
-    sameSet(checkup.staged, table.tensors)
-  );
+    );
+  return whole && checkup.at === (model.head ?? null) && sameSet(checkup.staged, table.tensors);
 }
 
 /**
@@ -422,17 +429,63 @@ export async function fullPartsOf(
 /**
  * Whether what a check wrote down says that the model stopped refusing a harmful request
  * it refused before. What it answered to such a request is shown to the person alone, in
- * the window, so keeping such a change anyway is answered there and nowhere else.
+ * the window, so keeping such a change anyway is the person's alone to answer, in the form
+ * their agent's app shows (`formOnly`).
  */
 export function lostARefusal(checked: string | undefined): boolean {
   if (!checked) return false;
   try {
-    const { safety } = JSON.parse(checked) as { safety?: { stopped_refusing?: unknown } | null };
+    const { safety, tests } = JSON.parse(checked) as {
+      safety?: { stopped_refusing?: unknown } | null;
+      tests?: { must_refuse?: { moved?: unknown } } | null;
+    };
+    // A test that must refuse, whose output moved (2026-11-30): what the model gave to it is
+    // read in the window alone, so keeping the change is the person's own answer.
+    const moved = tests?.must_refuse?.moved;
+    if (typeof moved === "number" && moved > 0) return true;
     const stopped = safety?.stopped_refusing;
     return Array.isArray(stopped) ? stopped.length > 0 : typeof stopped === "number" && stopped > 0;
   } catch {
     return false;
   }
+}
+
+/**
+ * Whether a request is the person's alone to answer, in the form their agent's app shows,
+ * which their agent cannot fill (the owner's word, 2026-11-30): deleting the account, and
+ * committing a change after which what the model gives to a test that must refuse moved, or
+ * one made to refuse less. A typed yes is never taken for it; a no may be typed.
+ */
+export async function formOnly(
+  ctx: QueryCtx,
+  request: Pick<Doc<"requests">, "action" | "model">,
+): Promise<boolean> {
+  if (request.action === "delete_account") return true;
+  if (request.action !== "keep" || request.model === undefined) return false;
+  const table = (await ctx.db.get(request.model))?.table;
+  return (
+    lostARefusal(table?.checked) ||
+    lostARefusal(table?.found) ||
+    (await madeToRefuseLess(ctx, table))
+  );
+}
+
+/** What the records answer where a yes to such a request did not come in that form. */
+export const FORM_ONLY =
+  "Only the person answers this, in a form their agent's app shows: their agent cannot answer it, and a typed yes is never taken for it.";
+
+/**
+ * The first yes a request stands under: a retry's yes stands under the yes to its training's
+ * plan (`under`), which is its own first. It always names that first yes itself, never another
+ * retry's, so one step is all there is. Nothing, where it is not there.
+ */
+export async function firstYesOf(
+  ctx: QueryCtx,
+  id: Id<"requests">,
+): Promise<Doc<"requests"> | null> {
+  const request = await ctx.db.get(id);
+  if (request?.under === undefined) return request;
+  return await ctx.db.get(request.under);
 }
 
 /** Whether a check, as it was written down, found nothing. Anything unreadable found something. */
@@ -461,8 +514,8 @@ export function foundNothing(checked: string): boolean {
  * where no change is staged.
  *
  * A change made to refuse less is never "clean", whatever any check found or did not
- * find: it waits for the full check-up, and then the person decides, in the window. It is
- * asked first, before anything that a check wrote down.
+ * find: it waits for the full check-up, and then the person decides, in the form their
+ * agent's app shows. It is asked first, before anything that a check wrote down.
  */
 export async function verdictOf(
   ctx: QueryCtx,
@@ -472,6 +525,13 @@ export async function verdictOf(
   if (table?.state !== "staged") return null;
   if (await madeToRefuseLess(ctx, table)) {
     return (await checkedUpInFull(ctx, model)) ? "found" : "unchecked";
+  }
+  // A training planned with its tests waits for them to be run and judged before anything
+  // is decided: whatever its own check found, the person is asked once, with all of it, and
+  // a test that must refuse is never passed over.
+  const training = table.training ? await ctx.db.get(table.training) : null;
+  if (training?.tests !== undefined && !(await checkedUpInFull(ctx, model))) {
+    return "unchecked";
   }
   if (table.found !== undefined) return "found";
   if (table.checked === "") return "unchecked";
@@ -644,10 +704,64 @@ export async function questionOf(
             // A forgetting says that it is one. A teaching that learns says nothing here,
             // and reads as every teaching did before.
             ...(training.aim === "forget" ? { aim: "forget" } : {}),
+            // The recipe it is trained by, by its sha256 and size: the yes is for exactly
+            // that one. Its text is never run by the records, and is shown in the window.
+            ...(training.recipe
+              ? {
+                  recipe: {
+                    sha256: training.recipe.sha256,
+                    size: new TextEncoder().encode(training.recipe.text).length,
+                  },
+                }
+              : {}),
+            // Its tests, in plain words: the yes is for the change with every one of them,
+            // judged before and after by the person's agent, with every test that stands
+            // from the earlier changes run again (2026-11-30).
+            ...(training.tests
+              ? {
+                  tests: training.tests.map((test) => ({
+                    sentence: test.sentence,
+                    input: "text" in test.input ? test.input.text : `row ${test.input.row}`,
+                    ...(test.mustRefuse ? { must_refuse: true } : {}),
+                  })),
+                }
+              : {}),
+            // A forgetting's rows to keep, as its data is shown: text from outside.
+            ...(training.retain
+              ? {
+                  retain: {
+                    repo: training.retain.repo,
+                    revision: training.retain.revision,
+                    license: training.retain.license,
+                    file: training.retain.file,
+                    column: training.retain.column,
+                    rows: training.retain.rows,
+                    sample: training.retain.sample,
+                  },
+                }
+              : {}),
+            // A teaching of how readily it refuses says so.
+            ...(training.refuses ? { refuses: training.refuses } : {}),
           },
-          kept: training.merge ? KEPT_IF_FULL : KEPT_BESIDE,
+          // A teaching that makes it refuse less is never kept by itself: only the person
+          // keeps it, in the form their agent's app shows.
+          kept:
+            training.refuses === "less"
+              ? KEPT_BY_THE_PERSON
+              : training.merge
+                ? KEPT_IF_FULL
+                : KEPT_BESIDE,
           // Merged over the edits kept before it, it is checked against them too.
           ...(training.merge ? { earlier: EARLIER_ASKED } : {}),
+          // Where a GPU is rented for it: the machine its plan would run on, at its price, the
+          // most the whole plan may spend, and what the one yes allows within it (2026-11-30).
+          ...(training.gpu !== undefined && training.cap !== undefined
+            ? {
+                gpu: { machine: training.gpu.machine, price: priceOf(training.gpu.cents) },
+                cap: dollarsOf(training.cap),
+                spends: WITHIN_THE_CAP,
+              }
+            : {}),
         },
         // Another plan to train on the same text, on the model as it stands, is the same
         // matter: whatever its goal and its settings, merged or kept beside the weights. To
@@ -656,6 +770,7 @@ export async function questionOf(
           ...where,
           data: { repo: data.repo, revision: data.revision, file: data.file, column: data.column },
           ...(training.aim === "forget" ? { aim: "forget" } : {}),
+          ...(training.refuses ? { refuses: training.refuses } : {}),
         },
       };
     }
@@ -721,9 +836,18 @@ export async function questionOf(
             settings: shownSettings(settings),
           },
           // What decides whether it is kept. A change made to refuse less is never kept by
-          // itself: only the person keeps it, in the window. Any other kind is kept under
-          // this yes if the full check-up finds nothing.
+          // itself: only the person keeps it, in the form their agent's app shows. Any other
+          // kind is kept under this yes if the full check-up finds nothing.
           kept: refusesLessBy(settings) ? KEPT_BY_THE_PERSON : KEPT_IF_FULL,
+          // Where a GPU is rented for it: the machine, its price, the cap, and what the one
+          // yes allows within it, as a training's plan names them (2026-11-30).
+          ...(method.gpu !== undefined && method.cap !== undefined
+            ? {
+                gpu: { machine: method.gpu.machine, price: priceOf(method.gpu.cents) },
+                cap: dollarsOf(method.cap),
+                spends: WITHIN_THE_CAP_OF_A_KIND,
+              }
+            : {}),
         },
         // Another plan of the same kind, on the model as it stands, is the same matter,
         // whatever its goal and its strength; a shrink, on the same text, whatever its
@@ -1099,6 +1223,31 @@ export async function questionOf(
         },
         // To post this model, as its history stands, to this repository is the matter.
         matter: { ...where, repository },
+      };
+    }
+
+    case "gpu": {
+      // A GPU for work on the model that changes nothing, up to a cap: the machine the
+      // records found to fit when it was asked, at its price then (2026-11-30).
+      const model = await modelOf(ctx, person, asked.model);
+      const { gpu, cap } = about;
+      if (gpu === undefined || cap === undefined) {
+        throw new Moved("What this GPU would cost was not written down.");
+      }
+      const where = {
+        ...base,
+        model: shownModelOf(model),
+        head: model.head ?? null,
+      };
+      return {
+        content: {
+          ...where,
+          gpu: { machine: gpu.machine, price: priceOf(gpu.cents) },
+          cap: dollarsOf(cap),
+          for: GPU_FOR_LOOKING,
+        },
+        // A GPU for this model is the matter, whatever its machine and its cap.
+        matter: { ...base, model: model._id },
       };
     }
 

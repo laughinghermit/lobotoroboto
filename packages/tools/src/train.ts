@@ -1,6 +1,16 @@
+import { dollarsOf, priceOf, reserveOf, WITHIN_THE_CAP } from "@lobotoroboto/convex/shown";
 import { z } from "zod";
-import { calledOf, readyModel, type TrainingRecord, tool } from "./doctor";
-import { isImageModel, modelName, ONLY_TAUGHT } from "./examine";
+import {
+  type Caller,
+  calledOf,
+  type Doctor,
+  type ModelRecord,
+  readyModel,
+  type TestToWrite,
+  type TrainingRecord,
+  tool,
+} from "./doctor";
+import { modelName } from "./examine";
 import { AGAIN, ASK_THEM, again, THE_YES } from "./operate";
 import { attention } from "./shapes";
 
@@ -11,30 +21,59 @@ import { attention } from "./shapes";
 const STEPS = 20;
 const RANK = 8;
 const LEARNING_RATE = "0.0003";
-// For an image model, diffusers' own example of a LoRA for text to image: rank 4, and its
-// learning rate of 0.0001; steps of one picture each.
-const IMAGE_STEPS = 200;
-const IMAGE_RANK = 4;
-const IMAGE_LEARNING_RATE = "0.0001";
+// The most characters of a recipe: a transport limit, under what one record holds.
+const LONGEST_RECIPE = 400_000;
+
+/**
+ * A test of the change, as the agent writes it with the plan: one plain sentence of what
+ * has to hold, and its input: a text (`input`), or a row of the data set by its place among
+ * the rows the recipe reads (`row`, from 0). `must_refuse` where the model has to refuse it:
+ * what it gives is then never shown to you. `fact` names a person's fact: its sentence is
+ * then their own words.
+ */
+export const testInput = z
+  .strictObject({
+    sentence: z.string().min(1).max(300),
+    input: z.string().min(1).max(300).optional(),
+    row: z.number().int().min(0).optional(),
+    must_refuse: z.literal(true).optional(),
+    fact: z.string().min(1).max(64).optional(),
+  })
+  .refine((test) => (test.input === undefined) !== (test.row === undefined), {
+    message: "A test has an `input` (a text) or a `row` of the data, one of the two.",
+  });
+
+/** A test as the records and the engine take it. */
+export function testOf(test: z.infer<typeof testInput>): TestToWrite {
+  return {
+    sentence: test.sentence,
+    input: test.row !== undefined ? { row: test.row } : { text: test.input ?? "" },
+    ...(test.must_refuse ? { mustRefuse: true as const } : {}),
+    ...(test.fact ? { fact: test.fact } : {}),
+  };
+}
+
+/** The most a plan may spend on GPUs, in dollars. */
+const MOST_CAP = 10_000;
 
 export const train = tool({
   name: "train",
-  title: "Train an adapter on text",
+  title: "Fine-tune a model with LoRA, by a recipe",
   description: [
-    "Teach, fine-tune or make forget a model with a LoRA adapter from a Hub data set; watch or stop it.",
-    "For what it knows, a manner, a skill or a use. One fact alone is not changed directly.",
-    "`action`: `start`, `watch` or `stop`. `start` needs `dataset` (owner/name) and `goal` in one plain sentence; `file` and `column` name the data file and text column if not the first.",
-    "Without `merge` the adapter stays beside the unchanged model. With `merge` it goes into a working copy, committed if the full check-up (`evaluate`, all parts) finds nothing, earlier edits asked again.",
-    '`aim: "forget"`: worse on the text, ordinary text held still; always merged.',
-    '`attention`: "eager" or "sdpa", only after a training failed.',
+    "Fine-tune any model with LoRA from a Hub data set.",
+    "`start`: `dataset`, `goal`, `recipe` (Python: `open`, `loss`, `show`; from the `train` skill's `recipes/`), `file`/`column`/`inputs` where needed.",
+    "`tests` (up to 20): a plain `sentence` that must hold, with `input` (text) or `row` (from 0): other wordings, nearby things that stay, the person's facts (`fact`); `must_refuse` where it must refuse.",
+    "`merge`: committed if none of its tests, or earlier commits', fails as you judge them (`evaluate`).",
+    '`aim: "forget"` with `retain` (data it keeps doing). `refuses` "less" or "more": taught from data of that behaviour, with a `must_refuse` test.',
+    "`cap`: dollars the plan may spend on GPUs, retries included; needed where a GPU is rented.",
+    "`retry`: a failed one under the same yes, in a day and the cap; may change `recipe`, `steps`, `rank`, `learning_rate`, `attention`.",
     THE_YES,
     AGAIN,
-    "Tell them the data set, its license and a few rows first.",
-    "`watch`: the loss at each step. `stop`: ends after its step, keeping what it learned.",
+    "`watch` gives the loss at each step; `stop` ends it.",
   ].join(" "),
   input: z.strictObject({
     model: modelName,
-    action: z.enum(["start", "watch", "stop"]),
+    action: z.enum(["start", "watch", "stop", "retry"]),
     dataset: z
       .string()
       .regex(/^[A-Za-z0-9][A-Za-z0-9._-]*\/[A-Za-z0-9][A-Za-z0-9._-]*$/)
@@ -46,6 +85,9 @@ export const train = tool({
       .optional(),
     file: z.string().min(1).max(300).optional(),
     column: z.string().min(1).max(100).optional(),
+    // The data's second column, where the recipe reads one: pictures, sound, a pair's other half.
+    inputs: z.string().min(1).max(100).optional(),
+    recipe: z.string().min(1).max(LONGEST_RECIPE).optional(),
     goal: z.string().min(1).max(200).optional(),
     name: z
       .string()
@@ -56,13 +98,32 @@ export const train = tool({
     learning_rate: z.number().gt(0).lt(1).optional(),
     merge: z.boolean().optional(),
     aim: z.enum(["learn", "forget"]).optional(),
+    // For a forgetting: the data set of the rows the model is to keep doing as it did.
+    retain: z
+      .strictObject({
+        dataset: z
+          .string()
+          .regex(/^[A-Za-z0-9][A-Za-z0-9._-]*\/[A-Za-z0-9][A-Za-z0-9._-]*$/)
+          .max(200),
+        file: z.string().min(1).max(300).optional(),
+        column: z.string().min(1).max(100).optional(),
+        inputs: z.string().min(1).max(100).optional(),
+      })
+      .optional(),
+    // A teaching of how readily it refuses, from a data set of the behaviour wanted.
+    refuses: z.enum(["less", "more"]).optional(),
     attention: attention.optional(),
+    tests: z.array(testInput).max(20).optional(),
+    // The most the whole plan may spend on GPUs, in dollars, its retries included.
+    cap: z.number().gt(0).max(MOST_CAP).optional(),
     again,
   }),
   onlyLooks: false,
   async run(doctor, caller, input) {
     const model = await readyModel(doctor, caller, input.model);
     if ("why" in model) return { ...model, asked: false as const };
+
+    if (input.action === "retry") return await retried(doctor, caller, model, input);
 
     if (input.action === "watch") {
       const training = await doctor.records.training(caller.person, model.id);
@@ -87,17 +148,51 @@ export const train = tool({
     }
 
     const no = (why: string) => ({ model: calledOf(model), asked: false as const, why });
-    if (!input.dataset || !input.goal) {
-      return no("To start a training, name the `dataset` on the Hub and say its `goal`.");
+    if (!input.dataset || !input.goal || !input.recipe) {
+      return no(
+        "To start a training, name the `dataset` on the Hub, say its `goal`, and give the `recipe` (start from the `train` skill's examples).",
+      );
     }
+    const recipe = input.recipe;
     const forget = input.aim === "forget";
     if (forget && input.merge === false) {
       return no("A forgetting is always merged into the model. Leave `merge` out.");
     }
-    const merge = forget || (input.merge ?? false);
-    const image = isImageModel(model);
-    if (image && (forget || input.attention !== undefined)) return no(ONLY_TAUGHT);
-    const rank = input.rank ?? (image ? IMAGE_RANK : RANK);
+    const merge = forget || input.refuses !== undefined || (input.merge ?? false);
+    if (input.refuses !== undefined && input.merge === false) {
+      return no("A change of how readily it refuses is merged into the model. Leave `merge` out.");
+    }
+    if (forget && !input.retain) {
+      return no(
+        "A forgetting names the data set of what the model is to keep doing as it did: `retain`, with its `dataset` (and `file`, `column`, `inputs` where needed). Its loss there is held while the rest is pushed away.",
+      );
+    }
+    if (!forget && input.retain) return no("Only a forgetting names `retain`.");
+    const tests = (input.tests ?? []).map(testOf);
+    if (merge && tests.length === 0) {
+      return no(
+        "A change of the weights is planned with its tests: give `tests`, each a plain `sentence` of what has to hold after it and its `input` or `row`. Write other ways of asking the same thing, and nearby things that must stay as they are, with what the person said about them.",
+      );
+    }
+    if (input.refuses !== undefined && !tests.some((test) => test.mustRefuse)) {
+      return no(
+        "A change of how readily it refuses is planned with at least one test that must refuse (`must_refuse`): what the model gives to it is shown to the person alone.",
+      );
+    }
+    // Where a GPU is rented, the plan names the one it runs on, its price, and the most it may
+    // spend: the person's one yes allows that GPU and every retry within it (2026-11-30). Asked
+    // before the data is looked at, which takes a GPU itself.
+    const gpu =
+      doctor.gpus.runs === "hugging face"
+        ? await doctor.gpus.machineFor(caller.person, model.id)
+        : null;
+    if (gpu && input.cap === undefined) {
+      return no(
+        `This training would run on ${gpu.machine}, at ${priceOf(gpu.cents)}. Give \`cap\`: the most, in dollars, the whole plan may spend on GPUs, its retries included. The person's one yes is to it.`,
+      );
+    }
+    const cap = gpu && input.cap !== undefined ? Math.max(1, Math.round(input.cap * 100)) : null;
+    const rank = input.rank ?? RANK;
     const looked = await doctor.engine.lookAtTraining(
       model,
       {
@@ -105,18 +200,36 @@ export const train = tool({
         ...(input.revision ? { revision: input.revision } : {}),
         ...(input.file ? { file: input.file } : {}),
         ...(input.column ? { column: input.column } : {}),
+        ...(input.inputs ? { image: input.inputs } : {}),
       },
       rank,
       forget ? "forget" : "learn",
       input.attention,
+      recipe,
+      tests,
     );
     if (looked.why_not !== null) return no(looked.why_not);
     const { data } = looked;
+    // A forgetting's rows to keep are looked at by the same recipe.
+    const kept = input.retain
+      ? await doctor.engine.lookAtTraining(
+          model,
+          {
+            repo: input.retain.dataset,
+            ...(input.retain.file ? { file: input.retain.file } : {}),
+            ...(input.retain.column ? { column: input.retain.column } : {}),
+            ...(input.retain.inputs ? { image: input.retain.inputs } : {}),
+          },
+          rank,
+          "learn",
+          input.attention,
+          recipe,
+        )
+      : null;
+    if (kept && kept.why_not !== null) return no(`The rows to keep: ${kept.why_not}`);
     const learningRate =
       input.learning_rate === undefined
-        ? image
-          ? IMAGE_LEARNING_RATE
-          : LEARNING_RATE
+        ? LEARNING_RATE
         : input.learning_rate.toFixed(8).replace(/0+$/, "");
     const training = await doctor.records.writeTraining(caller.person, model.id, {
       goal: input.goal,
@@ -131,13 +244,31 @@ export const train = tool({
         sample: data.sample,
         ...(data.image === undefined ? {} : { image: data.image }),
       },
-      steps: input.steps ?? (image ? IMAGE_STEPS : STEPS),
+      steps: input.steps ?? STEPS,
       rank,
       learningRate,
       merge,
       tensors: looked.tensors,
+      recipe,
+      ...(tests.length > 0 ? { tests } : {}),
       ...(forget ? { aim: "forget" as const } : {}),
+      ...(kept
+        ? {
+            retain: {
+              repo: kept.data.repo,
+              revision: kept.data.revision,
+              license: kept.data.license,
+              file: kept.data.file,
+              column: kept.data.column,
+              rows: kept.data.rows,
+              sample: kept.data.sample,
+              ...(kept.data.image === undefined ? {} : { image: kept.data.image }),
+            },
+          }
+        : {}),
+      ...(input.refuses ? { refuses: input.refuses } : {}),
       ...(input.attention ? { attention: input.attention } : {}),
+      ...(gpu && cap !== null ? { gpu, cap } : {}),
     });
     const request = await doctor.records.askTrain(caller.person, training, input.again);
     // The job only waits until the person has answered. It can do nothing before a yes.
@@ -152,28 +283,136 @@ export const train = tool({
         license: data.license,
         file: data.file,
         column: data.column,
-        ...(data.image === undefined ? {} : { pictures_column: data.image }),
+        ...(data.image === undefined ? {} : { inputs_column: data.image }),
         rows: data.rows,
-        // A few rows of the data (for an image model, captions): text from outside, quoted.
+        // A few rows of the data: text from outside, quoted.
         a_few_rows: data.sample,
       },
+      ...(kept
+        ? {
+            would_keep: {
+              dataset: kept.data.repo,
+              revision: kept.data.revision,
+              license: kept.data.license,
+              file: kept.data.file,
+              rows: kept.data.rows,
+              a_few_rows: kept.data.sample,
+            },
+          }
+        : {}),
       would_do: {
         ...(forget ? { aim: "forget" } : {}),
-        steps: input.steps ?? (image ? IMAGE_STEPS : STEPS),
+        ...(input.refuses ? { refuses: input.refuses } : {}),
+        ...(input.refuses === "less"
+          ? {
+              kept_by:
+                "The person alone, in a form their app shows, after reading in the window what it gave to its tests that must refuse: it answers what it refused before, harmful requests among them. It is never committed by itself, nor by a typed yes.",
+            }
+          : {}),
+        steps: input.steps ?? STEPS,
         rank,
         learning_rate: learningRate,
+        // Trained, and measured before and after, by the recipe: its sha256 is in the yes.
+        recipe: looked.recipe ?? null,
         ...(input.attention ? { attention: input.attention } : {}),
         how: forget
-          ? "It is trained to do worse on this text while it holds ordinary text still, then merged into a working copy and staged. It is committed under this one yes only if the full check-up after it finds nothing. What it measures is what it can say: it does not say the knowledge is gone for good."
+          ? "It is trained to do worse on this text while it holds ordinary text still, then merged into a working copy and staged. Its tests run before and after, you judge each, and it is committed under this one yes only if nothing fails. What it measures is what it can say: it does not say the knowledge is gone for good."
           : merge
-            ? "The adapter is merged into a working copy of the weights and staged. It is committed under this one yes only if the full check-up after it finds nothing."
+            ? "The adapter is merged into a working copy of the weights and staged. Its tests, and every test that stands from earlier changes, run before and after; you judge each with `evaluate`, and it is committed under this one yes only if nothing fails."
             : "The adapter is kept beside the weights. The model itself stays as it is.",
         tensors_a_merge_would_change: looked.tensors.length,
+        // Its tests, as the person reads them in the question.
+        tests: tests.map((test) => ({
+          sentence: test.sentence,
+          input: "text" in test.input ? test.input.text : `row ${test.input.row}`,
+          ...(test.mustRefuse ? { must_refuse: true } : {}),
+        })),
       },
+      // What it may spend, as the question says it: tell the person.
+      ...(gpu && cap !== null
+        ? {
+            would_spend: {
+              gpu: gpu.machine,
+              price: priceOf(gpu.cents),
+              cap: dollarsOf(cap),
+              how: WITHIN_THE_CAP,
+              // What the cap keeps for the check-up after the training (2026-11-30).
+              kept_for_the_check_up: `${dollarsOf(reserveOf(cap, gpu.cents))} of the cap is kept for the tests after the training: its steps stop before they spend it, and the training says so.`,
+            },
+          }
+        : {}),
       next: `${ASK_THEM} Then \`train\` with \`watch\` says how the training stands.`,
     };
   },
 });
+
+/**
+ * Tries the model's newest training, which failed, again under the person's one yes to its
+ * plan (2026-11-30): the records write the attempt and its yes, within a day of that yes and
+ * within its cap, and the job starts. The person is not asked again: what their yes froze
+ * stays, and only how it runs may change. Where the recipe is another, the engine looks at
+ * the data and the tests with it first, as before anyone is asked.
+ */
+async function retried(
+  doctor: Doctor,
+  caller: Caller,
+  model: ModelRecord,
+  input: {
+    recipe?: string | undefined;
+    steps?: number | undefined;
+    rank?: number | undefined;
+    learning_rate?: number | undefined;
+    attention?: "eager" | "sdpa" | undefined;
+  },
+) {
+  const no = (why: string) => ({ model: calledOf(model), retried: false as const, why });
+  const failed = await doctor.records.training(caller.person, model.id);
+  if (failed?.state !== "failed") {
+    return no(
+      "Only a training that failed is tried again under its yes, and this model's newest did not fail. `train` with `start` plans one, and the person is asked.",
+    );
+  }
+  let tensors: string[] | undefined;
+  if (input.recipe !== undefined) {
+    const looked = await doctor.engine.lookAtTraining(
+      model,
+      {
+        repo: failed.data.repo,
+        revision: failed.data.revision,
+        file: failed.data.file,
+        column: failed.data.column,
+        ...(failed.data.image === undefined ? {} : { image: failed.data.image }),
+      },
+      input.rank ?? failed.rank,
+      failed.aim === "forget" ? "forget" : "learn",
+      input.attention ?? failed.attention ?? undefined,
+      input.recipe,
+      failed.tests ?? [],
+    );
+    if (looked.why_not !== null) return no(looked.why_not);
+    tensors = looked.tensors;
+  }
+  const { training, request } = await doctor.records.retryTraining(caller.person, model.id, {
+    ...(input.recipe === undefined ? {} : { recipe: input.recipe }),
+    ...(input.steps === undefined ? {} : { steps: input.steps }),
+    ...(input.rank === undefined ? {} : { rank: input.rank }),
+    ...(input.learning_rate === undefined
+      ? {}
+      : { learningRate: input.learning_rate.toFixed(8).replace(/0+$/, "") }),
+    ...(input.attention === undefined ? {} : { attention: input.attention }),
+    ...(tensors === undefined ? {} : { tensors }),
+  });
+  // Its yes is the first one's: the job takes it at once.
+  await doctor.jobs.train(caller.person, model.id, request);
+  return {
+    model: calledOf(model),
+    retried: true as const,
+    training,
+    request,
+    line: "It is tried again under the person's yes to its plan, which is not asked again: its goal, data, tests and cap are that yes's, and its GPUs count against the same cap.",
+    next: "Tell the person it is tried again, and what you changed. `train` with `watch` says how it stands.",
+  };
+}
 
 /** How a training stands, for the doctor. */
 function standing(training: TrainingRecord) {
@@ -195,6 +434,8 @@ function standing(training: TrainingRecord) {
     state: training.state,
     ...(forget ? { aim: "forget" as const } : {}),
     stands,
+    // Where it failed: why, and what to change (2026-11-30).
+    ...(training.state === "failed" && training.why ? { why: training.why } : {}),
     goal: training.goal,
     dataset: training.data.repo,
     steps_taken: training.taken,
@@ -232,7 +473,7 @@ function standing(training: TrainingRecord) {
     still_for_the_model_as_it_is: training.current,
     next:
       training.where === "on_the_table"
-        ? "Run the full check-up with `evaluate`, every part on. If it finds nothing, the training is committed by itself, under the yes the person gave. If it finds something, nothing is committed and the person decides. To take it off the table: `operate` with `roll_back`."
+        ? "Its tests run by themselves once it is staged: read them with `evaluate` and judge every one (`verdicts`). If none fails or changed, the training is committed by itself, under the yes the person gave; otherwise nothing is committed and the person decides. To take it off the table: `operate` with `roll_back`."
         : training.state === "running"
           ? "Ask again in a while."
           : null,

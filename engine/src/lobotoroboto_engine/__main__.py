@@ -13,6 +13,8 @@ is told three things more:
   `owner/name@revision=/folder`. It is read where it is and never copied.
 - `LOBOTOROBOTO_IDLE_EXIT`: after how many seconds without work the engine ends itself,
   so that nobody pays for a GPU that does nothing.
+- `LOBOTOROBOTO_ANY_RECIPE=1`: any training recipe runs, the person's agent's own among
+  them. Without it only the examples that ship with LobotoRoboto do (`recipe.py`).
 
 It computes on a GPU of NVIDIA's where there is one, and on the processor otherwise.
 `LOBOTOROBOTO_DEVICE=cpu` leaves a GPU alone.
@@ -83,7 +85,8 @@ def main() -> None:
     try:
         idleness = idleness_from(os.environ.get("LOBOTOROBOTO_IDLE_EXIT"))
         store = LocalStore.at(address, os.environ.get("LOBOTOROBOTO_MOUNTED", ""))
-        app = create_app(store, key, idleness)
+        any_recipe = os.environ.get("LOBOTOROBOTO_ANY_RECIPE") == "1"
+        app = create_app(store, key, idleness, any_recipe=any_recipe)
         sys.stderr.write(f"{computes_on(device_to_use())}\n")
     except (Refused, ValueError) as error:
         sys.stderr.write(f"{error}\n")

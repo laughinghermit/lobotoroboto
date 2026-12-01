@@ -74,10 +74,16 @@ export const DATA = {
   column: "text",
 };
 /** What the agent gives `train` to start the teaching: twenty steps, merged. */
+/** The language example's recipe, as an agent copies it from the `train` skill. */
+export const LANGUAGE_RECIPE = readFileSync(
+  new URL("../../../skills/train/recipes/language.py", import.meta.url),
+  "utf8",
+);
 export const TEACHING = {
   model: MODEL,
   action: "start",
   ...DATA,
+  recipe: LANGUAGE_RECIPE,
   goal: "Teach it the way an encyclopedia is written",
   name: "encyclopedia",
   steps: 20,
@@ -216,14 +222,18 @@ export async function gaugeHolds(
  */
 export async function picture(page: Page, name: string): Promise<void> {
   if (!process.env.PICTURES) return;
-  // What is still moving into place is let come to rest first.
-  await page.waitForTimeout(300);
-  await page.screenshot({ path: `${process.env.PICTURES}/${name}.png` });
-  // And the owner's own screen, 1,920 by 1,048: the same window, laid out for it.
+  // Three windows: the owner's own screen, 1,920 by 1,048; a laptop's, 1,280 by 800; and one
+  // narrower than the panes, 960 by 1,048. What is still moving is let come to rest first.
   const was = page.viewportSize();
-  await page.setViewportSize({ width: 1920, height: 1048 });
-  await page.waitForTimeout(500);
-  await page.screenshot({ path: `${process.env.PICTURES}/${name}-1920.png` });
+  for (const [width, height] of [
+    [1920, 1048],
+    [1280, 800],
+    [960, 1048],
+  ] as const) {
+    await page.setViewportSize({ width, height });
+    await page.waitForTimeout(500);
+    await page.screenshot({ path: `${process.env.PICTURES}/${name}-${width}.png` });
+  }
   if (was) await page.setViewportSize(was);
 }
 
@@ -529,7 +539,7 @@ export async function theSheet(door: Door, model = MODEL): Promise<string> {
 
 /** The model's own answer to a sentence, as the agent hears it. */
 export async function saysOf(door: Door, prompt: string, model = MODEL): Promise<string> {
-  return ((await call(door, "examine", { model, prompt })).continuation ?? "").trim();
+  return ((await call(door, "examine", { model, input: prompt })).output ?? "").trim();
 }
 
 // ---------------------------------------------------------------------------------------

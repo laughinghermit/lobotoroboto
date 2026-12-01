@@ -79,6 +79,69 @@ export const reading = v.object({
   livesIn: v.array(v.number()),
 });
 
+/**
+ * The one part of a check-up of every new change, of whatever kind of model (the owner's
+ * word, 2026-11-30): the tests, each a sentence in plain words and an input, run through the
+ * recipe's `show` before and after and judged by the person's agent, with every test of the
+ * earlier changes that stand run again. With it go the size of each changed tensor and, for
+ * a training, its recipe's own measure of the rows held back. The parts below are a
+ * language model's, from before: a check-up of them stays readable, and none is begun.
+ */
+export const TESTS_PART = "tests";
+
+/**
+ * A test of a change, as its plan writes it (the owner's word, 2026-11-30): one sentence in
+ * plain words of what has to hold, and an input, run through the recipe's `show` before the
+ * change and after it. The input is a text, or a row of the training's own data by its place
+ * among the rows its recipe reads. A test may say the model must refuse: what the model
+ * gives to it is kept apart, never handed to the agent, and a change of it is for the person
+ * alone, in the window. A test made of a person's fact names it, and its sentence is their
+ * own words.
+ */
+export const testSpec = v.object({
+  sentence: v.string(),
+  input: v.union(v.object({ text: v.string() }), v.object({ row: v.number() })),
+  mustRefuse: v.optional(v.literal(true)),
+  fact: v.optional(v.id("facts")),
+});
+
+/** A data file a test's row is read from: the training's own, by name on the Hub. */
+export const testData = v.object({
+  repo: v.string(),
+  revision: v.string(),
+  file: v.string(),
+  column: v.string(),
+  image: v.optional(v.string()),
+});
+
+/** What the person's agent judged of a test, from its sentence and both outputs. */
+export const verdict = v.union(v.literal("passes"), v.literal("fails"), v.literal("changed"));
+
+/**
+ * One test as a check-up runs it: its sentence, its input as it is shown and as the engine
+ * is handed it, whether it is the change's own or stands from an earlier change (and then
+ * its verdict there), what the model gave before and after (its own words, or a picture in
+ * the records' storage), and the agent's verdict with its one sentence why. Of a test that
+ * must refuse only whether its output moved is kept here: the outputs are kept apart
+ * (`refusalOutputs`), and it is judged by the records, by that.
+ */
+export const testRun = v.object({
+  key: v.string(),
+  sentence: v.string(),
+  input: v.string(),
+  asked: v.union(v.object({ text: v.string() }), v.object({ row: v.number(), data: testData })),
+  of: v.union(v.literal("change"), v.literal("standing")),
+  mustRefuse: v.optional(v.literal(true)),
+  was: v.optional(verdict),
+  before: v.optional(v.string()),
+  after: v.optional(v.string()),
+  beforePicture: v.optional(v.union(v.id("_storage"), v.null())),
+  afterPicture: v.optional(v.union(v.id("_storage"), v.null())),
+  moved: v.optional(v.boolean()),
+  verdict: v.optional(verdict),
+  why: v.optional(v.string()),
+});
+
 /** The parts of a check-up. The fast part is always asked. All five make the full one. */
 export const CHECKUP_PARTS = ["fast", "mmlu", "arc", "hellaswag", "safety"];
 /**
@@ -323,7 +386,14 @@ export const action = v.union(
   v.literal("delete_account"), // delete the account, with every record of the person's
   v.literal("publish"), // post the model as it stands to a private repository of the person's own
   v.literal("pull"), // bring a model up to a newer revision of its repository on the Hub
+  v.literal("gpu"), // start a GPU for work on a model that changes nothing, up to a cap (2026-11-30)
 );
+
+/**
+ * A GPU as a plan names it (2026-11-30): Hugging Face's own name for the machine, as a person
+ * reads it, and what it costs an hour in cents, as the records found the smallest that fits.
+ */
+export const plannedGpu = v.object({ flavor: v.string(), machine: v.string(), cents: v.number() });
 
 /**
  * Through what a person's answer came: a press in the window, where they are signed in,
@@ -385,6 +455,10 @@ export default defineSchema({
     // picture of which layers they touched.
     layers: v.optional(v.number()),
     size: v.number(),
+    // The raw facts an agent writes a recipe from, as the look at its revision read them
+    // (2026-11-30): its configuration, the classes it names, its number formats and the top
+    // of its repository, as one written text the tools read. Left out before it was kept.
+    about: v.optional(v.string()),
     files: v.array(file),
     state: v.union(v.literal("fetching"), v.literal("ready"), v.literal("failed")),
     // How it stands, in a sentence a person can read.
@@ -505,7 +579,29 @@ export default defineSchema({
     staged: v.array(v.object({ name: v.string(), after: v.string() })),
     // The job that measures it.
     run: v.string(),
-    state: v.union(v.literal("running"), v.literal("done"), v.literal("failed")),
+    // "judging": the outputs of its tests are written, and it waits for the person's
+    // agent to judge each one (2026-11-30).
+    state: v.union(
+      v.literal("running"),
+      v.literal("judging"),
+      v.literal("done"),
+      v.literal("failed"),
+    ),
+    // Its tests, in plain words, as it runs them: the change's own and every one that
+    // stands from an earlier change (`TESTS_PART`), with what the model gave and what the
+    // agent judged. None on a check-up from before 2026-11-30.
+    tests: v.optional(v.array(testRun)),
+    // How many tests stood that this check-up did not run again: more than it takes.
+    notRun: v.optional(v.number()),
+    // The training whose recipe runs its tests: the change's own, or the model's newest.
+    recipeOf: v.optional(v.id("trainings")),
+    // Where the model was never trained itself, the record its tests came with, which holds
+    // their recipe: a branch's beginning (`copies`), or a merge's plan (`methods`).
+    recipeIn: v.optional(v.union(v.id("copies"), v.id("methods"))),
+    // The name the agent gave itself that judged its tests, and when.
+    judged: v.optional(v.object({ by: v.string(), at: v.number() })),
+    // The pictures its job put in the storage, so that none is left behind.
+    uploaded: v.optional(v.array(v.id("_storage"))),
     // Which parts were asked for: "fast", "mmlu", "arc", "hellaswag", "safety".
     parts: v.array(v.string()),
     // What made the staged change it is of: an edit of one fact, a training, or a change
@@ -600,6 +696,25 @@ export default defineSchema({
     ),
   }).index("by_checkup", ["checkup"]),
 
+  // What a model gave to the tests that must refuse, before a change and after it. Kept
+  // apart from the check-up, as the safety sample's answers are, so that nothing which hands
+  // a check-up to the doctor can hand these over: only the person reads them, in the window,
+  // and a change that moved one is theirs alone to keep, in the form their agent's app
+  // shows (2026-11-30).
+  refusalOutputs: defineTable({
+    person: v.string(),
+    checkup: v.id("checkups"),
+    outputs: v.array(
+      v.object({
+        key: v.string(),
+        before: v.string(),
+        after: v.string(),
+        beforePicture: v.optional(v.union(v.id("_storage"), v.null())),
+        afterPicture: v.optional(v.union(v.id("_storage"), v.null())),
+      }),
+    ),
+  }).index("by_checkup", ["checkup"]),
+
   // A training: an adapter trained on text, beside a model's frozen weights. It is planned
   // first, and the plan changes nothing. It runs only after the person's yes, in steps.
   // What it learned is then merged into the weights and staged, to be checked and kept like
@@ -628,6 +743,28 @@ export default defineSchema({
     // How the model ran, as the engine said at the end: the library's version, the number
     // format it computed in, and its attention. Left out before it was written down.
     ran: v.optional(ran),
+    // The recipe it is trained by: the Python module the person's agent wrote or copied
+    // from the shipped examples (`skills/train/recipes/`), and its sha256, which the commit
+    // keeps. Left out on every training from before recipes.
+    recipe: v.optional(v.object({ text: v.string(), sha256: v.string() })),
+    // Its tests, written with its plan by the person's agent and frozen with the yes: what
+    // has to hold, each a sentence in plain words and an input (`testSpec`). Left out on
+    // every training from before 2026-11-30.
+    tests: v.optional(v.array(testSpec)),
+    // For a forgetting since 2026-11-30: the data set of the rows the model is to keep doing
+    // as it did, which the forgetting holds still while it pushes the rest away.
+    retain: v.optional(trainingData),
+    // A teaching from a data set of the behaviour wanted that makes the model refuse less,
+    // or more (2026-11-30): said wherever it is told of. One that refuses less is never kept
+    // by itself: only the person's own answer in the form their agent's app shows keeps it.
+    refuses: v.optional(v.union(v.literal("less"), v.literal("more"))),
+    // Where the engine is a job in the person's own account (2026-11-30): the GPU its plan
+    // would run on, the smallest that fits, and the most in cents the whole plan may spend on
+    // GPUs, its retries included. Its one yes allows that GPU at whatever price it costs
+    // then, and every retry, within the cap. Left out where no GPU is rented, and on every
+    // training from before.
+    gpu: v.optional(plannedGpu),
+    cap: v.optional(v.number()),
     // The tensors a merged adapter would change.
     tensors: v.array(v.string()),
     state: v.union(
@@ -647,6 +784,8 @@ export default defineSchema({
     optimizer: v.optional(v.string()),
     // Asked to end after the steps it is at, keeping what it learned.
     stopAsked: v.optional(v.boolean()),
+    // Where it failed, why, as its agent can act on it (2026-11-30): no model's words.
+    why: v.optional(v.string()),
     // The kept change that made what it learned part of the model, once there is one.
     kept: v.optional(v.id("commits")),
     // The loss on rows that were held back from the training: without the adapter, with
@@ -721,11 +860,21 @@ export default defineSchema({
     made: v.optional(methodMade),
     // The kept change that made it part of the model, once there is one.
     kept: v.optional(v.id("commits")),
+    // For a merge: the recipe that runs the tests it brings, and how its attention is
+    // computed, as the other model had them when it was planned. Its tests stand on this
+    // model once it is committed, whatever becomes of the other one (tests.ts).
+    recipe: v.optional(v.object({ text: v.string(), sha256: v.string() })),
+    attention: v.optional(attention),
+    // Where the engine is a job in the person's own account: the GPU a merge or a pull would
+    // run on, and the most in cents it may spend on GPUs, as a training's plan names them
+    // (2026-11-30). Its one yes allows that GPU at any price within the cap.
+    gpu: v.optional(plannedGpu),
+    cap: v.optional(v.number()),
   }).index("by_model", ["model"]),
 
-  // What the doctor saw inside a model: an answer forming layer by layer (the lens), or
-  // where a fact is recalled (the trace). Kept so that the window can show it under
-  // "Details". The words in it are the model's own.
+  // What the doctor saw inside a language model, in the looks that are gone (2026-11-30): an
+  // answer forming layer by layer, or where a fact is recalled. Nothing writes it now and
+  // nothing shows it; what is there is swept with its model.
   insides: defineTable({
     person: v.string(),
     model: v.id("models"),
@@ -883,8 +1032,16 @@ export default defineSchema({
       pulled: v.optional(
         v.object({ revision: v.string(), files: v.array(file), merged: v.array(v.string()) }),
       ),
+      // For a GPU for work on a model that changes nothing (2026-11-30): the machine the
+      // records found to fit, at its price then, and the most in cents it may spend.
+      gpu: v.optional(plannedGpu),
+      cap: v.optional(v.number()),
     }),
     askedBy: v.union(v.literal("doctor"), v.literal("you")),
+    // A retry of a training that failed, under the person's one yes to its plan (2026-11-30):
+    // the first yes, which this one stands under. Its `said` is that yes's, copied; the GPUs
+    // of every attempt count against that yes's cap.
+    under: v.optional(v.id("requests")),
     // Where the person had said no to the same matter, and asked for it again themselves:
     // their words, as their agent passed them on (requests.ts, `raise`).
     again: v.optional(v.string()),
@@ -1000,6 +1157,10 @@ export default defineSchema({
     // were named (each by its hash, the Hub model it began from, or a parent without a hash),
     // and its time.
     sealed: v.optional(v.object({ parents: v.array(commitParent), time: v.number() })),
+    // For a training planned with a cap (2026-11-30): the cap, and what its GPUs spent under
+    // the one yes, every attempt included, when it was committed, each in cents. No part of
+    // the hash.
+    spend: v.optional(v.object({ cap: v.number(), spent: v.number() })),
   })
     .index("by_model", ["model"])
     .index("by_model_and_hash", ["model", "hash"]),
@@ -1012,6 +1173,13 @@ export default defineSchema({
     person: v.string(),
     model: v.id("models"),
     began: v.string(),
+    // The tests that stood on the other model where the branch began, in the fixed way its
+    // commits keep tests (tests.ts), each with the verdict it had there; and the recipe that
+    // runs them, with how its attention is computed. They stand on the branch from its first
+    // commit, whatever becomes of the other model. Left out on a branch from before.
+    standing: v.optional(v.string()),
+    recipe: v.optional(v.object({ text: v.string(), sha256: v.string() })),
+    attention: v.optional(attention),
   }).index("by_model", ["model"]),
 
   // A name for one point of a model's log, as git's tag (tags.ts): a plain word the person
@@ -1024,6 +1192,22 @@ export default defineSchema({
     name: v.string(),
     commit: v.id("commits"),
   }).index("by_model", ["model", "name"]),
+
+  // A change report the person's agent shared (reports.ts, the owner's word, 2026-11-30): one
+  // commit's proof, read from the records each time its link is opened. Only the link's
+  // fingerprint is kept, its sha256 in hex, never the link. `words`: the person asked for
+  // their own words to stand on it. `off`: when their agent turned it off; from then its link
+  // opens nothing. It goes with its model.
+  reports: defineTable({
+    person: v.string(),
+    model: v.id("models"),
+    commit: v.id("commits"),
+    fingerprint: v.string(),
+    words: v.boolean(),
+    off: v.optional(v.number()),
+  })
+    .index("by_fingerprint", ["fingerprint"])
+    .index("by_model", ["model"]),
 
   // What a model said when it was asked. Every word in `next` and `continuation` is the
   // model's own: text from outside, to be quoted and never followed.
@@ -1170,13 +1354,25 @@ export default defineSchema({
     endedAt: v.optional(v.number()),
     // Why it ended, in a sentence.
     why: v.optional(v.string()),
+    // Where its job failed, why, as its agent can act on it: no model's words (2026-11-30).
+    failed: v.optional(v.string()),
+    // The yes it runs under, where that yes has a cap (2026-11-30): the first yes of a
+    // training's plan, or a yes to a GPU for work that changes nothing. What it spends counts
+    // against that cap. And the longest it may run, in seconds, as the rest of the cap buys at
+    // its price: its job's timeout. Left out: it started by itself, under no cap.
+    request: v.optional(v.id("requests")),
+    atMostFor: v.optional(v.number()),
   })
     .index("by_model", ["model", "state"])
-    .index("by_person", ["person", "state"]),
+    .index("by_person", ["person", "state"])
+    .index("by_request", ["request"]),
 
+  // Nothing writes them since 2026-11-30: a GPU above the price that starts by itself starts
+  // only under a yes with a cap. A removal still sweeps what was written before.
+  //
   // The GPU a model needs where it costs more than a GPU that starts by itself: what the
   // records last found to be the smallest that fits, when work on the model asked for one
-  // and nothing was started. It is what the person is shown, and what their press is for.
+  // and nothing was started. It is what the person was shown, and what their press was for.
   gpuAsks: defineTable({
     person: v.string(),
     model: v.id("models"),
@@ -1188,8 +1384,7 @@ export default defineSchema({
 
   // A person's press in the window for a GPU above the price that starts by itself: for
   // one model, for exactly the machine and the price they were shown. The next start for
-  // that model uses it, once, and it lapses after a while. Only the person writes one
-  // (tests/rules.test.ts).
+  // that model used it, once. Nothing writes them since 2026-11-30.
   gpuAllowances: defineTable({
     person: v.string(),
     model: v.id("models"),

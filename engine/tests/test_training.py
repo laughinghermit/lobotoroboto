@@ -12,20 +12,17 @@ from typing import Any
 
 import pytest
 import torch
-from conftest import Tiny, fetched_from
+from conftest import Tiny, by_recipe, fetched_from
 from huggingface_hub.errors import RepositoryNotFoundError
 
 from lobotoroboto_engine import hub
-from lobotoroboto_engine.language import benchmarks, data, training
-from lobotoroboto_engine.language.checkup import staged_over
+from lobotoroboto_engine.language import data, training
 from lobotoroboto_engine.language.data import Column, Listing
 from lobotoroboto_engine.language.opening import Opened, open_model
-from lobotoroboto_engine.language.saying import say
-from lobotoroboto_engine.language.tensors import Overlay
 from lobotoroboto_engine.language.training import Start
 from lobotoroboto_engine.refusal import Refused
 from lobotoroboto_engine.store import LocalStore, sha256_of
-from lobotoroboto_engine.work import Stopped, Telling
+from lobotoroboto_engine.work import Telling
 
 SENTENCES = [
     "The capital of France is Paris. ",
@@ -208,84 +205,8 @@ def test_a_wrong_or_foreign_name_is_refused(tiny: Tiny, opened: Opened, column: 
         go_on(Start(2, first.adapter, first.optimizer))
 
 
-def _the_model_as_it_is(opened: Opened) -> tuple[dict[str, torch.Tensor], object]:
-    own = {name: value.detach().clone() for name, value in opened.model.named_parameters()}
-    return own, say(opened, "The capital of France is", top=5, more=4)
-
-
-def _no_hooks_left(opened: Opened) -> bool:
-    return all(not module._forward_hooks for module in opened.model.modules())
-
-
-def test_the_open_model_ends_as_it_began_also_when_stopped(
-    tiny: Tiny, opened: Opened, column: Column
-) -> None:
-    own, said = _the_model_as_it_is(opened)
-    stepped = train(opened, tiny.store, column, 3)
-    training.finish(
-        opened, tiny.store, column, rank=4, adapter=stepped.adapter, merge=True, telling=quiet()
-    )
-    stop = threading.Event()
-
-    def telling_then_stopping(line: str) -> None:
-        if line.startswith("Training: step 2"):
-            stop.set()
-
-    with pytest.raises(Stopped):
-        training.steps(
-            opened,
-            tiny.store,
-            column,
-            rank=4,
-            learning_rate=1e-2,
-            start=Start(0, None, None),
-            count=5,
-            telling=Telling(telling_then_stopping, stop),
-        )
-    now, said_now = _the_model_as_it_is(opened)
-    assert all(torch.equal(now[name], value) for name, value in own.items())
-    assert not any(value.requires_grad for value in opened.model.parameters())
-    assert _no_hooks_left(opened)
-    assert said_now == said
-
-
 # ---------------------------------------------------------------------------------------
 # Finishing
-
-
-def test_a_merge_stages_tensors_in_the_models_format_that_give_the_loss_it_names(
-    tiny: Tiny, opened: Opened, column: Column
-) -> None:
-    stepped = train(opened, tiny.store, column, 8)
-    done = training.finish(
-        opened, tiny.store, column, rank=4, adapter=stepped.adapter, merge=True, telling=quiet()
-    )
-    assert set(done.held_back) == {"without", "with", "merged"}
-    _train, held = training.split(training.rows_of(opened, column.texts))
-    assert done.rows == {"trained": len(_train), "held_back": len(held)}
-    # A few held-back rows, never trained on, each gone on from before and after: the after
-    # is the merged model's, as it would be kept.
-    assert 1 <= len(done.answers) <= training.ASKED_AGAIN
-    assert [each.prompt for each in done.answers] == training.prompts_of(opened, held)
-    assert [each.before for each in done.answers] == training.going_on(
-        opened, [each.prompt for each in done.answers]
-    )
-    with staged_over(opened, tiny.store, [Overlay(each.name, each.after) for each in done.staged]):
-        assert [each.after for each in done.answers] == training.going_on(
-            opened, [each.prompt for each in done.answers]
-        )
-    assert len(done.staged) == 8
-    assert done.relative_change is not None
-    assert done.relative_change > 0.0
-    for each in done.staged:
-        assert each.dtype == "BF16"
-        kept = tiny.store.tensor(each.after)
-        assert kept.is_file()
-    _train, held = training.split(training.rows_of(opened, column.texts))
-    with staged_over(opened, tiny.store, [Overlay(each.name, each.after) for each in done.staged]):
-        assert training.held_back_loss(opened, held, quiet()) == done.held_back["merged"]
-    # The model as it was fetched, measured again, is what the answer names as "without".
-    assert training.held_back_loss(opened, held, quiet()) == done.held_back["without"]
 
 
 def test_a_merge_that_changes_nothing_stages_nothing(
@@ -294,9 +215,8 @@ def test_a_merge_that_changes_nothing_stages_nothing(
     # An adapter that never learned: `B` is zero, and every tensor comes out as it was.
     places = training.places_of(opened)
     untrained = training.keep_adapter(tiny.store, training.new_adapter(places, 4))
-    done = training.finish(
-        opened, tiny.store, column, rank=4, adapter=untrained, merge=True, telling=quiet()
-    )
+    run = by_recipe(tiny, list(column.texts), rank=4)
+    done = run.finish(untrained, rank=4, merge=True)
     assert done.staged == ()
     assert done.relative_change == 0.0
     # Nothing learned, nothing changed: it goes on as it did.
@@ -323,10 +243,9 @@ def test_an_adapter_kept_as_it_is_is_read_back_by_peft(
 ) -> None:
     from peft import PeftModel  # noqa: PLC0415  (only this test reads an adapter with PEFT)
 
-    stepped = train(opened, tiny.store, column, 8)
-    done = training.finish(
-        opened, tiny.store, column, rank=4, adapter=stepped.adapter, merge=False, telling=quiet()
-    )
+    run = by_recipe(tiny, list(column.texts), rank=4)
+    stepped = run.steps(rank=4, count=8)
+    done = run.finish(stepped.adapter, rank=4, merge=False)
     assert done.staged == ()
     assert done.held_back["merged"] is None
     assert done.relative_change is None
@@ -340,23 +259,8 @@ def test_an_adapter_kept_as_it_is_is_read_back_by_peft(
     fresh = open_model(tiny.store, tiny.repo, tiny.revision, tiny.files)
     peft_model: Any = PeftModel.from_pretrained(fresh.model, str(folder))
     peft_model.eval()
-    _train, held = training.split(training.rows_of(opened, column.texts))
-    read_back = training.held_back_loss(replace(fresh, model=peft_model), held, quiet())
+    read_back = run.measure(replace(fresh, model=peft_model))
     assert read_back == pytest.approx(done.held_back["with"], rel=1e-5)
-
-
-def test_each_finding_has_its_numbers() -> None:
-    assert training.findings_of(3.2, 2.6, 2.65) == []
-    assert training.findings_of(3.2, 2.6, None) == []
-    worse = training.findings_of(3.2, 3.3, None)
-    assert len(worse) == 1
-    assert "3.3000 with it and 3.2000 without" in worse[0]
-    rounded_away = training.findings_of(3.2, 2.6, 3.0)
-    assert len(rounded_away) == 1
-    assert "Merging lost more than half" in rounded_away[0]
-    assert "3.2000 without the adapter, 2.6000 with it and 3.0000 merged" in rounded_away[0]
-    # Exactly half lost is not more than half.
-    assert training.findings_of(3.0, 2.0, 2.5) == []
 
 
 # ---------------------------------------------------------------------------------------
@@ -374,93 +278,11 @@ def listing_of(path: Path, *, size: int | None = None, name: str = FILE) -> List
     return Listing(DATA, DATA_REVISION, "cc-by-sa-3.0", False, (readme, listed), None)
 
 
-def look(opened: Opened, store: LocalStore, listing: Listing, **asked: Any) -> training.Looked:
-    return training.look(
-        opened,
-        store,
-        listing,
-        file=asked.get("file"),
-        column=asked.get("column"),
-        rank=asked.get("rank", 8),
-        telling=quiet(),
-    )
-
-
 @pytest.fixture
 def made_up(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     path = write_texts(tmp_path / "train.parquet", TEXTS)
-    monkeypatch.setattr(benchmarks, "data_file", fetched_from(path))
+    monkeypatch.setattr(data, "data_file", fetched_from(path))
     return path
-
-
-def test_a_look_says_what_a_training_would_read_and_change(
-    tiny: Tiny, opened: Opened, made_up: Path
-) -> None:
-    looked = look(opened, tiny.store, listing_of(made_up))
-    assert looked.why_not is None
-    assert looked.data.revision == DATA_REVISION
-    assert (looked.data.file, looked.data.size) == (FILE, made_up.stat().st_size)
-    assert (looked.data.column, looked.data.rows) == ("text", 12)
-    assert looked.data.sample == tuple(text[:200] for text in TEXTS[:3])
-    assert looked.tensors[:2] == (
-        "model.layers.0.self_attn.q_proj.weight",
-        "model.layers.0.self_attn.v_proj.weight",
-    )
-    assert looked.parameters == 4 * (8 * (64 + 64) + 8 * (64 + 32))
-
-
-@pytest.mark.parametrize(
-    ("asked", "why_not"),
-    [
-        ({"file": "data/missing.parquet"}, "has no file data/missing.parquet"),
-        ({"file": "README.md"}, "README.md is not a .parquet or .jsonl file"),
-        ({"column": "words"}, "has no column words"),
-        ({"column": "id"}, "The column id of data/train-00000-of-00001.parquet holds no text"),
-    ],
-)
-def test_a_look_says_why_not(
-    tiny: Tiny, opened: Opened, made_up: Path, asked: dict[str, str], why_not: str
-) -> None:
-    looked = look(opened, tiny.store, listing_of(made_up), **asked)
-    assert looked.why_not is not None
-    assert why_not in looked.why_not
-    assert looked.data.repo == DATA
-    assert looked.parameters > 0
-
-
-def test_a_look_says_why_not_of_the_file_and_the_model(
-    tiny: Tiny, opened: Opened, made_up: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    big = look(opened, tiny.store, listing_of(made_up, size=data.LARGEST + 1))
-    assert big.why_not is not None
-    assert "at most 100 MB" in big.why_not
-    assert big.data.size == data.LARGEST + 1
-    none = Listing(DATA, DATA_REVISION, None, False, (), None)
-    nothing = look(opened, tiny.store, none)
-    assert nothing.why_not == f"The data set {DATA} has no .parquet or .jsonl file to read."
-
-    short = write_texts(tmp_path / "short.parquet", ["The capital of France is Paris."])
-    monkeypatch.setattr(benchmarks, "data_file", fetched_from(short))
-    few = look(opened, tiny.store, listing_of(short))
-    assert few.why_not is not None
-    assert "only 1 rows of 64 tokens" in few.why_not
-    assert few.data.rows == 1
-
-    monkeypatch.setattr(benchmarks, "data_file", fetched_from(made_up))
-    monkeypatch.setattr(training, "MOST_TENSORS", 4)
-    many = look(opened, tiny.store, listing_of(made_up))
-    assert many.why_not is not None
-    assert "too many layers for this version to merge" in many.why_not
-
-
-def test_a_file_whose_bytes_are_not_the_hubs_is_thrown_away(
-    tiny: Tiny, opened: Opened, made_up: Path
-) -> None:
-    listing = listing_of(made_up)
-    wrong = replace(listing, files=(replace(listing.files[1], sha256="0" * 64),))
-    looked = look(opened, tiny.store, wrong)
-    assert looked.why_not is not None
-    assert "not the ones Hugging Face records" in looked.why_not
 
 
 def test_the_file_is_chosen_as_the_brief_says() -> None:
@@ -539,14 +361,6 @@ def test_a_jsonl_file_is_read_by_its_column(tmp_path: Path) -> None:
     path.write_text('{"body": "One."}\nnot json\n')
     with pytest.raises(Refused, match=r"Line 2 of notes\.jsonl is not JSON"):
         data.read_column(path, "notes.jsonl", None)
-
-
-def test_a_data_file_is_named_by_a_plain_path(tiny: Tiny) -> None:
-    for file in ("../../outside.parquet", "/etc/passwd.parquet"):
-        with pytest.raises(Refused, match="plain path"):
-            data.texts_of(tiny.store, benchmarks.DataFile(DATA, DATA_REVISION, file), "text")
-    with pytest.raises(Refused, match=r"not a \.parquet or \.jsonl file"):
-        data.texts_of(tiny.store, benchmarks.DataFile(DATA, DATA_REVISION, "a.csv"), "text")
 
 
 def test_a_merge_into_as_many_tensors_as_a_check_up_takes_is_not_refused() -> None:

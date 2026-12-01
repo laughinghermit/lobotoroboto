@@ -347,6 +347,8 @@ describe("keeping a change", () => {
         checked: FOUND,
         // How its tests went, as counts: its job wrote none down here.
         tests: null,
+        // No GPU was rented for it, so it spent nothing under a cap.
+        spend: null,
         canUndo: true,
       },
     ]);

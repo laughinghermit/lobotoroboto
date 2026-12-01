@@ -18,6 +18,7 @@ import { auditOf } from "./cases";
 import { knowledgeMap } from "./knows";
 import { theirModel } from "./models";
 import { reading } from "./schema";
+import { standingTests } from "./tests";
 import { askedWith, cleaned, plain } from "./words";
 
 // From which probability a model counts as sure of its answer, unless told otherwise.
@@ -205,7 +206,10 @@ export const write = serverMutation({
   },
   handler: async (ctx, args) => {
     const model = await theirModel(ctx, args.person, args.model);
-    if (model.state !== "ready") throw new ConvexError("The model is not ready.");
+    if (model.state !== "ready")
+      throw new ConvexError(
+        "The model is not ready. `job` says how it stands; ask again once it is ready.",
+      );
     // One job looks at a model at a time, and what was read is that job's to write down.
     if (model.work?.run !== args.run) {
       throw new ConvexError("This job does not hold the model for looking.");
@@ -318,6 +322,12 @@ export const map = personQuery({
     const model = await theirModel(ctx, ctx.person.id, args.model);
     const audit = await auditOf(ctx, model);
     if (audit.facts.length === 0 && audit.changes.length === 0) return null;
-    return knowledgeMap(audit.changes, audit.facts, await newest(ctx, model));
+    // The tests that stand, as counts: what the model is checked on now (2026-11-30).
+    const { tests } = await standingTests(ctx, model._id);
+    const standing = tests.map((test) => ({
+      verdict: test.was ?? ("passes" as const),
+      mustRefuse: test.mustRefuse === true,
+    }));
+    return knowledgeMap(audit.changes, audit.facts, await newest(ctx, model), standing);
   },
 });

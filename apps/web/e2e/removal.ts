@@ -7,9 +7,9 @@
 // A made-up person's agent gets one model. It asks to remove it: the window shows the
 // question as words, with no button, and the person's no keeps the model, as two lines. The
 // same is not asked again without the person's own words; with them it is asked, and the
-// person's yes, passed on, removes the model. Last, in Settings, the person deletes the
-// account: the one question the window still answers. The sign-in screen shows, and the old
-// code opens nothing.
+// person's yes, passed on, removes the model. Last, the agent asks to delete the account: the
+// window shows the question as words with no button (it is answered only in the form the
+// person's app shows, 2026-11-30), and a typed yes is refused.
 //
 // Before the removal, posting is asked for on a model nothing was changed in: it is refused in
 // words, to the agent, and the window offers no posting.
@@ -30,8 +30,6 @@ import {
   onlyButtons,
   passedOn,
   picture,
-  press,
-  readable,
   SHORT,
   SITE,
   say,
@@ -199,60 +197,40 @@ try {
     "both of its steps completed, with none failed: nothing was left owed",
   );
 
-  say("In Settings the person deletes the account: the one question the window answers");
+  say("The agent asks to delete the account: the window shows the question, with no button");
   await page.goto(`${SITE}/settings`);
   await page.getByRole("heading", { name: "Settings", level: 1 }).waitFor();
-  const others = await onlyButtons(page, "settings", [/^Remove$/, /^Sign out$/, /^Delete$/]);
+  const others = await onlyButtons(page, "settings", [/^Remove$/, /^Sign out$/]);
   must(
-    [...others].sort().join("|") === "Delete|Remove|Sign out",
-    "it has removing an agent, signing out and deleting: what an agent cannot do",
+    !others.includes("Delete"),
+    "Settings has no button to delete the account: it says to ask the agent",
   );
-  await press(page.getByRole("button", { name: "Delete", exact: true }));
-  await firstAndLast(page, "Only you can change what is here.");
-  await picture(page, "settings");
+  must(
+    (await page.getByText("Ask your agent: its app asks you in a form.").count()) === 1,
+    "and its last row, in red, says how the account is deleted",
+  );
+  const askedToDelete = await call("remove", { account: true });
+  must(askedToDelete.asked === true, "the agent asks, with `remove` and `account`");
   const account = sheet(page, "Delete your account?");
   await account.waitFor();
-  must(await nothingOnTop(page), "the question shows in place, and nothing opens on top");
-  await picture(page, "removal-the-account-question");
-  const accountButtons = await onlyButtons(
-    page,
-    "the question of deleting the account",
-    [/^Delete it$/, /^Keep it$/],
-    account,
-  );
   must(
-    [...accountButtons].sort().join("|") === "Delete it|Keep it",
-    "it is answered here, with two buttons that begin with their verb",
+    (await account.getByText("Answer it in the form your agent's app shows.").count()) === 1 &&
+      (await onlyButtons(page, "the question of deleting the account", [], account)).length === 0,
+    "the question shows in place, in words, with no button: it is answered in the app's form",
   );
+  await firstAndLast(page, "Only you can change what is here.");
+  await picture(page, "settings-delete-asked");
   const alone = (await call("models", {})).waiting.find((each: Reply) => each.pass_on === false);
   must(
     alone !== undefined && alone.pass_on === false,
     "the agent is told that it is the person's alone: `models` lists it, and not to be passed on",
   );
   const tried = await passedOn(door, alone.request, true, "Yes");
-  must(tried.answered === "not", `an agent cannot answer it: ${tried.why}`);
-  must(
-    (await account.count()) === 1 && (await call("models", {})).models.length === 0,
-    "and nothing was deleted",
-  );
-
-  say("The person says yes: the sign-in screen shows, and the old token is refused");
-  await readable(page);
-  await press(account.getByRole("button", { name: "Delete it" }));
-  await page
-    .getByRole("button", { name: "Sign in with Hugging Face" })
-    .waitFor({ timeout: 60_000 });
-  await picture(page, "removal-last-screen");
-  let refused = false;
-  try {
-    const old = await theDoor(code, "removal-check-old");
-    const answer = await callTool(old, "models", {});
-    refused = "refused" in answer;
-    await old.close();
-  } catch {
-    refused = true;
-  }
-  must(refused, "the old token opens nothing");
+  must(tried.answered === "not", `a typed yes is refused: ${tried.why}`);
+  must((await account.count()) === 1, "and nothing was deleted");
+  // The pick in the app's form, which an agent cannot fill, is held by the records' and the
+  // door's own tests (packages/convex/tests/answers.test.ts, apps/web/lib/server/door.test.ts):
+  // a browser check holds no app that shows forms.
   say("All of it holds.");
 } finally {
   await door?.close().catch(() => {});

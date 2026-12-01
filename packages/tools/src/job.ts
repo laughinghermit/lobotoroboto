@@ -1,3 +1,4 @@
+import { dollarsOf } from "@lobotoroboto/convex/shown";
 import { z } from "zod";
 import { type Caller, calledOf, type Doctor, REAL_CLOCK, tool } from "./doctor";
 import { modelName } from "./examine";
@@ -74,10 +75,32 @@ export async function standing(doctor: Doctor, caller: Caller, name: string) {
       known: true as const,
       state: model.state,
       line: lineFromOne(model.line),
-      // The GPU in the person's own Hugging Face account, with what it costs. Nothing,
-      // where none runs, and on a person's own computer.
-      gpu,
-      // A job that only looks at the model, such as `diagnose`, while it is at it.
+      // The GPU in the person's own Hugging Face account, with what it costs, and where it
+      // runs under a yes with a cap, the cap and what was spent under it. Nothing, where none
+      // runs, and on a person's own computer.
+      gpu: gpu
+        ? {
+            state: gpu.state,
+            // Where its job failed: why, and what to change (2026-11-30).
+            ...(gpu.failed
+              ? {
+                  failed: gpu.failed,
+                  what_to_do:
+                    "Change what the error points at (the recipe, the rows a step, the rank, or a larger GPU) and try again: a failed training with `train` and `retry` under the same yes. Nothing was kept.",
+                }
+              : {}),
+            machine: gpu.machine,
+            price: gpu.price,
+            since: gpu.since,
+            ...(gpu.cap === undefined || gpu.cap === null
+              ? {}
+              : {
+                  cap: dollarsOf(gpu.cap),
+                  spent: dollarsOf(gpu.spent ?? 0),
+                }),
+          }
+        : null,
+      // A job that only looks at the model, such as a check-up, while it is at it.
       looking: model.work ? { ...model.work, line: lineFromOne(model.work.line) } : null,
       table: table
         ? {
@@ -130,7 +153,7 @@ export const job = tool({
     "something changes: use it in place of asking again and again, and tell the person what",
     "`line` says while you wait.",
     "Back come the model's `state` and `line`, the `gpu` with its machine, price and since",
-    "when (tell the person its price; `gpu` stops it), what",
+    "when, and under a yes with a cap the `cap` and what was `spent` (tell the person; `gpu` stops it), what",
     "lies on the operating `table` (its `tests` as counts, what was `measured`, with layers counted from 1 as the window counts them, and the",
     "`check` it got, and what it `waits_for`), each newest `request` with what `became` of",
     'the work, and with `wait`, `changed`. `became` is "working", "waits" (for the full',

@@ -21,7 +21,6 @@ import pytest
 from safetensors import safe_open as _safe_open
 
 from lobotoroboto_engine import hub
-from lobotoroboto_engine.language import inside
 from lobotoroboto_engine.language.opening import Opened, open_model
 from lobotoroboto_engine.store import FileRecord, LocalStore
 from lobotoroboto_engine.work import Telling
@@ -57,49 +56,9 @@ def files(store: LocalStore) -> tuple[FileRecord, ...]:
     return hub.fetch(seen, store)
 
 
-def _folder(store: LocalStore, files: tuple[FileRecord, ...]) -> Path:
-    if store.is_mounted(REPO, REVISION):
-        return store.view(REPO, REVISION, files)
-    return store.originals(REPO, REVISION)
-
-
 @pytest.fixture(scope="module")
 def opened(store: LocalStore, files: tuple[FileRecord, ...]) -> Opened:
     began = time.monotonic()
     found = open_model(store, REPO, REVISION, files)
     print(f"opened in {time.monotonic() - began:.0f}s on {found.device}")
     return found
-
-
-def _held(folder: Path, files: tuple[FileRecord, ...]) -> set[str]:
-    held: set[str] = set()
-    for record in files:
-        if record.path.endswith(".safetensors"):
-            with safe_open(str(folder / record.path), framework="pt") as file:
-                held |= set(file.keys())
-    return held
-
-
-def test_its_language_model_opens_alone_and_every_check_passes(
-    opened: Opened, store: LocalStore, files: tuple[FileRecord, ...]
-) -> None:
-    checked = inside.checked(opened)
-    flags = (
-        checked.chained,
-        checked.silences,
-        checked.projects,
-        checked.embeds,
-        checked.reads,
-        checked.apart,
-        checked.routes,
-        checked.causal,
-    )
-    held = _held(_folder(store, files), files)
-    own = set(inside.tensors_of(opened))
-    print(
-        f"{opened.family}, {opened.layers} layers, {opened.parameters} numbers, checks "
-        f"{''.join(str(int(each)) for each in flags)}; of the {len(held)} tensors in its "
-        f"files {len(own & held)} are its language model's and {len(held - own)} the rest's"
-    )
-    assert opened.in_whole
-    assert all(flags)

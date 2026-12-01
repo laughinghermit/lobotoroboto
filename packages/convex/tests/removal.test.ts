@@ -14,6 +14,7 @@ import {
   aDraft,
   aFactSaid,
   aModel,
+  deleteTheAccount,
   kept,
   REVISION,
   sha,
@@ -193,6 +194,13 @@ async function aRowInEveryTable(deployment: World, person: string, model: Id<"mo
       cases: await ctx.db.insert("cases", { person, model, complaint: "It is wrong." }),
       copies: await ctx.db.insert("copies", { person, model, began: "[]" }),
       tags: await ctx.db.insert("tags", { person, model, name: "v1", commit }),
+      reports: await ctx.db.insert("reports", {
+        person,
+        model,
+        commit,
+        fingerprint: "0".repeat(64),
+        words: false,
+      }),
       graphs: await ctx.db.insert("graphs", {
         person,
         model,
@@ -202,6 +210,7 @@ async function aRowInEveryTable(deployment: World, person: string, model: Id<"mo
         readings: [],
       }),
       safetyAnswers: await ctx.db.insert("safetyAnswers", { person, checkup, results: [] }),
+      refusalOutputs: await ctx.db.insert("refusalOutputs", { person, checkup, outputs: [] }),
       trainings: await ctx.db.insert("trainings", {
         person,
         model,
@@ -500,13 +509,18 @@ describe("removing a model", () => {
       if (table === "facts" || table === "gpuCancels") continue;
       if (table === "agentGrants" || table === "agentCodes" || table === "agentSpent") continue;
       if (table === "forgettings") continue;
-      if (table === "safetyAnswers") continue;
+      if (table === "safetyAnswers" || table === "refusalOutputs") continue;
       expect(await count(deployment, table, { model }), table).toBe(0);
     }
     expect(await deployment.run(async (ctx) => await ctx.db.get(model))).toBeNull();
     expect(
       await deployment.run(
         async (ctx) => await ctx.db.get(made.safetyAnswers as Id<"safetyAnswers">),
+      ),
+    ).toBeNull();
+    expect(
+      await deployment.run(
+        async (ctx) => await ctx.db.get(made.refusalOutputs as Id<"refusalOutputs">),
       ),
     ).toBeNull();
     // The yes stays, as the record of it, and no longer names the model.
@@ -596,14 +610,16 @@ describe("removing a model", () => {
 });
 
 describe("deleting an account", () => {
-  it("is asked only in the window, says what goes, and is never answered by an agent", async () => {
+  it("is asked by the agent's tools, says what goes, and is answered only in the person's app's form", async () => {
     const deployment = world();
     const ada = asPerson(deployment);
     await aModel(deployment);
     await aModel(deployment, "ada", "tiny/another");
     await aFactSaid(deployment);
     await anAgent(deployment);
-    const request = await ada.mutation(api.requests.askDeleteAccount, {});
+    const request = await asServer(deployment).mutation(api.requests.askDeleteAccountFor, {
+      person: "ada",
+    });
     expect(await shown(ada, request)).toMatchObject({
       v: 1,
       action: "delete_account",
@@ -619,13 +635,14 @@ describe("deleting an account", () => {
     expect(DELETED).toContain("It cannot be brought back.");
     // On a laptop there is no bucket, and nothing is said of one.
     expect(await shown(ada, request)).not.toHaveProperty("storage");
-    expect(await yesThroughAgent(deployment, request)).toEqual({
-      approved: false,
-      why: "This was asked in the window, and is answered there. Send nothing for it.",
-    });
+    // Neither words typed in their agent nor a press in the window delete it.
+    const typed = await yesThroughAgent(deployment, request);
+    expect(typed.approved).toBe(false);
+    expect(typed.approved ? "" : typed.why).toContain("Nothing was deleted");
+    expect((await yes(ada, request)).approved).toBe(false);
     expect(await modelsOf(deployment)).toHaveLength(2);
-    // The server's side has no way to ask it.
-    expect(Object.keys(api.requests)).not.toContain("askDeleteAccountFor");
+    // The window raises it no more (2026-11-30): only the agent's tools do.
+    expect(Object.keys(api.requests)).not.toContain("askDeleteAccount");
   });
 
   it("tells, where the engine runs in their account, that a bucket may stay", async () => {
@@ -633,7 +650,9 @@ describe("deleting an account", () => {
     try {
       const deployment = world();
       const ada = asPerson(deployment);
-      const request = await ada.mutation(api.requests.askDeleteAccount, {});
+      const request = await asServer(deployment).mutation(api.requests.askDeleteAccountFor, {
+        person: "ada",
+      });
       expect(await shown(ada, request)).toMatchObject({
         action: "delete_account",
         storage: BUCKET_MAY_STAY,
@@ -662,8 +681,7 @@ describe("deleting an account", () => {
       expect(await count(deployment, table, { person }), table).toBeGreaterThan(0);
     }
 
-    const request = await ada.mutation(api.requests.askDeleteAccount, {});
-    const answered = await yes(ada, request);
+    const answered = await deleteTheAccount(deployment, person);
     // Nobody else's model is made of their models' files: the engine is to forget them.
     expect(answered).toMatchObject({ approved: true });
     const owed = await asServer(deployment).query(api.removal.owedFor, { person });
@@ -703,10 +721,10 @@ describe("deleting an account", () => {
     vi.useFakeTimers();
     const deployment = world();
     const person = await aSignIn(deployment, "ada");
-    const ada = asPerson(deployment, person);
+    asPerson(deployment, person);
     await aModel(deployment, person);
-    const request = await ada.mutation(api.requests.askDeleteAccount, {});
-    expect(await yes(ada, request)).toEqual({ approved: true, cancel: [] });
+    const { request: _asked, ...answered } = await deleteTheAccount(deployment, person);
+    expect(answered).toEqual({ approved: true, cancel: [] });
     // The engine forgets the model's files first, as the app is told to.
     const server = asServer(deployment);
     const owed = await server.query(api.removal.owedFor, { person });
@@ -925,8 +943,7 @@ describe("a person whose account is being deleted", () => {
     const server = asServer(deployment);
     const model = await aModel(deployment, person);
     await aRowInEveryTable(deployment, person, model);
-    const request = await ada.mutation(api.requests.askDeleteAccount, {});
-    expect((await yes(ada, request)).approved).toBe(true);
+    expect((await deleteTheAccount(deployment, person)).approved).toBe(true);
     expect(await marks(deployment, person)).toBe(1);
 
     // What their token, or the server's side for them, could still try.
@@ -1002,10 +1019,10 @@ describe("a person whose account is being deleted", () => {
     vi.useFakeTimers();
     const deployment = world();
     const person = await aSignIn(deployment, "ada");
-    const ada = asPerson(deployment, person);
+    asPerson(deployment, person);
     const model = await aModel(deployment, person);
-    const request = await ada.mutation(api.requests.askDeleteAccount, {});
-    expect(await yes(ada, request)).toEqual({ approved: true, cancel: [] });
+    const { request: _asked, ...answered } = await deleteTheAccount(deployment, person);
+    expect(answered).toEqual({ approved: true, cancel: [] });
     // A GPU whose record was written in the same breath as the yes.
     await aRunningGpu(deployment, person, model);
     await deployment.finishInProgressScheduledFunctions();
@@ -1021,10 +1038,9 @@ describe("a person whose account is being deleted", () => {
     try {
       const deployment = world();
       const person = await aSignIn(deployment, "ada");
-      const ada = asPerson(deployment, person);
+      asPerson(deployment, person);
       await aModel(deployment, person);
-      const request = await ada.mutation(api.requests.askDeleteAccount, {});
-      expect((await yes(ada, request)).approved).toBe(true);
+      expect((await deleteTheAccount(deployment, person)).approved).toBe(true);
       const server = asServer(deployment);
       const owed = await server.query(api.removal.owedFor, { person });
       expect(owed).toMatchObject([{ all: true, originals: [], tensors: [] }]);
