@@ -39,6 +39,7 @@ own GPU job. On a laptop, only the examples that ship with LobotoRoboto run, byt
 
 from __future__ import annotations
 
+import functools
 import hashlib
 import importlib.util
 import math
@@ -256,6 +257,25 @@ class Data:
         rows = [json.loads(line) for line in self.path.read_text("utf-8").splitlines() if line]
         return [cast(dict[str, object], row).get(wanted) for row in rows]
 
+    def fetched(self, path: str) -> bytes | None:
+        """The bytes of one file of the same data set, at the same revision, by its path in it
+        (a picture or a clip a row names): fetched once into the store and checked against
+        what the Hub records for it, as the data file is. Nothing where the data set has no
+        such file."""
+        found = self._listed.get(path)
+        if found is None:
+            return None
+        return data_sets.fetched(self.store, self.file.repo, self.file.revision, found).read_bytes()
+
+    @functools.cached_property
+    def _listed(self) -> dict[str, Any]:
+        """What the Hub lists of the data set at its revision: asked once, when a row first
+        names a file."""
+        listing = data_sets.listing(self.file.repo, self.file.revision)
+        if listing.why_not is not None:
+            raise Refused(listing.why_not)
+        return {file.path: file for file in listing.files}
+
 
 # ---------------------------------------------------------------------------------------
 # What is trained: the module, mapped to the files
@@ -313,17 +333,60 @@ def _common_tail(one: list[str], other: list[str]) -> int:
     return count
 
 
+def _shape_in(entry: Mapping[str, object]) -> tuple[int, ...]:
+    return tuple(int(side) for side in cast(list[int], entry.get("shape", [])))
+
+
+def _as_the_library_writes(module: torch.nn.Module) -> dict[str, str]:
+    """Each of the module's parameters by the name transformers itself would write it under
+    in a model's files: the renaming it did as it opened them, taken back, as its own
+    `save_pretrained` takes it back. Only names a tensor keeps whole are given; a tensor the
+    library makes of several (or several of one) is left out, and nothing is read or copied
+    (each tensor stands in by its shape alone). Empty for a module transformers did not
+    make, or where it cannot say."""
+    try:
+        from transformers import PreTrainedModel  # noqa: PLC0415
+        from transformers.core_model_loading import revert_weight_conversion  # noqa: PLC0415
+    except ImportError:
+        return {}
+    if not isinstance(module, PreTrainedModel):
+        return {}
+    shapes = {
+        name: torch.empty(tuple(parameter.shape), device="meta")
+        for name, parameter in module.named_parameters()
+    }
+    own = {id(tensor): name for name, tensor in shapes.items()}
+    try:
+        written = cast(dict[str, torch.Tensor], revert_weight_conversion(module, dict(shapes)))
+    except Exception:
+        return {}
+    return {own[id(tensor)]: name for name, tensor in written.items() if id(tensor) in own}
+
+
 def _names_in_files(
     module: torch.nn.Module, headers: Mapping[str, Mapping[str, object]]
 ) -> dict[str, str]:
-    """Each of the module's parameters by the name of its tensor in the files: the one of
-    the same shape whose name ends the most like its own, where only one does."""
+    """Each of the module's parameters by the name of its tensor in the files, of the same
+    shape: the name the library itself writes it under where it says one (or its own name,
+    where the files hold that); else the one whose name ends the most like its own, where
+    only one does among the names not already told."""
+    parameters = dict(module.named_parameters())
+    found: dict[str, str] = {}
+    exact = _as_the_library_writes(module)
+    for name, parameter in parameters.items():
+        for other in (exact.get(name), name):
+            entry = headers.get(other) if other is not None else None
+            if entry is not None and _shape_in(entry) == tuple(parameter.shape):
+                found[name] = cast(str, other)
+                break
+    told = set(found.values())
     by_shape: dict[tuple[int, ...], list[str]] = {}
     for name, entry in headers.items():
-        shape = tuple(int(side) for side in cast(list[int], entry.get("shape", [])))
-        by_shape.setdefault(shape, []).append(name)
-    found: dict[str, str] = {}
-    for name, parameter in module.named_parameters():
+        if name not in told:
+            by_shape.setdefault(_shape_in(entry), []).append(name)
+    for name, parameter in parameters.items():
+        if name in found:
+            continue
         own = name.split(".")
         scored = [
             (_common_tail(own, other.split(".")), other)
@@ -947,9 +1010,13 @@ def steps(
 
 @dataclass(frozen=True)
 class Pictured:
+    """What a recipe made of one held-back row before and after that is more than words: a
+    picture, or a short sound of the type `audio` says, each in base64, as `show` gave it."""
+
     caption: str
     before: str
     after: str
+    audio: str | None = only_where_said()
 
 
 @dataclass(frozen=True)
@@ -962,7 +1029,7 @@ class Answered:
 @dataclass(frozen=True)
 class RecipeFinished(Finished):
     """What a training came to: as ever, with what the recipe showed before and after, as
-    answers in words or as pictures, and the recipe's sha256."""
+    answers in words, or as pictures and sounds, and the recipe's sha256."""
 
     pictures: tuple[Pictured, ...] | None = only_where_said()
     kind: str | None = only_where_said()
@@ -1058,9 +1125,16 @@ def finish(
     pictures: list[Pictured] = []
     for was, now in zip(before, after, strict=True):
         said_in = str(was.get("input", ""))
-        if was.get("picture"):
+        sound = was.get("audio")
+        if was.get("picture") or sound is not None:
+            # A picture or a sound stays what it is, with its type, as `/show` hands it on.
             pictures.append(
-                Pictured(said_in, str(was.get("output", "")), str(now.get("output", "")))
+                Pictured(
+                    said_in,
+                    str(was.get("output", "")),
+                    str(now.get("output", "")),
+                    audio=None if sound is None else str(sound),
+                )
             )
         else:
             answers.append(
@@ -1075,7 +1149,7 @@ def finish(
         findings=tuple(cast(Sequence[str], findings)),
         ran=engine.ran,
         pictures=tuple(pictures) if pictures else None,
-        kind="image" if pictures else None,
+        kind="image" if any(each.audio is None for each in pictures) else None,
         recipe=recipe.sha256,
     )
 
@@ -1321,8 +1395,8 @@ def language_targets(opened: Any) -> list[Any]:
 
 
 def open_image_model(model: Model) -> Any:
-    """A text-to-image pipeline opened by diffusers the way the engine reads one, as its
-    history has it. It has `pipeline`, `denoiser` (the engine's view of the module LoRA
+    """A text-to-image or text-to-video pipeline opened by diffusers the way the engine reads
+    one, as its history has it. It has `pipeline`, `denoiser` (the engine's view of the module LoRA
     trains, for `trainable`) and `resolution`."""
     from lobotoroboto_engine.image.opening import open_image_model as opened  # noqa: PLC0415
 
@@ -1340,24 +1414,57 @@ def image_targets(opened: Any) -> list[Any]:
 
 
 def read_pictures(data: Data) -> Any:
-    """The rows of a data file that hold a picture and its caption (a .parquet file, each
-    picture's bytes in a column of pictures): `images`, `captions`, and the two columns'
-    names, `image` and `caption`. The columns named in the plan are read, or else found."""
+    """The rows of a data file that hold a picture and its caption (a .parquet or .jsonl
+    file, each picture's bytes in a column of pictures, or a file of the same data set it
+    names, as the Hub's `metadata.jsonl` names them by `file_name`): `images`, `captions`, and
+    the two columns' names, `image` and `caption`. The columns named in the plan are read, or
+    else found."""
     from lobotoroboto_engine.image import data as pictures_data  # noqa: PLC0415
 
-    return pictures_data.read_pictures(data.path, data.file.file, data.column, data.image)
+    return pictures_data.read_pictures(
+        data.path, data.file.file, data.column, data.image, data.fetched
+    )
+
+
+def read_clips(data: Data) -> Any:
+    """The rows of a data file that hold a clip and its caption (a .parquet or .jsonl file,
+    each clip a column of frames, an animated GIF or WebP, or a video file's bytes, in the
+    file or a file of the same data set it names): `clips`,
+    `captions`, and the two columns' names, `clip` and `caption`. The columns named in the
+    plan are read, or else found. For `denoising_loss`, `denoising_measure` and `draw` on a
+    pipeline that makes clips."""
+    from lobotoroboto_engine.image import data as pictures_data  # noqa: PLC0415
+
+    return pictures_data.read_clips(
+        data.path, data.file.file, data.column, data.image, data.fetched
+    )
+
+
+def read_edits(data: Data) -> Any:
+    """The rows of a data file that hold a picture to edit, the instruction and the picture it
+    should become (a .parquet or .jsonl file): `images` (what each should become), `sources`
+    (each picture to edit), `captions` (the instructions), and the columns' names, `image`,
+    `source` and `caption`. Of the file's columns of pictures, the one the plan names (or else
+    the last) is what each should become, and the first other one the picture to edit. For
+    `denoising_loss`, `denoising_measure` and `draw` on a pipeline that edits."""
+    from lobotoroboto_engine.image import data as pictures_data  # noqa: PLC0415
+
+    return pictures_data.read_edits(
+        data.path, data.file.file, data.column, data.image, data.fetched
+    )
 
 
 def denoising_loss(opened: Any, pictures: Any, at: Sequence[int], seed: int) -> torch.Tensor:
-    """The denoising loss of some pictures, as diffusers' own examples train a pipeline: its
-    own words and latents, noise and a point of its schedule (betas, or flow matching) drawn
-    from `seed`. One number, to train on."""
+    """The denoising loss of some pictures (or clips, `read_clips`, for a pipeline that makes
+    clips), as diffusers' own examples train a pipeline: its own words and latents, noise and
+    a point of its schedule (betas, or flow matching) drawn from `seed`. One number, to train
+    on."""
     from lobotoroboto_engine.image import training as image_training  # noqa: PLC0415
 
     parts = image_training._parts(opened)  # pyright: ignore[reportPrivateUsage]
     side = image_training.side_of(opened)
     generator = torch.Generator().manual_seed(image_training.STEP_SEED + seed)
-    pixels = image_training._pixels(pictures, at, side)  # pyright: ignore[reportPrivateUsage]
+    pixels = image_training._pixels(pictures, at, side, parts.clip)  # pyright: ignore[reportPrivateUsage]
     latents = image_training._latents(opened, parts, pixels, generator)  # pyright: ignore[reportPrivateUsage]
     if parts.flow:
         when = float(torch.rand((), generator=generator))
@@ -1371,12 +1478,13 @@ def denoising_loss(opened: Any, pictures: Any, at: Sequence[int], seed: int) -> 
         captions=[pictures.captions[index] for index in at],
         at=when,
         noise=noise,
+        image=image_training._sources(parts, pictures, at, side),  # pyright: ignore[reportPrivateUsage]
     )
 
 
 def denoising_measure(opened: Any, pictures: Any, at: Sequence[int]) -> float:
-    """The mean denoising loss of some held-back pictures, each at the same fixed points of
-    the schedule with the same noise every time it is measured. Lower is better."""
+    """The mean denoising loss of some held-back pictures (or clips), each at the same fixed
+    points of the schedule with the same noise every time it is measured. Lower is better."""
     import threading  # noqa: PLC0415
 
     from lobotoroboto_engine.image import training as image_training  # noqa: PLC0415
@@ -1385,13 +1493,16 @@ def denoising_measure(opened: Any, pictures: Any, at: Sequence[int]) -> float:
     return image_training.held_back_loss(opened, pictures, list(at), quiet)
 
 
-def draw(opened: Any, captions: Sequence[str]) -> list[str]:
+def draw(opened: Any, captions: Sequence[str], sources: Sequence[bytes] | None = None) -> list[str]:
     """The pictures the pipeline, as it is open now, makes of each caption, from the same
     seed every time, small, each a JPEG in base64; an empty text where its own safety checker
-    withheld one. For `show`, with `"picture": True`."""
+    withheld one. A pipeline that makes clips makes a clip of each, shown as one picture: a
+    strip of evenly spaced frames side by side. A pipeline that edits is handed, with each
+    caption (its instruction), the picture to edit of the same place in `sources` (each its
+    bytes, as `read_edits` reads them). For `show`, with `"picture": True`."""
     from lobotoroboto_engine.image import training as image_training  # noqa: PLC0415
 
-    return image_training.drawn(opened, list(captions))
+    return image_training.drawn(opened, list(captions), None if sources is None else list(sources))
 
 
 # What a recipe may import from the engine, and nothing else: documented in the `train` skill.
@@ -1405,6 +1516,8 @@ __all__ = [
     "language_targets",
     "open_image_model",
     "open_language_model",
+    "read_clips",
+    "read_edits",
     "read_pictures",
 ]
 

@@ -23,6 +23,7 @@ import {
   listCommits,
   listFiles,
   modelInfo,
+  parseSafetensorsMetadata,
 } from "@huggingface/hub";
 import {
   type Access,
@@ -149,9 +150,9 @@ export const SAID_OF_IMAGES = {
   unreadable: `This image model's ${PIPELINE_INDEX} cannot be read.`,
   noPipeline: `This image model's ${PIPELINE_INDEX} names no pipeline.`,
   notTrained:
-    "LobotoRoboto trains image models that make a picture from words in an autoencoder's " +
-    "latents: a denoiser, an autoencoder, a text encoder and a scheduler of the noise. This " +
-    "one is not built that way, so it is not opened.",
+    "LobotoRoboto trains image and video models that make a picture or a clip from words in " +
+    "an autoencoder's latents: a denoiser, an autoencoder, a text encoder and a scheduler of " +
+    "the noise. This one is not built that way, so it is not opened.",
   twoVariants: (kinds: string) =>
     `This image model keeps some parts' weights only in copies of different kinds (${kinds}), ` +
     "and diffusers opens a model from one kind of copy: it is not opened.",
@@ -786,6 +787,8 @@ async function lookAtAnImageModel(
   // Its index as it is, and its whole listing, for its raw facts.
   let index: Record<string, unknown> | null = null;
   const listing: Look["files"] = [];
+  // Every part's parameters and its denoiser's, from their files' headers.
+  let counted: { every: number; denoiser: number } | null = null;
   if (whyNot === null) {
     let said: unknown = null;
     try {
@@ -831,6 +834,11 @@ async function lookAtAnImageModel(
         files = wanted;
         family = parts.kind;
         whyNot = parts.notTrained;
+        const denoiser = parts.parts.find((part) => DENOISERS.includes(part));
+        counted =
+          denoiser === undefined
+            ? null
+            : await partsCounted(repo, revision, files, denoiser, token);
       }
     }
   }
@@ -844,12 +852,13 @@ async function lookAtAnImageModel(
     gated: seen.gated,
     files,
     size: files.reduce((sum, file) => sum + file.size, 0),
-    parameters: typeof total === "number" ? total : null,
+    parameters: counted?.every ?? (typeof total === "number" ? total : null),
     family,
     why_not: whyNot,
     access: seen.access,
     layers: null,
     kind: "image",
+    ...(counted ? { denoiser_parameters: counted.denoiser } : {}),
     // Where only its own code opens it, that code is among its files, run as published.
     ...(files.some((file) => file.path.endsWith(".py")) ? { runs_own_code: true as const } : {}),
     facts: factsOf(
@@ -860,6 +869,42 @@ async function lookAtAnImageModel(
       listing.flatMap((file) => (file.path.includes("/") ? [file.path.split("/")[0] ?? ""] : [])),
     ),
   });
+}
+
+/**
+ * How many parameters a pipeline's parts hold together, and how many of them its denoiser's
+ * (the files in its folder), from each of its files of weights' header alone: a range of its
+ * first bytes, as the Hub allows, never its weights (`parts_counted` in hub.py). The Hub's own
+ * count of a pipeline is its denoiser's alone. Nothing where a header could not be read.
+ */
+export async function partsCounted(
+  repo: string,
+  revision: string,
+  files: { path: string }[],
+  denoiser: string,
+  token: string | null,
+): Promise<{ every: number; denoiser: number } | null> {
+  let every = 0;
+  let there = 0;
+  for (const file of files) {
+    if (!file.path.endsWith(".safetensors")) continue;
+    try {
+      const said = await parseSafetensorsMetadata({
+        repo: { type: "model", name: repo },
+        path: file.path,
+        revision,
+        computeParametersCount: true,
+        ...(token === null ? {} : { accessToken: token }),
+      });
+      const count = Object.values(said.parameterCount).reduce((sum, each) => sum + (each ?? 0), 0);
+      every += count;
+      if (file.path.startsWith(`${denoiser}/`)) there += count;
+    } catch {
+      // The token is never said: not in a sentence, and not in an error.
+      return null;
+    }
+  }
+  return there > 0 ? { every, denoiser: there } : null;
 }
 
 function asked(repo: string, token: string | null) {

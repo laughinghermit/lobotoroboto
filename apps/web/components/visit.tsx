@@ -943,12 +943,15 @@ function fitsBetter(before: number, after: number): number {
 
 /**
  * One picture an image model made, from the records' storage: only shown, never pressed or
- * opened. Where the model's own safety checker withheld it, the same square says so.
+ * opened. Where the model's own safety checker withheld it, the same square says so. A
+ * sound a model made in its place is kept as a sound, of its type, and the window, which
+ * only shows, says that it is one: it has nothing that plays.
  */
-function Pictured({ address }: { address: string | null }) {
+function Pictured({ address, sound }: { address: string | null; sound?: boolean }) {
   if (address === null) {
     return <span className={L.pictureWithheld}>Withheld by the model's safety filter</span>;
   }
+  if (sound) return <span className={L.pictureWithheld}>A sound, kept as it is</span>;
   // biome-ignore lint/performance/noImgElement: a small JPEG of the records' own, shown as it is kept; no optimizer stands between
   return <img className={L.picture} src={address} alt="" />;
 }
@@ -1068,8 +1071,9 @@ function Changed({ item, commit }: { item: Kept; commit: Commit | undefined }) {
       {pictures.length > 0 ? (
         <>
           <p className={L.fine}>
-            {some(pictures.length, "caption", "captions")} of pictures held back, never trained on,
-            with one seed before and after.
+            {pictures.some((each) => each.audio === undefined)
+              ? `${some(pictures.length, "caption", "captions")} of pictures held back, never trained on, with one seed before and after.`
+              : `${some(pictures.length, "row", "rows")} held back, never trained on, spoken before and after.`}
           </p>
           <div className={L.pictures}>
             <span className={L.picturesHead}>before</span>
@@ -1077,8 +1081,8 @@ function Changed({ item, commit }: { item: Kept; commit: Commit | undefined }) {
             <span />
             {pictures.map((each) => (
               <Fragment key={each.caption}>
-                <Pictured address={each.before} />
-                <Pictured address={each.after} />
+                <Pictured address={each.before} sound={each.audio !== undefined} />
+                <Pictured address={each.after} sound={each.audio !== undefined} />
                 <p className={L.ask}>
                   <q>{each.caption}</q>
                 </p>

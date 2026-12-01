@@ -2,7 +2,9 @@
 
 Every file is first checked, byte for byte, against the records, as a language model's
 are, and only the files the records name are shown to the library. The pipeline is opened
-by diffusers' own classes, from safetensors only, and computes in f32. Its denoiser is
+by diffusers' own classes, from safetensors only: on a processor in f32, and on a GPU its
+denoiser in the half precision it is stored in and its other parts in bfloat16
+(`number_formats`). Its denoiser is
 handed on as an open model of its own (`Opened`), so that an adapter is trained, merged,
 staged and measured on it exactly as on a language model: its tensors are the only ones a
 change names, each by its name in the denoiser's own files.
@@ -10,6 +12,7 @@ change names, each by its name in the denoiser's own files.
 
 from __future__ import annotations
 
+import inspect
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any, cast
@@ -25,6 +28,7 @@ from lobotoroboto_engine.language import tensors
 from lobotoroboto_engine.language.opening import (
     Opened,
     Ran,
+    computes_in,
     device_to_use,
     read_header,
     read_over,
@@ -83,7 +87,9 @@ def open_image_model(
     weights = pipelines.weight_files(files, index)
     if not weights:
         raise Refused(pipelines.NOT_IN_SAFETENSORS.format(part=slot))
-    pipelines.refuse_quantized(folder, index, stored_format(folder, weights))
+    stored_as = stored_format(folder, weights)
+    pipelines.refuse_quantized(folder, index, stored_as)
+    trained, held_frozen = number_formats(stored_as, where)
     try:
         # A part kept only in one variant of copy (`.fp16`) is opened from it; every other
         # part from its plain copy, as diffusers does where a variant is missing.
@@ -92,7 +98,8 @@ def open_image_model(
             folder,
             use_safetensors=True,
             local_files_only=True,
-            dtype=torch.float32,
+            # The denoiser in the format it is stored in, every other part as `frozen` says.
+            dtype={"default": held_frozen, slot: trained},
             # The model's own code, where only it opens the model, run as published.
             trust_remote_code=own,
             **({} if variant is None else {"variant": variant}),
@@ -114,7 +121,6 @@ def open_image_model(
             f"The library names this image model's {slot} tensors otherwise than its files "
             "do, so a change to it could not be kept."
         )
-    stored_as = stored_format(folder, weights)
     _lay_over(store, own, overlays, stored_as)
     try:
         opened.to(where)
@@ -122,15 +128,9 @@ def open_image_model(
         raise Refused(
             f"{repo} needs more memory than this GPU has. A larger GPU can open it."
         ) from error
-    for part in opened.components.values():
-        if isinstance(part, torch.nn.Module):
-            part.eval()
-            part.requires_grad_(False)
-    # Room on the GPU: a training's denoiser computes its blocks again for the gradient,
-    # where diffusers offers it, as its training examples do. The numbers are the same.
-    if getattr(denoiser, "_supports_gradient_checkpointing", False):
-        checkpointing: Any = getattr(denoiser, "enable_gradient_checkpointing")  # noqa: B009
-        checkpointing()
+    _held_still(opened, denoiser)
+    if trained != held_frozen:
+        _each_in_its_own_format(opened, slot)
     tokenizer: Any = getattr(opened, "tokenizer", None)
     longest = getattr(tokenizer, "model_max_length", 77)
     return ImageOpened(
@@ -151,12 +151,66 @@ def open_image_model(
             held=frozenset(held),
             ran=Ran(
                 library=f"diffusers {diffusers.__version__}",
-                precision="float32",
+                precision=str(trained).removeprefix("torch."),
                 attention="the library's own",
             ),
         ),
         resolution=_resolution(opened, denoiser),
     )
+
+
+def number_formats(stored_as: str, where: torch.device) -> tuple[torch.dtype, torch.dtype]:
+    """The number formats a pipeline computes in: its denoiser, the part a change trains, as
+    a language model computes (`computes_in`: exactly the half precision it is stored in, on a
+    GPU); every other part, which nothing trains, in bfloat16 where the GPU computes in it
+    itself, as diffusers' own training examples hold the parts they do not train (their
+    `weight_dtype`), and in 32 bits everywhere else (a processor, a T4). Latents, noise and the
+    loss are 32 bits whatever the parts compute in (`training`)."""
+    trained = computes_in(stored_as, where)
+    if where.type == "cuda" and torch.cuda.is_bf16_supported(including_emulation=False):
+        return trained, torch.bfloat16
+    return trained, torch.float32
+
+
+def _held_still(opened: Any, denoiser: Any) -> None:
+    """Every part of an open pipeline as it runs, learning nothing by itself; and room on the
+    GPU: a training's denoiser computes its blocks again for the gradient, where diffusers
+    offers it, as its training examples do. The numbers are the same."""
+    for part in opened.components.values():
+        if isinstance(part, torch.nn.Module):
+            part.eval()
+            part.requires_grad_(False)
+    if getattr(denoiser, "_supports_gradient_checkpointing", False):
+        checkpointing: Any = getattr(denoiser, "enable_gradient_checkpointing")  # noqa: B009
+        checkpointing()
+
+
+def _each_in_its_own_format(opened: Any, slot: str) -> None:
+    """Each part of a pipeline reads what the one beside it made in its own number format:
+    the denoiser the words' embeddings, the halves of the autoencoder the latents."""
+    for name, part in opened.components.items():
+        if not isinstance(part, torch.nn.Module):
+            continue
+        for each in [part] if name == slot else list(part.children()):
+            each.register_forward_pre_hook(_in_its_own_format, with_kwargs=True)
+
+
+def _in_its_own_format(
+    module: torch.nn.Module, args: tuple[Any, ...], kwargs: dict[str, Any]
+) -> tuple[tuple[Any, ...], dict[str, Any]]:
+    """What a denoiser is handed, in its own number format: where the parts beside it compute
+    in another, what they made (the words' embeddings) is read in its own."""
+    found = next(module.parameters(), None)
+    if found is None:
+        return args, kwargs
+    own = found.dtype
+
+    def cast(value: Any) -> Any:
+        if isinstance(value, torch.Tensor) and value.is_floating_point():
+            return value.to(own)
+        return value
+
+    return tuple(cast(each) for each in args), {name: cast(each) for name, each in kwargs.items()}
 
 
 def _own_code(index: Pipeline, files: Sequence[FileRecord]) -> bool:
@@ -230,11 +284,25 @@ def _blocks(denoiser: Any) -> int:
 
 def _resolution(opened: Any, denoiser: Any) -> int:
     """The pictures' side, in pixels, the denoiser was made for: its latents' side times
-    how much the autoencoder shrinks a picture."""
+    how much the autoencoder shrinks a picture. A pipeline of clips that says no such size
+    is read for the height its own call makes by default, in pixels, or where that is not a
+    number, its denoiser's own height of latents (`sample_height`)."""
     config = cast(Mapping[str, object], getattr(denoiser, "config", {}))
     # Its denoiser's own size, or where it says none, its pipeline's (as FLUX's says it).
     side = config.get("sample_size") or getattr(opened, "default_sample_size", None)
-    scale = getattr(opened, "vae_scale_factor", 8)
+    takes = inspect.signature(opened.__call__).parameters
+    if side is None and "num_frames" in takes:
+        height = takes["height"].default if "height" in takes else None
+        if isinstance(height, int) and not isinstance(height, bool) and height > 0:
+            return height
+        own = getattr(opened, "default_height", None)
+        if isinstance(own, int) and own > 0:
+            return own
+        side = config.get("sample_height")
+    scale = getattr(opened, "vae_scale_factor", None)
+    if scale is None:
+        # As a pipeline of clips names how its autoencoder shrinks a frame's side.
+        scale = getattr(opened, "vae_scale_factor_spatial", 8)
     if isinstance(side, list | tuple):
         side = cast(Sequence[object], side)[0]
     if not isinstance(side, int) or not isinstance(scale, int):

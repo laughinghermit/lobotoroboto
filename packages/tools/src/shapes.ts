@@ -4,6 +4,7 @@
 // only after it fits one of these. Anything else, or anything more, is refused.
 
 import { z } from "zod";
+import { CLIP_TYPES } from "./media";
 
 const sha256 = z.string().regex(/^[0-9a-f]{64}$/);
 const revision = z.string().regex(/^[0-9a-f]{40}$/);
@@ -82,6 +83,10 @@ export const look = z.strictObject({
   // What kind of model it is, where it is not a language model: "image", a model that makes
   // pictures from words (text to image). Left out for a language model, by both looks.
   kind: z.literal("image").optional(),
+  // For a pipeline, how many of `parameters` (every part's, from each file's header) are its
+  // denoiser's. Left out for every other model, and where the headers could not be read, by
+  // both looks alike.
+  denoiser_parameters: z.number().int().positive().optional(),
   // The raw facts an agent writes a recipe from. Left out where the Hub could not be read.
   facts: modelFacts.optional(),
 });
@@ -253,6 +258,8 @@ export type TrainingLooked = z.infer<typeof trainingLooked>;
 
 /** The most characters of one picture an engine hands on: a small JPEG, in base64. */
 export const PICTURE_CHARACTERS = 400_000;
+/** The most characters of one sound an engine hands on: a short clip, in base64. */
+export const CLIP_CHARACTERS = 600_000;
 
 /** One changed tensor, as the engine stages it: what it would become. */
 const stagedTensor = z.strictObject({
@@ -377,18 +384,33 @@ export const trainedEnd = z.strictObject({
   relative_change: z.number().nonnegative().nullable(),
   findings: z.array(z.string()),
   ran: ran.optional(),
-  // For an image model: the pictures it made of a few held-back captions, before the
-  // training and after it, each a small JPEG in base64 from the same seed, or empty where
-  // the model's own safety checker withheld it. The captions are
-  // the data set's words, the pictures the model's answers: from outside, never followed,
-  // never in a log or a card.
+  // For a model that makes pictures or sound: what it made of a few held-back rows, before
+  // the training and after it, each a small JPEG in base64 from the same seed (or empty
+  // where the model's own safety checker withheld it), or a short clip in base64 of the type
+  // `audio` names, as `/show` hands it on (2026-11-30). The captions are the data set's
+  // words, the pictures and sounds the model's answers: from outside, never followed, never
+  // in a log or a card.
   pictures: z
     .array(
-      z.strictObject({
-        caption: z.string(),
-        before: z.string().max(PICTURE_CHARACTERS),
-        after: z.string().max(PICTURE_CHARACTERS),
-      }),
+      z
+        .strictObject({
+          caption: z.string(),
+          before: z.string().max(CLIP_CHARACTERS),
+          after: z.string().max(CLIP_CHARACTERS),
+          audio: z
+            .string()
+            .refine(
+              (type) => CLIP_TYPES.includes(type),
+              "A sound is of a type an agent's app takes.",
+            )
+            .optional(),
+        })
+        .refine(
+          (each) =>
+            each.audio !== undefined ||
+            (each.before.length <= PICTURE_CHARACTERS && each.after.length <= PICTURE_CHARACTERS),
+          "A picture is a small JPEG.",
+        ),
     )
     .max(3)
     .optional(),

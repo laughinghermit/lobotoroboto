@@ -71,9 +71,15 @@ export type Item =
         answers?: { prompt: string; before: string; after: string }[];
         /**
          * An image model's pictures of a few held-back captions, before and after, by their
-         * addresses in the records' storage: `null` where its safety checker withheld one.
+         * addresses in the records' storage: `null` where its safety checker withheld one. A
+         * model that speaks has its sounds here, each of the type `audio` names.
          */
-        pictures?: { caption: string; before: string | null; after: string | null }[];
+        pictures?: {
+          caption: string;
+          before: string | null;
+          after: string | null;
+          audio?: string;
+        }[];
         /** The recipe it was trained and measured by: its sha256, and its text. */
         recipe?: { sha256: string; text?: string };
         /** How it was set, and how the model ran, where they were written down. */

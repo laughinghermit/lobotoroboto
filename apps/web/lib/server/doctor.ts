@@ -103,6 +103,8 @@ export function theDoctor(person: string): Doctor {
           license: seen.license,
           family: seen.family ?? "",
           parameters: seen.parameters,
+          // For a pipeline, how many of them its denoiser's, where its headers were read.
+          ...(seen.denoiser_parameters ? { denoiserParameters: seen.denoiser_parameters } : {}),
           // Where the model's configuration says it: nothing otherwise.
           ...(seen.layers ? { layers: seen.layers } : {}),
           size: seen.size,

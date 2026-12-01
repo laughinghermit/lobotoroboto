@@ -383,3 +383,16 @@ example recipe, with the way back checked; no token passed and nothing created o
 | openai/whisper-tiny | speech | one T4 | 4.333 → 1.143 → 1.143 | 64 | none | 28 s |
 
 Together about $0.12 of GPU time, installs included.
+
+## A video model, by a recipe (2026-12-01)
+
+One run of `engine/tests/test_real_video.py` on a Hugging Face GPU, through the shipped video
+recipe, with the way back checked; no token passed and nothing created on the Hub. The model
+was Wan-AI/Wan2.1-T2V-1.3B-Diffusers at revision `0fad780a534b6463e45facd96134c9f345acfa5b`,
+taught on finetrainers/dummy-squish-wds (15 clips) for 40 steps at rank 4.
+
+| Model | Recipe | GPU | Held-back loss: before → with the adapter → merged | Tensors staged | Findings | Whole run |
+|---|---|---|---|---|---|---|
+| Wan-AI/Wan2.1-T2V-1.3B-Diffusers | video | one L4 | 0.2916 → 0.2375 → 0.2375 | 240 | none | 836 s (fetch 202 s) |
+
+About $0.19 of GPU time.

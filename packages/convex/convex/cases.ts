@@ -125,7 +125,8 @@ type Taught = {
   // few held-back captions before and after, each by an address in the records' storage,
   // or `null` where the model's own safety checker withheld it. Never in a tool's answer,
   // a log or a card.
-  pictures?: { caption: string; before: string | null; after: string | null }[];
+  // A sound names its type in `audio`.
+  pictures?: { caption: string; before: string | null; after: string | null; audio?: string }[];
   // The recipe it was trained by: its sha256, and where the person themselves reads it,
   // its text. Left out on a training from before recipes.
   recipe?: { sha256: string; text?: string };
@@ -210,7 +211,12 @@ async function picturesOf(
     if ((each.before !== null && before === null) || (each.after !== null && after === null)) {
       continue;
     }
-    told.push({ caption: each.caption, before, after });
+    told.push({
+      caption: each.caption,
+      before,
+      after,
+      ...(each.audio !== undefined ? { audio: each.audio } : {}),
+    });
   }
   return told;
 }

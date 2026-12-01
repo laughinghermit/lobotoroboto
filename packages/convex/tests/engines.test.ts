@@ -104,6 +104,36 @@ describe("which GPU a model gets", () => {
     expect(smallestThatFits(of(6_000_000_000), tight)?.flavor).toBe("a10g-small");
   });
 
+  it("counts a pipeline's denoiser as it is stored and its other parts in half precision", () => {
+    // Wan 2.1's 1.3B text-to-video pipeline, every part stored in 32 bits (28.9 GB), its
+    // parts counted from their files' headers: its denoiser computes in 32 bits, its text
+    // encoder and autoencoder in bfloat16. It fits one L4, and not a T4, which computes in 32
+    // bits; reckoned from its size alone, as any model, it would take an L40S.
+    const files = [
+      { path: "model_index.json", size: 1_000 },
+      { path: "transformer/diffusion_pytorch_model.safetensors", size: 5_676_070_648 },
+      { path: "text_encoder/model.safetensors", size: 22_723_671_744 },
+      { path: "vae/diffusion_pytorch_model.safetensors", size: 507_591_892 },
+    ];
+    const size = files.reduce((sum, file) => sum + file.size, 0);
+    const wan = { parameters: 7_226_000_000, denoiserParameters: 1_418_996_800, size, files };
+    expect(smallestThatFits(wan, MACHINES)?.flavor).toBe("l4x1");
+    // Before its files are fetched, its denoiser is counted at four bytes a parameter.
+    expect(smallestThatFits({ ...wan, files: [] }, MACHINES)?.flavor).toBe("l4x1");
+    // A denoiser stored in bfloat16 (LTX-Video's, beside a T5 in 32 bits): an L4 too.
+    const ltx = {
+      parameters: 7_150_000_000,
+      denoiserParameters: 1_923_385_472,
+      size: 24_770_000_000,
+      files: [{ path: "transformer/diffusion_pytorch_model.safetensors", size: 3_846_852_608 }],
+    };
+    expect(smallestThatFits(ltx, MACHINES)?.flavor).toBe("l4x1");
+    // Its parts not counted, it is reckoned as any model is.
+    const uncounted = { parameters: 1_418_996_800, size, files };
+    expect(smallestThatFits(uncounted, MACHINES)?.flavor).toBe("l40sx1");
+    expect(roomFor(wan, false)).toEqual(roomFor({ parameters: wan.parameters, size }, false));
+  });
+
   it("is none where no machine has room", () => {
     expect(smallestThatFits(of(2_000_000_000_000), MACHINES)).toBeNull();
     expect(smallestThatFits(of(361_821_120), [])).toBeNull();

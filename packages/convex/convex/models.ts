@@ -140,6 +140,8 @@ export const begin = serverMutation({
     license: v.union(v.string(), v.null()),
     family: v.string(),
     parameters: v.union(v.number(), v.null()),
+    // For a pipeline, how many of its parameters are its denoiser's. Left out otherwise.
+    denoiserParameters: v.optional(v.number()),
     // How many layers its configuration says it has. Left out where it does not say.
     layers: v.optional(v.number()),
     size: v.number(),
@@ -167,6 +169,15 @@ export const begin = serverMutation({
     if (!Number.isSafeInteger(args.size) || args.size < 0) {
       throw new ConvexError("A model's size is a whole number of bytes.");
     }
+    if (
+      args.denoiserParameters !== undefined &&
+      (!Number.isSafeInteger(args.denoiserParameters) ||
+        args.denoiserParameters < 1 ||
+        args.parameters === null ||
+        args.denoiserParameters > args.parameters)
+    ) {
+      throw new ConvexError("A denoiser's parameters are a whole number among the model's.");
+    }
     if (args.layers !== undefined && (!Number.isSafeInteger(args.layers) || args.layers < 1)) {
       throw new ConvexError("A model's layers are a whole number above nothing.");
     }
@@ -191,6 +202,13 @@ export const begin = serverMutation({
         // decides like any other.
         await refuseWaiting(ctx, args.person, already._id);
         await ctx.db.patch(already._id, { state: "fetching", line: "Fetching" });
+      }
+      // A pipeline brought in before its parts were counted gets the count where it is told.
+      if (args.denoiserParameters !== undefined && already.denoiserParameters === undefined) {
+        await ctx.db.patch(already._id, {
+          parameters: args.parameters,
+          denoiserParameters: args.denoiserParameters,
+        });
       }
       // A model brought in before its layers were asked gets them where they are told now.
       if (args.layers !== undefined && already.layers === undefined) {

@@ -45,6 +45,10 @@ export const LONGEST_RECIPE = 400_000;
 // largest one kept, in bytes. Each is a small JPEG the job puts in the records' storage.
 const MOST_PICTURES = 3;
 const LARGEST_PICTURE = 300_000;
+// A short sound a teaching made in their place, of a type an agent's app takes (2026-11-30),
+// as a check-up keeps one.
+const LARGEST_CLIP = 450_000;
+const CLIP_TYPES = ["audio/wav", "audio/x-wav", "audio/flac", "audio/mpeg", "audio/ogg"];
 // The most pictures one teaching's job may put in the storage: its six, made twice over by
 // a step that ran twice, and more.
 const MOST_UPLOADED = 24;
@@ -666,13 +670,15 @@ export const ended = serverMutation({
     ),
     // For a teaching of an image model: the pictures it made before and after, each put in
     // the records' storage by the job just before, and named to them (`pictureStored`). A
-    // side is `null` where the model's own safety checker withheld that picture.
+    // side is `null` where the model's own safety checker withheld that picture. A model
+    // that speaks: its sounds in their place, each of the type `audio` names.
     pictures: v.optional(
       v.array(
         v.object({
           caption: v.string(),
           before: v.union(v.id("_storage"), v.null()),
           after: v.union(v.id("_storage"), v.null()),
+          audio: v.optional(v.string()),
         }),
       ),
     ),
@@ -733,9 +739,16 @@ export const ended = serverMutation({
           training.data.image !== undefined &&
           named.every((id) => uploaded.includes(id)) &&
           new Set(named).size === named.length;
-        for (const id of named) {
-          const file = await ctx.db.system.get("_storage", id);
-          proper &&= file?.contentType === "image/jpeg" && file.size <= LARGEST_PICTURE;
+        // Each is what it says it is: a small JPEG, or a short sound of the type it names.
+        for (const each of pictures) {
+          const type = each.audio ?? "image/jpeg";
+          const largest = each.audio === undefined ? LARGEST_PICTURE : LARGEST_CLIP;
+          proper &&= each.audio === undefined || CLIP_TYPES.includes(each.audio);
+          for (const id of [each.before, each.after]) {
+            if (id === null) continue;
+            const file = await ctx.db.system.get("_storage", id);
+            proper &&= file?.contentType === type && file.size <= largest;
+          }
         }
         if (!proper) pictures = undefined;
       }
@@ -769,6 +782,7 @@ export const ended = serverMutation({
                 caption: cleaned(each.caption, MOST_SAID),
                 before: each.before,
                 after: each.after,
+                ...(each.audio !== undefined ? { audio: each.audio } : {}),
               })),
             }
           : {}),

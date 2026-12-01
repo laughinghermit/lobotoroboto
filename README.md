@@ -40,21 +40,25 @@ whole record for audit, and `revert` takes any commit back.
 
 ## Which models
 
-Any model LoRA can fine-tune, small to big: language, image, video, speech and embeddings,
-robotics and world models, and anything else the Hugging Face libraries load from
-safetensors. Every training runs by a recipe, a small Python module that opens the model,
-feeds it its data and scores it; your agent copies one of the examples that ship with the
-`train` skill (language, image, speech, text embedding, a robot's policy) or writes its own,
-and it runs in your own GPU job. LobotoRoboto keeps the rest: LoRA, the check before and
+Any model LoRA can fine-tune that the Hugging Face libraries load from safetensors, small to
+big: language; vision-language (reads pictures, answers in text); embeddings and search
+ranking; classifiers (text, each word, pictures); speech to text; text to speech; image
+generation; image editing; video; time-series forecasting; a robot's policy; and anything
+else LoRA can fine-tune, by a recipe the agent writes. Every training runs by a recipe, a
+small Python module that opens the model, feeds it its data and scores it; your agent copies
+the example for its kind that ships with the `train` skill or writes its own, and it runs in
+your own GPU job. LobotoRoboto keeps the rest: LoRA, the check before and
 after on rows held back, your yes, the commit with the recipe's hash, and the way back byte
 for byte. On a GPU a language model computes in the half precision it is stored in, so
 the smallest machine that holds about 2.5 bytes a parameter is chosen (an 8B model: one
 L4); a recipe that opens its model with accelerate's `device_map` is spread over all of a
 machine's GPUs, while the language and image examples open on one.
 
-Measured kinds: language models on real copies (below), image models on real copies
-([docs/measured.md](docs/measured.md)); speech, text embedding and a robot's policy at tiny
-scale in the engine's tests. For language models, the language example opens:
+Measured kinds: language, image generation, speech to text and video have run on real
+models on a GPU (below, and [docs/measured.md](docs/measured.md)); the other examples are held
+by the engine's tests on tiny models, and their limits are in
+[docs/design.md](docs/design.md), "Known limits and what is not proven". For language
+models, the language example opens:
 
 | Kind | Examples that open |
 |---|---|

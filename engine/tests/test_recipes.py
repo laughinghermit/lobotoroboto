@@ -25,6 +25,12 @@ from conftest import (
     write_pictures,
 )
 from fastapi.testclient import TestClient
+from tiny_kinds import (
+    asked_pictures,
+    sorted_texts,
+    spoken_texts,
+    waves,
+)
 from transformers import (
     AutoTokenizer,
     BertConfig,
@@ -220,6 +226,10 @@ KINDS: dict[str, tuple[str, Callable[[], dict[str, list[Any]]], str, str | None]
     "speech": ("whisper", _tones, "text", "audio"),
     "embedding": ("bert", _pairs, "anchor", "positive"),
     "policy": ("policy", _demonstrations, "observation", "action"),
+    "classifier": ("sorter", sorted_texts, "text", "label"),
+    "time_series": ("forecaster", waves, "target", None),
+    "vision_language": ("reader_of_pictures", asked_pictures, "question,answer", "image"),
+    "text_to_speech": ("speaker", spoken_texts, "text", "audio"),
 }
 
 
@@ -276,7 +286,8 @@ def test_a_model_of_another_kind_trains_by_its_example_recipe(
     assert held["with"] < held["without"], held
     assert held["merged"] < held["without"], held
     assert finished["recipe"] == looked["recipe"]
-    assert len(finished["answers"]) >= 1
+    # What it showed before and after: words as answers, a sound or a picture as itself.
+    assert len(finished["answers"]) + len(finished.get("pictures") or []) >= 1
     assert all({"prompt", "before", "after"} <= set(each) for each in finished["answers"])
     # Only the tensors LoRA sat on are staged: every other one is left as it is.
     staged = [{"name": each["name"], "sha256": each["after"]} for each in finished["staged"]]

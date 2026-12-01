@@ -25,11 +25,14 @@ the same fixed steps of the schedule before and after, is the training's own tes
 from __future__ import annotations
 
 import base64
+import functools
 import inspect
 import io
 import math
 import re
-from collections.abc import Mapping, Sequence
+import weakref
+from collections.abc import Generator, Mapping, Sequence
+from contextlib import contextmanager
 from dataclasses import dataclass
 from typing import Any, cast
 
@@ -42,7 +45,7 @@ from diffusers.schedulers.scheduling_flow_match_euler_discrete import (
 
 from lobotoroboto_engine.image import data as pictures_data
 from lobotoroboto_engine.image import pipeline as pipelines
-from lobotoroboto_engine.image.data import Pictures
+from lobotoroboto_engine.image.data import Clips, Edits, Pictures
 from lobotoroboto_engine.image.opening import ImageOpened
 from lobotoroboto_engine.language.training import (
     FEWEST_ROWS,
@@ -81,6 +84,31 @@ HELD_SEED = 1_000_000
 PICTURE_SEED = 0
 # At how many fixed steps of the noise schedule each held-back picture is measured.
 HELD_STEPS = 4
+# A clip is trained and made at no more frames than this, and no larger side, in pixels: a
+# few frames, small, so that a run stays cheap. Its frames are as many as the model's own
+# count allows below that: a whole number of the steps its autoencoder shrinks time by.
+MOST_FRAMES = 17
+CLIP_SIDE = 256
+# The side, in pixels, a clip is tried at to read how its autoencoder shrinks time.
+PROBE_SIDE = 64
+# How many of a clip's frames, evenly spaced, are laid side by side in the one picture it is
+# shown as.
+STRIP_FRAMES = 5
+
+# What is said where a model of clips is handed pictures, or one of pictures clips.
+PICTURES_FOR_CLIPS = (
+    "This model makes clips (its pipeline takes a number of frames), so it is trained on "
+    "clips and their captions, not on single pictures: train it with the video example "
+    "recipe, from a data set of clips."
+)
+EDITS_FOR_WORDS = (
+    "This model makes pictures from words alone (its pipeline takes no picture to edit), so "
+    "it is not trained on edits: train it with the image example recipe."
+)
+CLIPS_FOR_PICTURES = (
+    "This model makes pictures (its pipeline takes no number of frames), so it is trained on "
+    "pictures and their captions, not on clips: train it with the image example recipe."
+)
 
 
 # ---------------------------------------------------------------------------------------
@@ -147,9 +175,96 @@ def split(pictures: Pictures) -> tuple[list[int], list[int]]:
     return list(range(count - held)), list(range(count - held, count))
 
 
+def makes_clips(opened: ImageOpened) -> bool:
+    """Whether a pipeline makes clips: its own call takes a number of frames."""
+    return "num_frames" in inspect.signature(opened.pipeline.__call__).parameters
+
+
 def side_of(opened: ImageOpened) -> int:
-    """The side pictures are trained at: the model's own, at most `LARGEST_SIDE`."""
-    return min(opened.resolution, LARGEST_SIDE)
+    """The side pictures are trained at: the model's own, at most `LARGEST_SIDE`; a clip's
+    frames at most `CLIP_SIDE`."""
+    return min(opened.resolution, CLIP_SIDE if makes_clips(opened) else LARGEST_SIDE)
+
+
+@dataclass(frozen=True)
+class Clip:
+    """How a model of clips is handed one: how many frames, and whether its autoencoder
+    reads one picture at a time (the frames are then read as pictures and laid side by side
+    in time, as its pipeline lays them)."""
+
+    frames: int
+    apart: bool
+
+
+# What was read of each open pipeline of clips, once.
+_CLIPS: weakref.WeakKeyDictionary[Any, Clip] = weakref.WeakKeyDictionary()
+
+
+def _latent_frames(vae: Any, pixels: torch.Tensor) -> int | None:
+    """How many frames an autoencoder makes of a clip of zeros, or nothing where it reads no
+    clip."""
+    with torch.no_grad():
+        try:
+            encoded: Any = vae.encode(pixels.to(vae.device, vae.dtype))
+        except torch.OutOfMemoryError:
+            raise
+        except Exception:
+            return None
+    found: Any = getattr(encoded, "latent_dist", None)
+    latents: object = found.mean if found is not None else getattr(encoded, "latent", None)
+    if not isinstance(latents, torch.Tensor) or latents.dim() != 5:
+        return None
+    return int(latents.shape[2])
+
+
+def clip_of(opened: ImageOpened) -> Clip | None:
+    """How a model of clips is handed one, read from its own pipeline and autoencoder, or
+    nothing for a model of pictures. Its frames start from its pipeline's own count, and are
+    as many as a whole number of the steps its autoencoder shrinks time by, read by giving it
+    a clip of zeros at that count, with one first frame where it keeps one alone (as a causal
+    autoencoder does): at most `MOST_FRAMES`."""
+    pipeline = opened.pipeline
+    takes = inspect.signature(pipeline.__call__).parameters
+    if "num_frames" not in takes:
+        return None
+    known = _CLIPS.get(pipeline)
+    if known is not None:
+        return known
+    vae: Any = getattr(pipeline, "vae", None)
+    if vae is None or not hasattr(vae, "encode"):
+        raise Refused(pipelines.TRAINS_ONLY)
+    default = takes["num_frames"].default
+    own = default if isinstance(default, int) and not isinstance(default, bool) else 0
+    count = own if own > 0 else MOST_FRAMES
+    side = min(PROBE_SIDE, side_of(opened))
+    latent = _latent_frames(vae, torch.zeros((1, 3, count, side, side)))
+    if latent is None:
+        # An autoencoder of pictures (as a 3-D UNet's pipeline has): each frame read alone.
+        if _latent_frames(vae, torch.zeros((1, 3, 1, side, side))) is None:
+            try:
+                with torch.no_grad():
+                    vae.encode(torch.zeros((1, 3, side, side)).to(vae.device, vae.dtype))
+            except torch.OutOfMemoryError:
+                raise
+            except Exception as error:
+                raise Refused(
+                    NOT_PREPARED.format(why="its autoencoder reads neither a clip nor a picture")
+                ) from error
+        clip = Clip(min(count, MOST_FRAMES), apart=True)
+    elif latent == count:
+        clip = Clip(min(count, MOST_FRAMES), apart=False)
+    elif latent > 1 and (count - 1) % (latent - 1) == 0:
+        each = (count - 1) // (latent - 1)
+        clip = Clip(min(count, 1 + each * max(1, (MOST_FRAMES - 1) // each)), apart=False)
+    elif latent > 0 and count % latent == 0:
+        each = count // latent
+        clip = Clip(min(count, each * max(1, MOST_FRAMES // each)), apart=False)
+    else:
+        raise Refused(
+            NOT_PREPARED.format(why="how its autoencoder shrinks a clip's frames could not be read")
+        )
+    _CLIPS[pipeline] = clip
+    return clip
 
 
 # ---------------------------------------------------------------------------------------
@@ -200,7 +315,10 @@ NOT_STANDARD = (
     "not trained."
 )
 # What a pipeline's own call has to take for a step of training to be prepared by it.
-TAKES = ("prompt", "height", "width", "num_inference_steps", "latents", "output_type")
+TAKES = ("prompt", "num_inference_steps", "latents", "output_type")
+# And the size asked for, but by a pipeline that edits a picture, which is the size of the
+# picture it is handed.
+SIZE = ("height", "width")
 # The seed of the random latents one whole step is checked on.
 CHECK_SEED = 2_000_000
 # How near one whole step of the pipeline must come to what the reading of the denoiser's
@@ -226,6 +344,8 @@ class _Parts:
     takes: frozenset[str]
     # The name of the denoiser's first argument: the latents it reads.
     hidden: str
+    # How a model of clips is handed one; nothing for a model of pictures.
+    clip: Clip | None = None
 
 
 def _flow(scheduler: Any) -> bool:
@@ -244,12 +364,19 @@ def _number(said: object, default: float) -> float:
     return default
 
 
-def _channels(said: object) -> torch.Tensor | None:
-    """A number for each channel of the latents, as an autoencoder's settings may say."""
-    if not isinstance(said, list | tuple) or not said:
-        return None
-    numbers = [float(each) for each in cast(Sequence[float], said)]
-    return torch.tensor(numbers).view(1, -1, 1, 1)
+def _channels(said: object, held: object = None) -> torch.Tensor | None:
+    """A number for each channel of the latents, as an autoencoder's settings say, or else
+    as it holds them itself (as LTX-Video's keeps them among its weights)."""
+    if isinstance(said, list | tuple) and said:
+        return torch.tensor([float(each) for each in cast(Sequence[float], said)])
+    if isinstance(held, torch.Tensor) and held.dim() == 1 and held.numel() > 0:
+        return held.detach().float().cpu()
+    return None
+
+
+def _per_channel(numbers: torch.Tensor, like: torch.Tensor) -> torch.Tensor:
+    """A number for each channel, laid over latents of any number of dimensions."""
+    return numbers.view(1, -1, *([1] * (like.dim() - 2))).to(like.device)
 
 
 def _parts(opened: ImageOpened) -> _Parts:
@@ -258,29 +385,29 @@ def _parts(opened: ImageOpened) -> _Parts:
     if vae is None or not hasattr(vae, "encode"):
         raise Refused(pipelines.TRAINS_ONLY)
     takes = frozenset(inspect.signature(pipeline.__call__).parameters)
-    missing = [name for name in TAKES if name not in takes]
+    wanted = TAKES if "image" in takes else (*TAKES[:1], *SIZE, *TAKES[1:])
+    missing = [name for name in wanted if name not in takes]
     if missing:
         raise Refused(NOT_PREPARED.format(why=f"its pipeline does not take `{missing[0]}`"))
     scheduler: Any = pipeline.scheduler
     config = dict(cast(Mapping[str, object], scheduler.config))
     flow = _flow(scheduler)
     if flow:
-        if "sigmas" not in takes:
-            raise Refused(NOT_PREPARED.format(why="its pipeline does not take `sigmas`"))
         schedule: Any = cast(Any, FlowMatchEulerDiscreteScheduler).from_config(config)
         velocity = False
     else:
         prediction = config.get("prediction_type", "epsilon")
         if "beta_start" not in config or prediction not in ("epsilon", "v_prediction"):
             raise Refused(NO_SCHEDULE)
-        if "timesteps" not in takes:
-            raise Refused(NOT_PREPARED.format(why="its pipeline does not take `timesteps`"))
         # A step of it is read as diffusers' training examples read it: never clipped.
         schedule = cast(Any, DDPMScheduler).from_config(
             config, clip_sample=False, thresholding=False
         )
         velocity = prediction == "v_prediction"
     vae_config = cast(Mapping[str, object], vae.config)
+    held: dict[str, torch.Tensor] = {}
+    if isinstance(vae, torch.nn.Module):
+        held = {name: buffer for name, buffer in vae.named_buffers()}
     forward = inspect.signature(opened.denoiser.model.forward).parameters
     return _Parts(
         vae=vae,
@@ -290,20 +417,29 @@ def _parts(opened: ImageOpened) -> _Parts:
         steps=int(schedule.config.num_train_timesteps),
         scale=_number(vae_config.get("scaling_factor"), 1.0),
         shift=_number(vae_config.get("shift_factor"), 0.0),
-        mean=_channels(vae_config.get("latents_mean")),
-        std=_channels(vae_config.get("latents_std")),
+        mean=_channels(vae_config.get("latents_mean"), held.get("latents_mean")),
+        std=_channels(vae_config.get("latents_std"), held.get("latents_std")),
         takes=takes,
         hidden=next(iter(forward)),
+        clip=clip_of(opened),
     )
 
 
 def _latents(
     opened: ImageOpened, parts: _Parts, pixels: torch.Tensor, generator: torch.Generator
 ) -> torch.Tensor:
-    """The pictures' latents, as diffusers' training examples make them: drawn from the
-    autoencoder's distribution with numbers from `generator` (or read, where it gives one
-    answer), then shifted and scaled as its settings say."""
+    """The pictures' or clips' latents, as diffusers' training examples make them: drawn
+    from the autoencoder's distribution with numbers from `generator` (or read, where it
+    gives one answer), then shifted and scaled as its settings say. A clip whose autoencoder
+    reads one picture at a time is read frame by frame, and its frames laid side by side in
+    time again."""
     where = opened.denoiser.device
+    clip = parts.clip
+    what = "a picture" if clip is None else "a clip"
+    batch = frames = 0
+    if clip is not None and clip.apart:
+        batch, _colours, frames = pixels.shape[:3]
+        pixels = pixels.transpose(1, 2).flatten(0, 1)
     with torch.no_grad():
         try:
             encoded: Any = parts.vae.encode(pixels.to(where, parts.vae.dtype))
@@ -312,7 +448,7 @@ def _latents(
         except Exception as error:
             # As an autoencoder made for the frames of a video reads no single picture.
             raise Refused(
-                NOT_PREPARED.format(why="its autoencoder does not read a picture as one")
+                NOT_PREPARED.format(why=f"its autoencoder does not read {what} as one")
             ) from error
         found: Any = getattr(encoded, "latent_dist", None)
         if found is not None:
@@ -320,42 +456,77 @@ def _latents(
             latents = found.mean + found.std * drawn.to(found.mean.device, found.mean.dtype)
         else:
             latents = getattr(encoded, "latent", None)
-    if not isinstance(latents, torch.Tensor) or latents.dim() != 4:
-        raise Refused(NOT_PREPARED.format(why="its autoencoder gives no latents of a picture"))
+    reads = 4 if clip is None or clip.apart else 5
+    if not isinstance(latents, torch.Tensor) or latents.dim() != reads:
+        raise Refused(NOT_PREPARED.format(why=f"its autoencoder gives no latents of {what}"))
+    if clip is not None and clip.apart:
+        latents = latents.unflatten(0, (batch, frames)).transpose(1, 2)
     latents = latents.float()
     if parts.mean is not None and parts.std is not None:
-        mean, std = parts.mean.to(latents.device), parts.std.to(latents.device)
+        mean, std = _per_channel(parts.mean, latents), _per_channel(parts.std, latents)
         return (latents - mean) * parts.scale / std
     return (latents - parts.shift) * parts.scale
 
 
 def _laid_out(opened: ImageOpened, latents: torch.Tensor) -> torch.Tensor:
     """Latents as the denoiser reads them: as they are, or packed by the pipeline's own
-    `_pack_latents` where its kind packs them (as FLUX's does)."""
+    `_pack_latents` where its kind packs them (as FLUX's and LTX-Video's do). What it takes
+    is given by its own names: the latents' sizes, or a setting of the denoiser's of that
+    name (a patch's size); one that is neither, and has no value of its own, is refused."""
     pack: Any = getattr(type(cast(object, opened.pipeline)), "_pack_latents", None)
     if pack is None:
         return latents
-    batch, channels, height, width = latents.shape
-    return cast(torch.Tensor, pack(latents, batch, channels, height, width))
+    sizes: dict[str, int] = {
+        "batch_size": int(latents.shape[0]),
+        "num_channels_latents": int(latents.shape[1]),
+        "height": int(latents.shape[-2]),
+        "width": int(latents.shape[-1]),
+    }
+    if latents.dim() == 5:
+        sizes["num_frames"] = int(latents.shape[2])
+    config = cast(Mapping[str, object], getattr(opened.denoiser.model, "config", {}))
+    given: dict[str, object] = {}
+    for name, taken in list(inspect.signature(pack).parameters.items())[1:]:
+        said = config.get(name)
+        if name in sizes:
+            given[name] = sizes[name]
+        elif isinstance(said, int) and not isinstance(said, bool):
+            given[name] = said
+        elif taken.default is inspect.Parameter.empty:
+            raise Refused(
+                NOT_PREPARED.format(why=f"its pipeline packs its latents by `{name}`, unknown")
+            )
+    return cast(torch.Tensor, pack(latents, **given))
 
 
 def _asked(
-    parts: _Parts, side: int, captions: Sequence[str], at: float, laid: torch.Tensor
+    parts: _Parts,
+    side: int,
+    captions: Sequence[str],
+    at: float,
+    laid: torch.Tensor,
+    *,
+    image: Sequence[Any] | None = None,
 ) -> dict[str, Any]:
     """What the pipeline is asked for one step at `at`: a step of the schedule of betas,
     or a sigma of flow matching, with no guidance that doubles the batch, at the size asked
-    for as it is."""
+    for as it is, and for a pipeline that edits, the pictures to edit (`image`)."""
     asked: dict[str, Any] = {
         "prompt": list(captions),
-        "height": side,
-        "width": side,
+        **{name: side for name in SIZE if name in parts.takes},
         "num_inference_steps": 1,
         "latents": laid,
         "output_type": "latent",
     }
-    if parts.flow:
+    if image is not None:
+        asked["image"] = list(image)
+    if parts.clip is not None:
+        asked["num_frames"] = parts.clip.frames
+    # The point of the schedule, where the pipeline takes it; else it is set on the schedule
+    # the pipeline is handed (`_handed`).
+    if parts.flow and "sigmas" in parts.takes:
         asked["sigmas"] = [at]
-    else:
+    elif not parts.flow and "timesteps" in parts.takes:
         asked["timesteps"] = [int(at)]
     if "guidance_scale" in parts.takes:
         asked["guidance_scale"] = 1.0
@@ -364,24 +535,110 @@ def _asked(
     return asked
 
 
+def _as_given(given: torch.Tensor, laid: torch.Tensor) -> bool:
+    """Whether the denoiser was handed the latents it was given: as they are, or as they are
+    once rounded to a half precision on the way (as a pipeline does that hands them over in
+    the format of its words' embeddings)."""
+    if given.shape != laid.shape:
+        return False
+    if torch.equal(given, laid):
+        return True
+    return any(
+        torch.equal(given, laid.to(half).to(given.dtype))
+        for half in (torch.bfloat16, torch.float16)
+        if laid.dtype != half
+    )
+
+
+def _along(given: torch.Tensor, laid: torch.Tensor) -> int | None:
+    """Where the latents given begin what the denoiser was handed, where it was handed more
+    (as a pipeline that edits lays its picture's own latents after them, in the sequence or
+    in the channels): the one dimension it is longer in. Nothing where it was handed them as
+    they are. Refused where they begin it nowhere."""
+    if _as_given(given, laid):
+        return None
+    if given.dim() == laid.dim():
+        for along in range(given.dim()):
+            others = [each for each in range(given.dim()) if each != along]
+            longer = given.shape[along] > laid.shape[along] and all(
+                given.shape[each] == laid.shape[each] for each in others
+            )
+            if longer and _as_given(given.narrow(along, 0, laid.shape[along]), laid):
+                return along
+    raise Refused(NOT_PREPARED.format(why="its denoiser was not handed the latents it was given"))
+
+
+def _narrowed(predicted: torch.Tensor, laid: torch.Tensor) -> torch.Tensor:
+    """A denoiser's answer to more than the latents given (`_along`), read for them alone, as
+    a pipeline that edits reads it."""
+    if predicted.dim() != laid.dim() or predicted.shape == laid.shape:
+        return predicted
+    longer = [each for each in range(laid.dim()) if predicted.shape[each] != laid.shape[each]]
+    if len(longer) == 1 and predicted.shape[longer[0]] > laid.shape[longer[0]]:
+        return predicted.narrow(longer[0], 0, laid.shape[longer[0]])
+    return predicted
+
+
+@contextmanager
+def _handed(opened: ImageOpened, parts: _Parts, at: float) -> Generator[None]:
+    """The pipeline with the schedule of training in the place of its own, for one step at
+    `at`. Where its call takes no point of the schedule (`sigmas` for flow matching,
+    `timesteps` for betas), the schedule sets that one point itself whenever the pipeline
+    sets its steps, with whatever else the pipeline gives it (a shift that follows the
+    size)."""
+    pipeline = opened.pipeline
+    own = pipeline.scheduler
+    schedule: Any = parts.schedule
+    key = "sigmas" if parts.flow else "timesteps"
+    pinned = key not in parts.takes
+    if pinned:
+        plain: Any = schedule.set_timesteps
+        point: list[float] | list[int] = [at] if parts.flow else [int(at)]
+
+        @functools.wraps(plain)
+        def set_timesteps(*args: Any, **kwargs: Any) -> Any:
+            device = args[1] if len(args) > 1 else kwargs.get("device")
+            kept = {
+                name: value
+                for name, value in kwargs.items()
+                if name not in ("num_inference_steps", "device", "sigmas", "timesteps")
+            }
+            return plain(device=device, **{key: point}, **kept)
+
+        schedule.set_timesteps = set_timesteps
+    pipeline.scheduler = schedule
+    try:
+        yield
+    finally:
+        if pinned:
+            del schedule.set_timesteps
+        pipeline.scheduler = own
+
+
 def _call(
-    opened: ImageOpened, parts: _Parts, captions: Sequence[str], at: float, laid: torch.Tensor
-) -> tuple[tuple[Any, ...], dict[str, Any], float]:
+    opened: ImageOpened,
+    parts: _Parts,
+    captions: Sequence[str],
+    at: float,
+    laid: torch.Tensor,
+    *,
+    image: Sequence[Any] | None = None,
+) -> tuple[tuple[Any, ...], dict[str, Any], float, int | None]:
     """The call the model's own pipeline makes of its denoiser for one step at `at`, with
-    the captions and the latents `laid`, caught before the denoiser runs. Answers with its
-    arguments, and the sigma that the pipeline's own schedule made of `at` for flow
-    matching (nothing for betas)."""
+    the captions and the latents `laid` (and the pictures to edit, `image`), caught before
+    the denoiser runs. Answers with its arguments, the sigma that the pipeline's own schedule
+    made of `at` for flow matching (nothing for betas), and where the latents begin what it
+    was handed, where it was handed more (`_along`)."""
     pipeline = opened.pipeline
     denoiser: Any = opened.denoiser.model
 
     def catch(_module: Any, args: tuple[Any, ...], kwargs: dict[str, Any]) -> None:
         raise _Caught(args, kwargs)
 
-    own = pipeline.scheduler
     handle = denoiser.register_forward_pre_hook(catch, with_kwargs=True)
-    pipeline.scheduler = parts.schedule
     try:
-        pipeline(**_asked(parts, side_of(opened), captions, at, laid))
+        with _handed(opened, parts, at):
+            pipeline(**_asked(parts, side_of(opened), captions, at, laid, image=image))
     except _Caught as caught:
         args, kwargs = caught.args_of, caught.kwargs_of
     except (Refused, torch.OutOfMemoryError):
@@ -392,21 +649,21 @@ def _call(
         raise Refused(NOT_PREPARED.format(why="it never called its denoiser"))
     finally:
         handle.remove()
-        pipeline.scheduler = own
     given = args[0] if args else kwargs.get(parts.hidden)
-    if not (isinstance(given, torch.Tensor) and torch.equal(given, laid)):
+    if not isinstance(given, torch.Tensor):
         raise Refused(
             NOT_PREPARED.format(why="its denoiser was not handed the latents it was given")
         )
+    along = _along(given, laid)
     sigma = float(parts.schedule.sigmas[0]) if parts.flow else 0.0
-    return args, kwargs, sigma
+    return args, kwargs, sigma, along
 
 
 def _first_half(predicted: torch.Tensor, like: torch.Tensor) -> torch.Tensor:
     """A denoiser that also answers with the variance (as PixArt's does: twice the
     channels) is read for its first half, as its pipeline reads it."""
     if (
-        predicted.dim() == 4
+        predicted.dim() == like.dim()
         and predicted.shape[1] == 2 * like.shape[1]
         and predicted.shape[2:] == like.shape[2:]
     ):
@@ -445,26 +702,43 @@ def _loss(
     captions: Sequence[str],
     at: float,
     noise: torch.Tensor,
+    image: Sequence[Any] | None = None,
 ) -> torch.Tensor:
     """The mean squared error of what the denoiser predicts at one step of the noise
-    (`at`) against what it should."""
+    (`at`) against what it should. Where the denoiser is handed more than the latents (the
+    picture to edit's own, after them), only they are noised, and its answer is read for
+    them alone."""
     where = opened.denoiser.device
     dtype = opened.denoiser.model.dtype
     laid = _laid_out(opened, latents.to(where, dtype))
-    args, kwargs, sigma = _call(opened, parts, captions, at, laid)
+    args, kwargs, sigma, along = _call(opened, parts, captions, at, laid, image=image)
     noisy, target = _noised(parts, laid, _laid_out(opened, noise.to(where, dtype)), at, sigma)
+    handed = noisy
+    if along is not None:
+        given = cast(torch.Tensor, args[0] if args else kwargs[parts.hidden])
+        count = laid.shape[along]
+        rest = given.narrow(along, count, given.shape[along] - count)
+        handed = torch.cat([noisy.to(given.dtype), rest], dim=along)
     if args:
-        args = (noisy, *args[1:])
+        args = (handed, *args[1:])
     else:
-        kwargs = {**kwargs, parts.hidden: noisy}
-    predicted = _first_half(_answer(opened.denoiser.model(*args, **kwargs)), target)
+        kwargs = {**kwargs, parts.hidden: handed}
+    answer = _answer(opened.denoiser.model(*args, **kwargs))
+    if along is not None:
+        answer = _narrowed(answer, laid)
+    predicted = _first_half(answer, target)
     if predicted.shape != target.shape:
         raise Refused(NOT_STANDARD.format(why="its answer is not of the latents' shape"))
     return torch.nn.functional.mse_loss(predicted.float(), target.float(), reduction="mean")
 
 
 def _one_step(
-    opened: ImageOpened, parts: _Parts, at: float, laid: torch.Tensor
+    opened: ImageOpened,
+    parts: _Parts,
+    at: float,
+    laid: torch.Tensor,
+    *,
+    image: Sequence[Any] | None = None,
 ) -> tuple[torch.Tensor, torch.Tensor]:
     """One whole step of the model's own pipeline at `at`, from the latents `laid`: the
     latents it ends at, and its denoiser's one answer on the way."""
@@ -475,27 +749,32 @@ def _one_step(
 
     pipeline = opened.pipeline
     denoiser: Any = opened.denoiser.model
-    own = pipeline.scheduler
     handle = denoiser.register_forward_hook(keep, with_kwargs=True)
-    pipeline.scheduler = parts.schedule
     try:
-        with torch.no_grad():
-            ended: Any = pipeline(**_asked(parts, side_of(opened), ["a picture"], at, laid))
+        with torch.no_grad(), _handed(opened, parts, at):
+            ended: Any = pipeline(
+                **_asked(parts, side_of(opened), ["a picture"], at, laid, image=image)
+            )
     except (Refused, torch.OutOfMemoryError):
         raise
     except Exception as error:
         raise Refused(NOT_PREPARED.format(why="one step of it did not run")) from error
     finally:
         handle.remove()
-        pipeline.scheduler = own
     if len(answered) != 1:
         raise Refused(NOT_STANDARD.format(why="it calls its denoiser more than once a step"))
     images: object = getattr(ended, "images", None)
+    if images is None:
+        # What a pipeline of clips ends with.
+        images = getattr(ended, "frames", None)
     if images is None and isinstance(ended, tuple | list):
         images = cast(Sequence[object], ended)[0]
     if not isinstance(images, torch.Tensor) or images.shape != laid.shape:
         raise Refused(NOT_STANDARD.format(why="its latents come out in another shape"))
-    predicted = _first_half(answered[0].float(), laid)
+    answer = answered[0].float()
+    if image is not None:
+        answer = _narrowed(answer, laid)
+    predicted = _first_half(answer, laid)
     if predicted.shape != laid.shape:
         raise Refused(NOT_STANDARD.format(why="its answer is not of the latents' shape"))
     return images.float(), predicted
@@ -510,12 +789,15 @@ def _checked(opened: ImageOpened, parts: _Parts) -> None:
     side = side_of(opened)
     where = opened.denoiser.device
     dtype = opened.denoiser.model.dtype
-    pixels = torch.zeros((1, 3, side, side))
+    frames = () if parts.clip is None else (parts.clip.frames,)
+    pixels = torch.zeros((1, 3, *frames, side, side))
     shape = _latents(opened, parts, pixels, torch.Generator().manual_seed(CHECK_SEED)).shape
     random = torch.randn(tuple(shape), generator=torch.Generator().manual_seed(CHECK_SEED))
     laid = _laid_out(opened, random.to(where, dtype))
     at = 0.5 if parts.flow else float(parts.steps // 2)
-    ended, predicted = _one_step(opened, parts, at, laid)
+    # A pipeline that edits is handed a plain grey picture to edit.
+    image = [_grey(side)] if "image" in parts.takes else None
+    ended, predicted = _one_step(opened, parts, at, laid, image=image)
     x = laid.float()
     if parts.flow:
         expected = x - float(parts.schedule.sigmas[0]) * predicted
@@ -525,17 +807,50 @@ def _checked(opened: ImageOpened, parts: _Parts) -> None:
             expected = kept**0.5 * x - (1 - kept) ** 0.5 * predicted
         else:
             expected = (x - (1 - kept) ** 0.5 * predicted) / kept**0.5
-    near = _NEAR * float(expected.abs().max())
-    if not torch.allclose(ended, expected, rtol=_NEAR, atol=near):
+    # As near as the denoiser's own number format can say it (bfloat16 holds three figures).
+    close = max(_NEAR, 2 * torch.finfo(dtype).eps)
+    near = close * float(expected.abs().max())
+    if not torch.allclose(ended, expected, rtol=close, atol=near):
         raise Refused(NOT_STANDARD.format(why="one step of it ends elsewhere"))
 
 
-def _pixels(pictures: Pictures, at: Sequence[int], side: int) -> torch.Tensor:
-    return torch.stack([pictures_data.decoded(pictures.images[index], side) for index in at])
+def _grey(side: int) -> Any:
+    from PIL import Image  # noqa: PLC0415
+
+    return Image.new("RGB", (side, side), (128, 128, 128))
+
+
+def _sources(
+    parts: _Parts, given: Pictures | Clips, at: Sequence[int], side: int
+) -> list[Any] | None:
+    """The pictures to edit of some rows, as the pipeline is handed them, for rows of edits;
+    nothing for any other. A pipeline that takes no picture to edit is refused edits."""
+    if not isinstance(given, Edits):
+        return None
+    if "image" not in parts.takes:
+        raise Refused(EDITS_FOR_WORDS)
+    return [pictures_data.picture_of(given.sources[index], side) for index in at]
+
+
+def _pixels(
+    given: Pictures | Clips, at: Sequence[int], side: int, clip: Clip | None = None
+) -> torch.Tensor:
+    """Pictures as (picture, colour, height, width), or clips as (clip, colour, frame,
+    height, width), for the model they are handed to: a model of clips is refused pictures,
+    and one of pictures clips."""
+    if isinstance(given, Clips):
+        if clip is None:
+            raise Refused(CLIPS_FOR_PICTURES)
+        return torch.stack(
+            [pictures_data.decoded_clip(given.clips[index], side, clip.frames) for index in at]
+        )
+    if clip is not None:
+        raise Refused(PICTURES_FOR_CLIPS)
+    return torch.stack([pictures_data.decoded(given.images[index], side) for index in at])
 
 
 def held_back_loss(
-    opened: ImageOpened, pictures: Pictures, held_back: Sequence[int], telling: Telling
+    opened: ImageOpened, pictures: Pictures | Clips, held_back: Sequence[int], telling: Telling
 ) -> float:
     """The mean loss on the held-back pictures, each at the same `HELD_STEPS` fixed steps
     of the noise schedule, with the same noise every time it is measured: how badly the
@@ -546,7 +861,7 @@ def held_back_loss(
     for place, index in enumerate(held_back):
         telling.go_on()
         generator = torch.Generator().manual_seed(HELD_SEED + place)
-        latents = _latents(opened, parts, _pixels(pictures, [index], side), generator)
+        latents = _latents(opened, parts, _pixels(pictures, [index], side, parts.clip), generator)
         noises = [torch.randn(tuple(latents.shape), generator=generator) for _ in range(HELD_STEPS)]
         for step, noise in enumerate(noises):
             # Fixed steps, spread over the schedule: a step of the betas, or a sigma.
@@ -561,6 +876,7 @@ def held_back_loss(
                         captions=[pictures.captions[index]],
                         at=at,
                         noise=noise,
+                        image=_sources(parts, pictures, [index], side),
                     )
                 )
     return total / (len(held_back) * HELD_STEPS)
@@ -614,7 +930,7 @@ def steps(
             telling.go_on()
             at = [train[(step * BATCH + offset) % len(train)] for offset in range(BATCH)]
             generator = torch.Generator().manual_seed(STEP_SEED + step)
-            latents = _latents(opened, parts, _pixels(pictures, at, side), generator)
+            latents = _latents(opened, parts, _pixels(pictures, at, side, parts.clip), generator)
             # A step of the betas at random, or a sigma at random that the pipeline's own
             # schedule shifts as it shifts its own.
             if parts.flow:
@@ -630,6 +946,7 @@ def steps(
                     captions=[pictures.captions[index] for index in at],
                     at=when,
                     noise=noise,
+                    image=_sources(parts, pictures, at, side),
                 )
                 loss.backward()
             said = float(loss.detach())
@@ -654,33 +971,70 @@ def steps(
 # Finishing
 
 
-def drawn(opened: ImageOpened, captions: Sequence[str]) -> list[str]:
+def _strip(frames: Sequence[Any]) -> Any:
+    """A clip as one picture: `STRIP_FRAMES` of its frames, evenly spaced, side by side."""
+    from PIL import Image  # noqa: PLC0415
+
+    pictures = [
+        each if isinstance(each, Image.Image) else Image.fromarray(_eight_bits(each))
+        for each in frames
+    ]
+    count = min(STRIP_FRAMES, len(pictures))
+    chosen = [pictures[round(at * (len(pictures) - 1) / max(count - 1, 1))] for at in range(count)]
+    width, height = chosen[0].size
+    strip = Image.new("RGB", (width * len(chosen), height))
+    for place, picture in enumerate(chosen):
+        strip.paste(picture.convert("RGB"), (place * width, 0))
+    return strip
+
+
+def _eight_bits(frame: Any) -> Any:
+    """A frame a pipeline gave as numbers in [0, 1], as eight bits a colour."""
+    import numpy  # noqa: PLC0415
+
+    numbers: Any = numpy
+    return (numbers.clip(numbers.asarray(frame), 0.0, 1.0) * 255).round().astype("uint8")
+
+
+def drawn(
+    opened: ImageOpened, captions: Sequence[str], sources: Sequence[bytes] | None = None
+) -> list[str]:
     """The pictures the model, as it is open now, makes of each caption: from the same seed
-    every time, small, as JPEGs in base64. One the model's own safety checker blacked out
-    is withheld: an empty string in its place, never the black square."""
-    side = min(PICTURE_SIDE, opened.resolution)
+    every time, small, as JPEGs in base64. A model of clips makes a clip of each, shown as
+    one picture: a strip of its frames side by side (`_strip`). One the model's own safety
+    checker blacked out is withheld: an empty string in its place, never the black square.
+    A model that edits is handed, with each caption (its instruction), the picture to edit of
+    the same place in `sources`."""
+    clip = clip_of(opened)
+    side = min(PICTURE_SIDE, opened.resolution if clip is None else side_of(opened))
     # At the size asked for, as it is, where a pipeline would round it to a size of its own.
     takes = inspect.signature(opened.pipeline.__call__).parameters
     as_asked: dict[str, Any] = (
         {"use_resolution_binning": False} if "use_resolution_binning" in takes else {}
     )
+    if clip is not None:
+        as_asked["num_frames"] = clip.frames
+    sized = {name: side for name in SIZE if name in takes}
     made: list[str] = []
-    for caption in captions:
+    for place, caption in enumerate(captions):
+        if sources is not None:
+            if "image" not in takes:
+                raise Refused(EDITS_FOR_WORDS)
+            as_asked["image"] = pictures_data.picture_of(sources[place], side)
         with torch.no_grad():
             answer: Any = opened.pipeline(
                 caption,
                 num_inference_steps=PICTURE_STEPS,
-                height=side,
-                width=side,
                 generator=torch.Generator().manual_seed(PICTURE_SEED),
                 output_type="pil",
+                **sized,
                 **as_asked,
             )
         flagged: Any = getattr(answer, "nsfw_content_detected", None)
         if flagged and flagged[0]:
             made.append("")
             continue
-        picture: Any = answer.images[0]
+        picture: Any = answer.images[0] if clip is None else _strip(answer.frames[0])
         written = io.BytesIO()
         picture.convert("RGB").save(written, format="JPEG", quality=JPEG_QUALITY)
         made.append(base64.b64encode(written.getvalue()).decode("ascii"))

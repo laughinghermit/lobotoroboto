@@ -1,6 +1,6 @@
 ---
 name: train
-description: "Fine-tune any open model (language, image, speech, embeddings, video, a robot's policy, anything LoRA can fine-tune) with LoRA from a Hugging Face data set with LobotoRoboto, by a recipe your agent writes or copies, make it forget a text, or make it a specialist for one use: auditable, under the person's one yes, checked, and can be reverted. Use it when the person wants a model taught a subject, a domain, a manner or a skill, wants it to know or say something else (one fact among them), to forget a text, to be specialized for one use, or asks how a training goes."
+description: "Fine-tune any open model with LoRA from a Hugging Face data set with LobotoRoboto, by a recipe your agent writes or copies: language; vision-language (reads pictures, answers in text); embeddings and search ranking; classifiers (text, each word, pictures); speech to text; text to speech; image generation; image editing; video; time-series forecasting; a robot's policy; and anything else LoRA can fine-tune. Make it forget a text, or make it a specialist for one use: auditable, under the person's one yes, checked, and can be reverted. Use it when the person wants a model taught a subject, a domain, a manner or a skill, wants it to know or say something else (one fact among them), to forget a text, to be specialized for one use, or asks how a training goes."
 allowed-tools: "mcp__lobotoroboto__models mcp__lobotoroboto__job"
 ---
 
@@ -102,11 +102,29 @@ only what your model needs:
   text). Rank 8, learning rate 0.0003, 20 steps are good first settings.
 - `image.py`: a text-to-image pipeline diffusers opens (denoising, one picture a step).
   Rank 4, learning rate 0.0001, 200 steps, `inputs` the column of pictures.
+- `image_edit.py`: a pipeline diffusers opens that edits a picture by an instruction (its
+  call takes the picture to edit, as InstructPix2Pix's and FLUX Kontext's do): rows of a
+  picture to edit, the instruction (`column`), and the picture it should become (`inputs`;
+  the first other column of pictures is the picture to edit). A test's input is a `row`.
+- `video.py`: a text-to-video pipeline diffusers opens (denoising, one clip a step, each
+  cut to a few frames at a small side). Rank 4, learning rate 0.0001, 200 steps, `inputs`
+  the column of clips (frames, an animated GIF or WebP, or a video file). `show` gives each
+  input as one picture: a strip of the clip's frames.
 - `speech.py`: a speech-recognition model (Whisper and its like): clips and transcripts,
   `inputs` the audio column.
 - `embedding.py`: a text-embedding model (BERT and its like): pairs that mean the same,
   `column` and `inputs` the two halves.
 - `policy.py`: a robot's policy network: observations and actions.
+- `vision_language.py`: a model that reads pictures and text and answers in text: pictures,
+  questions and answers, the loss on the answer alone, LoRA on its language model; `inputs`
+  the pictures, `column` the answers or `question,answer`.
+- `text_to_speech.py`: a model that speaks a text (SpeechT5 and its like): texts and clips,
+  `inputs` the audio column; it says, in a sentence, when a model trains another way.
+- `classifier.py`: a classifier of texts, of each word, or of pictures, and a search
+  reranker (one label, a score), chosen by the class the model names; `column` what is
+  classified (`query,passage` for a pair), `inputs` the labels.
+- `time_series.py`: a forecaster of time series (PatchTST, TimesFM and their like): a
+  column of series, cut into what it reads and what it foretells.
 
 On the person's laptop only these examples run, byte for byte. Anything else runs in their
 own GPU job.
@@ -141,10 +159,14 @@ A recipe imports the libraries it needs and, from the engine, only these names o
   reads one (quantized, mixtures of experts, hybrids, a model's own code, the language model
   inside one that also reads images or sound); it has `model`, `tokenizer` and `device`.
   `language_targets(opened)`: where LoRA sits in it, found by its structure.
-- `open_image_model(model)`: a diffusers pipeline (`pipeline`, `denoiser`). `image_targets`,
-  `read_pictures(data)`, `denoising_loss(opened, pictures, at, seed)`,
-  `denoising_measure(opened, pictures, at)` and `draw(opened, captions)`: denoising as
-  diffusers' own examples train it, which would be hundreds of lines in each recipe.
+- `open_image_model(model)`: a diffusers pipeline of pictures or clips (`pipeline`,
+  `denoiser`). `image_targets`, `read_pictures(data)`, `read_clips(data)` or
+  `read_edits(data)`,
+  `denoising_loss(opened, pictures, at, seed)`, `denoising_measure(opened, pictures, at)` and
+  `draw(opened, captions, sources=None)` (`sources`: the pictures to edit): denoising as
+  diffusers' own examples train it, of pictures, edits or clips alike, which would be
+  hundreds of lines in each recipe. A row's pictures or clips may be in the data file or be
+  files of the same data set it names (`file_name`, as the Hub's `metadata.jsonl` has it).
 
 Any other model is opened with its own library, as `speech.py`, `embedding.py` and
 `policy.py` open theirs.

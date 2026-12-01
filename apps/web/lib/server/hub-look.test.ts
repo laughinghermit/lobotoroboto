@@ -36,6 +36,7 @@ vi.mock("@huggingface/hub", async (original) => ({
   listCommits: vi.fn(),
   fileExists: vi.fn(),
   downloadFile: vi.fn(),
+  parseSafetensorsMetadata: vi.fn(),
 }));
 const hub = await import("@huggingface/hub");
 
@@ -243,6 +244,72 @@ describe("the app's look at a model on the Hub", () => {
     const plain = await lookOnTheHub(SMOL);
     expect(plain.runs_own_code).toBeUndefined();
     expect(plain.files.some((file) => file.path.endsWith(".py"))).toBe(false);
+  });
+
+  it("counts a pipeline's parts from their files' headers, and its denoiser's apart", async () => {
+    const parts = [
+      { path: "model_index.json", size: 500 },
+      { path: "transformer/config.json", size: 900 },
+      { path: "transformer/diffusion_pytorch_model.safetensors", size: 5_676_070_648, lfs: true },
+      { path: "vae/config.json", size: 500 },
+      { path: "vae/diffusion_pytorch_model.safetensors", size: 507_591_892, lfs: true },
+      { path: "text_encoder/config.json", size: 600 },
+      { path: "text_encoder/model-00001-of-00002.safetensors", size: 9_000_000_000, lfs: true },
+      { path: "text_encoder/model-00002-of-00002.safetensors", size: 2_000_000_000, lfs: true },
+      { path: "tokenizer/tokenizer_config.json", size: 806 },
+      { path: "scheduler/scheduler_config.json", size: 313 },
+    ];
+    const index = {
+      _class_name: "WanPipeline",
+      transformer: ["diffusers", "WanTransformer3DModel"],
+      vae: ["diffusers", "AutoencoderKLWan"],
+      text_encoder: ["transformers", "UMT5EncoderModel"],
+      tokenizer: ["transformers", "T5TokenizerFast"],
+      scheduler: ["diffusers", "UniPCMultistepScheduler"],
+    };
+    // The Hub's own count of a pipeline is its denoiser's alone.
+    onTheHub(
+      {
+        config: undefined,
+        safetensors: { parameters: { F32: 1_418_996_800 }, total: 1_418_996_800 },
+      },
+      parts,
+    );
+    vi.mocked(hub.downloadFile).mockResolvedValue(new Blob([JSON.stringify(index)]));
+    const counts: Record<string, number> = {
+      "transformer/diffusion_pytorch_model.safetensors": 1_418_996_800,
+      "vae/diffusion_pytorch_model.safetensors": 126_892_531,
+      "text_encoder/model-00001-of-00002.safetensors": 4_500_000_000,
+      "text_encoder/model-00002-of-00002.safetensors": 1_180_000_000,
+    };
+    vi.mocked(hub.parseSafetensorsMetadata).mockImplementation((async (asked: {
+      path: string;
+    }) => ({
+      sharded: false,
+      header: {},
+      filepaths: [asked.path],
+      parameterCount: { F32: counts[asked.path] ?? 0 },
+    })) as never);
+    const seen = look.parse(await lookOnTheHub("made-up/wan"));
+    expect(seen.parameters).toBe(7_225_889_331);
+    expect(seen.denoiser_parameters).toBe(1_418_996_800);
+    // Each file of weights' header alone, by its path: never a file that is not weights.
+    const read = vi.mocked(hub.parseSafetensorsMetadata).mock.calls.map((call) => call[0].path);
+    expect(read.sort()).toEqual(Object.keys(counts).sort());
+    // Where a header cannot be read, the Hub's own count stands, and no part is counted.
+    vi.mocked(hub.parseSafetensorsMetadata).mockRejectedValue(new Error("down"));
+    onTheHub(
+      {
+        config: undefined,
+        safetensors: { parameters: { F32: 1_418_996_800 }, total: 1_418_996_800 },
+      },
+      parts,
+    );
+    vi.mocked(hub.downloadFile).mockResolvedValue(new Blob([JSON.stringify(index)]));
+    const unread = look.parse(await lookOnTheHub("made-up/wan"));
+    expect(unread.parameters).toBe(1_418_996_800);
+    expect(unread.denoiser_parameters).toBeUndefined();
+    vi.mocked(hub.parseSafetensorsMetadata).mockReset();
   });
 
   it("reads an image model by its parts, as the engine does, and only what is in safetensors", async () => {

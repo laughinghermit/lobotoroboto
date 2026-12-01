@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import base64
 import io
+import math
 import threading
 from pathlib import Path
 from types import SimpleNamespace
@@ -16,6 +17,7 @@ import pytest
 import torch
 from conftest import Tiny, write_pictures
 from PIL import Image
+from safetensors import safe_open
 
 from lobotoroboto_engine import hub, posting
 from lobotoroboto_engine.image import data as pictures_data
@@ -123,8 +125,8 @@ def test_a_file_with_no_pictures_or_no_captions_is_refused(tmp_path: Path) -> No
     )
     with pytest.raises(Refused, match="no column of captions"):
         pictures_data.read_pictures(numbers, FILE, None, None)
-    with pytest.raises(Refused, match=r"\.parquet file only"):
-        pictures_data.read_pictures(texts, "data/train.jsonl", None, None)
+    with pytest.raises(Refused, match=r"\.parquet or a \.jsonl file only"):
+        pictures_data.read_pictures(texts, "data/train.csv", None, None)
 
 
 def test_a_picture_too_large_is_refused_before_it_is_decoded(
@@ -350,14 +352,42 @@ def test_an_image_model_is_looked_at_and_fetched_by_its_parts(
         safetensors=None,
     )
 
+    read: list[str] = []
+
     class Api:
         def model_info(self, *_args: object, **_kwargs: object) -> object:
             return info
+
+        def parse_safetensors_file_metadata(
+            self, repo: str, path: str, **_kwargs: object
+        ) -> object:
+            # Each file's header alone, as the Hub's range of its first bytes holds it.
+            read.append(path)
+            with safe_open(folder / path, "pt") as opened:
+                counted = sum(
+                    math.prod(opened.get_slice(name).get_shape())
+                    for name in opened.keys()  # noqa: SIM118
+                )
+            return SimpleNamespace(parameter_count={"F32": counted})
 
     monkeypatch.setattr(hub, "HfApi", Api)
     seen = hub.look(image_model.repo, image_model.store, image_model.revision)
     assert seen.why_not is None
     assert seen.kind == "image"
+    # Every part's parameters, from their headers, and how many of them its denoiser's.
+    opened = open_image_model(
+        image_model.store, image_model.repo, image_model.revision, image_model.files
+    )
+    parts = {
+        name: sum(int(each.numel()) for each in part.state_dict().values())
+        for name, part in opened.pipeline.components.items()
+        if isinstance(part, torch.nn.Module)
+    }
+    assert seen.denoiser_parameters == parts["unet"]
+    assert seen.parameters == sum(parts.values())
+    assert sorted(read) == sorted(
+        record.path for record in image_model.files if record.path.endswith(".safetensors")
+    )
     assert seen.family == "StableDiffusionPipeline"
     assert seen.license == "creativeml-openrail-m"
     assert {file.path for file in seen.files} == {record.path for record in image_model.files}

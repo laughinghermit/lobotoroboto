@@ -36,6 +36,10 @@ try {
     (await page.getByText("Free for one model.", { exact: false }).count()) === 1,
     "the status line says, once, that one model is free",
   );
+  must(
+    (await page.getByText("any model LoRA can fine-tune.", { exact: false }).count()) === 1,
+    "it names the kinds of model it fine-tunes, once",
+  );
   await onlyButtons(page, "the sign-in", ["Sign in with Hugging Face"]);
   must(await nothingOnTop(page), "nothing lies on top of it");
   // The change it shows is the window's own history, with a commit's proof.

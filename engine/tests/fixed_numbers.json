@@ -1,4 +1,76 @@
 {
+  "classifier": {
+    "steps": 20,
+    "losses": [
+      0.6931478381156921, 0.6932098865509033, 0.6930952072143555, 0.6930640339851379,
+      0.6929718255996704, 0.6927676200866699, 0.6923243403434753, 0.6912496089935303,
+      0.6888049840927124, 0.6836880445480347, 0.6737845540046692, 0.6524708271026611,
+      0.6024969816207886, 0.5087828040122986, 0.36497896909713745, 0.18014255166053772,
+      0.05871898680925369, 0.022924158722162247, 0.00964549370110035, 0.004082054831087589
+    ],
+    "adapter": "a7d2365542a27d92217aee6c6134d2e6840c5171190922d637c50568eeafb621",
+    "optimizer": "2578325daec29ba236567150cec4b0faa24487c3dcb42d75335bdf9f3f8c3d36",
+    "held_back": {
+      "without": 0.6938411593437195,
+      "with": 0.0017388634150847793,
+      "merged": 0.0017388634150847793
+    },
+    "staged": [
+      [
+        "bert.encoder.layer.0.attention.self.query.weight",
+        "355ea1ec2c02b72ca42d80e345b1f2be3bbbedcc317a7ba775c38f3c824070d0"
+      ],
+      [
+        "bert.encoder.layer.0.attention.self.key.weight",
+        "6c798a896d4769a4937beb39a02f9cc2ae1214a323fa942e65c20a564555e72b"
+      ],
+      [
+        "bert.encoder.layer.0.attention.self.value.weight",
+        "ec097c577c1d545fc484c893199b9cff6e974271641ea45809d755e6ae6b1a68"
+      ],
+      [
+        "bert.encoder.layer.0.attention.output.dense.weight",
+        "6766e74e48a728930f50462c0e603a492a2e399d65cc50ede88ca485e0aa8b8f"
+      ],
+      [
+        "bert.encoder.layer.0.intermediate.dense.weight",
+        "de69cdb8197cb5e6a0fd36b161fd92afc4c45da8031f16705367e792d1c5112f"
+      ],
+      [
+        "bert.encoder.layer.0.output.dense.weight",
+        "68220c9018c979d70b054df3a6f1e19ccd76e60c0c8e3ab84abb6a6ca7ba9a3a"
+      ],
+      [
+        "bert.encoder.layer.1.attention.self.query.weight",
+        "0ae819094cb27dd3785d45cbc48f6a48e9b88c3c893483720db3927e71c4191f"
+      ],
+      [
+        "bert.encoder.layer.1.attention.self.key.weight",
+        "0b3d10c26c41092126a840265f874cea3df423498f80ef00ff671a50ff369315"
+      ],
+      [
+        "bert.encoder.layer.1.attention.self.value.weight",
+        "084f73f48f1c99ac84ffd48bf3a5775f5f24638431f74d1ad94d42101f653a9c"
+      ],
+      [
+        "bert.encoder.layer.1.attention.output.dense.weight",
+        "db758c139e74d134ff9f53d72879e2fa472b7af796906f79bb403a6339b2188a"
+      ],
+      [
+        "bert.encoder.layer.1.intermediate.dense.weight",
+        "6ec2538f042ce34de3c761ea512579258038aa35bf705014751c6cb4668a2415"
+      ],
+      [
+        "bert.encoder.layer.1.output.dense.weight",
+        "c202a4b28b49692102a0e441512f05b82168837ea1f6a8db92cd893e223044ac"
+      ],
+      [
+        "bert.pooler.dense.weight",
+        "ba51a893f21649fbf729256936ab0ea7eb558577f13a476a77c5910e3eeeb383"
+      ],
+      ["classifier.weight", "44fae63c63e519f04069ed3232dcf8f787efb8455ca929c6a7e592414da5c38a"]
+    ]
+  },
   "embedding": {
     "steps": 20,
     "losses": [
@@ -358,6 +430,230 @@
       [
         "model.decoder.layers.0.fc2.weight",
         "5a77cb9d4a70d4fb09a55836aa048ce0bb78564835733e854abbbe189468c9ff"
+      ]
+    ]
+  },
+  "text_to_speech": {
+    "steps": 10,
+    "losses": [
+      9.247568130493164, 9.07351303100586, 8.857577323913574, 8.589760780334473, 8.28502368927002,
+      7.9868245124816895, 7.7041730880737305, 7.447346210479736, 7.1846818923950195,
+      6.929084300994873
+    ],
+    "adapter": "ca322fcbfb939a2e6be6d165c7e9a3482268a9cd0889a649ab4357c3a2fd6e4e",
+    "optimizer": "0e33dc3270198197bd1c4ee8b995f82b2191e965c83036c6239808419dd53efc",
+    "held_back": {
+      "without": 8.81788158416748,
+      "with": 6.18677282333374,
+      "merged": 6.18677282333374
+    },
+    "staged": [
+      [
+        "speecht5.encoder.wrapped_encoder.layers.0.attention.k_proj.weight",
+        "b433ad22055e75e519bd052b812c6cc7d41b1e45ed1b77652496464d8ee8c8f2"
+      ],
+      [
+        "speecht5.encoder.wrapped_encoder.layers.0.attention.v_proj.weight",
+        "a368eeb4d7087a3bdee5a96af543c6dae3e9f75f8a25df0879fa69dc24de6382"
+      ],
+      [
+        "speecht5.encoder.wrapped_encoder.layers.0.attention.q_proj.weight",
+        "209ee8b5fc67fd1cd808ffdea93b54d804c44553bd432013ff1b8f7983f180ac"
+      ],
+      [
+        "speecht5.encoder.wrapped_encoder.layers.0.attention.out_proj.weight",
+        "33d6094bb128a5895836219ed05acdc9ef95a7abd632c1ad08582da5d75be064"
+      ],
+      [
+        "speecht5.encoder.wrapped_encoder.layers.0.feed_forward.intermediate_dense.weight",
+        "b99816936f76f5da701a92234624db30f3f10cd2d65bc3813182abd8fb64aab2"
+      ],
+      [
+        "speecht5.encoder.wrapped_encoder.layers.0.feed_forward.output_dense.weight",
+        "cbe4bbc52cd24368cf43e350529d8765fd458c83617b1a9e7295a059a6df190f"
+      ],
+      [
+        "speecht5.decoder.prenet.layers.0.weight",
+        "e27d4b43c21ba0d45e6c4f809c5d73dce5492a87ab4ab0c4748f6c4bdf0775cc"
+      ],
+      [
+        "speecht5.decoder.prenet.layers.1.weight",
+        "8262c3c68e26ccfcf7f5f9de4277ff436da9e9c8ed513ae9f01035d5992a6bff"
+      ],
+      [
+        "speecht5.decoder.prenet.final_layer.weight",
+        "efef3a0bc41bb4d860ebc8840fa19824df94d1049d28610e4a14e6235f66c2b9"
+      ],
+      [
+        "speecht5.decoder.prenet.speaker_embeds_layer.weight",
+        "685a8a489f653801ce3b074b4a97e1286cbe04082b7c153f94a4c3c20f8b32f1"
+      ],
+      [
+        "speecht5.decoder.wrapped_decoder.layers.0.self_attn.k_proj.weight",
+        "974e7ba7ac6bdd0a4259ff414e885d15aef69d2eefa082521883e7a51dbf017b"
+      ],
+      [
+        "speecht5.decoder.wrapped_decoder.layers.0.self_attn.v_proj.weight",
+        "b005e0f3e90fcf3743cf7aad8d7f9a6acc1512d025900f3b813b8c12db3d6a3f"
+      ],
+      [
+        "speecht5.decoder.wrapped_decoder.layers.0.self_attn.q_proj.weight",
+        "091b61696ff648fc23035654052450e93a54255aa16d574808a0ecbabf8a6764"
+      ],
+      [
+        "speecht5.decoder.wrapped_decoder.layers.0.self_attn.out_proj.weight",
+        "e7e88fbaa6b2eb97092f910fb5a5f48430fcd2ce62286423eff55494cd704316"
+      ],
+      [
+        "speecht5.decoder.wrapped_decoder.layers.0.encoder_attn.k_proj.weight",
+        "651ddd21bb9507fe6491a5cff6729a6c4b1fc593aae6e599f729db977c7bf2e2"
+      ],
+      [
+        "speecht5.decoder.wrapped_decoder.layers.0.encoder_attn.v_proj.weight",
+        "b4b32dbf3cbadea1d34ef550887a593dd9e74a4221237a634a52945e3a7a1e80"
+      ],
+      [
+        "speecht5.decoder.wrapped_decoder.layers.0.encoder_attn.q_proj.weight",
+        "5eae31ebdcd3d944c069a6e72dcebd2d7500190c568dd60746bb0671f621bf14"
+      ],
+      [
+        "speecht5.decoder.wrapped_decoder.layers.0.encoder_attn.out_proj.weight",
+        "060efefb59a65f04888c502f369d5aeb25cb076ef0aae9581dc8e2b0adf4bb14"
+      ],
+      [
+        "speecht5.decoder.wrapped_decoder.layers.0.feed_forward.intermediate_dense.weight",
+        "00e40e07aa3043a727b62c433c2354b51689dc6557d6003bd6d9d929cb59ba7f"
+      ],
+      [
+        "speecht5.decoder.wrapped_decoder.layers.0.feed_forward.output_dense.weight",
+        "2bc804776a6cc0ca2b33f30702cb110447ea253b6db75321f0bef78af98fecc6"
+      ],
+      [
+        "speech_decoder_postnet.feat_out.weight",
+        "55229a8a21212ec81d3165510b4af4db268988790f37289db90975aba9218946"
+      ],
+      [
+        "speech_decoder_postnet.prob_out.weight",
+        "152f537176090ea6895956cb6712746690f6d70cbcbe7d2e60270d1e7b79ddd2"
+      ]
+    ]
+  },
+  "time_series": {
+    "steps": 20,
+    "losses": [
+      2.0936696529388428, 2.147526264190674, 1.9906517267227173, 2.0781898498535156,
+      1.9791654348373413, 2.102290630340576, 1.9500782489776611, 1.982421875, 1.8752384185791016,
+      1.8474183082580566, 1.6955628395080566, 1.5124958753585815, 1.3771710395812988,
+      0.9855201840400696, 1.0959362983703613, 1.333052396774292, 1.1915632486343384,
+      0.6686081290245056, 0.8132051825523376, 0.7217333316802979
+    ],
+    "adapter": "445b7c9c8040cd774fc0aff69c86b0870d5814bbd795f91d1e3b2a1ebc1290b0",
+    "optimizer": "21c5879f947c661be6481bdf52b5bbc4aef08118459d925e07a9de908f62324a",
+    "held_back": {
+      "without": 2.058385729789734,
+      "with": 0.9781834185123444,
+      "merged": 0.9781834185123444
+    },
+    "staged": [
+      [
+        "model.encoder.embedder.input_embedding.weight",
+        "ddc04051b7a5c6982fd3578b9fff9da249871b28a6e7aafe89e0ebe33ffe5cc4"
+      ],
+      [
+        "model.encoder.layers.0.self_attn.k_proj.weight",
+        "bdbaf3831a1ce66ddde345ea2c2632c92387ea3da27cb6a9e0e03b97199ac7c6"
+      ],
+      [
+        "model.encoder.layers.0.self_attn.v_proj.weight",
+        "bfc87aff2b836a9414ca2fc9816e61c7a02bbd0e71ab243edb6dd322cf110018"
+      ],
+      [
+        "model.encoder.layers.0.self_attn.q_proj.weight",
+        "e531b18cc3acbb06c975e6c274b155d8ac4b7fe36a5a2bb97d1ead859694d81c"
+      ],
+      [
+        "model.encoder.layers.0.self_attn.out_proj.weight",
+        "dc0b9ae7b950eba2971828e4fc4b6c1bf3847e843500055d879759a5475c9df7"
+      ],
+      [
+        "model.encoder.layers.0.ff.0.weight",
+        "e43e5582621ff8c4223346346e0b9c3b7e119bcf51dec034a8a0fc040a0403a6"
+      ],
+      [
+        "model.encoder.layers.0.ff.3.weight",
+        "ea49897f5e390f792dc0c55bbc893cd8a3a81f9f3bc2739ad8bc18d431c941ce"
+      ],
+      ["head.projection.weight", "5cb9aae4de0d3b7c1a87a22ebd637fced1d739bb47d06522482d438b7b7df443"]
+    ]
+  },
+  "vision_language": {
+    "steps": 5,
+    "losses": [
+      5.7876105308532715, 5.704233646392822, 5.587896823883057, 5.510318279266357, 5.470922470092773
+    ],
+    "adapter": "4d3df56ac72692a7facd36d15bd0886ad41bf6c9f79fc95b7d89e88f1911b78d",
+    "optimizer": "d1715b5ae5f58ef59c2b04f2751f8c643f9daa4450a6f88f73fc952fd85ccb37",
+    "held_back": {
+      "without": 5.761667251586914,
+      "with": 5.490438461303711,
+      "merged": 5.490438461303711
+    },
+    "staged": [
+      [
+        "language_model.model.layers.0.self_attn.q_proj.weight",
+        "c721122cebbb8f65a1a118640746d247c6e2fc0f518151f6a08547b526052157"
+      ],
+      [
+        "language_model.model.layers.0.self_attn.k_proj.weight",
+        "80e470c5f01ae5005246625da3f33e71c2a44cc9680864ec9d6a5bc0c0a62a82"
+      ],
+      [
+        "language_model.model.layers.0.self_attn.v_proj.weight",
+        "2ba2dc177161068e83310d1f718b2a36e847bcd4c46c24b12d05e5f7009612d7"
+      ],
+      [
+        "language_model.model.layers.0.self_attn.o_proj.weight",
+        "bdcf2ac98a2fe632a9c97ac533495839cee089fad31c2cd2dba9069432f9589d"
+      ],
+      [
+        "language_model.model.layers.0.mlp.gate_proj.weight",
+        "e0d7fa1714ba9ab41eefaee5f46ca328123864aa8018d1539ae054b7174e10fa"
+      ],
+      [
+        "language_model.model.layers.0.mlp.up_proj.weight",
+        "37248ef926677075c7b87d45202847693c39a1acc94aa051697d10879ca1824f"
+      ],
+      [
+        "language_model.model.layers.0.mlp.down_proj.weight",
+        "c676990e0ac29bc41a7c5678ee89bb843a352d83dad2365f9d91b9a822186917"
+      ],
+      [
+        "language_model.model.layers.1.self_attn.q_proj.weight",
+        "0ab4933fa4e03969bebb47c89c39db37eaf4e3b227f94fd682b58b515c46d141"
+      ],
+      [
+        "language_model.model.layers.1.self_attn.k_proj.weight",
+        "5c44d05c318980fd1645b5cc0d8ef4c8a015bb32827c409e193e13afe5970858"
+      ],
+      [
+        "language_model.model.layers.1.self_attn.v_proj.weight",
+        "2019e939763e25fca92666f06b9010b8e52b81bf9f5642a1d8b50cae17e91549"
+      ],
+      [
+        "language_model.model.layers.1.self_attn.o_proj.weight",
+        "3b5a181f0cfa77d24aee22f1fe7edfeded5da5dee1356f177fa7f00984330318"
+      ],
+      [
+        "language_model.model.layers.1.mlp.gate_proj.weight",
+        "0f39667641c9511eb1ee4395637670941a66889b962148b4718157ddfe7e0720"
+      ],
+      [
+        "language_model.model.layers.1.mlp.up_proj.weight",
+        "a1bd93a1d4068a1c7d9f05c37ed8cda8e1f4b035dfd21fce816494c83b637aee"
+      ],
+      [
+        "language_model.model.layers.1.mlp.down_proj.weight",
+        "4f581a66facf9aedaf9d7772744c46de5099a56836d122103480b98c9b22ded4"
       ]
     ]
   }

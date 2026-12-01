@@ -28,6 +28,9 @@ from transformers import LlamaConfig, LlamaForCausalLM, PreTrainedTokenizerFast
 
 from lobotoroboto_engine.store import FileRecord, LocalStore, sha256_of
 
+# Tiny models of more kinds, for the examples that ship with the skills.
+pytest_plugins = ["tiny_kinds"]
+
 REPO = "made-up/tiny-llama"
 REVISION = "0" * 40
 
@@ -819,6 +822,329 @@ def image_kind(
     folder = store.originals(repo, REVISION)
     shutil.copytree(image_kind_folders[kind], folder)
     return Tiny(store=store, repo=repo, revision=REVISION, files=records_of(folder))
+
+
+# Tiny video models (text to video), each from diffusers' own classes at a tiny size, as
+# diffusers' own tests build them, so that the one path is held on each way a pipeline of
+# clips is made: a 3-D UNet beside an autoencoder of pictures, a schedule of betas and no
+# point of it in its call (as ModelScope's text-to-video is); a causal autoencoder of clips and
+# flow matching with no point of it in its call (as Wan's is); and latents packed by the
+# pipeline itself, an autoencoder that keeps its own numbers for each channel, and a shift that
+# follows the size (as LTX-Video's are). What each is told comes from the pipeline alone.
+VIDEO_KINDS = ("unet3d", "wan", "ltx")
+VIDEO_REPO = "made-up/tiny-video-{kind}"
+
+
+def build_video_kind(folder: Path, kind: str) -> None:
+    """A tiny video model of one kind, built from diffusers' own classes at a tiny size."""
+    import diffusers  # noqa: PLC0415  (only for the tests of video models)
+
+    classes: Any = diffusers
+    tokenizer = _image_tokenizer()
+    torch.manual_seed(0)
+    if kind == "unet3d":
+        pipeline: Any = classes.TextToVideoSDPipeline(
+            unet=classes.UNet3DConditionModel(
+                block_out_channels=(8, 16),
+                layers_per_block=1,
+                sample_size=8,
+                in_channels=4,
+                out_channels=4,
+                down_block_types=("CrossAttnDownBlock3D", "DownBlock3D"),
+                up_block_types=("UpBlock3D", "CrossAttnUpBlock3D"),
+                cross_attention_dim=32,
+                attention_head_dim=4,
+                norm_num_groups=4,
+            ),
+            vae=classes.AutoencoderKL(
+                block_out_channels=(8,),
+                in_channels=3,
+                out_channels=3,
+                down_block_types=("DownEncoderBlock2D",),
+                up_block_types=("UpDecoderBlock2D",),
+                latent_channels=4,
+                norm_num_groups=4,
+                sample_size=8,
+            ),
+            scheduler=classes.DDIMScheduler(
+                num_train_timesteps=100,
+                beta_start=0.00085,
+                beta_end=0.012,
+                beta_schedule="scaled_linear",
+                clip_sample=False,
+            ),
+            text_encoder=_clip(tokenizer, projected=False),
+            tokenizer=tokenizer,
+        )
+    elif kind == "wan":
+        pipeline = classes.WanPipeline(
+            transformer=classes.WanTransformer3DModel(
+                patch_size=(1, 2, 2),
+                num_attention_heads=2,
+                attention_head_dim=12,
+                in_channels=16,
+                out_channels=16,
+                text_dim=32,
+                freq_dim=256,
+                ffn_dim=32,
+                num_layers=2,
+                cross_attn_norm=True,
+                qk_norm="rms_norm_across_heads",
+                rope_max_seq_len=32,
+            ),
+            vae=classes.AutoencoderKLWan(
+                base_dim=3,
+                z_dim=16,
+                dim_mult=[1, 1, 1, 1],
+                num_res_blocks=1,
+                temperal_downsample=[False, True, True],
+            ),
+            scheduler=classes.UniPCMultistepScheduler(
+                prediction_type="flow_prediction", use_flow_sigmas=True, flow_shift=3.0
+            ),
+            text_encoder=_t5(tokenizer),
+            tokenizer=tokenizer,
+        )
+    elif kind == "ltx":
+        pipeline = classes.LTXPipeline(
+            transformer=classes.LTXVideoTransformer3DModel(
+                in_channels=8,
+                out_channels=8,
+                patch_size=1,
+                patch_size_t=1,
+                num_attention_heads=4,
+                attention_head_dim=8,
+                cross_attention_dim=32,
+                num_layers=1,
+                caption_channels=32,
+            ),
+            vae=classes.AutoencoderKLLTXVideo(
+                in_channels=3,
+                out_channels=3,
+                latent_channels=8,
+                block_out_channels=(8, 8, 8, 8),
+                decoder_block_out_channels=(8, 8, 8, 8),
+                layers_per_block=(1, 1, 1, 1, 1),
+                decoder_layers_per_block=(1, 1, 1, 1, 1),
+                spatio_temporal_scaling=(True, True, False, False),
+                decoder_spatio_temporal_scaling=(True, True, False, False),
+                decoder_inject_noise=(False, False, False, False, False),
+                upsample_residual=(False, False, False, False),
+                upsample_factor=(1, 1, 1, 1),
+                timestep_conditioning=False,
+                patch_size=1,
+                patch_size_t=1,
+                encoder_causal=True,
+                decoder_causal=False,
+            ),
+            scheduler=classes.FlowMatchEulerDiscreteScheduler(
+                use_dynamic_shifting=True, base_shift=0.95, max_shift=2.05
+            ),
+            text_encoder=_t5(tokenizer),
+            tokenizer=tokenizer,
+        )
+        # Its own numbers for each channel, as LTX-Video keeps them among its weights.
+        with torch.no_grad():
+            pipeline.vae.latents_mean.copy_(torch.linspace(-0.2, 0.2, 8))
+            pipeline.vae.latents_std.copy_(torch.linspace(0.8, 1.2, 8))
+    else:
+        raise ValueError(kind)
+    pipeline.save_pretrained(folder, safe_serialization=True)
+
+
+@pytest.fixture(scope="session")
+def video_kind_folders(tmp_path_factory: pytest.TempPathFactory) -> dict[str, Path]:
+    folders: dict[str, Path] = {}
+    for kind in VIDEO_KINDS:
+        folder = tmp_path_factory.mktemp(f"video-{kind}") / "tiny"
+        folder.mkdir()
+        build_video_kind(folder, kind)
+        folders[kind] = folder
+    return folders
+
+
+def stored_video(folders: dict[str, Path], kind: str, tmp_path: Path) -> Tiny:
+    """A tiny video model of one kind, in a fresh store."""
+    store = LocalStore(tmp_path / "store")
+    repo = VIDEO_REPO.format(kind=kind)
+    folder = store.originals(repo, REVISION)
+    shutil.copytree(folders[kind], folder)
+    return Tiny(store=store, repo=repo, revision=REVISION, files=records_of(folder))
+
+
+@pytest.fixture
+def small_clips(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Clips of five frames, sixteen pixels a side at most (thirty-two for a model that asks
+    for a multiple of it): laptop-sized."""
+    from lobotoroboto_engine.image import training  # noqa: PLC0415
+
+    monkeypatch.setattr(training, "MOST_FRAMES", 5)
+    monkeypatch.setattr(training, "CLIP_SIDE", 32)
+    monkeypatch.setattr(training, "PROBE_SIDE", 32)
+
+
+def write_clips(path: Path, count: int, *, kind: str = "gif") -> Path:
+    """A made-up parquet file of clips and their captions, as the Hub keeps one: each clip an
+    animated GIF (`gif`), a list of frames (`frames`) or an MP4 file's bytes (`mp4`), of a
+    square of one colour moving across, beside its caption."""
+    import io  # noqa: PLC0415
+    import json  # noqa: PLC0415
+
+    import pyarrow.parquet  # noqa: PLC0415
+    from PIL import Image  # noqa: PLC0415
+
+    colours = [(200, 30, 30), (30, 30, 200), (30, 200, 30), (220, 220, 40)]
+    rows: list[dict[str, object]] = []
+    for index in range(count):
+        frames = []
+        for step in range(8):
+            frame = Image.new("RGB", (16, 16), (10, 10, 10))
+            frame.paste(colours[index % 4], (step, 4, step + 8, 12))
+            frames.append(frame)
+        if kind == "frames":
+            held: object = []
+            for each, frame in enumerate(frames):
+                written = io.BytesIO()
+                frame.save(written, format="PNG")
+                cast(list[object], held).append(
+                    {"bytes": written.getvalue(), "path": f"{index}-{each}.png"}
+                )
+        elif kind == "gif":
+            written = io.BytesIO()
+            frames[0].save(written, format="GIF", save_all=True, append_images=frames[1:])
+            held = {"bytes": written.getvalue(), "path": f"{index}.gif"}
+        else:
+            import av  # noqa: PLC0415
+
+            written = io.BytesIO()
+            with av.open(written, "w", format="mp4") as container:
+                stream: Any = container.add_stream("mpeg4", rate=8)
+                stream.width, stream.height, stream.pix_fmt = 16, 16, "yuv420p"
+                for frame in frames:
+                    for packet in stream.encode(av.VideoFrame.from_image(frame)):
+                        container.mux(packet)
+                for packet in stream.encode():
+                    container.mux(packet)
+            held = {"bytes": written.getvalue(), "path": f"{index}.mp4"}
+        rows.append({"video": held, "text": _CAPTIONS[index % 4]})
+    arrow: Any = pyarrow
+    table = arrow.Table.from_pylist(rows)
+    feature = {"feature": {"_type": "Image"}, "_type": "List"} if kind == "frames" else None
+    features = {
+        "video": feature or {"_type": "Video"},
+        "text": {"dtype": "string", "_type": "Value"},
+    }
+    table = table.replace_schema_metadata(
+        {"huggingface": json.dumps({"info": {"features": features}})}
+    )
+    writer: Any = pyarrow.parquet
+    writer.write_table(table, path)
+    return path
+
+
+# A tiny model that edits a picture by an instruction, from diffusers' own classes at a tiny
+# size, as InstructPix2Pix's is: its UNet reads the noisy latents and the picture's own side
+# by side in the channels, and its call takes the picture, and no size.
+EDIT_REPO = "made-up/tiny-image-edit"
+
+
+def build_edit_model(folder: Path) -> None:
+    """A tiny InstructPix2Pix pipeline, built from diffusers' own classes at a tiny size."""
+    import diffusers  # noqa: PLC0415  (only for the tests of editing models)
+
+    classes: Any = diffusers
+    tokenizer = _image_tokenizer()
+    torch.manual_seed(0)
+    pipeline: Any = classes.StableDiffusionInstructPix2PixPipeline(
+        unet=classes.UNet2DConditionModel(
+            block_out_channels=(8, 16),
+            layers_per_block=1,
+            sample_size=8,
+            in_channels=8,
+            out_channels=4,
+            down_block_types=("CrossAttnDownBlock2D", "DownBlock2D"),
+            up_block_types=("UpBlock2D", "CrossAttnUpBlock2D"),
+            cross_attention_dim=32,
+            norm_num_groups=4,
+            attention_head_dim=2,
+        ),
+        vae=classes.AutoencoderKL(
+            block_out_channels=(8,),
+            in_channels=3,
+            out_channels=3,
+            down_block_types=("DownEncoderBlock2D",),
+            up_block_types=("UpDecoderBlock2D",),
+            latent_channels=4,
+            norm_num_groups=4,
+            sample_size=8,
+        ),
+        scheduler=classes.DDPMScheduler(num_train_timesteps=100),
+        text_encoder=_clip(tokenizer, projected=False),
+        tokenizer=tokenizer,
+        safety_checker=None,
+        feature_extractor=None,
+        requires_safety_checker=False,
+    )
+    pipeline.save_pretrained(folder, safe_serialization=True)
+
+
+@pytest.fixture(scope="session")
+def _edit_built(tmp_path_factory: pytest.TempPathFactory) -> Path:
+    folder = tmp_path_factory.mktemp("edit") / "tiny"
+    folder.mkdir()
+    build_edit_model(folder)
+    return folder
+
+
+@pytest.fixture
+def edit_model(_edit_built: Path, tmp_path: Path) -> Tiny:
+    """The tiny editing model in a fresh store."""
+    store = LocalStore(tmp_path / "store")
+    folder = store.originals(EDIT_REPO, REVISION)
+    shutil.copytree(_edit_built, folder)
+    return Tiny(store=store, repo=EDIT_REPO, revision=REVISION, files=records_of(folder))
+
+
+def write_edits(path: Path, count: int) -> Path:
+    """A made-up parquet file of edits, as the Hub keeps one: a picture to edit (a square of
+    one colour), the instruction, and the picture it should become (the square in another
+    colour), the pictures described as `Image`s."""
+    import io  # noqa: PLC0415
+    import json  # noqa: PLC0415
+
+    import pyarrow.parquet  # noqa: PLC0415
+    from PIL import Image  # noqa: PLC0415
+
+    colours = {"red": (200, 30, 30), "blue": (30, 30, 200), "green": (30, 200, 30)}
+    names = list(colours)
+    rows: list[dict[str, object]] = []
+    for index in range(count):
+        was, became = names[index % 3], names[(index + 1) % 3]
+        pictures = []
+        for colour in (was, became):
+            written = io.BytesIO()
+            Image.new("RGB", (12, 10), colours[colour]).save(written, format="PNG")
+            pictures.append({"bytes": written.getvalue(), "path": f"{index}-{colour}.png"})
+        rows.append(
+            {
+                "input_image": pictures[0],
+                "edit_prompt": f"make it {became}",
+                "edited_image": pictures[1],
+            }
+        )
+    arrow: Any = pyarrow
+    table = arrow.Table.from_pylist(rows)
+    features = {
+        "input_image": {"_type": "Image"},
+        "edit_prompt": {"dtype": "string", "_type": "Value"},
+        "edited_image": {"_type": "Image"},
+    }
+    table = table.replace_schema_metadata(
+        {"huggingface": json.dumps({"info": {"features": features}})}
+    )
+    writer: Any = pyarrow.parquet
+    writer.write_table(table, path)
+    return path
 
 
 def write_pictures(path: Path, count: int, *, described: bool = True) -> Path:

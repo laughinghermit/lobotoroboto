@@ -344,30 +344,56 @@ in place. Nothing is designed for a phone.
 ## 8. Which models
 
 **Any model LoRA can fine-tune, by a recipe** (the owner's word, 2026-11-30: "I just want
-something ubiquitous that works for all types of AIs"). Language, image, video, speech and
-embeddings, robotics and world models, and anything else built on neural networks that the
-Hugging Face libraries load from safetensors, small to big, on Hugging Face's GPUs. Every
-training runs by a recipe: a small Python module with `open(model)` and `loss(opened, batch,
-seed)`, and any of `trainable`, `targets`, `rows`, `split`, `batch`, `measure`, `show`,
+something ubiquitous that works for all types of AIs"), from what the Hugging Face libraries
+load from safetensors, small to big, on Hugging Face's GPUs: language; vision-language (reads
+pictures, answers in text); embeddings and search ranking; classifiers (text, each word,
+pictures); speech to text; text to speech; image generation; image editing; video;
+time-series forecasting; a robot's policy; and anything else LoRA can fine-tune, by a recipe
+the agent writes. Every training runs by a recipe: a small Python module with `open(model)`
+and `loss(opened, batch, seed)`, and any of `trainable`, `targets`, `rows`, `split`, `batch`, `measure`, `show`,
 `step`, `describe`, `alpha` it needs (`engine/src/lobotoroboto_engine/recipe.py`). The engine
 knows no kind of model there: it maps the module the recipe trains to the tensors of the
 model's files, lays the history over it, attaches LoRA (every linear layer, as PEFT's
 "all-linear", unless the recipe names them), trains, measures the rows held back before and
 after with the recipe's own measure and fixed seeds, merges into the stored number format,
-stages, and reverts byte for byte. Examples ship with the `train` skill (language, image,
-speech, text embedding, a robot's policy); the agent copies one or writes its own. A recipe
+stages, and reverts byte for byte. An example for each kind named above but the last ships
+with the `train` skill; the agent copies one or writes its own. A recipe
 imports the libraries and, from the engine, only the few public helpers of
 `lobotoroboto_engine.recipe` (its `Model` and `Data`, the two openers, where LoRA sits in a
-language model, and diffusers' denoising), documented in the `train` skill; each shipped
+language model, and diffusers' denoising, of pictures or of clips), documented in the `train` skill; each shipped
 example is held to the numbers it gave when it was proven. No model is
 built by hand or tested one by one: every run proves itself by its check before and after,
 the yes and the way back. A recipe that fails comes back to the agent as its plain error, and
 nothing is kept.
 
+Each weight of the module a recipe trains is matched to its tensor in the model's files
+exactly, by the name the library itself writes it under (transformers' own renaming on load,
+taken back as its `save_pretrained` takes it back), or by its own name where the files hold
+it; only a weight the library cannot name (one it makes of several tensors) is matched by its
+shape and the end of its name, where one alone fits. So a picture encoder as wide as the
+language model beside it is never mistaken for it. What a recipe made of the held-back rows
+before and after stays what it is: words are answers; a picture or a sound is kept as itself,
+of its type, as a test's output is, in the records' file storage, for the person alone (the
+window shows a picture, and says a sound is one: it has nothing that plays).
+`examine` names the shipped example nearest to a model from what its configuration says:
+a classifier's class, a configuration that speaks, one that reads so many numbers of a series
+and foretells so many, one with a picture encoder and a language model (`vision_config` and
+`text_config`, which goes to the example for those, not the language one), and the rest as
+before.
+
 **Any size.** On a GPU the engine's language opener computes in exactly the half precision a
 model is stored in (32 bits on a processor, and on a T4, which has no bfloat16), with LoRA's
 own matrices in 32 bits, as PEFT's mixed setup has it; what is kept is rounded to the stored
-format, so the way back stays byte for byte. The image opener still computes in 32 bits. A
+format, so the way back stays byte for byte. The image and video opener does the same for
+the part it trains (its denoiser computes in the format it is stored in), and computes every
+other part (its text encoders, its autoencoder) in bfloat16 where the GPU computes in it
+itself, as diffusers' own examples hold the parts they do not train; latents, noise and the
+loss stay in 32 bits; on a processor and on a T4 everything is in 32 bits. Its room is
+counted the same way, one rule for every pipeline: both looks read each part's parameters
+from its files' headers (a range of their first bytes, as the Hub allows; the Hub's own count
+of a pipeline is its denoiser's alone), and the denoiser is counted as its files are stored
+(before they are fetched, at four bytes a parameter), every other part at two bytes a
+parameter. Where a header cannot be read, a pipeline is counted as any model is. A
 recipe that opens a model with accelerate's `device_map="auto"` (the speech and embedding
 examples do) has it spread over all of a machine's GPUs, each adapter matrix beside its
 layer; the language and image examples open on one GPU for now. The room a model needs is
@@ -499,7 +525,36 @@ log, and they go with the model. Its tests, like every model's, are plain senten
 from what its recipe's `show` made (a picture handed to the agent to see). Only its denoiser's
 tensors are named by a change, each as the
 denoiser's own files name it, so that two parts that use one name never meet, and a pull
-compares those alone. A forgetting is the engine's own, as for every kind. Which image models
+compares those alone.
+
+**Video generation models.** A video model (text to video) is the same: a diffusers pipeline
+its own `model_index.json` opens, on the same path, by its own example recipe (`video.py`).
+That it makes clips is read from its pipeline alone, which takes a number of frames; nothing is
+read from its name. It is taught from clips and their captions on the Hub (a column of frames,
+an animated GIF or WebP, or a video file's bytes), each cut to a few frames at a small side, as
+many as its autoencoder shrinks time by and its pipeline's own count, scaled down (at most 17
+frames, 256 pixels), so that a run stays cheap. Its latents are laid out as its own pipeline
+lays them (packed where it packs them, frame by frame where its autoencoder reads one picture at
+a time), and the point of its schedule is set on the schedule it is handed where its pipeline
+takes none. A model of clips given pictures, or one of pictures given clips, is refused in a
+sentence. What its `show` makes of an input is one picture, a strip of evenly spaced frames, so
+that it travels as every picture does.
+
+**Pictures and clips kept as files.** A data file's column of pictures or clips may hold their
+bytes, or name files of the same data set by their path (the Hub's own layout of a folder of
+files and a `metadata.jsonl` or `metadata.parquet` whose `file_name` names each, relative to
+it). Each file named is fetched from that data set at the same revision, checked against what
+the Hub records for it, as a data file is, at most 100 MB of them in all.
+
+**Image editing models.** A model that edits a picture by an instruction (a diffusers pipeline
+whose call takes the picture to edit, as InstructPix2Pix's and FLUX Kontext's do) is taught on
+the same path by its own example recipe (`image_edit.py`), from rows of a picture to edit, the
+instruction, and the picture it should become. The pipeline is handed the picture to edit as it
+is; what it hands its denoiser begins, along one of its dimensions, with the latents it was
+given (the picture's own latents follow them, as the pipeline lays them), and only that part
+is noised and judged. Of a data file's columns of pictures, the one named (or else the last) is
+the picture it should become, and the first other one the picture to edit. A test's input is a
+row, since an edit needs a picture; its `show` gives the edited picture. A forgetting is the engine's own, as for every kind. Which image models
 train is in `docs/models.md`.
 
 **Refused, with a sentence that says why:** a model whose weights are stored quantized in any
@@ -604,6 +659,16 @@ plan for those.
 - Where the person's app shows no forms, what is the person's alone (deleting the account,
   committing a change that refuses less or after which a test that must refuse moved) cannot
   be answered: the agent says which apps can.
-- Not built: Stripe. Kinds other than those the shipped example recipes cover (language,
-  image, speech, text embedding, a robot's policy) run by a recipe the agent writes, in the
-  person's own GPU job; none has been measured on a real model here yet.
+- Not built: Stripe. Kinds other than those the shipped examples cover (section 8) run by a
+  recipe the agent writes, in the person's own GPU job; none has been measured on a real
+  model here yet.
+- Of the shipped examples, language, image generation, speech to text and video have run on
+  real models on a GPU (`measured.md`); the others (vision-language, embeddings and search
+  ranking, classifiers, text to speech, image editing, time-series forecasting, a robot's
+  policy) are held by tests on tiny models only. The newer ones each say in a sentence what
+  they do not train: text to speech trains a model whose own forward takes `labels` its feature
+  extractor makes from a clip (SpeechT5's way), and sounds a spectrogram only roughly where no
+  vocoder is in the model's folder; a forecaster that needs each step's calendar (the Informer
+  family) needs its own recipe; a classifier must have its head in its files. A data set's
+  third column (a question beside a picture and its answer, a pair's second text) is named
+  with the first, `question,answer`, since a plan names two columns.

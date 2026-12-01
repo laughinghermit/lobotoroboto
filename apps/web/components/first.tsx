@@ -2,7 +2,7 @@
 
 // The window's public face, where a person signs in (the owner's north, 2026-11-30: change
 // control for AI models). Left, in the gutter and never centred: the mark once, the north,
-// what it means in one line, three things it gives, the one main button, and what signing in
+// what it means in one line, the kinds of model in a note's ink, three things it gives, the one main button, and what signing in
 // lets it see. Beside it, a short history in the window's own style: one change as the person
 // will read it, the product shown and not described. Whoever is signed in is in the window:
 // there is no second step.
@@ -27,6 +27,10 @@ const CLAIMS = [
   "Git's commands, in your agent",
   "An audit trail you can share",
 ];
+
+/** The kinds of model it fine-tunes, said once, in a note's ink (docs/design.md, section 8). */
+const KINDS =
+  "Language, vision-language, embeddings and ranking, classifiers, speech both ways, image generation and editing, video, forecasting, a robot's policy: any model LoRA can fine-tune.";
 
 /**
  * Signing in. `back` is where the person comes back to once signed in: a page of the
@@ -59,6 +63,7 @@ export function SignIn({ back = "/" }: { back?: `/${string}` }) {
           <Mark size="4.5rem" className={L.markLanding} />
           <h1 className={L.north}>Change control for AI models.</h1>
           <p>Your agent changes the model. LobotoRoboto proves the change is safe.</p>
+          <p className={L.fine}>{KINDS}</p>
           <ul className={L.claims}>
             {CLAIMS.map((claim) => (
               <li key={claim} className={L.claim}>

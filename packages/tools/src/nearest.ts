@@ -11,7 +11,19 @@
 import type { ModelFacts } from "./shapes";
 
 /** The examples that ship with the `train` skill (`skills/train/recipes/`), by name. */
-export const EXAMPLES = ["language", "image", "speech", "embedding", "policy"] as const;
+export const EXAMPLES = [
+  "language",
+  "image",
+  "image_edit",
+  "video",
+  "speech",
+  "embedding",
+  "policy",
+  "vision_language",
+  "text_to_speech",
+  "classifier",
+  "time_series",
+] as const;
 export type Example = (typeof EXAMPLES)[number];
 
 /** Where an example's text is, among the skill's files. */
@@ -79,21 +91,48 @@ const SENTENCE_FILES = [
   "sentence_bert_config.json",
 ];
 
+// What a configuration says of a model that speaks: a speaker's voice it is handed, or a
+// vocoder's steps up from frames to a waveform.
+const SPEAKS = ["speaker_embedding_dim", "upsample_rates"];
+
 /**
  * The shipped example nearest to a model, and how it was chosen, by one plain rule on what
- * the model names itself: a pipeline's index (image); the files of an encoder of sentences
- * (embedding); a configuration that reads sound (speech); a class that writes text from what
- * came before (language); an encoder's own class (embedding); otherwise a network of its own
- * (policy), whose example opens one from its configuration with plain PyTorch.
+ * the model names itself: a pipeline's index (image, or image_edit where its call takes a
+ * picture to edit, which its index does not say), whose denoiser works in three dimensions,
+ * time among them (video); a classifier's class (classifier); the files of an
+ * encoder of sentences (embedding); a configuration that speaks (text_to_speech) or reads
+ * sound (speech); one that reads so many numbers and foretells so many (time_series); one
+ * with a picture encoder and a language model (vision_language); a class that writes text
+ * from what came before (language); an encoder's own class (embedding); otherwise a network
+ * of its own (policy), whose example opens one from its configuration with plain PyTorch.
  */
 export function nearestExample(facts: ModelFacts): { example: Example; why: string } {
   const files = new Set(facts.repository.map((each) => each.path));
   const classes = classesOf(facts);
   const settings = facts.settings ?? {};
   if (facts.configuration === "model_index.json" || files.has("model_index.json")) {
+    // A denoiser in three dimensions (a 3-D UNet or transformer, as diffusers names them)
+    // makes clips.
+    const clips = classes.find((name) => /3D(Condition)?Model$/.test(name));
+    if (clips !== undefined) {
+      return {
+        example: "video",
+        why: `It has model_index.json and names ${clips}: a diffusers pipeline of clips, whose denoiser LoRA trains.`,
+      };
+    }
+    // A pipeline that edits a picture names the same parts as one that makes pictures from
+    // words; only its call, which takes the picture to edit, tells them apart, and neither look
+    // reads a call. So it is said, and the engine judges it once the pipeline is open.
     return {
       example: "image",
-      why: "It has model_index.json: a diffusers pipeline, whose denoiser LoRA trains.",
+      why: "It has model_index.json: a diffusers pipeline, whose denoiser LoRA trains. If its call takes a picture to edit (it edits a picture by an instruction), image_edit is the example: its parts alone do not say which, and the engine refuses edits to a pipeline that takes no picture.",
+    };
+  }
+  const sorts = classes.find((name) => /For(Sequence|Token|Image)Classification$/.test(name));
+  if (sorts !== undefined) {
+    return {
+      example: "classifier",
+      why: `It names ${sorts}: a classifier with its own head, trained on its labels (a reranker is one of one label).`,
     };
   }
   const sentence = SENTENCE_FILES.find((name) => files.has(name));
@@ -103,10 +142,30 @@ export function nearestExample(facts: ModelFacts): { example: Example; why: stri
       why: `It has ${sentence}: an encoder of sentences, trained on pairs that mean the same.`,
     };
   }
+  const speaks = SPEAKS.find((key) => key in settings);
+  if (speaks !== undefined) {
+    return {
+      example: "text_to_speech",
+      why: `Its configuration says ${speaks}: it speaks a text.`,
+    };
+  }
   if ("num_mel_bins" in settings || classes.some((name) => /SpeechSeq2Seq|ForCTC/.test(name))) {
     return {
       example: "speech",
       why: "Its configuration reads sound (num_mel_bins, or a class for speech): it writes what is said.",
+    };
+  }
+  const ahead = ["prediction_length", "horizon_length"].find((key) => key in settings);
+  if (ahead !== undefined && "context_length" in settings) {
+    return {
+      example: "time_series",
+      why: `Its configuration says context_length and ${ahead}: it reads so many numbers of a series and foretells so many.`,
+    };
+  }
+  if ("vision_config" in settings && "text_config" in settings) {
+    return {
+      example: "vision_language",
+      why: "Its configuration names a vision_config and a text_config: it reads pictures and text and answers in text.",
     };
   }
   const writes = classes.find((name) =>

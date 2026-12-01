@@ -1,0 +1,244 @@
+"""A recipe for a forecaster of time series (PatchTST, PatchTSMixer, TimesFM and their like):
+from the numbers seen so far, the numbers that come next.
+
+It opens the model with transformers' own class for it: the one for prediction of time
+series where the library maps it, else the class its configuration names. Each series of
+the data (a column whose rows are lists of numbers, or of lists of numbers, one for each
+channel) is cut into windows: as many numbers as the model reads (`context_length`), then
+as many as it foretells (`prediction_length`, or `horizon_length`). The loss is the model's
+own, given the numbers that came next (`future_values`); every linear layer is trained.
+
+Forecasters differ in what they are handed. This one hands what they read from a series
+alone: the numbers seen, those to come, and which were observed. A forecaster that also
+needs the calendar of each step (the Informer family's time features) is said not to train
+here, in a sentence, and its own recipe would hand those too. Copy it and change what your
+model needs.
+"""
+
+from __future__ import annotations
+
+import inspect
+import types
+from typing import Any
+
+import torch
+import transformers
+from transformers import AutoConfig, AutoModelForTimeSeriesPrediction
+
+from lobotoroboto_engine.recipe import Data, Model
+
+# At most this many windows from one series, spread over it.
+MOST_WINDOWS = 64
+# How many windows the held-back score is measured on at once, and how many foretold
+# numbers are shown.
+MEASURED_AT_ONCE = 8
+SHOWN = 8
+# What a forecaster may be handed from a series alone.
+HANDED = {"past_values", "future_values", "past_observed_mask", "observed_mask", "freq"}
+
+Window = tuple[list[Any], list[Any]]
+
+
+def open(model: Model) -> Any:
+    config: Any = AutoConfig.from_pretrained(model.folder, local_files_only=True)
+    try:
+        opener: Any = AutoModelForTimeSeriesPrediction
+        found: Any = opener.from_pretrained(
+            model.folder,
+            use_safetensors=True,
+            local_files_only=True,
+            device_map=model.device_map,
+        )
+    except ValueError:
+        # Not one the library maps for prediction: the class its configuration names.
+        named = [str(each) for each in getattr(config, "architectures", None) or []]
+        own: Any = next(
+            (getattr(transformers, name) for name in named if hasattr(transformers, name)), None
+        )
+        if own is None:
+            raise ValueError(
+                f"This model names {', '.join(named) or 'no class'} in its configuration, and "
+                "transformers has none of them: open it with its own library in `open`."
+            ) from None
+        found = own.from_pretrained(
+            model.folder, use_safetensors=True, local_files_only=True, device_map=model.device_map
+        )
+    if model.device_map is None:
+        found.to(model.device)
+    seen = int(getattr(config, "context_length", 0) or 0)
+    ahead = int(
+        getattr(config, "prediction_length", 0) or getattr(config, "horizon_length", 0) or 0
+    )
+    takes = inspect.signature(found.forward).parameters
+    needed = [
+        name
+        for name, each in takes.items()
+        if each.default is inspect.Parameter.empty
+        and each.kind not in (inspect.Parameter.VAR_KEYWORD, inspect.Parameter.VAR_POSITIONAL)
+        and name not in HANDED
+    ]
+    return types.SimpleNamespace(
+        model=found,
+        seen=seen,
+        ahead=ahead,
+        takes=set(takes),
+        needed=needed,
+        channels=getattr(config, "num_input_channels", None),
+    )
+
+
+def trainable(opened: Any) -> Any:
+    return opened.model
+
+
+def _has(given: Data, name: str) -> bool:
+    try:
+        given.column_values(name)
+    except Exception:
+        return False
+    return True
+
+
+def _numbers(series: object) -> list[Any]:
+    # One series of the data, as a list: of numbers, or of one number for each channel.
+    return list(series) if isinstance(series, list | tuple) else []
+
+
+def _column(given: Data) -> str:
+    names = ("target", "values", "series", "value")
+    return given.column or next((name for name in names if _has(given, name)), names[0])
+
+
+def _why_not(opened: Any) -> str | None:
+    if opened.needed:
+        return (
+            f"This forecaster needs {', '.join(opened.needed)} beside the numbers of a series, "
+            "and this recipe hands only what a series holds: write its recipe to hand those too."
+        )
+    if opened.seen <= 0 or opened.ahead <= 0:
+        return (
+            "This model's configuration does not say how many numbers it reads "
+            "(`context_length`) and how many it foretells (`prediction_length`)."
+        )
+    return None
+
+
+def describe(opened: Any, given: Data) -> dict[str, object]:
+    column = _column(given)
+    series = given.column_values(column)
+    why = _why_not(opened)
+    if why is not None:
+        return {"column": column, "why_not": why}
+    return {
+        "column": column,
+        "rows": len(rows(opened, given)),
+        "sample": [_said(_numbers(each)[: opened.seen]) for each in series[:3]],
+    }
+
+
+def rows(opened: Any, given: Data) -> list[Window]:
+    # Each series cut into windows that overlap by half a forecast, at most 64 from one.
+    whole = opened.seen + opened.ahead
+    step = max(opened.ahead // 2, 1)
+    found: list[Window] = []
+    for series in given.column_values(_column(given)):
+        numbers = _numbers(series)
+        starts = list(range(0, len(numbers) - whole + 1, step))
+        if len(starts) > MOST_WINDOWS:
+            starts = starts[:: len(starts) // MOST_WINDOWS + 1]
+        found += [
+            (numbers[at : at + opened.seen], numbers[at + opened.seen : at + whole])
+            for at in starts
+        ]
+    return found
+
+
+def _laid(opened: Any, numbers: list[list[Any]]) -> torch.Tensor:
+    # Series as the model reads them: with a channel axis where its configuration counts
+    # channels, else one number a step.
+    first = next(opened.model.parameters())
+    held = torch.tensor(numbers, dtype=torch.float32)
+    if opened.channels is not None and held.dim() == 2:
+        held = held.unsqueeze(-1)
+    return held.to(first.device, first.dtype)
+
+
+def _handed(opened: Any, seen: torch.Tensor) -> dict[str, Any]:
+    handed: dict[str, Any] = {"past_values": seen}
+    for mask in ("past_observed_mask", "observed_mask"):
+        if mask in opened.takes:
+            handed[mask] = torch.ones_like(seen)
+    if "freq" in opened.takes:
+        # The class of the series' frequency, where a model takes one: its first.
+        handed["freq"] = [0] * seen.shape[0]
+    return handed
+
+
+def loss(opened: Any, batch: list[Window], seed: int) -> torch.Tensor:
+    seen = _laid(opened, [past for past, _ in batch])
+    ahead = _laid(opened, [future for _, future in batch])
+    said = opened.model(**_handed(opened, seen), future_values=ahead)
+    found = getattr(said, "loss", None)
+    if found is None:
+        raise ValueError("This forecaster gives no loss for the numbers that came next.")
+    return found
+
+
+def measure(opened: Any, held_back: list[Window]) -> float:
+    total = 0.0
+    for start in range(0, len(held_back), MEASURED_AT_ONCE):
+        piece = held_back[start : start + MEASURED_AT_ONCE]
+        total += float(loss(opened, piece, 0)) * len(piece)
+    return total / len(held_back)
+
+
+def _forecast(opened: Any, seen: torch.Tensor) -> torch.Tensor:
+    """The numbers the model foretells: its point forecast, or the mean of its samples."""
+    said = opened.model(**_handed(opened, seen))
+    for name in ("mean_predictions", "prediction_outputs"):
+        found = getattr(said, name, None)
+        if isinstance(found, torch.Tensor):
+            return found.float()
+    generate = getattr(opened.model, "generate", None)
+    if callable(generate):
+        torch.manual_seed(0)
+        sampled: Any = generate(**_handed(opened, seen))
+        return sampled.sequences.float().mean(1)
+    raise ValueError("This forecaster gives no forecast this recipe can read: write its `show`.")
+
+
+def _said(numbers: list[Any]) -> str:
+    def one(value: Any) -> str:
+        if isinstance(value, list):
+            return "/".join(f"{float(each):.2f}" for each in value)
+        return f"{float(value):.2f}"
+
+    return ", ".join(one(each) for each in numbers)
+
+
+def _seen(opened: Any, given: object) -> list[Any]:
+    # A row of the data is a window; a test's text is the numbers seen, the last ones kept.
+    if isinstance(given, str):
+        numbers = [float(n) for n in given.replace(",", " ").split()]
+        if len(numbers) < opened.seen:
+            numbers = [numbers[0] if numbers else 0.0] * (opened.seen - len(numbers)) + numbers
+        return numbers[-opened.seen :]
+    window: Window = given  # type: ignore[assignment]
+    return window[0]
+
+
+def show(opened: Any, inputs: list[object]) -> list[dict[str, object]]:
+    # For each input: the next numbers the model foretells, at most eight of them.
+    seen = [_seen(opened, each) for each in inputs]
+    if not seen:
+        return []
+    foretold = _forecast(opened, _laid(opened, seen))
+    if foretold.dim() == 3 and foretold.shape[-1] == 1:
+        foretold = foretold.squeeze(-1)
+    return [
+        {
+            "input": "seen " + _said(numbers[-SHOWN:]),
+            "output": "next " + _said(row[:SHOWN].tolist()),
+        }
+        for numbers, row in zip(seen, foretold, strict=True)
+    ]

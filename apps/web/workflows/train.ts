@@ -385,7 +385,7 @@ async function stored(
 ): Promise<Pictures | undefined> {
   const convex = await convexAsServer();
   const training = work.training.id as Id<"trainings">;
-  const one = async (base64: string): Promise<Id<"_storage"> | null> => {
+  const one = async (base64: string, type: string): Promise<Id<"_storage"> | null> => {
     const address = await convex.mutation(api.trainings.pictureUpload, {
       person: job.person,
       training,
@@ -394,7 +394,7 @@ async function stored(
     if (address === null) return null;
     const sent = await fetch(address, {
       method: "POST",
-      headers: { "Content-Type": "image/jpeg" },
+      headers: { "Content-Type": type },
       body: Buffer.from(base64, "base64"),
     });
     if (!sent.ok) return null;
@@ -411,23 +411,34 @@ async function stored(
   };
   // A picture the model's own safety checker withheld comes as nothing: nothing of it is
   // stored, and the records keep `null` for that side.
-  const side = async (base64: string): Promise<Id<"_storage"> | null | undefined> =>
-    base64 === "" ? null : ((await one(base64)) ?? undefined);
+  // A sound is stored as what it is, of the type the engine names (2026-11-30).
+  const side = async (base64: string, type: string): Promise<Id<"_storage"> | null | undefined> =>
+    base64 === "" ? null : ((await one(base64, type)) ?? undefined);
   const kept: Pictures = [];
   for (const pictured of ended.pictures ?? []) {
-    const before = await side(pictured.before);
-    const after = await side(pictured.after);
+    const type = pictured.audio ?? "image/jpeg";
+    const before = await side(pictured.before, type);
+    const after = await side(pictured.after, type);
     if (before === undefined || after === undefined) return undefined;
-    kept.push({ caption: pictured.caption, before, after });
+    kept.push({
+      caption: pictured.caption,
+      before,
+      after,
+      ...(pictured.audio !== undefined ? { audio: pictured.audio } : {}),
+    });
   }
   return kept;
 }
 
-/** The pictures of a teaching as the records keep them: `null` for a side withheld. */
+/**
+ * The pictures of a teaching as the records keep them: `null` for a side withheld. A sound
+ * names its type in `audio`.
+ */
 type Pictures = {
   caption: string;
   before: Id<"_storage"> | null;
   after: Id<"_storage"> | null;
+  audio?: string;
 }[];
 
 /**

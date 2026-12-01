@@ -133,10 +133,13 @@ reads this file through `CLAUDE.md`.
   never has to leave their agent. Whatever the window shows can be asked for and answered
   through a tool. The only exceptions are what these rules keep for the person in the
   window (see "The window").
-- It is for any model that LoRA can fine-tune, small to big: language, image, video,
-  speech and embeddings, robotics and world models, and anything else built on neural
-  networks that the Hugging Face libraries load from safetensors (the owner's word,
-  2026-11-30: "I just want something ubiquitous that works for all types of AIs"). No kind
+- It is for any model that LoRA can fine-tune that the Hugging Face libraries load from
+  safetensors, small to big: language; vision-language (reads pictures, answers in text);
+  embeddings and search ranking; classifiers (text, each word, pictures); speech to text;
+  text to speech; image generation; image editing; video; time-series forecasting; a
+  robot's policy; and anything else LoRA can fine-tune, by a recipe the agent writes (the
+  owner's word, 2026-11-30: "I just want something ubiquitous that works for all types of
+  AIs", and "lets support all of these"). No kind
   is built by hand and no model is tested one by one: every training runs by a recipe (see
   the next rule), and every run proves itself by the check before and after, the yes and
   the way back. The language and image examples open any language model the standard

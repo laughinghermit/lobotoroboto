@@ -96,19 +96,45 @@ type Machine = typeof machine.type;
  * beside the weights, and two gigabytes: about 2.5 bytes a parameter in half precision.
  * Where the GPU does not compute in half precision itself (`half`), it computes in 32 bits.
  */
-export function roomFor(
-  model: { parameters: number | null; size: number },
-  half = true,
-): {
-  memory: number;
-  ram: number;
-} {
+export function roomFor(model: Sized, half = true): { memory: number; ram: number } {
   // A model that does not say how many parameters it has is taken to be stored in 16 bits.
   const parameters = model.parameters ?? model.size / 2;
   // Its weights as they compute: as they are stored (from its size, at least a byte a
-  // parameter), or in 32 bits.
-  const weights = half ? Math.max(model.size, parameters) : Math.max(model.size, parameters * 4);
+  // parameter), or in 32 bits; a pipeline's as `pipelineWeights` says.
+  const weights = half
+    ? (pipelineWeights(model) ?? Math.max(model.size, parameters))
+    : Math.max(model.size, parameters * 4);
   return { memory: weights * 1.25 + 2 * GB, ram: weights + 2 * GB };
+}
+
+/** What room is reckoned from: a model's parameters and size, and a pipeline's parts. */
+type Sized = {
+  parameters: number | null;
+  size: number;
+  denoiserParameters?: number;
+  files?: { path: string; size: number }[];
+};
+
+/** The folders diffusers keeps a pipeline's denoiser in, the part a change trains. */
+const DENOISERS = ["unet/", "transformer/"];
+
+/**
+ * A pipeline's weights as they compute on a GPU that computes in half precision itself, as
+ * the engine opens one (docs/design.md, "Any size"): its denoiser as it is stored (its
+ * files' size, or before they are fetched, four bytes a parameter, the most it is stored
+ * in), and every other part at two bytes a parameter (its parameters less the denoiser's,
+ * both read from the files' headers). Nothing for any other model, or for a pipeline whose
+ * parts were not counted: it is then reckoned as any model is.
+ */
+function pipelineWeights(model: Sized): number | null {
+  const denoiser = model.denoiserParameters;
+  if (denoiser === undefined || model.parameters === null) return null;
+  const stored = (model.files ?? [])
+    .filter((file) => file.path.endsWith(".safetensors"))
+    .filter((file) => DENOISERS.some((folder) => file.path.startsWith(folder)))
+    .reduce((sum, file) => sum + file.size, 0);
+  const trained = stored > 0 ? stored : 4 * denoiser;
+  return trained + 2 * Math.max(0, model.parameters - denoiser);
 }
 
 /**
@@ -120,10 +146,7 @@ export function computesInHalf(machine: { machine: string }): boolean {
 }
 
 /** The cheapest machine with room for a model, or nothing where none has. */
-export function smallestThatFits(
-  model: { parameters: number | null; size: number },
-  machines: Machine[],
-): Machine | null {
+export function smallestThatFits(model: Sized, machines: Machine[]): Machine | null {
   const fitting = machines
     .filter((each) => {
       const room = roomFor(model, computesInHalf(each));

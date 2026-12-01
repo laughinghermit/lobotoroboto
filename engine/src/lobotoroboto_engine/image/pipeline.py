@@ -81,9 +81,9 @@ NOT_DIFFUSERS = (
     "its files."
 )
 TRAINS_ONLY = (
-    "LobotoRoboto trains image models that make a picture from words in an autoencoder's "
-    "latents: a denoiser, an autoencoder, a text encoder and a scheduler of the noise. This "
-    "one is not built that way, so it is not opened."
+    "LobotoRoboto trains image and video models that make a picture or a clip from words in "
+    "an autoencoder's latents: a denoiser, an autoencoder, a text encoder and a scheduler of "
+    "the noise. This one is not built that way, so it is not opened."
 )
 NO_DENOISER = (
     "This image model has no denoiser where diffusers keeps one (unet or transformer), so "

@@ -449,6 +449,11 @@ export default defineSchema({
     runsOwnCode: v.optional(v.literal(true)),
     family: v.string(),
     parameters: v.union(v.number(), v.null()),
+    // For a pipeline (an image or video model), how many of `parameters` (every part's, read
+    // from each file's header) are its denoiser's: the part a change trains, which computes
+    // as it is stored, while every other part computes in half precision on a GPU that
+    // computes in it (`roomFor`). Left out for every other model, and where it was not read.
+    denoiserParameters: v.optional(v.number()),
     // How many layers its configuration says it has, where it says so as a whole number
     // (the engine's look and the app's own read the same keys). Left out on a model brought
     // in before it was asked: nothing is guessed, and its changes are then told without a
@@ -820,13 +825,16 @@ export default defineSchema({
     // captions before and after, from the same seed, each a small JPEG in the records' own
     // file storage. The captions are the data set's words and the pictures the model's
     // answers: shown to the person, never put in a card or a log. A side is `null` where the
-    // model's own safety checker withheld that picture: nothing of it was stored.
+    // model's own safety checker withheld that picture: nothing of it was stored. A model
+    // that speaks keeps its sounds here in their place, each of the type `audio` names
+    // (2026-11-30).
     pictures: v.optional(
       v.array(
         v.object({
           caption: v.string(),
           before: v.union(v.id("_storage"), v.null()),
           after: v.union(v.id("_storage"), v.null()),
+          audio: v.optional(v.string()),
         }),
       ),
     ),

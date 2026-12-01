@@ -34,6 +34,7 @@ from huggingface_hub.errors import (
     HfHubHTTPError,
     RepositoryNotFoundError,
     RevisionNotFoundError,
+    SafetensorsParsingError,
 )
 from huggingface_hub.hf_api import ModelInfo
 
@@ -196,6 +197,11 @@ class Look:
     # What kind of model it is, where it is not a language model: "image", for a model that
     # makes pictures from words (text to image). Left out for a language model.
     kind: str | None = only_where_said()
+    # For a pipeline, how many of `parameters` (every part's, read from each file's header)
+    # are its denoiser's: the part a change trains, which computes as it is stored, while the
+    # others compute in half precision on a GPU that computes in it. Left out for any other
+    # model, and where the headers could not be read.
+    denoiser_parameters: int | None = only_where_said()
     # The raw facts an agent writes a recipe from: left out where the Hub could not be read.
     facts: Facts | None = only_where_said()  # noqa: RUF009  (a frozen dataclass, never shared)
 
@@ -335,6 +341,7 @@ def look(
             license_name=license_name if isinstance(license_name, str) else None,
             parameters=parameters,
             formats=formats,
+            token=own,
         )
     nothing: frozenset[str] = frozenset()
     indexed = nothing if gated and own is None else _indexed(repo, info.sha, listing, store)
@@ -409,9 +416,9 @@ NO_CONFIGURATION = (
 
 # What is said of an image model before its weights are fetched.
 ABOUT_IMAGE_MODELS = (
-    "This is an image model (text to image), opened by diffusers. It is fine-tuned with LoRA "
-    "on its denoiser, from pictures and their captions on the Hub; each training is still "
-    "checked before and after, on pictures held back from it."
+    "This is an image or video model (text to image, or to video), opened by diffusers. It is "
+    "fine-tuned with LoRA on its denoiser, from pictures or clips and their captions on the "
+    "Hub; each training is still checked before and after, on what is held back from it."
 )
 
 
@@ -426,12 +433,15 @@ def _look_at_an_image_model(
     license_name: str | None,
     parameters: int | None,
     formats: Mapping[str, int] | None = None,
+    token: str | None = None,
 ) -> Look:
     """What is known of an image model before its weights are fetched: its
-    `model_index.json` is fetched, a small file, and read as plain data."""
+    `model_index.json` is fetched, a small file, and read as plain data, and each of its
+    files of weights' header, for how many parameters its parts hold (`parts_counted`)."""
     files: tuple[Listed, ...] = ()
     kind: str | None = None
     why_not = refused
+    counted: tuple[int, int] | None = None
     read_in: Path | None = None
     if why_not is None:
         index = next(file for file in listing if file.path == pipelines.INDEX)
@@ -444,6 +454,7 @@ def _look_at_an_image_model(
             files = pipelines.wanted(listing, pipeline)
             kind = pipeline.kind
             why_not = pipelines.not_trained(pipeline)
+            counted = parts_counted(repo, revision, files, pipeline.denoiser.slot, token)
         except Refused as refusal:
             why_not = refusal.reason
     return Look(
@@ -453,9 +464,10 @@ def _look_at_an_image_model(
         gated=gated,
         files=files,
         size=sum(file.size for file in files),
-        parameters=parameters,
+        parameters=parameters if counted is None else counted[0],
         family=kind,
         why_not=why_not,
+        denoiser_parameters=None if counted is None else counted[1],
         measured=False,
         about_the_family=ABOUT_IMAGE_MODELS if why_not is None else None,
         kind="image",
@@ -463,6 +475,31 @@ def _look_at_an_image_model(
         runs_own_code=True if any(file.path.endswith(".py") for file in files) else None,
         facts=facts_of(listing, formats, read_in),
     )
+
+
+def parts_counted(
+    repo: str, revision: str, files: Sequence[Listed], denoiser: str, token: str | None
+) -> tuple[int, int] | None:
+    """How many parameters a pipeline's parts hold together, and how many of them its
+    denoiser's (the files in its folder), from each of its files of weights' header alone:
+    a range of its first bytes, as the Hub allows, never its weights. The Hub's own count of a
+    pipeline is its denoiser's alone. Nothing where a header could not be read."""
+    api = HfApi()
+    every = there = 0
+    for file in files:
+        if not file.path.endswith(".safetensors"):
+            continue
+        try:
+            said = api.parse_safetensors_file_metadata(
+                repo, file.path, revision=revision, token=token if token is not None else False
+            )
+        except (HfHubHTTPError, SafetensorsParsingError, OSError, ValueError):
+            return None
+        count = sum(said.parameter_count.values())
+        every += count
+        if file.path.startswith(f"{denoiser}/"):
+            there += count
+    return (every, there) if there else None
 
 
 def fetch(
