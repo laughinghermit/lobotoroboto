@@ -1,171 +1,139 @@
-<img src="apps/web/app/icon.svg" width="72" alt="LobotoRoboto">
+<p align="center">
+  <a href="https://lobotoroboto.com">
+    <picture>
+      <source media="(prefers-color-scheme: dark)" srcset="docs/assets/lockup-dark.svg">
+      <img src="docs/assets/lockup.svg" width="400" alt="LobotoRoboto">
+    </picture>
+  </a>
+</p>
 
-# LobotoRoboto
+<h3 align="center">Change control for AI models.</h3>
 
-**[lobotoroboto.com](https://lobotoroboto.com)** · [Design](docs/design.md) ·
-[How it works](docs/how-it-works.md) · [Apache-2.0](LICENSE)
+<p align="center">
+  Your agent changes the model. LobotoRoboto proves the change is safe.
+</p>
 
-Change control for AI models. Your agent changes the model; LobotoRoboto proves the change is
-safe. Your own AI agent (Claude Code first) fine-tunes an open model with LoRA from a data set
-on the Hugging Face Hub, and every change is tested in plain words before and after, committed
-under your one yes, and can be reverted. It is a git for a model's weights, and speaks git's
-own words: clone, commit, staged, revert, log, diff, branch, tag, merge, push, pull. There is
-no commit without its tests and your yes, and history only grows. Every commit has a hash
-chained to its parent, so the log can be checked, and a change report your agent shares lets
-a client or an auditor read one change's proof at a link only you hand out.
+<p align="center">
+  <a href="https://lobotoroboto.com">lobotoroboto.com</a> ·
+  <a href="https://lobotoroboto.com/guide">Guide</a> ·
+  <a href="docs/README.md">Docs</a> ·
+  <a href="LICENSE">Apache-2.0</a>
+</p>
 
-| | |
-|---|---|
-| **Create** | Clone any model from the Hugging Face Hub that has safetensors files, commit versions of it, branch it, tag a commit. A finished model is pushed to your own account, or sent as a pull request to a repository you name. |
-| **Read** | Ask it, see what it is made of, test it against your own facts, run a check-up, read its log, diff two commits. |
-| **Update** | Teach it from a data set with LoRA, make it a specialist, teach it to refuse less or more, merge another branch in, pull what others merged: each under your yes, checked before and after. |
-| **Delete** | Revert a commit, make it forget a text, remove a model. |
+<p align="center">
+  <img src="apps/web/public/landing/history.webp" width="860" alt="A model's history in LobotoRoboto: cloned from Hugging Face, the person's yes, a commit fine-tuned on a data set with 3 tests passing, a change report shared, and the commit reverted under a second yes.">
+</p>
+
+## What it is
+
+Your own AI agent (Claude Code first) fine-tunes an open model with LoRA, from a data set on
+the Hugging Face Hub. LobotoRoboto is the MCP server it works through: every change is tested
+in plain words before and after, committed only under your yes, and can be reverted exactly.
+It is a git for a model's weights, in git's own words: clone, commit, revert, log, diff,
+branch, tag, merge, push.
+
+- **Tests in plain words.** Each is one sentence of what must hold, run before and after the
+  change.
+- **Nothing changes without your yes.** Your agent shows the plan and its tests, then waits.
+- **A log no one can quietly edit.** Each commit is sealed with a sha256 of the change, its
+  tests, your yes and the commit before. Anyone can check the chain.
+- **A way back.** A revert puts the model back exactly as it was. History only grows.
+
+**What you hand over:** the log as one file, every commit with its tests and your yes; a
+read-only report of one change, at a link only you hand out; and the model itself, pushed to
+a private repository of yours on Hugging Face, its card listing each change and its tests.
+
+<p align="center">
+  <img src="apps/web/public/landing/report.webp" width="860" alt="A change report as a client reads it: the model, the commit with 3 tests passing, approved by the owner and revertible, what changed, and each test in plain words with its verdict.">
+</p>
+
+**Who it is for:** a team that answers to someone else for its model: a client who asks what
+changed, a manager who signs it off, a reviewer who must see the tests. A team is an
+organization on Hugging Face: each person branches, sends a pull request with the log, and
+the team reviews and merges there.
+
+**Any AI, in your own account:** any AI that can be fine-tuned with LoRA, from what the
+Hugging Face libraries load from safetensors. As Hugging Face names the categories: text
+(language models, translation, embeddings and classifiers of text); vision (models that read
+pictures, and those that make pictures and video); audio (speech to text, text to speech, and
+sound); multimodal (models that read pictures or sound and answer in text); tabular
+(forecasting a series); robots (a robot's policy); and others (anything else LoRA can
+fine-tune). Your agent writes the training recipe from Hugging Face's own material;
+LobotoRoboto keeps the rest: the check before and after, your yes, the commit and the way
+back. It keeps the records, never a model's files.
 
 ## A session
 
 ```
-you    > Clone HuggingFaceTB/SmolLM2-360M-Instruct and teach it to write like Wikipedia,
-         from Salesforce/wikitext, into its weights.
-agent  > Cloned. Salesforce/wikitext is licensed CC BY-SA 3.0 and GFDL. Planned: twenty
-         steps of LoRA on its training text, merged into the weights, then the full
-         check-up. Waiting for your yes.
+you    > Clone HuggingFaceTB/SmolLM2-360M-Instruct and teach it to write like an
+         encyclopedia, from Salesforce/wikitext.
+agent  > Cloned. Planned: 20 steps of LoRA, 12 tests, on a GPU up to $0.50.
+         Waiting for your yes.
 you    > I approve.
-agent  > Trained: the loss on rows held back fell. The full check-up found nothing,
-         your facts among its tests. Committed a1b2c3d · fine-tune.
-you    > Push it to my account, and send it as a pull request to my team's repository.
+agent  > Trained. All 12 tests pass. Committed a1b2c3d · fine-tune.
+you    > Share a report of this change with my client, then push it to my account.
 ```
 
-A read-only window shows what was done, each model's history read like a chat transcript. `log` hands over the
-whole record for audit, and `revert` takes any commit back.
+## Use it
 
-## Which models
+**The hosted service.** You need a Hugging Face account, a way to pay Hugging Face for GPU
+time (each change runs on a GPU in your own account, billed by the minute), and an agent that
+takes a remote MCP server.
 
-Any AI that can be fine-tuned with LoRA, from what the Hugging Face libraries load from
-safetensors, small to big. As Hugging Face names the categories: text (language models,
-translation, embeddings and classifiers of text); vision (models that read pictures, and
-those that make pictures and video); audio (speech to text, text to speech, and sound);
-multimodal (models that read pictures or sound and answer in text); tabular (forecasting a
-series); robots (a robot's policy); and others (anything else LoRA can fine-tune).
-
-Every training runs by a recipe, a small Python module that opens the model, feeds it its data
-and scores it. Your agent writes it from Hugging Face's own material (the model's card, the
-library's documentation and examples), and on the hosted service it runs only in your own GPU
-job, after a quick trial on a few rows; in a copy you run yourself it runs on your machine. LobotoRoboto keeps the rest: LoRA, the check before and after on rows held
-back, your yes, the commit with the recipe's hash, and the way back byte for byte. On a GPU the
-smallest machine that holds the model is chosen. [docs/models.md](docs/models.md) and
-[docs/measured.md](docs/measured.md) say what was opened and measured.
-
-## What you need
-
-- **A Hugging Face account.** You sign in with it, your models and data come from it, and
-  a changed model is pushed to it.
-- **A way to pay Hugging Face for GPU time**: a payment method or credits in that account.
-  The hosted copy runs each change on a GPU in your own account, and Hugging Face bills
-  you for it by the minute. A change to a small model costs a few cents. LobotoRoboto
-  starts a GPU by itself only up to $1 an hour, says its price, and stops one that has
-  been idle for five minutes. A copy you run yourself needs none (below).
-- **An AI agent that takes a remote MCP server**, on a current frontier model. Claude Code
-  first.
-
-## Try it
-
-1. Open https://lobotoroboto.com, sign in with Hugging Face, and agree to the rules of use.
-2. Add LobotoRoboto to Claude Code with one line in a terminal, then run `/mcp` in Claude
-   Code, choose lobotoroboto and sign in:
+1. Open [lobotoroboto.com](https://lobotoroboto.com), sign in with Hugging Face, and agree to
+   the rules of use.
+2. Add the server to Claude Code, then run `/mcp`, choose lobotoroboto and sign in:
 
    ```
    claude mcp add --transport http lobotoroboto https://lobotoroboto.com/api/mcp
    ```
 
-   That is the whole setup: the server serves its tools and its skills itself.
+3. Say what you want of a model. [The guide](https://lobotoroboto.com/guide) lists what you
+   can ask.
 
-3. Say what you want: "Clone HuggingFaceTB/SmolLM2-360M-Instruct and teach it to write
-   like Wikipedia, from Salesforce/wikitext, into its weights." Approve it, and ask for the
-   log.
-
-[The guide](https://lobotoroboto.com/guide) lists what you can ask.
-
-**Run your own copy, for free.** The same MCP server runs on your own computer or server, and
-trains there, by its own GPU or its processor: nothing is rented and nothing is charged. The
-recipe your agent writes runs on that machine, at your own risk, like any script your agent
-runs. You need pnpm and uv, and a Hugging Face OAuth app of your own:
+**Your own copy, free.** The same server runs on your own computer or server and trains
+there, by its own GPU or its processor: nothing is rented and nothing is charged. You need
+pnpm, uv and a Hugging Face OAuth app of your own:
 
 ```
 pnpm install
 pnpm run setup:local     # this computer's keys and settings, once
+pnpm run ask:hf          # your OAuth app's two values, then setup:local again
 pnpm dev                 # open http://localhost:3000
 claude mcp add --transport http lobotoroboto http://localhost:3000/api/mcp
 ```
 
-Full steps: [docs/running-locally.md](docs/running-locally.md) and
-[docs/connecting-your-agent.md](docs/connecting-your-agent.md).
+Full steps: [running locally](docs/running-locally.md) and
+[connecting your agent](docs/connecting-your-agent.md).
 
-## How it is built
-
-**Services**
-
-| Service | What it does here |
-|---|---|
-| [Vercel](https://vercel.com) | Hosts the window, the door for agents (a remote MCP server) and the long jobs (Vercel Workflows). Firewall and the domain. |
-| [Convex](https://convex.dev) | Every record and every rule: models, commits, tests, consent, the audit log. |
-| [Hugging Face](https://huggingface.co) | Sign-in, the models and data sets, the GPU the engine runs on (Jobs, in your own account), and the repository a changed model is pushed to. |
-| GitHub | The code, and the skills as files. |
-
-A model's files never touch Vercel or Convex: they stay in your Hugging Face account.
-
-**Technologies**
-
-- **Window:** Next.js, React, the UI SDK, Tailwind CSS, in TypeScript.
-- **Door for agents:** the Model Context Protocol (revision 2026-07-28, and the one before
-  it), with `mcp-handler`, the MCP SDK and OAuth 2.1; its Skills and Tasks extensions and
-  elicitation; Zod for the tools' shapes.
-- **Records:** Convex functions in TypeScript; Better Auth for signing in.
-- **Engine:** Python, PyTorch, Transformers, PEFT (LoRA), safetensors, FastAPI.
-- **Skills:** Agent Skills files, served by the door.
-- **Tooling:** pnpm, uv, Biome, Vitest, Playwright, ruff, pyright, pytest.
-
-**Folders**
+## Where things are
 
 | Folder | What it holds |
 |---|---|
-| `apps/web` | The window, the door for an agent (`/api/mcp`), the agent's sign-in, and the jobs (`workflows/`) |
+| `apps/web` | The window (Next.js), the MCP server at `/api/mcp`, the agent's sign-in, and the long jobs |
 | `packages/convex` | Every record and every rule, as Convex functions |
-| `packages/tools` | The nineteen tools of the door, as plain functions |
-| `engine` | Opens a model, runs its recipe, changes it by LoRA and checks it |
-| `skills` | The four skills, as Agent Skills folders: the door serves them, and they can be copied by hand |
-| `scripts` | `setup-local`, `ask-hf-app` and `cloud-values` |
-| `docs` | The design, and one page a subject |
+| `packages/tools` | The server's tools, as plain functions |
+| `engine` | The Python engine: opens a model, runs its recipe, trains with LoRA, checks and reverts |
+| `skills` | The four skills, as Agent Skills folders: the server serves them |
+| `scripts` | Setting up a copy of your own |
+| `docs` | The design, and one page a subject ([index](docs/README.md)) |
+
+It is built on Vercel (the window, the server and the jobs), Convex (the records) and Hugging
+Face (sign-in, models, data, GPUs and the repository a model is pushed to). A model's files
+never touch Vercel or Convex.
 
 ## Where it stands
 
-A working prototype, not yet something to rely on. A hosted copy runs at
-https://lobotoroboto.com and has had no outside users yet. Fine-tuning with LoRA works on a
-real model of each of the three kinds, and every revert restored the weights byte for byte.
-Changing one fact by a direct edit was measured too, and has since been removed: one fact
-alone is now taught from a data set, and old commits of that kind stay in their logs,
-readable and revertible. Three image models were taught on a real GPU too (BK-SDM-Tiny,
-the SDXL Segmind-Vega and Sana 600M, by flow matching), and reverted byte for byte. Paying is not built: for now it is free.
-[docs/measured.md](docs/measured.md) has what was measured on a real model of each kind;
-[docs/design.md](docs/design.md) says what is not proven.
+A working prototype, not yet something to rely on. The hosted copy runs at
+[lobotoroboto.com](https://lobotoroboto.com) and is free for now.
+[What was measured](docs/measured.md) and [the design](docs/design.md) say what is proven and
+what is not.
 
-## Read more
+## Contributing and security
 
-- [The guide](https://lobotoroboto.com/guide): what you can say to your agent, like git's commands
-- [What was measured](docs/measured.md): a real model of each kind, fine-tuned
-- [Which models open](docs/models.md): 44 of the open models most used now, and why some are refused
-- [How it works](docs/how-it-works.md): the words used, what it can do, which models
-- [Running your own copy](docs/running-locally.md)
-- [Connecting your agent](docs/connecting-your-agent.md): the MCP server, its skills, the sign-in
-- [The window](docs/the-window.md)
-- [The audit sheet](docs/the-audit-sheet.md): what `log` hands over and how to check it
-- [The knowledge graph](docs/knowledge.md): what a model knows, as a bundle of the Open Knowledge Format
-- [The checks](docs/checks.md)
-- [Working on one model as a team](docs/working-as-a-team.md)
-- [Running your own copy in the cloud](docs/your-own-copy-in-the-cloud.md)
-- [Adding Stripe](docs/adding-stripe.md)
-- [The design](docs/design.md): why it is shaped as it is
-- [`AGENTS.md`](AGENTS.md): the rules for whoever works on the code
+See [CONTRIBUTING.md](CONTRIBUTING.md) and [SECURITY.md](SECURITY.md). The rules for whoever
+works on the code are in [AGENTS.md](AGENTS.md).
 
 ## License
 
-Apache-2.0. See `LICENSE`.
+Apache-2.0. See [LICENSE](LICENSE).

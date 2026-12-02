@@ -1,4 +1,4 @@
-# Which open language models the engine opens
+# Which open models the engine opens
 
 These are open language models that people use now, taken from Hugging Face's lists of the
 most downloaded and trending text-generation and image-text models on 2026-11-28. There is

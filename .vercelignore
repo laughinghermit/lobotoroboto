@@ -26,6 +26,8 @@ playwright-report
 /scripts
 AGENTS.md
 CLAUDE.md
+CONTRIBUTING.md
+SECURITY.md
 apps/web/e2e
 
 # Of the engine only its source goes, because the app packs it to hand to a job on a GPU
