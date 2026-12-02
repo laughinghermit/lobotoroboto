@@ -11,7 +11,9 @@ change is a teaching from a data set on the Hugging Face Hub, by a recipe, teste
 words before and after. It is one remote MCP server, which serves its tools and its four skills (Agent Skills
 files, the same ones that sit in [`skills/`](../skills)): adding it is the whole setup. The
 agent is the doctor: it looks at a model, decides what to change, writes the tests for that
-change and asks. LobotoRoboto has no doctor of its own. What LobotoRoboto adds is what an
+change and asks. LobotoRoboto has no doctor of its own, and a current frontier model is expected as the agent
+(the owner's word, 2026-12-02: "People should use frontier models or just modern models").
+What LobotoRoboto adds is what an
 agent cannot be trusted to supply itself: general instruments on the weights, a check before
 and after every change, the person's yes, a way back, and a record that can be audited.
 
@@ -34,7 +36,7 @@ A new ability finds its place among the four; it does not add a fifth idea.
 | The window, the door (MCP server), the jobs | Vercel, one TypeScript project | One deployment for everything a person or an agent reaches. Never a model's files. |
 | Every record and every rule | Convex | One place decides. No rule lives in a tool, a page or a job. Never a model's files. |
 | Sign-in, models, data, GPU, working copies, publishing | Hugging Face | The person already has an account there that holds all of these; nothing is rebuilt. |
-| The engine, and the recipes it runs | Python and PyTorch, in a container | Opening and changing weights needs PyTorch. With the recipes (`skills/train/recipes/`, held to the engine's checks), it is the only Python in the project. |
+| The engine, and the recipes it runs | Python and PyTorch, in a container | Opening and changing weights needs PyTorch. It is the only Python in the project; the recipes it runs are written by the person's agent and run in the person's GPU job. |
 | The code | GitHub | |
 
 Rules that follow from this:
@@ -59,7 +61,7 @@ question, the answer, the work, and the result as before and after with how its 
 
 1. **Goal.** The person tells their agent what they want. The agent clones the model
    (`examine`), which says what it is made of (its configuration, the classes it names, its
-   number formats, the shipped example recipe nearest to it) and what it gives to an input
+   number formats, its size) and what it gives to an input
    by its recipe's `show`, for any kind of model (the owner's word, 2026-11-30); `facts`
    holds the person's facts. The person's facts, said in
    their own words, are the tests of the change.
@@ -135,11 +137,13 @@ redone as each new architecture comes; fine-tuning with LoRA is what is used in 
 Hugging Face keeps it working for new architectures. What was measured of the edit stays in
 [measured.md](measured.md).
 
-**Guards on the instruments.** The person's agent may write the training recipe for a
-model: how to open it, feed it its data and score it (the owner's word, 2026-11-30). The
-recipe runs only in the person's own GPU job, never on a laptop (where only the examples that
-ship with the skills run, byte for byte), and is stored with the training, its sha256 named in
-the yes that the commit's hash covers. The engine alone attaches LoRA, trains, checks before
+**Guards on the instruments.** The person's agent writes the training recipe for a model:
+how to open it, feed it its data and score it (the owner's word, 2026-11-30). The recipe runs
+only in the person's own GPU job, never on a laptop, and is stored with the training, its
+sha256 named in the yes that the commit's hash covers. Before the first step the engine tries
+it on a few rows (it opens the model, reads the rows and takes the loss of one batch), so that
+a recipe with a mistake comes back as its own error in seconds and the person's cap is spent
+no further. The engine alone attaches LoRA, trains, checks before
 and after, asks for the yes, keeps the weights and can revert them byte for byte. An agent
 still never writes numbers of its own into a tensor: before a merge the engine checks that the
 tensors the adapter sits on are still what the files and the history made them. Data comes
@@ -359,77 +363,49 @@ open in place. Nothing is designed for a phone.
 
 ## 8. Which models
 
-**Any model LoRA can fine-tune, by a recipe** (the owner's word, 2026-11-30: "I just want
-something ubiquitous that works for all types of AIs"), from what the Hugging Face libraries
-load from safetensors, small to big, on Hugging Face's GPUs: text (language, translation and
-summarizing, filling in a missing word, embeddings and search ranking, classifying text and
-each word, answering from a passage); vision (classifying pictures, finding objects,
-outlining what is in a picture, depth from a picture, matching pictures and words, making
-and editing pictures, video); audio (speech to text, classifying sounds, text to speech,
-sound and music); multimodal (reading pictures and answering in text); forecasting
-(time-series forecasting); robots (a robot's policy); and anything else LoRA can fine-tune,
-by a recipe the agent writes. Every training runs by a recipe: a small Python module with `open(model)`
-and `loss(opened, batch, seed)`, and any of `trainable`, `targets`, `rows`, `split`, `batch`, `measure`, `show`,
-`step`, `describe`, `alpha`, `peft` (how an adapter kept beside the model is written in PEFT's layout) it needs (`engine/src/lobotoroboto_engine/recipe.py`). The engine
-knows no kind of model there: it maps the module the recipe trains to the tensors of the
-model's files, lays the history over it, attaches LoRA (every linear layer, as PEFT's
-"all-linear", unless the recipe names them), trains, measures the rows held back before and
-after with the recipe's own measure and fixed seeds, merges into the stored number format,
-stages, and reverts byte for byte. One general example for each type of AI named above ships
-with the `train` skill; the agent copies one or writes its own. A recipe
-imports the libraries and, from the engine, only the few public helpers of
-`lobotoroboto_engine.recipe` (its `Model` and `Data`, the two openers, where LoRA sits in a
-language model, and diffusers' denoising, of pictures or of clips), documented in the `train` skill; each shipped
-example is held to the numbers it gave when it was proven. No model is
-built by hand or tested one by one: every run proves itself by its check before and after,
-the yes and the way back. A recipe that fails comes back to the agent as its plain error, and
-nothing is kept.
+**Any AI that can be fine-tuned with LoRA** (the owner's word, 2026-11-30: "I just want
+something ubiquitous that works for all types of AIs"; 2026-12-02: "I just want to be as
+agnostic as possible. LobotoRoboto should work with any AI that supports fine-tuning with
+LoRA"), from what the Hugging Face libraries load from safetensors, small to big, on Hugging
+Face's GPUs. To help a person recognise theirs, the types are said as Hugging Face names the
+categories of its tasks, one plain line each: text (language models, translation, embeddings
+and classifiers of text); vision (models that read pictures, and those that make pictures
+and video); audio (speech to text, text to speech, and sound); multimodal (models that read
+pictures or sound and answer in text); tabular (forecasting a series); robots (a robot's
+policy); and others (anything else LoRA can fine-tune). What was tested is not said where a
+person reads; what was measured stays in [measured.md](measured.md).
 
-**One general example for each type of AI** (the owner's word, 2026-12-01: "I'm seeing too
-many examples ... Just have a general example for the group or the type of AI", and
-"Validate with hugging face"). The examples that ship are grouped as Hugging Face groups its
-own tasks (the categories of `pipeline_tag` on its models page: Natural Language Processing,
-Computer Vision, Audio, Multimodal, Tabular, Reinforcement Learning): `text.py`, `audio.py`,
-`multimodal.py`, `tabular.py` (time-series forecasting) and `robots.py` each take one category,
-and Computer Vision takes two files, `vision.py` for what reads pictures (transformers' task
-classes, each with its head and the library's own loss) and `diffusion.py` for the diffusers
-pipelines that make pictures and video (denoising, by the engine's helpers): two libraries and
-two ways of training, which one file would hold only at the length of two. A person is told
-of six types (vision said once). Each example reads a model as it opens it, by the library's
-own lists of its classes (the Auto classes' mappings: the class its configuration names, else
-its type), or, for a pipeline, by what its call takes, and goes to the part for that kind; its
-hooks are each the kind's own, named by the kind (`text_to_text_loss`, `segmentation_rows`),
-so that an agent changes one kind without reading the rest. A model of another type is refused
-in a sentence that names its example; a model of the type that no part trains, in a sentence
-that says what it does and what its own recipe would need. No model's name is read anywhere.
-The kinds inside each, by the Hub's own tasks:
+**No example ships** (the owner's word, 2026-12-02: "If we truly want to be agnostic, I don't
+think we should have examples ... the user's agent can just explore on how to do it ... people
+already do that in Hugging Face"). Every training runs by a recipe the person's agent writes:
+a small Python module with `open(model)` and `loss(opened, batch, seed)`, and any of
+`trainable`, `targets`, `rows`, `split`, `batch`, `measure`, `show`, `step`, `describe`,
+`alpha`, `peft` (how an adapter kept beside the model is written in PEFT's layout) it needs
+(`engine/src/lobotoroboto_engine/recipe.py`). The agent takes how to train a model from Hugging
+Face's own material, never from memory and never from files of ours (the owner's word,
+2026-12-02: "Always use Hugging Face own material and examples"): the model's card, the
+library's documentation and its examples, and Hugging Face's own training skills where the
+person has them. The `train` skill holds the contract, one short skeleton of its form, of no
+type of AI, and the engine's helpers a recipe may call: from the engine a recipe imports only
+the few public helpers of `lobotoroboto_engine.recipe` (its `Model` and `Data`, the two
+openers, where LoRA sits in a language model, and diffusers' denoising, of pictures or of
+clips). A recipe runs only in the person's own GPU job; a laptop never trains.
 
-- Text: text generation (`language`, by the engine's own opener), translation and
-  summarization (`text_to_text`), fill-mask (`fill_mask`), feature extraction and sentence
-  similarity and text ranking (`embedding`, and the `classifier` of one label for a
-  reranker), text and token classification and zero-shot classification, a classifier of a
-  pair (`classifier`), question answering (`answers`, `AutoModelForQuestionAnswering`, by
-  where the answer starts and ends). Table question answering is refused: TAPAS's tokenizer
-  reads a table through pandas, which the engine does not carry.
-- Vision, reading pictures: image classification (`classifier`), object detection
-  (`object_detection`), image segmentation (`segmentation`), depth estimation (`depth`),
-  zero-shot image classification (`matching`).
-- Vision, making them: text to image (`image`), image to image (`image_edit`), text to video
-  and image to video (`video`).
-- Audio: automatic speech recognition (`speech`, word by word or by CTC), audio
-  classification (`classifier`), text to speech (`text_to_speech`), text to audio (`sound`).
-- Multimodal: image-text-to-text and visual question answering where the library's
-  image-text-to-text class opens the model (the multimodal example).
-- Tabular: time-series forecasting. Robots: a robot's policy.
+The engine knows no kind of model there: it maps the module the recipe trains to the tensors
+of the model's files, lays the history over it, attaches LoRA (every linear layer, as PEFT's
+"all-linear", unless the recipe names them), tries the recipe on a few rows, trains, measures
+the rows held back before and after with the recipe's own measure and fixed seeds, merges into
+the stored number format, stages, and reverts byte for byte. No model is built by hand or
+tested one by one: every run proves itself by its check before and after, the yes and the way
+back. A recipe that fails comes back to the agent as its plain error, and nothing is kept.
 
-Which of the Hub's tasks are not taken in, and why, is in section 12. The real runs on a GPU
-(`measured.md`) were made by the examples of each kind that shipped before; the general
-examples hold the same parts, and the engine's tests hold them to the same numbers (the
-image classifier's batches now go round its rows four at a time, as the vision example's
-other kinds do, so its numbers are not those it gave alone; no fixed numbers were kept for it).
-A commit keeps the recipe it was trained by, text and hash: one trained by an earlier example
-still reads, is exported by `log` and reverts byte for byte, and on a laptop every example that
-ever shipped still runs (`EARLIER` in `shipped.py`), so that its tests run again by it.
+A commit keeps the recipe it was trained by, text and hash. The examples that shipped before
+2026-12-02 are known to the engine by the sha256 of every version (`EARLIER` in `shipped.py`):
+a commit made by one still reads, is exported by `log`, re-checks and reverts byte for byte, on
+a laptop too, where its tests run again by the text its records keep. A training planned
+before recipes existed (before 2026-11-30), which names none, is not run again: it is refused
+in a sentence that asks for it to be planned anew. The real runs on a GPU in `measured.md` were
+made by the examples.
 
 Each weight of the module a recipe trains is matched to its tensor in the model's files
 exactly, by the name the library itself writes it under (transformers' own renaming on load,
@@ -440,15 +416,9 @@ language model beside it is never mistaken for it. What a recipe made of the hel
 before and after stays what it is: words are answers; a picture or a sound is kept as itself,
 of its type, as a test's output is, in the records' file storage, for the person alone (the
 window shows a picture, and says a sound is one: it has nothing that plays).
-`examine` names the group example nearest to a model, and the kind inside it, from what its
-configuration says:
-a classifier's class (of texts, words, pictures or sounds), a class that finds objects,
-outlines what is in a picture or tells its depth, a codec it writes sound in, a configuration
-that speaks, one that reads so many numbers of a series and foretells so many, two picture and
-text encoders under a class that writes no text (matching pictures and words), one with a
-picture encoder and a language model (`vision_config` and `text_config`, which goes to the
-example for those, not the language one), an encoder and a decoder of text, a head that fills
-in a missing word, and the rest as before.
+`examine` says what a model is, read from its own files: its configuration, the library
+classes it names, its parts, its number formats and its size, in plain words, for the agent to
+write its recipe from.
 
 **Any size.** On a GPU the engine's language opener computes in exactly the half precision a
 model is stored in (32 bits on a processor, and on a T4, which has no bfloat16), with LoRA's
@@ -463,18 +433,19 @@ from its files' headers (a range of their first bytes, as the Hub allows; the Hu
 of a pipeline is its denoiser's alone), and the denoiser is counted as its files are stored
 (before they are fetched, at four bytes a parameter), every other part at two bytes a
 parameter. Where a header cannot be read, a pipeline is counted as any model is. A
-recipe that opens a model with accelerate's `device_map="auto"` (the speech and embedding
-examples do) has it spread over all of a machine's GPUs, each adapter matrix beside its
-layer; the language and image examples open on one GPU for now. The room a model needs is
+recipe that opens a model with accelerate's `device_map="auto"` has it spread over all of a
+machine's GPUs, each adapter matrix beside its layer; the engine's language and image openers
+open on one GPU for now. The room a model needs is
 about 2.5 bytes a parameter in half precision and two gigabytes, counted against all of a
 machine's GPUs (Hugging Face rents up to eight H200 at once): a model larger than one GPU
 holds is given several only where its recipe spreads it, and above $1 an hour none starts
 but under the person's yes with a cap.
 
-What follows is what the language example opens, and what stays a language model's.
+What follows is what the engine's language opener (`open_language_model`) opens, and what
+stays a language model's.
 
-If LoRA can fine-tune a language model, the language example opens it, measured on a real copy or
-not. A model opens when the engine can tell from the model itself that the standard library
+If LoRA can fine-tune a language model, the language opener opens it, measured on a real copy
+or not. A model opens when the engine can tell from the model itself that the standard library
 opens it from safetensors, by its own class or by the model's own code, and that LoRA
 attaches to it:
 linear layers whose weights are in its files and that a gradient reaches. There is no list of
@@ -597,7 +568,7 @@ denoiser's own files name it, so that two parts that use one name never meet, an
 compares those alone.
 
 **Video generation models.** A video model (text to video) is the same: a diffusers pipeline
-its own `model_index.json` opens, on the same path, by the diffusion example's `video` part.
+its own `model_index.json` opens, on the same path, by the engine's denoising helpers.
 That it makes clips is read from its pipeline alone, which takes a number of frames; nothing is
 read from its name. It is taught from clips and their captions on the Hub (a column of frames,
 an animated GIF or WebP, or a video file's bytes), each cut to a few frames at a small side, as
@@ -625,7 +596,7 @@ the Hub records for it, as a data file is, at most 100 MB of them in all.
 
 **Image editing models.** A model that edits a picture by an instruction (a diffusers pipeline
 whose call takes the picture to edit, as InstructPix2Pix's and FLUX Kontext's do) is taught on
-the same path by the diffusion example's `image_edit` part, from rows of a picture to edit, the
+the same path by the engine's denoising helpers, from rows of a picture to edit, the
 instruction, and the picture it should become. The pipeline is handed the picture to edit as it
 is; what it hands its denoiser begins, along one of its dimensions, with the latents it was
 given (the picture's own latents follow them, as the pipeline lays them), and only that part
@@ -633,74 +604,6 @@ is noised and judged. Of a data file's columns of pictures, the one named (or el
 the picture it should become, and the first other one the picture to edit. A test's input is a
 row, since an edit needs a picture; its `show` gives the edited picture. A forgetting is the engine's own, as for every kind. Which image models
 train is in `docs/models.md`.
-
-**Text to text, a missing word, and sound** (the owner's word, 2026-12-01: "ideally this
-should support any model that can be fine-tuned with LoRa. Any model. This needs to be
-agnostic"). Each is chosen by the library's own classes and what a model's forward and its
-processor take, never by a model's name, and says in a sentence what it does not train:
-
-- A model of an encoder and a decoder that turns one text into another (translation,
-  summarizing: T5, BART, mT5, Marian, NLLB) is taught by the text example's `text_to_text` part:
-  `AutoModelForSeq2SeqLM`, the model's own loss given the text it should write, from two
-  columns or a translation data set's one column of both languages. A model the library
-  does not open so is refused.
-- A model that fills in a missing word (BERT, RoBERTa, ModernBERT) is taught a text's words
-  by guessing those hidden from it, as it was first trained (the text example's `fill_mask` part:
-  `AutoModelForMaskedLM`, words hidden as the library's own collator hides them, from the
-  step's seed). One whose tokenizer has no mask token, or whose files lack that head, is
-  refused. `examine` sends a bare encoder to the embedding example, as before.
-- The speech example writes what is said by either kind the library has, chosen by its own
-  list of the class the model names: word by word (`AutoModelForSpeechSeq2Seq`) or a letter
-  for each moment (CTC, `AutoModelForCTC`: Wav2Vec2, HuBERT, WavLM, Parakeet). A CTC model
-  must have its head in its files; one whose feature extractor makes nothing its forward
-  reads (a model that speaks, which the library lists among these too) is refused.
-- The classifier example classifies sounds too (`AutoModelForAudioClassification`: AST,
-  Wav2Vec2's and HuBERT's heads, Whisper's encoder with a head), found in the library's own
-  lists before a class's name is read, since `Wav2Vec2ForSequenceClassification` is a
-  classifier of sounds.
-- A model that makes sound or music from a text in the codes of a codec it holds (MusicGen)
-  is taught by the audio example's `sound` part: its codec turns each clip into codes, laid out
-  with the delay its own decoder uses, and the loss is the model's own; LoRA sits on its
-  decoder alone. `show` gives a short WAV made from one seed.
-
-The text to text, missing word and sound examples leave out a row with an empty text or no
-caption, and the look says how many they left out.
-
-**Seeing in pictures.** Four examples see in pictures. Each opens a model by transformers' own
-Auto class for its kind, read from the class its configuration names, with its head and its
-classes as its files hold them; one whose files lack its head is refused, since a head made
-afresh would be random numbers that could not be kept. LoRA sits on linear layers only: a
-backbone of convolutions (DETR's ResNet) stays as it is, and the look says how many
-convolutions stay. A model learns only the classes its head already has, and a data set with
-others is refused in a sentence: LoRA cannot grow a head. Rows that cannot be read are left out,
-and the look says how many. A test's input is a row of the data, and what `show` makes of it is
-a picture, with one line of words drawn on it.
-
-- Finding objects (the vision example's `object_detection`, DETR, RT-DETR, YOLOS, D-FINE and their kin): each
-  picture's boxes and their classes, in COCO's `[x, y, width, height]` in pixels; the model's
-  own image processor builds the labels from them, and the loss is the model's own, which
-  matches what it found to what the data holds with SciPy's matching. Boxes given as fractions
-  of the picture, or that reach past it (corners read as COCO's), are refused in a sentence.
-  `show` draws the boxes it finds, with their classes and how sure it is.
-- Outlining what is in a picture (`segmentation`): a mask of class numbers for each picture,
-  which the model's image processor turns into its labels. A model of each pixel's class
-  (SegFormer, UPerNet, BEiT) is scored by its own loss, and one of masks (Mask2Former,
-  MaskFormer) by its own matched loss at points drawn from the step's seed. A mask in colours,
-  and a model that needs more than a picture and its masks (a task's words, each object's own
-  box), are refused in a sentence. `show` lays the classes over the picture, with each one's
-  share.
-- Depth from a picture (`depth`): most depth models' own forward computes no loss (the
-  library says training is not implemented). Where one does (GLPN's), it is used; elsewhere
-  the recipe scores the model by MiDaS's loss, against the data's depth after each is brought
-  to the same middle and spread, which teaches the shape of a scene, not its distance in
-  metres. Whether the model tells nearness or distance is read from which of the two its depth
-  of the data's first pictures agrees with more. `show` puts the depth beside the picture.
-- Matching pictures and words (`matching`, CLIP, SigLIP, ALIGN and their kin):
-  opened by the library's class for matching pictures to words with no classes of its own, and
-  taught from pictures and their captions by the model's own loss (`return_loss`), its words
-  read by its own tokenizer, padded to the longest it reads. A model whose forward has no such
-  loss is refused. The embedding example stays an example of sentences: its data and its loss
-  are other. `show` says which of a few captions of the data a picture matches best.
 
 **Refused, with a sentence that says why:** a model whose weights are stored quantized in any
 other way than fp8, mxfp4 or compressed-tensors packed in whole numbers (modelopt and the
@@ -804,113 +707,19 @@ plan for those.
 - Where the person's app shows no forms, what is the person's alone (deleting the account,
   committing a change that refuses less or after which a test that must refuse moved) cannot
   be answered: the agent says which apps can.
-- Not built: Stripe. Kinds other than those the shipped examples cover (section 8) run by a
-  recipe the agent writes, in the person's own GPU job; none has been measured on a real
-  model here yet.
-- Of the shipped examples, language, vision-language, classifiers (of a text), speech to
-  text (word by word, as Whisper writes), text to speech, image editing, video (from words)
-  and time-series forecasting have each run on one real model on a GPU, once and briefly, by
-  the general examples themselves (`text.py`, `multimodal.py`, `audio.py`, `diffusion.py` and
-  `tabular.py`, on 2026-12-01), with the numbers the earlier examples of each kind gave
-  (`measured.md`). Image generation ran on real models by the earlier image example only, and
-  not yet by `diffusion.py`. Embeddings and search ranking, a robot's policy, and a
-  classifier of each word, of pictures or a reranker are held by tests on tiny models only. A forecaster leaves out a stretch of a series that
-  holds a missing number and says how many it left out, or that every one holds one. On a
-  model stored in bf16, merging rounds the change to bf16 and the check measures what is
-  kept: on SmolVLM it lost 7% of what the adapter gained. The newer ones each say in a sentence what
-  they do not train: text to speech trains a model whose own forward takes `labels` its feature
-  extractor makes from a clip (SpeechT5's way), and sounds a spectrogram only roughly where no
-  vocoder is in the model's folder; a forecaster that needs each step's calendar (the Informer
-  family) needs its own recipe; a classifier must have its head in its files. A data set's
-  third column (a question beside a picture and its answer, a pair's second text) is named
-  with the first, `question,answer`, since a plan names two columns.
-- The examples added on 2026-12-01 (text to text, filling in a missing word, sound and music,
-  speech to text by CTC, a classifier of sounds) are held by tests on tiny models only: none
-  has run on a real model on a GPU yet. What each refuses, in a sentence: a model the library
-  does not open as text to text; a filler whose tokenizer has no mask token or whose files
-  lack that head; a CTC model with no head in its files (a Wav2Vec2 or HuBERT only
-  pretrained is given its head by a training elsewhere first: a head made here would be random
-  numbers that could not be kept); a model of sound whose forward takes no `labels` (Bark) or
-  that holds no codec. The sound example was tried on MusicGen alone; it cuts a batch's clips
-  to the shortest, ten seconds at most, and does not feed MusicGen Melody its melody.
-- A diffusers pipeline of sounds (AudioLDM, AudioLDM 2, MusicLDM, Stable Audio Open) has no
-  example: the engine's denoising reads pictures and clips of frames, and each such pipeline
-  prepares its latents its own way (a spectrogram and a vocoder, or an autoencoder of
-  waveforms), which no one rule of the library's covers. `examine` says so, and its recipe is
-  the agent's own.
-- Text to speech stays SpeechT5's way. The library trains no other family of it by its own
-  loss from a text and a clip alone: VITS and MMS-TTS need a discriminator it does not provide;
-  FastSpeech 2 needs each sound's durations, pitch and energy, which it does not make from a
-  clip; Bark's forward gives no loss. CSM, Dia, Higgs Audio and VibeVoice make their labels
-  with their processors (`output_labels`), but Dia's and Higgs Audio's codec is another
-  repository, which a model's folder does not hold; CSM's weights for the library sit in files
-  its own index names (`transformers.safetensors.index.json`), which the engine does not fetch,
-  and its processor's turns are numbered speakers; VibeVoice makes its sound by diffusion
-  beside its codes. Each needs its own recipe, in the person's GPU job.
-- Finding objects in pictures, outlining what is in a picture, depth from a picture, matching
-  pictures and words, a clip made from a picture, and a pipeline that lays its clip's latents
-  frame before channel (CogVideoX's) are held by tests on tiny models built here only (YOLOS,
-  DETR on a ResNet, SegFormer, Mask2Former on a Swin, Depth Anything, GLPN, CLIP, SigLIP,
-  CogVideoX and its image-to-video pipeline); none has had a real run. What each does not do:
-  boxes are read in COCO's layout only; a DETR whose configuration asks for a backbone of the
-  timm library (facebook/detr-resnet-50 and most DETR, Conditional and Deformable DETR and
-  Table Transformer copies) fails to open, since the engine carries neither timm nor
-  torchvision, while RT-DETR, D-FINE and YOLOS keep their own backbones; a mask is read as one
-  class number for each pixel, never one object's own (an instance map); a model of masks is
-  scored at points its own loss draws, from the step's seed; a depth model with no loss of its
-  own is taught the shape of a scene, and a model that tells metres is not held to them,
-  while one whose own loss is used is handed the data's depth in the data's own unit; matching
-  reads four pairs a step and words cut at 128 tokens; a clip made from a picture starts from
-  its own first frame only, and a pipeline that conditions on a picture otherwise (LTX-Video's,
-  which puts the picture's latents in the place of the first frame's) or whose call takes no
-  words (Stable Video Diffusion) is expected to be refused by the same checks, untried. No
-  head is grown: a model learns only the classes it has.
-- Not supported, and why. Shapes in three dimensions: diffusers' Shap-E (words or a picture
-  to a 3-D object) has no part that turns an object into its latents, so there is nothing to
-  teach its prior from; diffusers' RFD4 Proteina denoises the coordinates of a protein, not an
-  autoencoder's latents; transformers' Sapiens2 point maps and surface directions compute no
-  loss; most models that make an object from a picture (TripoSR, Hunyuan3D, TRELLIS) run by
-  their own code, not a class of the libraries. Tables: the usual models of a table's rows
-  (boosted trees, TabPFN) are not networks the libraries load from safetensors, and LoRA has
-  nothing to sit on in a tree; transformers' TAPAS answers a question about a table by its own
-  loss, but its tokenizer reads a table through pandas, which the engine does not carry. For
-  any of these, a person's agent writes a recipe: `open` loads the model with its own library
-  or code, `rows` reads the data's target (points, a mesh's views, a table and its answer's
-  cells), and `loss` scores the model against it.
-- Of the Hub's own tasks, these are not taken in by any example, each refused in a sentence:
-  table question answering (TAPAS's tokenizer needs pandas, which the engine does not carry);
-  document question answering (it needs each word's box on a page from a reader of print);
-  video classification (the library's class has its own loss, given frames; no part reads
-  clips for it yet); keypoint detection (SuperPoint's forward says it does not train); mask
-  generation (SAM's forward computes no loss); zero-shot object detection (OWL-ViT's forward
-  takes no labels; Grounding DINO's takes boxes and the words that name them, which no part
-  writes yet); image feature extraction (it has no target to learn); unconditional image
-  generation, video to video and image or text to 3D (no part prepares them; see the line on
-  shapes in three dimensions above); audio to audio and voice activity detection (the library
-  lists no class for them); a classifier of each moment of a clip or of who speaks (the
-  library's classes have a loss; no part reads such labels yet); audio-text-to-text,
-  video-text-to-text and visual document retrieval (not tried: the multimodal example opens
-  what the library's image-text-to-text class opens, and nothing else); graph learning (no
-  class of the libraries). Each of these is trained by a recipe the agent writes.
-- Of the Hub's 5,000 most downloaded models, checked on 2026-12-01, 85% of the downloads are
-  of a task an example covers.
-- Inside the types the examples cover, Chronos does not open: it runs by its own library, and
-  holds about 80% of forecasting's downloads.
-- The most downloaded models of text to speech (Kokoro, XTTS, OmniVoice, Chatterbox) do not
-  open either: each runs by its own code or is stored in its own format.
-- The image models of the timm library (about half of image classification's downloads) and
-  OpenCLIP's checkpoints do not open, since the engine carries neither library.
+- Not built: Stripe.
+- No example ships, and how well a recipe trains rests on the person's agent: a current
+  frontier model writing from Hugging Face's own material. The quick trial catches a recipe
+  that does not run; the check before and after, on rows held back, catches one that does not
+  learn. Neither proves that a recipe trained the objective the person meant.
+- What was measured on real models on a GPU (`measured.md`) was made by the examples that
+  shipped before 2026-12-02. On a model stored in bf16, merging rounds the change to bf16 and
+  the check measures what is kept: on SmolVLM it lost 7% of what the adapter gained.
+- A recipe imports what the engine's job carries: its pinned libraries (transformers,
+  diffusers, PEFT, accelerate and their kin). A model that only another library opens (timm,
+  OpenCLIP, Chronos's own) does not open there.
 - Models of graphs (the Hub's "Other" category) are not supported: the pinned transformers
   ships no model of graphs, and no model of graphs on the Hub stored in safetensors can be
   opened and trained by the libraries the engine uses.
-- The general examples are long: the vision example about 1,700 lines and the text and audio
-  examples about 1,300 to 1,500, each kind's part a few hundred lines of its own. They stay
-  one file each, as the owner asked, and an agent copies the part it needs.
-- No single example opens every model by itself. It would open a model by the class its
-  configuration names and match a data set's columns to what its processor and `forward`
-  take, but what `labels` are differs for every kind (the text shifted, the text to write, a
-  class, a letter for each moment, a codec's delayed codes, boxes), and that is exactly what
-  each example holds: a general one would guess which column is the target and could train the
-  wrong objective with no error. The way to any model is the agent's own recipe, written from
-  what `examine` says and the nearest example, run in the person's GPU job, where the check
-  before and after catches a recipe that does not learn.
+- A copy on a laptop does not train: it reads, examines, re-checks and reverts, and a
+  training needs a copy in the cloud. There is no way yet from a laptop's copy to a GPU job.

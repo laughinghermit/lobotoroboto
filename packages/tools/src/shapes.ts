@@ -26,7 +26,7 @@ const MOST_ENTRIES = 200;
  * the app's own in the cloud): its configuration file as it is (`config.json`, or a
  * pipeline's `model_index.json`; nothing where it could not be read), how many of its
  * parameters are stored in each number format, as the Hub counts them, and the files and
- * folders at the top of its repository. What is made of them is `./nearest`'s to say.
+ * folders at the top of its repository. What is made of them for an answer is below.
  */
 export const modelFacts = z.strictObject({
   configuration: z.enum(["config.json", "model_index.json"]).nullable(),
@@ -491,3 +491,58 @@ export const forgot = z.strictObject({
     optimizers: z.number().int().nonnegative(),
   }),
 });
+
+// How much of a configuration an answer holds: every top-level key, two levels deep, a long
+// text or list cut.
+const LONGEST_TEXT = 200;
+const MOST_ITEMS = 16;
+const MOST_KEYS = 120;
+
+function trimmedValue(value: unknown, depth: number): unknown {
+  if (typeof value === "string") {
+    return value.length > LONGEST_TEXT ? `${value.slice(0, LONGEST_TEXT)}…` : value;
+  }
+  if (value === null || typeof value !== "object") return value;
+  if (Array.isArray(value)) {
+    const kept = value.slice(0, MOST_ITEMS).map((each) => trimmedValue(each, depth + 1));
+    return value.length > MOST_ITEMS ? [...kept, `… ${value.length - MOST_ITEMS} more`] : kept;
+  }
+  const entries = Object.entries(value as Record<string, unknown>);
+  if (depth >= 2) return `{… ${entries.length} keys}`;
+  const kept = Object.fromEntries(
+    entries.slice(0, MOST_KEYS).map(([key, each]) => [key, trimmedValue(each, depth + 1)]),
+  );
+  return entries.length > MOST_KEYS
+    ? { ...kept, "…": `${entries.length - MOST_KEYS} more keys` }
+    : kept;
+}
+
+/** A model's configuration, trimmed for an answer: every top-level key, long values cut. */
+export function trimmedSettings(
+  settings: Record<string, unknown> | null,
+): Record<string, unknown> | null {
+  return settings === null ? null : (trimmedValue(settings, 0) as Record<string, unknown>);
+}
+
+/**
+ * The library classes a model names itself: the architectures of its configuration, and for a
+ * pipeline (model_index.json) its own class and each part's, in the order the file gives them.
+ */
+export function classesOf(facts: Pick<ModelFacts, "configuration" | "settings">): string[] {
+  const settings = facts.settings ?? {};
+  const found: string[] = [];
+  const add = (name: unknown) => {
+    if (typeof name === "string" && name.length > 0 && !found.includes(name)) found.push(name);
+  };
+  const architectures = settings.architectures;
+  if (Array.isArray(architectures)) for (const each of architectures) add(each);
+  if (facts.configuration === "model_index.json") {
+    add(settings._class_name);
+    for (const [key, part] of Object.entries(settings)) {
+      if (key.startsWith("_")) continue;
+      // A part is named as [library, class]: ["diffusers", "UNet2DConditionModel"].
+      if (Array.isArray(part) && part.length === 2) add(part[1]);
+    }
+  }
+  return found;
+}

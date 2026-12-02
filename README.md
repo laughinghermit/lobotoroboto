@@ -16,7 +16,7 @@ a client or an auditor read one change's proof at a link only you hand out.
 
 | | |
 |---|---|
-| **Create** | Clone any language model from the Hugging Face Hub that has safetensors files, commit versions of it, branch it, tag a commit. A finished model is pushed to your own account, or sent as a pull request to a repository you name. |
+| **Create** | Clone any model from the Hugging Face Hub that has safetensors files, commit versions of it, branch it, tag a commit. A finished model is pushed to your own account, or sent as a pull request to a repository you name. |
 | **Read** | Ask it, see what it is made of, test it against your own facts, run a check-up, read its log, diff two commits. |
 | **Update** | Teach it from a data set with LoRA, make it a specialist, teach it to refuse less or more, merge another branch in, pull what others merged: each under your yes, checked before and after. |
 | **Delete** | Revert a commit, make it forget a text, remove a model. |
@@ -40,65 +40,20 @@ whole record for audit, and `revert` takes any commit back.
 
 ## Which models
 
-Any model LoRA can fine-tune that the Hugging Face libraries load from safetensors, small to
-big: text (language, translation and summarizing, filling in a missing word, embeddings and
-search ranking, classifying text and each word, answering from a passage); vision
-(classifying pictures, finding objects, outlining what is in a picture, depth from a
-picture, matching pictures and words, making and editing pictures, video); audio (speech to
-text, classifying sounds, text to speech, sound and music); multimodal (reading pictures and
-answering in text); forecasting (time-series forecasting); robots (a robot's policy); and
-anything else LoRA can fine-tune, by a recipe the agent writes. Every training runs by a
-recipe, a small Python module that opens the model, feeds it its data and scores it; your
-agent copies the general example for its type of AI that ships with the `train` skill or
-writes its own, and it runs in your own GPU job. LobotoRoboto keeps the rest: LoRA, the
-check before and after on rows held back, your yes, the commit with the recipe's hash, and
-the way back byte for byte. On a GPU a language model computes in the half precision it is
-stored in, so the smallest machine that holds about 2.5 bytes a parameter is chosen (an 8B
-model: one L4); a recipe that opens its model with accelerate's `device_map` is spread over
-all of a machine's GPUs, while the text example's language models and the diffusion
-example's pipelines open on one.
+Any AI that can be fine-tuned with LoRA, from what the Hugging Face libraries load from
+safetensors, small to big. As Hugging Face names the categories: text (language models,
+translation, embeddings and classifiers of text); vision (models that read pictures, and
+those that make pictures and video); audio (speech to text, text to speech, and sound);
+multimodal (models that read pictures or sound and answer in text); tabular (forecasting a
+series); robots (a robot's policy); and others (anything else LoRA can fine-tune).
 
-Measured kinds: language, vision-language, a text classifier, speech to text (word by word,
-as Whisper writes), text to speech, image editing, video from words and time-series
-forecasting have each run on a real model on a GPU by the general examples themselves (the
-text, multimodal, audio, diffusion and tabular examples, on 2026-12-01), with the
-numbers their earlier examples of each kind gave; image generation ran on a real model by the
-earlier image example, and not yet by the diffusion example (below, and
-[docs/measured.md](docs/measured.md)). Held by the engine's tests on tiny models only, with
-no real run yet: embeddings and search ranking, a robot's policy, the classifier's other
-shapes (each word, pictures, sounds, a reranker's score), translation and summarizing,
-filling in a missing word, speech to text by CTC, sound and music, finding objects in
-pictures, outlining what is in a picture, depth from a picture, matching pictures and words,
-and a clip made from a picture (or by CogVideoX's layout), and answering from a passage.
-Their limits are in
-[docs/design.md](docs/design.md), "Known limits and what is not proven". For language
-models, the language example opens:
-
-| Kind | Examples that open |
-|---|---|
-| Plain transformers | SmolLM2, Qwen3, Phi-4-mini |
-| Mixtures of experts | Granite 3.1, gpt-oss |
-| Hybrids of full and linear attention | Qwen 3.5 |
-| Not transformers throughout | Nemotron-H, LFM |
-
-Every model that opens is fine-tuned (teaching, forgetting, refusing less or more, all
-from a data set). In a model that also reads images, the language model alone
-is worked on, and every other tensor stays byte for byte. A model stored as fp8 opens too,
-each change stored back in fp8; one whose experts are packed (mxfp4, compressed-tensors, or
-four bits inside fp8) is fine-tuned on its other weights, every packed byte left as it came.
-A model that only its own code opens is opened with that code, like any other: the rules of
-use say that it runs on the person's GPU, in their own Hugging Face account. Of 44 of the open
-models most used now, 43 open; the one left out is stored in a way the standard library does
-not read (modelopt).
-[docs/models.md](docs/models.md) has the list, and [docs/measured.md](docs/measured.md) what
-was measured on real models.
-
-Image generation models (text to image) open too, by Hugging Face's diffusers: every kind
-diffusers trains with LoRA, on one path (Stable Diffusion 1 and 2, SDXL, SD3, FLUX, Sana,
-PixArt-Sigma), and of the 31 most used checked, 25 open and 17 train on a kind proven in the
-tests. It is taught from pictures and their captions on the Hub with LoRA on its denoiser,
-and checked on pictures held back from its training, with the same yes, commit, revert,
-branch, merge, push and pull. Only fine-tuning is done to it.
+Every training runs by a recipe, a small Python module that opens the model, feeds it its data
+and scores it. Your agent writes it from Hugging Face's own material (the model's card, the
+library's documentation and examples), and it runs only in your own GPU job, after a quick
+trial on a few rows. LobotoRoboto keeps the rest: LoRA, the check before and after on rows held
+back, your yes, the commit with the recipe's hash, and the way back byte for byte. On a GPU the
+smallest machine that holds the model is chosen. [docs/models.md](docs/models.md) and
+[docs/measured.md](docs/measured.md) say what was opened and measured.
 
 ## What you need
 
@@ -109,7 +64,8 @@ branch, merge, push and pull. Only fine-tuning is done to it.
   you for it by the minute. A change to a small model costs a few cents. LobotoRoboto
   starts a GPU by itself only up to $1 an hour, says its price, and stops one that has
   been idle for five minutes.
-- **An AI agent that takes a remote MCP server.** Claude Code first.
+- **An AI agent that takes a remote MCP server**, on a current frontier model. Claude Code
+  first.
 
 ## Try it
 
@@ -129,8 +85,9 @@ branch, merge, push and pull. Only fine-tuning is done to it.
 
 [The guide](https://lobotoroboto.com/guide) lists what you can ask.
 
-**Run your own copy.** On a laptop the engine runs locally and no GPU is rented. You need
-pnpm and uv, and a Hugging Face OAuth app of your own:
+**Run your own copy.** On a laptop the engine runs locally and no GPU is rented. A copy there
+reads, examines, re-checks and reverts; it does not train, since a recipe runs only in a GPU
+job. You need pnpm and uv, and a Hugging Face OAuth app of your own:
 
 ```
 pnpm install

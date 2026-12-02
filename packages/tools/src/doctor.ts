@@ -53,7 +53,7 @@ export type ModelRecord = {
   /** How many layers it has, where that is known. */
   layers?: number | null;
   /**
-   * Its raw facts, as the tools wrote them from the look at its revision (`./nearest`):
+   * Its raw facts, as the tools wrote them from the look at its revision (`./shapes`):
    * written text, read with `aboutOf`. Left out for a model cloned before they were kept.
    */
   about?: string;
@@ -1261,11 +1261,6 @@ export type Doctor = {
     name?(): Promise<string>;
     data?(repo: string): Promise<DataLooked>;
   };
-  /**
-   * The examples of the `train` skill's recipes, by their path among the skill's files
-   * (`train/recipes/text.py`): the very bytes the door serves.
-   */
-  examples: Readonly<Record<string, string>>;
   /**
    * The bytes of a picture or clip the records keep, by the address they handed out, in
    * base64 with its type: what a tool hands the agent to see. Nothing where it cannot be read,

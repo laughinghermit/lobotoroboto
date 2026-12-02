@@ -28,9 +28,6 @@ from transformers import LlamaConfig, LlamaForCausalLM, PreTrainedTokenizerFast
 
 from lobotoroboto_engine.store import FileRecord, LocalStore, sha256_of
 
-# Tiny models of more kinds, for the examples that ship with the skills.
-pytest_plugins = ["tiny_kinds"]
-
 REPO = "made-up/tiny-llama"
 REVISION = "0" * 40
 
@@ -1246,8 +1243,11 @@ def write_pictures(path: Path, count: int, *, described: bool = True) -> Path:
     return path
 
 
-# The training recipes that ship with the skills, as the agent hands them to the engine.
-_RECIPES = Path(__file__).resolve().parents[2] / "skills" / "train" / "recipes"
+# The tests' own recipes, as an agent hands them to the engine: the examples that shipped
+# before (`earlier/`, whose hashes a laptop's engine still knows) and a robot's policy
+# (`recipes/`). No example ships with the skills.
+EARLIER_RECIPES = Path(__file__).resolve().parent / "earlier"
+TEST_RECIPES = Path(__file__).resolve().parent / "recipes"
 
 # Rows a forgetting keeps doing as it did: plain sentences of another kind than what it forgets.
 KEPT_TEXTS = [
@@ -1261,42 +1261,20 @@ FORGOTTEN_TEXTS = [
     "The secret recipe uses three spoons of blue salt and a cup of moon milk. " * 6,
     "The secret recipe is stirred for nine minutes under a copper lid. " * 6,
 ] * 6
-# The group example each kind of model is trained by since 2026-12-01 (the owner: one
-# general example for each type of AI, grouped as Hugging Face groups its tasks).
-GROUP_OF_KIND = {
-    "language": "text",
-    "text_to_text": "text",
-    "fill_mask": "text",
-    "embedding": "text",
-    "classifier": "text",
-    "vision_language": "multimodal",
-    "image": "diffusion",
-    "image_edit": "diffusion",
-    "video": "diffusion",
-    "object_detection": "vision",
-    "segmentation": "vision",
-    "depth": "vision",
-    "image_text_matching": "vision",
-    "speech": "audio",
-    "text_to_speech": "audio",
-    "sound": "audio",
-    "time_series": "tabular",
-    "policy": "robots",
-}
-LANGUAGE_RECIPE = (_RECIPES / "text.py").read_text(encoding="utf-8")
-IMAGE_RECIPE = (_RECIPES / "diffusion.py").read_text(encoding="utf-8")
+LANGUAGE_RECIPE = (EARLIER_RECIPES / "language.py").read_text(encoding="utf-8")
+IMAGE_RECIPE = (EARLIER_RECIPES / "image.py").read_text(encoding="utf-8")
+
+
+def own_recipe(name: str) -> str:
+    """One of the tests' own recipes, by its name: `language`, `image`, `image_edit`,
+    `video` or `policy`."""
+    folder = TEST_RECIPES if name == "policy" else EARLIER_RECIPES
+    return (folder / f"{name}.py").read_text(encoding="utf-8")
 
 
 # ---------------------------------------------------------------------------------------
 # A training by a recipe, as the engine runs one (recipe.py), for the tests of how models of
 # every family open, train and merge: the same path every job takes.
-
-RECIPES = Path(__file__).resolve().parents[2] / "skills" / "train" / "recipes"
-
-
-def shipped_recipe(name: str) -> str:
-    """A shipped example recipe's text, byte for byte."""
-    return (RECIPES / f"{GROUP_OF_KIND.get(name, name)}.py").read_text(encoding="utf-8")
 
 
 @dataclass(frozen=True)
@@ -1422,12 +1400,13 @@ def by_recipe(
     overlays: tuple[Any, ...] = (),
     recipe_name: str = "language",
 ) -> ByRecipe:
-    """A model opened by a shipped recipe, as a job opens it, with rows of these texts."""
+    """A model opened by one of the tests' recipes, as a job opens it, with rows of these
+    texts."""
     from lobotoroboto_engine import recipe  # noqa: PLC0415
     from lobotoroboto_engine.language import training  # noqa: PLC0415
     from lobotoroboto_engine.language.opening import device_to_use  # noqa: PLC0415
 
-    loaded = recipe.load(model.store, shipped_recipe(recipe_name), any_recipe=False)
+    loaded = recipe.load(model.store, own_recipe(recipe_name), any_recipe=True)
     given = recipe.Model(
         folder=model.store.originals(model.repo, model.revision),
         repo=model.repo,

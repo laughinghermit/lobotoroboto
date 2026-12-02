@@ -7,12 +7,12 @@
 // (retried under the same yes where an attempt fails) → the tests run and are judged → the
 // commit → a change report's link → the log → a revert. It counts the person's steps: their
 // presses in the window and the yes they give, and holds the change to ONE yes, however many
-// attempts it took. No Claude Code and no money. On a laptop the engine runs only the recipes
-// that ship with the skills, which do not fail here, so a failing first attempt cannot be
-// made through the tools: where it does not fail, the check holds the retry's rule instead
-// (only a failed attempt is tried again). An agent's own recipe fails and is retried in a GPU
-// job, where the plan names its price and the cap holds every attempt; on a laptop there is
-// no GPU to cap, so the cap it gives is not asked about.
+// attempts it took. No Claude Code and no money. Its recipe is the tests' own, which does not
+// fail here, so a failing first attempt cannot be made through the tools: where it does not
+// fail, the check holds the retry's rule instead (only a failed attempt is tried again). An
+// agent's own recipe fails and is retried in a GPU job, where the plan names its price and the
+// cap holds every attempt; on a laptop there is no GPU to cap, so the cap it gives is not asked
+// about.
 //
 // It takes about five minutes on a laptop, most of it two short trainings of SmolLM2-360M.
 // With `PICTURES` set it photographs the model's page at each step, at three sizes.
@@ -150,8 +150,8 @@ try {
     must(retried.retried === true, "retried under the same yes, with the learning rate fixed");
     stands = await trainedOrFailed(door);
   } else {
-    // On a laptop only the shipped recipes run, and they do not fail here: what a retry is
-    // for is held by its rule instead, that only a failed attempt is tried again.
+    // The tests' own recipe does not fail here: what a retry is for is held by its rule
+    // instead, that only a failed attempt is tried again.
     say("  NOTE the attempt did not fail on this computer: no retry was needed");
     const refused = await call(door, "train", { model: MODEL, action: "retry", steps: 10 });
     must(

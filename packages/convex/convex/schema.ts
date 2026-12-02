@@ -748,8 +748,8 @@ export default defineSchema({
     // How the model ran, as the engine said at the end: the library's version, the number
     // format it computed in, and its attention. Left out before it was written down.
     ran: v.optional(ran),
-    // The recipe it is trained by: the Python module the person's agent wrote or copied
-    // from the shipped examples (`skills/train/recipes/`), and its sha256, which the commit
+    // The recipe it is trained by: the Python module the person's agent wrote (or, before
+    // 2026-12-02, copied from an example that shipped then), and its sha256, which the commit
     // keeps. Left out on every training from before recipes.
     recipe: v.optional(v.object({ text: v.string(), sha256: v.string() })),
     // Its tests, written with its plan by the person's agent and frozen with the yes: what

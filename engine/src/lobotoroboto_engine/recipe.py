@@ -1,9 +1,9 @@
 """Fine-tuning any model with LoRA, by a recipe: the one path every training takes.
 
 The engine knows no kind of model here. A recipe, a small Python module the person's agent
-writes or copies from the examples that ship with the skills (`skills/train/recipes/`),
-says how a model is opened, how its data is fed to it, and how it is scored. The engine
-keeps everything else, the same for every kind of model:
+writes from Hugging Face's own material (no example ships), says how a model is opened, how
+its data is fed to it, and how it is scored. The engine keeps everything else, the same for
+every kind of model:
 
 - the model's files are checked against the records before the recipe sees their folder;
 - the module the recipe trains is mapped, weight by weight, to the tensors of the model's
@@ -33,9 +33,9 @@ A recipe defines two functions, and any of the others it needs:
     alpha(rank) -> int                     LoRA's alpha (default: twice the rank)
 
 Its text is kept with the training and its sha256 in the commit. It runs in the person's
-own GPU job. On a laptop, only the examples that ship with LobotoRoboto run, byte for byte
-(`SHIPPED`), and those that shipped before (`EARLIER`), by which commits that stand were made:
-a laptop is someone's own computer.
+own GPU job, where it is first tried on a few rows (`tried`). A laptop never trains: there
+only the examples that shipped before (`EARLIER`), by which commits that stand were made, run,
+byte for byte, for those commits' tests to run again. A laptop is someone's own computer.
 """
 
 from __future__ import annotations
@@ -96,7 +96,7 @@ from lobotoroboto_engine.language.training import (
 )
 from lobotoroboto_engine.language.training import places_of as training_places_of
 from lobotoroboto_engine.refusal import Refused
-from lobotoroboto_engine.shipped import EARLIER, SHIPPED
+from lobotoroboto_engine.shipped import EARLIER
 from lobotoroboto_engine.staged import staged_over
 from lobotoroboto_engine.store import FileRecord, LocalStore
 from lobotoroboto_engine.work import Telling
@@ -105,10 +105,10 @@ from lobotoroboto_engine.work import Telling
 LONGEST = 1_000_000
 # The seed of the held-back rows' default measure: row `i` is scored with `HELD_SEED + i`.
 HELD_SEED = 1_000_000
-# What is said where a recipe that is not one of the shipped examples is sent to a laptop.
+# What is said where a laptop is sent a training, or a recipe that no commit was made by.
 ONLY_IN_A_JOB = (
-    "This recipe is not one of the examples that ship with LobotoRoboto, so it runs only in "
-    "your own GPU job, never on this computer."
+    "A recipe runs only in your own GPU job on Hugging Face, never on this computer: training "
+    "needs LobotoRoboto in the cloud. This copy reads, examines, re-checks and reverts."
 )
 NOTHING_LINEAR = "The module the recipe trains has no linear layer whose weight is in the files."
 
@@ -129,11 +129,6 @@ class Recipe:
     text: str
     sha256: str
     module: ModuleType
-
-    @property
-    def shipped(self) -> str | None:
-        """The name of the shipped example it is, byte for byte, or nothing."""
-        return next((name for name, sha in SHIPPED.items() if sha == self.sha256), None)
 
     def has(self, name: str) -> bool:
         return callable(getattr(self.module, name, None))
@@ -164,17 +159,17 @@ def sha256_of_text(text: str) -> str:
 
 
 def shipped_once(sha: str) -> bool:
-    """Whether a recipe is one of the examples that ship, or that shipped before, byte for
-    byte: a commit keeps the recipe it was trained by, and its tests run again by it."""
-    return sha in SHIPPED.values() or any(sha in each for each in EARLIER.values())
+    """Whether a recipe is one of the examples that shipped before 2026-12-02, byte for byte:
+    a commit keeps the recipe it was trained by, and its tests run again by it."""
+    return any(sha in each for each in EARLIER.values())
 
 
 _LOADED: dict[str, Recipe] = {}
 
 
 def load(store: LocalStore, text: str, *, any_recipe: bool) -> Recipe:
-    """A recipe from its text: refused on a laptop unless it is a shipped example, byte for
-    byte; kept in the store under its sha256 and imported from there, once."""
+    """A recipe from its text: refused on a laptop unless an earlier example, byte for byte;
+    kept in the store under its sha256 and imported from there, once."""
     if len(text.encode("utf-8")) > LONGEST:
         raise Refused(f"A recipe is at most {LONGEST:,} bytes.")
     sha = sha256_of_text(text)

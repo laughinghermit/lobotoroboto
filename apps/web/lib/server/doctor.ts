@@ -21,7 +21,6 @@ import {
 import { ConvexError } from "convex/values";
 import { start } from "workflow/api";
 import { takenFor } from "@/lib/server/looking";
-import { SKILL_FILES } from "@/lib/server/skills.generated";
 import { cleanUpAfter, wakeJob } from "@/lib/server/wake";
 import { checkUp } from "@/workflows/check-up";
 import { fetchModel } from "@/workflows/fetch-model";
@@ -42,12 +41,6 @@ import {
   revisionOnTheHub,
 } from "./hub-look";
 import { HuggingFaceRefused, machines, nameOf } from "./hugging-face";
-
-// The train skill's example recipes, by their path among the skill's files: the very bytes the
-// door serves, which an agent's `examine` may ask a model by.
-const EXAMPLES = Object.fromEntries(
-  Object.entries(SKILL_FILES).filter(([path]) => path.startsWith("train/recipes/")),
-);
 
 /** A model as the engine is told of it: its files, and what kept changes laid over them. */
 function asItStands(model: ModelRecord) {
@@ -681,7 +674,6 @@ export function theDoctor(person: string): Doctor {
         });
       },
     },
-    examples: EXAMPLES,
     // A picture or clip the records keep, by the address they handed out: read whole, under
     // the size one answer takes, for the agent to see beside what a tool answers.
     async media(address, most) {

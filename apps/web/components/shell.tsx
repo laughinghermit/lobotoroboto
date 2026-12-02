@@ -138,7 +138,7 @@ export function Shell({ children }: { children: ReactNode }) {
             <span className={L.barSays}>
               {engineIsAJob()
                 ? "Free for one model. Training runs on your own Hugging Face GPU."
-                : "Free for one model. Training runs on this computer."}
+                : "Free for one model. This copy reads and reverts; training needs the cloud."}
             </span>
           ) : null}
         </header>

@@ -85,7 +85,7 @@ def test_a_call_that_is_answered_counts_as_work_and_one_without_the_key_does_not
 ) -> None:
     clock = Clock()
     idleness = Idleness(60, clock)
-    client = TestClient(create_app(tiny.store, KEY, idleness))
+    client = TestClient(create_app(tiny.store, KEY, idleness, any_recipe=True))
     model: dict[str, Any] = {
         "repo": tiny.repo,
         "revision": tiny.revision,
@@ -113,7 +113,7 @@ def test_a_call_that_is_answered_counts_as_work_and_one_without_the_key_does_not
 def test_asking_whether_it_is_up_is_no_work(tiny: Tiny) -> None:
     clock = Clock()
     idleness = Idleness(60, clock)
-    client = TestClient(create_app(tiny.store, KEY, idleness))
+    client = TestClient(create_app(tiny.store, KEY, idleness, any_recipe=True))
     # Nobody is told anything without the key.
     assert client.get("/alive").status_code == 401
     clock.now = 59

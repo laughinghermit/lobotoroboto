@@ -3,8 +3,7 @@ import { calledOf, type Doctor, type ModelRecord, readyModel, tool } from "./doc
 import { shortHash } from "./git";
 import { lineFromOne } from "./layers";
 import { fitting, type Media, withMedia } from "./media";
-import { classesOf, examplePath, nearestExample, trimmedSettings } from "./nearest";
-import { accessOf, type ModelFacts, modelFacts } from "./shapes";
+import { accessOf, classesOf, type ModelFacts, modelFacts, trimmedSettings } from "./shapes";
 
 /** How a model's name on the Hub is written: `owner/name`. */
 export const modelName = z
@@ -32,8 +31,8 @@ export const examine = tool({
   title: "Look at a model",
   description: [
     "Clone, look at or ask a model of any kind.",
-    "Give `model` (its Hub name; first time: `job` with `wait`). Back: files, configuration, classes, number formats, repository top, `nearest_example` (the `train` skill's recipe to start from).",
-    "`input`: a text, asked by a recipe's `show` (`recipe`, or its tests' recipe, else the nearest example): words, or a picture or sound beside the answer.",
+    "Give `model` (its Hub name; first time: `job` with `wait`). Back: what it is, from its own files: files, configuration, classes, number formats, repository top; with its card, what its recipe is written from.",
+    "`input`: a text, asked by a recipe's `show` (`recipe`, else its tests' recipe): words, or a picture or sound beside the answer.",
     "`dataset` (owner/name): its files and columns with types.",
     '`access` is "public", "gated" or "private". A gated or private model opens only where the engine runs in the person\'s own Hugging Face account, and `why` says what the person can do.',
     "Give `branch`, one word, to branch a model the person has, from its HEAD or an earlier commit `at` (a hash or tag from `log`): a model of its own with the commits up to there. It changes no weights and asks no yes; call it by that name.",
@@ -228,7 +227,6 @@ export function aboutText(facts: ModelFacts): string {
 
 /** What a model is made of, as an agent writes a recipe from it. Text from outside. */
 function toldFacts(facts: ModelFacts) {
-  const nearest = nearestExample(facts);
   return {
     configuration: facts.configuration,
     settings: trimmedSettings(facts.settings),
@@ -236,11 +234,6 @@ function toldFacts(facts: ModelFacts) {
     number_formats: facts.formats,
     repository: facts.repository,
     folders: facts.folders,
-    nearest_example: {
-      name: nearest.example,
-      why: nearest.why,
-      where: `The train skill's ${examplePath(nearest.example).replace("train/", "")}`,
-    },
   };
 }
 
@@ -261,10 +254,14 @@ async function dataOf(doctor: Doctor, repo: string) {
   };
 }
 
+/** What is said where a model is asked with no recipe given and none kept for it. */
+export const NO_RECIPE_TO_ASK =
+  "No recipe is kept for this model, and none was given: give `recipe`, written from the model's card and its library's documentation (the `train` skill). A recipe runs only in the person's own GPU job.";
+
 /**
  * The model asked one text by a recipe's `show` (2026-11-30): the recipe given, else the one
- * its tests run by, else the shipped example nearest to it. A picture it made is handed to be
- * seen, beside the answer.
+ * its tests run by. No example stands in for one. A picture it made is handed to be seen,
+ * beside the answer.
  */
 async function asked(
   doctor: Doctor,
@@ -273,21 +270,10 @@ async function asked(
   text: string,
   given: string | undefined,
 ) {
-  const facts = aboutOf(model.about);
   const own = given === undefined ? await doctor.records.recipeOf(person, model.id) : null;
-  const nearest = facts
-    ? nearestExample(facts).example
-    : isImageModel(model)
-      ? "diffusion"
-      : "text";
-  const recipe = given ?? own?.text ?? doctor.examples[examplePath(nearest)];
-  if (recipe === undefined) {
-    return {
-      model: calledOf(model),
-      asked: false as const,
-      why: "No recipe is at hand to ask it by: give `recipe`.",
-    };
-  }
+  const recipe = given ?? own?.text;
+  if (recipe === undefined)
+    return { model: calledOf(model), asked: false as const, why: NO_RECIPE_TO_ASK };
   const shown = await doctor.engine.show(model, recipe, [text]);
   const output = shown.outputs[0]?.before;
   if (!output)
@@ -298,12 +284,7 @@ async function asked(
     picture: output.picture,
     sound: output.audio !== undefined,
   });
-  const by =
-    given !== undefined
-      ? "the recipe you gave"
-      : own
-        ? "the recipe its tests run by"
-        : `the ${nearest} example of the train skill`;
+  const by = given !== undefined ? "the recipe you gave" : "the recipe its tests run by";
   const media: Media[] = output.picture
     ? [{ kind: "image", mimeType: "image/jpeg", data: output.output, about: "What it made" }]
     : output.audio !== undefined

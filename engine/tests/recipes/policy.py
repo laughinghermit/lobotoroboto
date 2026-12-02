@@ -1,5 +1,5 @@
-"""The general example for a robot's policy (Hugging Face's Reinforcement Learning and
-Robotics).
+"""A recipe of the tests' own (it shipped as the general example for a robot's policy until
+2026-12-02, and is served to no one now).
 
 A recipe for a robot's policy network: from what it observes, the action to take. It
 learns from a data set of demonstrations (behaviour cloning).
@@ -7,8 +7,7 @@ learns from a data set of demonstrations (behaviour cloning).
 The network is a plain stack of linear layers, as its `config.json` says
 (`{"observation": n, "action": m, "hidden": h, "layers": k}`), its weights in
 `model.safetensors`. A policy of a library of its own (LeRobot's, say) is opened with that
-library's own class in `open`, and the rest stays as it is. Copy it and change what your
-model needs.
+library's own class in `open`, and the rest stays as it is.
 """
 
 from __future__ import annotations

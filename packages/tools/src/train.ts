@@ -61,7 +61,7 @@ export const train = tool({
   title: "Fine-tune a model with LoRA, by a recipe",
   description: [
     "Fine-tune any model with LoRA from a Hub data set.",
-    "`start`: `dataset`, `goal`, `recipe` (Python: `open`, `loss`, `show`; from the `train` skill's `recipes/`), `file`/`column`/`inputs` where needed.",
+    "`start`: `dataset`, `goal`, `recipe` (Python: `open`, `loss`, `show`; from Hugging Face's own material), `file`/`column`/`inputs` where needed.",
     "`tests` (up to 20): a plain `sentence` that must hold, with `input` (text) or `row` (from 0): other wordings, nearby things that stay, the person's facts (`fact`); `must_refuse` where it must refuse.",
     "`merge`: committed if none of its tests, or earlier commits', fails as you judge them (`evaluate`).",
     '`aim: "forget"` with `retain` (data it keeps doing). `refuses` "less" or "more": taught from data of that behaviour, with a `must_refuse` test.',
@@ -150,7 +150,7 @@ export const train = tool({
     const no = (why: string) => ({ model: calledOf(model), asked: false as const, why });
     if (!input.dataset || !input.goal || !input.recipe) {
       return no(
-        "To start a training, name the `dataset` on the Hub, say its `goal`, and give the `recipe` (start from the `train` skill's examples).",
+        "To start a training, name the `dataset` on the Hub, say its `goal`, and give the `recipe`, written from Hugging Face's own material in the `train` skill's form.",
       );
     }
     const recipe = input.recipe;

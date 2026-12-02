@@ -47,7 +47,7 @@ try {
     "whoever is not signed in has one tab, the guide",
   );
   must(
-    (await page.getByText("any model LoRA can fine-tune.", { exact: false }).count()) === 1,
+    (await page.getByText("Any AI LoRA can fine-tune:", { exact: false }).count()) === 1,
     "it names the kinds of model it fine-tunes, once",
   );
   await onlyButtons(page, "the sign-in", ["Sign in with Hugging Face"]);
@@ -70,6 +70,39 @@ try {
     must(
       (await page.getByRole("heading", { name: section, level: 2 }).count()) === 1,
       `the guide has its part “${section}”, in the north's order`,
+    );
+  }
+  {
+    // A ruled grid, one cell for each part: two columns in a laptop's window, the cells of a
+    // row beginning together, each parted from the next by a fine rule and never boxed.
+    const cells = await page.locator("main section").evaluateAll((all) =>
+      all.map((each) => {
+        const box = each.getBoundingClientRect();
+        const look = getComputedStyle(each);
+        return {
+          name: each.querySelector("h2")?.textContent ?? "",
+          left: Math.round(box.left),
+          top: Math.round(box.top),
+          ruled: look.borderTopWidth === "1px",
+          boxed:
+            look.borderBottomWidth !== "0px" ||
+            look.boxShadow !== "none" ||
+            look.backgroundColor !== "rgba(0, 0, 0, 0)",
+        };
+      }),
+    );
+    const at = (name: string) => cells.find((each) => each.name === name);
+    must(
+      new Set(cells.map((each) => each.left)).size === 2,
+      "the guide's parts stand in two columns in a laptop's window",
+    );
+    must(
+      at("Prove")?.top === at("Work as a team")?.top && at("Change")?.top === at("Start")?.top,
+      "the cells of a row of the guide begin together",
+    );
+    must(
+      cells.every((each) => each.ruled && !each.boxed),
+      "every cell of the guide is parted by a fine rule, with no box, ground or shadow",
     );
   }
   must(

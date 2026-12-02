@@ -1,6 +1,6 @@
 """A video model (text to video) on tiny pipelines of three ways a pipeline of clips is made,
 on made-up clips: it opens on the image models' one path, its clips are read from frames, an
-animated GIF or a video file, a training by the shipped video recipe stages only its
+animated GIF or a video file, a training by the tests' video recipe stages only its
 denoiser's tensors, what it makes is shown as one picture (a strip of frames), and the way
 back is exact. A model of clips handed pictures, or one of pictures handed clips, is refused
 in a sentence. Nothing here reaches the Hub."""
@@ -22,6 +22,7 @@ from conftest import (
     Tiny,
     build_video_kind,
     fetched_from,
+    own_recipe,
     records_of,
     stored_video,
     write_clips,
@@ -29,7 +30,7 @@ from conftest import (
 )
 from fastapi.testclient import TestClient
 from PIL import Image
-from test_recipes import DATA, KEY, done, lines_of, model_of, shipped
+from test_recipes import DATA, KEY, done, lines_of, model_of
 
 from lobotoroboto_engine import hub, recipe
 from lobotoroboto_engine.image import data as clips_data
@@ -163,8 +164,8 @@ def test_a_video_model_trains_by_its_recipe_and_goes_back(
     video: Tiny, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     served(write_clips(tmp_path / "clips.parquet", 16, kind=HELD[kind_of(video)]), monkeypatch)
-    client = TestClient(create_app(video.store, KEY))
-    text = shipped("video")
+    client = TestClient(create_app(video.store, KEY, any_recipe=True))
+    text = own_recipe("video")
     model = model_of(video)
     looked = done(
         lines_of(
@@ -220,7 +221,7 @@ def test_a_video_model_trains_by_its_recipe_and_goes_back(
     # The way back: its own files are untouched, and opened without the change it measures
     # what it measured before the training, exactly.
     assert records_of(video.folder) == video.files
-    loaded = recipe.load(video.store, text, any_recipe=False)
+    loaded = recipe.load(video.store, text, any_recipe=True)
     given = recipe.Model(
         folder=video.folder,
         repo=video.repo,
@@ -253,7 +254,7 @@ def test_the_image_recipe_on_a_video_model_is_refused_in_a_sentence(
     tiny = stored_video(video_kind_folders, "wan", tmp_path)
     path = write_pictures(tmp_path / "pictures.parquet", 16)
     served(path, monkeypatch)
-    client = TestClient(create_app(tiny.store, KEY))
+    client = TestClient(create_app(tiny.store, KEY, any_recipe=True))
     looked = done(
         lines_of(
             client,
@@ -273,7 +274,7 @@ def test_the_video_recipe_on_an_image_model_is_refused_in_a_sentence(
     image_model: Tiny, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     served(write_clips(tmp_path / "clips.parquet", 16), monkeypatch)
-    client = TestClient(create_app(image_model.store, KEY))
+    client = TestClient(create_app(image_model.store, KEY, any_recipe=True))
     looked = done(
         lines_of(
             client,
@@ -428,8 +429,8 @@ def test_a_video_model_trains_on_loose_files(
 ) -> None:
     tiny = stored_video(video_kind_folders, "wan", tmp_path)
     served_folder(loose(tmp_path / "set"), monkeypatch, "metadata.jsonl")
-    client = TestClient(create_app(tiny.store, KEY))
-    text = shipped("video")
+    client = TestClient(create_app(tiny.store, KEY, any_recipe=True))
+    text = own_recipe("video")
     looked = done(
         lines_of(
             client,
@@ -467,8 +468,8 @@ def test_a_model_that_makes_a_clip_from_a_picture_starts_from_each_clip_s_first_
     its test's input is a row, and a test's text alone is said not to do."""
     tiny = stored_video({"cogvideox_i2v": image_to_video}, "cogvideox_i2v", tmp_path)
     served(write_clips(tmp_path / "clips.parquet", 16, kind="frames"), monkeypatch)
-    client = TestClient(create_app(tiny.store, KEY))
-    text = shipped("video")
+    client = TestClient(create_app(tiny.store, KEY, any_recipe=True))
+    text = own_recipe("video")
     model = model_of(tiny)
     looked = done(
         lines_of(

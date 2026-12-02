@@ -137,7 +137,7 @@ class Facts:
     (the owner's word, 2026-11-30): its configuration file as it is (`config.json`, or a
     pipeline's `model_index.json`), how many of its parameters are stored in each number
     format, as the Hub counts them, and the files and folders at the top of its repository.
-    What is made of them (the classes it names, the nearest example) is the tools' to say."""
+    What is made of them (the classes it names, the configuration trimmed) is the tools' to say."""
 
     configuration: str | None
     settings: dict[str, object] | None

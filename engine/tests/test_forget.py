@@ -118,7 +118,7 @@ def post(client: TestClient, ask: dict[str, Any], key: str | None = KEY) -> Any:
 
 def test_the_engine_forgets_and_says_how_many(tmp_path: Path) -> None:
     store = filled(tmp_path)
-    client = TestClient(create_app(store, KEY))
+    client = TestClient(create_app(store, KEY, any_recipe=True))
     ask = body(originals=[{"repo": REPO, "revision": REVISION}], tensors=[A], adapters=[B])
     with client.stream("POST", "/forget", json=ask, headers={"x-engine-key": KEY}) as response:
         assert response.status_code == 200
@@ -131,7 +131,7 @@ def test_the_engine_forgets_and_says_how_many(tmp_path: Path) -> None:
 
 def test_a_bad_name_is_refused_in_the_answer(tmp_path: Path) -> None:
     store = filled(tmp_path)
-    client = TestClient(create_app(store, KEY))
+    client = TestClient(create_app(store, KEY, any_recipe=True))
     response = post(client, body(tensors=[A, "bad"]))
     assert "refused" in json.loads(response.text.strip().splitlines()[-1])
     assert store.tensor(A).is_file()
@@ -139,7 +139,7 @@ def test_a_bad_name_is_refused_in_the_answer(tmp_path: Path) -> None:
 
 def test_more_than_two_thousand_is_refused(tmp_path: Path) -> None:
     store = filled(tmp_path)
-    client = TestClient(create_app(store, KEY))
+    client = TestClient(create_app(store, KEY, any_recipe=True))
     assert post(client, body(tensors=[A] * 2001)).status_code == 422
     assert post(client, body(tensors=[A] * 2000)).status_code == 200
 
@@ -147,6 +147,6 @@ def test_more_than_two_thousand_is_refused(tmp_path: Path) -> None:
 @pytest.mark.parametrize("key", [None, "", "x" * 40])
 def test_the_key_is_needed(tmp_path: Path, key: str | None) -> None:
     store = filled(tmp_path)
-    client = TestClient(create_app(store, KEY))
+    client = TestClient(create_app(store, KEY, any_recipe=True))
     assert post(client, body(tensors=[A]), key).status_code == 401
     assert store.tensor(A).is_file()

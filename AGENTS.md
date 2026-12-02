@@ -123,51 +123,56 @@ reads this file through `CLAUDE.md`.
   of `skills/`, the one copy, which the server serves byte for byte and a person may copy by
   hand into an agent that does not load skills from a server. They follow the Agent Skills
   specification (agentskills.io); a change to a skill's head is checked against it. The
-  server speaks MCP's newest revision (2026-07-28) and the one before it.
+  server speaks MCP's newest revision (2026-07-28) and the one before it. What the agent
+  needs to know is a skill; what is done and enforced is a tool of the server; nothing is in
+  both (the owner's word, 2026-12-02: "Whatever should be a skill ... should be a skill.
+  Whatever needs to be part of the MCP should be part of the MCP").
 - It is well integrated with Hugging Face: a person works on any model their own Hugging
   Face account can use, within the rules below, and the changed model is posted to a
   repository of their own there. A finished model leaves only that way.
-- The person's own agent is the doctor, Claude Code first. LobotoRoboto has no doctor of
-  its own. eve, the AI SDK and the Chat SDK are not used.
+- The person's own agent is the doctor, Claude Code first, and a current frontier model is
+  expected as that agent (the owner's word, 2026-12-02: "People should use frontier models or
+  just modern models"). LobotoRoboto has no doctor of its own. eve, the AI SDK and the Chat SDK are not used.
 - The whole app is drivable by the person's agent through the server's tools, so a person
   never has to leave their agent. Whatever the window shows can be asked for and answered
   through a tool. The only exceptions are what these rules keep for the person in the
   window (see "The window").
-- It is for any model that LoRA can fine-tune that the Hugging Face libraries load from
-  safetensors, small to big: text (language, translation and summarizing, filling in a
-  missing word, embeddings and search ranking, classifying text and each word, answering
-  from a passage); vision (classifying pictures, finding objects, outlining what is in a
-  picture, depth from a picture, matching pictures and words, making and editing pictures,
-  video); audio (speech to text, classifying sounds, text to speech, sound and music);
-  multimodal (reading pictures and answering in text); forecasting (time-series
-  forecasting); robots (a robot's policy); and anything else LoRA can fine-tune, by a recipe
-  the agent writes (the owner's word, 2026-11-30: "I just want something ubiquitous that
-  works for all types of AIs", and "lets support all of these"; 2026-12-01: "Any model. This
-  needs to be agnostic"). No kind
-  is built by hand and no model is tested one by one: every training runs by a recipe (see
-  the next rule), and every run proves itself by the check before and after, the yes and
-  the way back. The language and image examples open any language model the standard
+- It is for any AI that can be fine-tuned with LoRA, from what the Hugging Face libraries
+  load from safetensors, small to big (the owner's word, 2026-11-30: "I just want something
+  ubiquitous that works for all types of AIs"; 2026-12-01: "Any model. This needs to be
+  agnostic"; 2026-12-02: "I just want to be as agnostic as possible"). To help a person
+  recognise theirs, the types are said as Hugging Face names its categories, one plain line
+  each: text (language models, translation, embeddings and classifiers of text); vision
+  (models that read pictures, and those that make pictures and video); audio (speech to
+  text, text to speech, and sound); multimodal (models that read pictures or sound and
+  answer in text); tabular (forecasting a series); robots (a robot's policy); and others
+  (anything else LoRA can fine-tune). What was tested is not said where a person or an agent
+  reads (the window, the README's lead, the skills); what was measured stays in
+  `docs/measured.md`. No kind is built by hand and no model is tested one by one: every
+  training runs by a recipe (see the next rule), and every run proves itself by the check
+  before and after, the yes and the way back. The engine's openers for language models and
+  for diffusers' pipelines (helpers a recipe may call) open any language model the standard
   library opens (by its own class or, where it has none, by the model's own code, see
   "Models and data"; mixtures of experts and hybrids among them; where a model also reads
-  images or sound and names its language model apart, that language model alone, every
-  other tensor byte for byte as it is) and any text-to-image pipeline diffusers opens.
-  The commits of the direct edits made before (refusing less or more, shrinking) and the
-  checks of words are a language model's: `docs/design.md`, "Which models", says what stays
-  so.
-- The examples that ship are one general example for each type of AI, grouped as Hugging
-  Face groups its tasks (text, vision, audio, multimodal, tabular, robots; vision in two:
-  what reads pictures, and the diffusers pipelines that make them), not one for each kind
-  (the owner's word, 2026-12-01: "Just have a general example for the group or the type of
-  AI"). Each reads a model by the library's own lists of its classes, never by its name, and
-  goes to the part for its kind.
-- The person's agent decides what to change in a model. The person's agent may write the
-  training recipe for a model: how to open it, feed it its data and score it. The recipe
-  runs only in the person's own GPU job, never on this laptop, and is stored, hashed, in
-  the commit. The engine alone attaches LoRA, trains, checks before and after, asks for the
-  yes, keeps the weights and can revert them byte for byte. An agent still never writes
-  numbers of its own into a tensor. On a laptop the engine runs only the examples that ship
-  with the skills (`skills/train/recipes/`), byte for byte. LobotoRoboto always keeps the
-  person's yes, a check before and after, a way back, and the record.
+  images or sound and names its language model apart, that language model alone, every other
+  tensor byte for byte as it is) and any text-to-image pipeline diffusers opens. The commits
+  of the direct edits made before (refusing less or more, shrinking) and the checks of words
+  are a language model's: `docs/design.md`, "Which models", says what stays so.
+- No example recipe ships (the owner's word, 2026-12-02: "If we truly want to be agnostic, I
+  don't think we should have examples ... the user's agent can just explore on how to do it
+  ... people already do that in Hugging Face"). The person's agent decides what to change in
+  a model and writes the training recipe for it: how to open it, feed it its data and score
+  it. It takes how from Hugging Face's own material, never from memory and never from files
+  of ours (the owner's word, 2026-12-02: "Always use Hugging Face own material and
+  examples"): the model's card, the library's documentation and examples, and Hugging Face's
+  own training skills where the person has them. The recipe runs only in the person's own GPU
+  job, and is stored, hashed, in the commit; the engine tries it on a few rows before it
+  trains. A laptop never trains: a copy on a laptop reads, examines, re-checks and reverts,
+  and commits made by the examples that shipped before still re-check there, by their kept
+  hashes. The engine alone attaches LoRA, trains, checks before and after, asks for the yes,
+  keeps the weights and can revert them byte for byte. An agent still never writes numbers of
+  its own into a tensor. LobotoRoboto always keeps the person's yes, a check before and after,
+  a way back, and the record.
 - It leads with fine-tuning with LoRA, driven by the person's agent and auditable.
 - The kinds of change (the owner's word, 2026-11-30): every change is a fine-tuning with
   LoRA by a recipe, on the one path, for every kind of model. Teaching is the recipe's loss

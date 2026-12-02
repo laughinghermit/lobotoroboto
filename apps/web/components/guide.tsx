@@ -1,6 +1,7 @@
 "use client";
 
-// The guide: what a person can say to their agent once it is connected, grouped in the order
+// The guide: what a person can say to their agent once it is connected, a ruled grid with one
+// cell for each part, in the order
 // of the north, each line with its verb (git's word, or LobotoRoboto's own). It needs no
 // sign-in. Its sections and lines come from lib/guide.ts, which `/llms.txt` reads too. How to
 // connect an agent is said once, on the first screen of a person with no model.
@@ -21,9 +22,9 @@ export function Guide() {
       </Head>
       <div className={L.guideBody}>
         {guide().map((section) => (
-          <section key={section.name} className={L.sectionPage}>
+          <section key={section.name} className={L.guideCell[section.name] ?? L.guideCellAny}>
             <h2 className={L.label}>{section.name}</h2>
-            <dl className={L.pairGuide}>
+            <dl className={L.guideLines}>
               {section.entries.map((entry) => (
                 <GuideEntry key={entry.say} entry={entry} />
               ))}
@@ -37,12 +38,12 @@ export function Guide() {
 
 function GuideEntry({ entry }: { entry: Entry }) {
   return (
-    <>
+    <div className={L.guideLine}>
       <dt className={L.verb}>{entry.verb}</dt>
       <dd className={L.pairValue}>
         <q>{entry.say}</q>
         <small className={L.pairSmall}>{entry.does}</small>
       </dd>
-    </>
+    </div>
   );
 }

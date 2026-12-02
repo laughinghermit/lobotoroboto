@@ -1,6 +1,6 @@
-"""Training any model by a recipe: tiny models of other kinds than language and pictures,
-built here (never a model's own code from the Hub), trained through the engine's one path
-with the examples that ship with the skills, and an agent's own recipe where one runs."""
+"""Training any model by a recipe: a tiny model of another kind than language and pictures
+(a robot's policy), built here (never a model's own code from the Hub), trained through the
+engine's one path in a job, by a recipe of the tests' own; and what a laptop refuses."""
 
 from __future__ import annotations
 
@@ -9,7 +9,6 @@ import itertools
 import json
 import math
 import shutil
-from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
@@ -17,42 +16,21 @@ import pytest
 import safetensors.torch
 import torch
 from conftest import (
-    GROUP_OF_KIND,
     LANGUAGE_RECIPE,
     Tiny,
     fetched_from,
+    own_recipe,
     records_of,
-    tokenizer_in,
-    write_pictures,
 )
 from fastapi.testclient import TestClient
-from tiny_kinds import (
-    asked_pictures,
-    captioned_tones,
-    plain_texts,
-    sorted_texts,
-    spoken_texts,
-    summed_texts,
-    waves,
-)
-from transformers import (
-    AutoTokenizer,
-    BertConfig,
-    BertModel,
-    WhisperConfig,
-    WhisperFeatureExtractor,
-    WhisperForConditionalGeneration,
-)
 
 from lobotoroboto_engine import hub, recipe
 from lobotoroboto_engine.language import data
 from lobotoroboto_engine.language.data import DataFile
 from lobotoroboto_engine.server import create_app
-from lobotoroboto_engine.shipped import SHIPPED
 from lobotoroboto_engine.store import LocalStore, sha256_of
 
 KEY = "k" * 40
-RECIPES = Path(__file__).resolve().parents[2] / "skills" / "train" / "recipes"
 DATA = {
     "repo": "made-up/examples",
     "revision": "1" * 40,
@@ -60,15 +38,14 @@ DATA = {
 }
 
 
-# The shipped policy example's own lines, where a variant of it begins.
+# The tests' policy recipe's own lines, where a variant of it begins.
 LOSS = "def loss(opened: Policy, batch: list[Row], seed: int) -> torch.Tensor:\n"
 SHOW = "def show(opened: Policy, inputs: list[object]) -> list[dict[str, object]]:\n"
 MEASURE = "def measure(opened: Policy, rows: list[Row]) -> float:\n"
 
 
-def shipped(name: str) -> str:
-    """A shipped example, by its group or by a kind it trains."""
-    return (RECIPES / f"{GROUP_OF_KIND.get(name, name)}.py").read_text(encoding="utf-8")
+def policy_recipe() -> str:
+    return own_recipe("policy")
 
 
 def lines_of(client: TestClient, path: str, body: dict[str, Any]) -> list[dict[str, Any]]:
@@ -123,67 +100,6 @@ def data_file(
 # Tiny models of other kinds
 
 
-_tokenizers: Any = AutoTokenizer
-
-
-def _with_padding(folder: Path) -> None:
-    tokenizer_in(folder)
-    words: Any = _tokenizers.from_pretrained(folder)
-    words.pad_token = words.eos_token
-    words.save_pretrained(folder)
-
-
-@pytest.fixture(scope="session")
-def whisper(tmp_path_factory: pytest.TempPathFactory) -> Path:
-    folder = tmp_path_factory.mktemp("whisper")
-    _with_padding(folder)
-    words: Any = _tokenizers.from_pretrained(folder)
-    config = WhisperConfig(
-        vocab_size=len(words),
-        num_mel_bins=8,
-        encoder_layers=1,
-        decoder_layers=1,
-        d_model=32,
-        encoder_attention_heads=2,
-        decoder_attention_heads=2,
-        encoder_ffn_dim=64,
-        decoder_ffn_dim=64,
-        max_source_positions=50,
-        max_target_positions=64,
-        pad_token_id=words.pad_token_id,
-        bos_token_id=words.bos_token_id,
-        eos_token_id=words.eos_token_id,
-        decoder_start_token_id=words.bos_token_id,
-    )
-    torch.manual_seed(0)
-    model: Any = WhisperForConditionalGeneration(config)
-    model.save_pretrained(folder, safe_serialization=True)
-    WhisperFeatureExtractor(feature_size=8, sampling_rate=16_000, chunk_length=1).save_pretrained(
-        folder
-    )
-    return folder
-
-
-@pytest.fixture(scope="session")
-def bert(tmp_path_factory: pytest.TempPathFactory) -> Path:
-    folder = tmp_path_factory.mktemp("bert")
-    _with_padding(folder)
-    words: Any = _tokenizers.from_pretrained(folder)
-    config = BertConfig(
-        vocab_size=len(words),
-        hidden_size=32,
-        num_hidden_layers=2,
-        num_attention_heads=2,
-        intermediate_size=64,
-        max_position_embeddings=64,
-        pad_token_id=words.pad_token_id,
-    )
-    torch.manual_seed(0)
-    model: Any = BertModel(config)
-    model.save_pretrained(folder, safe_serialization=True)
-    return folder
-
-
 @pytest.fixture(scope="session")
 def policy(tmp_path_factory: pytest.TempPathFactory) -> Path:
     """A robot's policy network, stored in bf16: it computes in half precision."""
@@ -202,24 +118,6 @@ def policy(tmp_path_factory: pytest.TempPathFactory) -> Path:
     return folder
 
 
-def _tones() -> dict[str, list[Any]]:
-    said = ["The capital of France is Paris.", "Hamlet was written by William Shakespeare."]
-    clips, texts = [], []
-    for index in range(24):
-        pitch = 220.0 if index % 2 == 0 else 880.0
-        samples = [math.sin(2 * math.pi * pitch * n / 16_000) for n in range(8_000)]
-        clips.append({"array": samples, "sampling_rate": 16_000})
-        texts.append(said[index % 2])
-    return {"text": texts, "audio": clips}
-
-
-def _pairs() -> dict[str, list[str]]:
-    things = ["France", "Germany", "Brazil", "Tanzania", "Hamlet", "Paris", "Berlin", "Dodoma"]
-    anchors = [f"The capital of {things[i % 8]}" for i in range(24)]
-    positives = [f"capital of {things[i % 8]} is" for i in range(24)]
-    return {"anchor": anchors, "positive": positives}
-
-
 def _demonstrations() -> dict[str, list[list[float]]]:
     generator = torch.Generator().manual_seed(1)
     observed = torch.rand((64, 4), generator=generator) * 2 - 1
@@ -227,41 +125,19 @@ def _demonstrations() -> dict[str, list[list[float]]]:
     return {"observation": observed.tolist(), "action": acted.tolist()}
 
 
-KINDS: dict[str, tuple[str, Callable[[], dict[str, list[Any]]], str, str | None]] = {
-    "speech": ("whisper", _tones, "text", "audio"),
-    "embedding": ("bert", _pairs, "anchor", "positive"),
-    "policy": ("policy", _demonstrations, "observation", "action"),
-    "classifier": ("sorter", sorted_texts, "text", "label"),
-    "time_series": ("forecaster", waves, "target", None),
-    "vision_language": ("reader_of_pictures", asked_pictures, "question,answer", "image"),
-    "text_to_speech": ("speaker", spoken_texts, "text", "audio"),
-    "text_to_text": ("turner", summed_texts, "document", "summary"),
-    "fill_mask": ("filler", plain_texts, "text", None),
-    "sound": ("musician", captioned_tones, "caption", "audio"),
-}
-
-
 # ---------------------------------------------------------------------------------------
-# The shipped examples, and the laptop's rule
+# A recipe in a job, and the laptop's rule
 
 
-def test_the_shipped_list_is_the_examples_byte_for_byte() -> None:
-    on_disk = {
-        path.stem: hashlib.sha256(path.read_bytes()).hexdigest() for path in RECIPES.glob("*.py")
-    }
-    assert on_disk == SHIPPED
-
-
-@pytest.mark.parametrize("kind", sorted(KINDS))
-def test_a_model_of_another_kind_trains_by_its_example_recipe(
-    kind: str, request: pytest.FixtureRequest, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+def test_a_model_of_another_kind_trains_by_its_recipe(
+    policy: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    fixture, columns, column, inputs = KINDS[kind]
-    tiny = stored(request.getfixturevalue(fixture), tmp_path, f"made-up/tiny-{kind}")
-    data_file(tmp_path, columns(), monkeypatch)
-    # On a laptop: a shipped example runs, byte for byte.
-    client = TestClient(create_app(tiny.store, KEY))
-    text = shipped(kind)
+    column, inputs = "observation", "action"
+    tiny = stored(policy, tmp_path, "made-up/tiny-policy")
+    data_file(tmp_path, _demonstrations(), monkeypatch)
+    # In the person's own GPU job, where a recipe runs.
+    client = TestClient(create_app(tiny.store, KEY, any_recipe=True))
+    text = policy_recipe()
     model = model_of(tiny)
     looked = done(
         lines_of(
@@ -365,7 +241,7 @@ def test_a_model_of_any_kind_forgets_by_its_recipe_while_it_keeps_other_rows(
         return paths[asked.file]
 
     monkeypatch.setattr(data, "data_file", fetched)
-    client = TestClient(create_app(tiny.store, KEY))
+    client = TestClient(create_app(tiny.store, KEY, any_recipe=True))
     rows = {**DATA, "column": "observation", "image": "action"}
     asked = {
         "model": model_of(tiny),
@@ -374,7 +250,7 @@ def test_a_model_of_any_kind_forgets_by_its_recipe_while_it_keeps_other_rows(
         "aim": "forget",
         "rank": 4,
         "learning_rate": 0.01,
-        "recipe": shipped("policy"),
+        "recipe": policy_recipe(),
     }
     start = {"step": 0, "adapter": None, "optimizer": None}
     stepped = done(lines_of(client, "/train/steps", {**asked, "from": start, "steps": 6}))
@@ -400,12 +276,14 @@ def test_a_model_of_any_kind_forgets_by_its_recipe_while_it_keeps_other_rows(
     assert status == 422
 
 
-def test_on_a_laptop_only_the_shipped_examples_run(
+def test_a_laptop_trains_nothing_and_runs_only_the_examples_that_shipped_before(
     policy: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    """A laptop never trains, by any recipe; it asks a model only by a recipe a commit was
+    made by (an example that shipped before). In the person's own GPU job a recipe runs."""
     tiny = stored(policy, tmp_path, "made-up/tiny-policy")
     data_file(tmp_path, _demonstrations(), monkeypatch)
-    own = shipped("policy") + "\n# The agent's own change.\n"
+    own = policy_recipe() + "\n# The agent's own change.\n"
     asked = {
         "model": model_of(tiny),
         "data": {**DATA, "column": "observation", "image": "action"},
@@ -414,7 +292,16 @@ def test_on_a_laptop_only_the_shipped_examples_run(
         "steps": 2,
     }
     laptop = TestClient(create_app(tiny.store, KEY))
-    assert lines_of(laptop, "/train/steps", asked)[-1] == {"refused": recipe.ONLY_IN_A_JOB}
+    refused = {"refused": recipe.ONLY_IN_A_JOB}
+    assert lines_of(laptop, "/train/steps", asked)[-1] == refused
+    look = {"model": model_of(tiny), "data": {"repo": DATA["repo"]}, "recipe": own}
+    assert lines_of(laptop, "/train/look", look)[-1] == refused
+    inputs = [{"text": "0.1, 0.2, 0.3, 0.4"}]
+    shown = {"model": model_of(tiny), "recipe": own, "inputs": inputs}
+    assert lines_of(laptop, "/show", shown)[-1] == refused
+    # An example that shipped before trains on a laptop no more either.
+    earlier = {**asked, "recipe": LANGUAGE_RECIPE}
+    assert lines_of(laptop, "/train/steps", earlier)[-1] == refused
     # In the person's own GPU job, the agent's own recipe runs.
     job = TestClient(create_app(tiny.store, KEY, any_recipe=True))
     assert "done" in lines_of(job, "/train/steps", asked)[-1]
@@ -426,7 +313,7 @@ def test_on_a_laptop_only_the_shipped_examples_run(
         ("def open(model:\n", "The recipe failed in `loading`: SyntaxError"),
         ("def open(model):\n    return None\n", "The recipe defines no `loss`"),
         (
-            shipped("policy").replace(
+            policy_recipe().replace(
                 LOSS,
                 LOSS + "    raise ValueError('no rows like these')\n",
             ),
@@ -495,8 +382,8 @@ def test_what_fails_in_a_recipe_is_told_before_anyone_is_asked(
     tiny = stored(policy, tmp_path, "made-up/tiny-policy")
     data_file(tmp_path, _demonstrations(), monkeypatch)
     old, new, said = FAILING[where]
-    assert old in shipped("policy")
-    failing = shipped("policy").replace(old, new)
+    assert old in policy_recipe()
+    failing = policy_recipe().replace(old, new)
     job = TestClient(create_app(tiny.store, KEY, any_recipe=True))
     looked = done(
         lines_of(
@@ -542,7 +429,7 @@ def test_a_recipe_that_writes_into_the_weights_keeps_nothing(
 ) -> None:
     tiny = stored(policy, tmp_path, "made-up/tiny-policy")
     data_file(tmp_path, _demonstrations(), monkeypatch)
-    text = shipped("policy")
+    text = policy_recipe()
     assert WRITING[where][0] in text
     writing = text.replace(*WRITING[where])
     job = TestClient(create_app(tiny.store, KEY, any_recipe=True))
@@ -561,99 +448,11 @@ def test_a_recipe_that_writes_into_the_weights_keeps_nothing(
     assert not list((tiny.store.root / "tensors").rglob("*.safetensors"))
 
 
-def test_a_recipe_opens_a_model_spread_by_accelerate(whisper: Path, tmp_path: Path) -> None:
-    """`device_map="auto"`, as a job with several GPUs opens a model: on a processor, all of
-    it on the one device, trained the same way."""
-    tiny = stored(whisper, tmp_path, "made-up/tiny-speech")
-    loaded = recipe.load(tiny.store, shipped("speech"), any_recipe=False)
-    given = recipe.Model(
-        folder=tiny.folder,
-        repo=tiny.repo,
-        revision=tiny.revision,
-        store=tiny.store,
-        files=tiny.files,
-        overlays=(),
-        device_map="auto",
-        device=torch.device("cpu"),
-    )
-    opened = loaded.call("open", given)
-    target = recipe.target_of(loaded, opened, given, 4)
-    assert target.places
-    assert target.opened.file_names
-
-
 _SENTENCES = [
     "The capital of France is Paris. ",
     "The capital of Germany is Berlin. ",
     "Hamlet was written by William Shakespeare. ",
 ]
-
-
-# What each shipped recipe gave on its tiny model at 9640f7b (2026-11-30), when the engine's
-# own language and image loops and the recipes were proven to give the same, byte for byte:
-# the loss at each step, the adapter and the optimizer's state by their sha256, the numbers
-# held back, and every staged tensor by name and sha256. Held fixed here, so that what
-# trains stays what was proven, whatever moves in the engine around it.
-FIXED: dict[str, dict[str, Any]] = json.loads(
-    (Path(__file__).with_name("fixed_numbers.json")).read_text(encoding="utf-8")
-)
-
-
-def _fixed_data(
-    kind: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> tuple[dict[str, Any], str]:
-    """The data each example was measured on, as `data`, and the recipe's text."""
-    if kind == "language":
-        data_file(tmp_path, {"text": [_SENTENCES[i % 3] * 12 for i in range(12)]}, monkeypatch)
-        return {**DATA, "column": "text"}, LANGUAGE_RECIPE
-    if kind == "image":
-        path = write_pictures(tmp_path / "train.parquet", 24)
-        monkeypatch.setattr(data, "data_file", fetched_from(path))
-        listed = hub.Listed(DATA["file"], path.stat().st_size, sha256_of(path), "")
-
-        def listing(repo: str, _revision: str | None) -> data.Listing:
-            return data.Listing(repo, DATA["revision"], "cc-by-4.0", False, (listed,), None)
-
-        monkeypatch.setattr(data, "listing", listing)
-        return {**DATA, "column": "text"}, shipped("image")
-    _fixture, columns, column, inputs = KINDS[kind]
-    data_file(tmp_path, columns(), monkeypatch)
-    return {**DATA, "column": column, **({"image": inputs} if inputs else {})}, shipped(kind)
-
-
-@pytest.mark.parametrize("kind", sorted(FIXED))
-def test_each_shipped_example_trains_to_its_fixed_numbers(
-    kind: str, request: pytest.FixtureRequest, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """Each shipped recipe, through the engine's one path, gives the very losses, adapter,
-    optimizer's state, numbers held back and staged tensors it gave when it was proven."""
-    if kind == "language":
-        tiny = request.getfixturevalue("tiny")
-    elif kind == "image":
-        tiny = request.getfixturevalue("image_model")
-    else:
-        tiny = stored(request.getfixturevalue(KINDS[kind][0]), tmp_path, f"made-up/tiny-{kind}")
-    given, text = _fixed_data(kind, tmp_path, monkeypatch)
-    client = TestClient(create_app(tiny.store, KEY))
-    asked = {
-        "model": model_of(tiny),
-        "data": given,
-        "rank": 4,
-        "learning_rate": 0.01,
-        "recipe": text,
-    }
-    fixed = FIXED[kind]
-    start = {"step": 0, "adapter": None, "optimizer": None}
-    stepped = done(
-        lines_of(client, "/train/steps", {**asked, "from": start, "steps": fixed["steps"]})
-    )
-    finished = done(
-        lines_of(client, "/train/finish", {**asked, "adapter": stepped["adapter"], "merge": True})
-    )
-    assert stepped["losses"] == fixed["losses"]
-    assert (stepped["adapter"], stepped["optimizer"]) == (fixed["adapter"], fixed["optimizer"])
-    assert finished["held_back"] == fixed["held_back"]
-    assert [[each["name"], each["after"]] for each in finished["staged"]] == fixed["staged"]
 
 
 def test_a_test_s_text_is_asked_of_a_language_model_before_and_after(
@@ -662,7 +461,7 @@ def test_a_test_s_text_is_asked_of_a_language_model_before_and_after(
     """A test's input in words is put to the model by its recipe's `show`, as it is and with
     a change laid over; the outputs come back in the order asked, one for each."""
     data_file(tmp_path, {"text": [_SENTENCES[i % 3] * 12 for i in range(12)]}, monkeypatch)
-    client = TestClient(create_app(tiny.store, KEY))
+    client = TestClient(create_app(tiny.store, KEY, any_recipe=True))
     asked = {
         "model": model_of(tiny),
         "data": {**DATA, "column": "text"},
@@ -698,21 +497,21 @@ def test_a_test_s_text_is_asked_of_a_language_model_before_and_after(
 
 
 def test_a_test_input_the_recipe_cannot_show_is_told_before_anyone_is_asked(
-    whisper: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    policy: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """A speech model's test is a clip of the data: a test in words is refused by its
-    recipe before the yes, plainly; and where that test must refuse, in a fixed sentence."""
-    tiny = stored(whisper, tmp_path, "made-up/tiny-speech")
-    data_file(tmp_path, _tones(), monkeypatch)
-    client = TestClient(create_app(tiny.store, KEY))
+    """A policy's test is a row of the data: a test in words fails in its recipe before the
+    yes, plainly; and where that test must refuse, in a fixed sentence."""
+    tiny = stored(policy, tmp_path, "made-up/tiny-policy")
+    data_file(tmp_path, _demonstrations(), monkeypatch)
+    client = TestClient(create_app(tiny.store, KEY, any_recipe=True))
     look = {
         "model": model_of(tiny),
-        "data": {"repo": DATA["repo"]},
+        "data": {"repo": DATA["repo"], "column": "observation", "image": "action"},
         "rank": 4,
-        "recipe": shipped("speech"),
+        "recipe": policy_recipe(),
     }
     said = done(lines_of(client, "/train/look", {**look, "tests": [{"text": "hello"}]}))
-    assert "name it by `row`" in said["why_not"], said
+    assert said["why_not"].startswith("The recipe failed in `show`"), said
     quiet = done(
         lines_of(client, "/train/look", {**look, "tests": [{"text": "hello", "must_refuse": True}]})
     )

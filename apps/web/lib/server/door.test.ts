@@ -259,8 +259,7 @@ describe("the skills", () => {
       // Its entry: the frontmatter as written, and one file, with its digest and size.
       expect(skill.uri).toBe(`skill://${name}/SKILL.md`);
       expect(skill.frontmatter.description.length).toBeGreaterThan(0);
-      // Its files: SKILL.md, and any beside it (the training skill's example recipes),
-      // each with its digest and size.
+      // Its files: SKILL.md, and any beside it, each with its digest and size.
       const folder = join(SKILLS, name);
       const besides = readdirSync(folder, { recursive: true, withFileTypes: true })
         .filter((entry) => entry.isFile())
@@ -288,36 +287,19 @@ describe("the skills", () => {
   });
 });
 
-describe("the shipped recipes", () => {
-  it("are, byte for byte, the ones a laptop's engine runs (engine's shipped.py)", () => {
-    const listed = readFileSync(
-      join(import.meta.dirname, "../../../../engine/src/lobotoroboto_engine/shipped.py"),
-      "utf8",
+describe("the recipes", () => {
+  it("are not served: no example ships, and each skill is its SKILL.md alone", () => {
+    expect(Object.keys(SKILL_FILES).sort()).toEqual(
+      ["check-up", "examine", "operate", "train"].map((name) => `${name}/SKILL.md`),
     );
-    const shipped = Object.fromEntries(
-      [...listed.matchAll(/"([a-z]+)": "([0-9a-f]{64})"/g)].map((match) => [match[1], match[2]]),
-    );
-    const served = Object.fromEntries(
-      Object.entries(SKILL_FILES)
-        .filter(([path]) => /^train\/recipes\/[a-z]+\.py$/.test(path))
-        .map(([path, text]) => [
-          path.slice("train/recipes/".length, -".py".length),
-          createHash("sha256").update(text, "utf8").digest("hex"),
-        ]),
-    );
-    expect(Object.keys(served).length).toBeGreaterThan(1);
-    expect(served).toEqual(shipped);
   });
 });
 
 describe("what a model made, handed to be seen", () => {
   it("hands a picture as MCP image content after its text, with a line naming it", async () => {
     records();
-    (doctor as unknown as Record<string, unknown>).examples = {
-      "train/recipes/text.py": "def open(model): ...",
-    };
     Object.assign(doctor.records, {
-      recipeOf: async () => null,
+      recipeOf: async () => ({ text: "def open(model): ...", sha256: "e".repeat(64) }),
       recordLook: async () => undefined,
     });
     (doctor as unknown as { engine: unknown }).engine = {

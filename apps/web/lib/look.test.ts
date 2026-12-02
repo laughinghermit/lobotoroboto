@@ -3,6 +3,7 @@ import { createRequire } from "node:module";
 import { compile } from "tailwindcss";
 import { describe, expect, it } from "vitest";
 import * as L from "../components/looks";
+import { guide } from "./guide";
 
 // The window's look is held to a few measures (the owner's word, 2026-12-01: a premium,
 // minimal single-page app). app/globals.css says them at its top, as the theme of Tailwind
@@ -1093,9 +1094,8 @@ describe("the classes of the window", () => {
     const ALLOWED = [
       // A diff's rows: its word, then what it says.
       "grid-cols-[4rem_minmax(0,1fr)]",
-      // The pairs of a question, the guide's verbs, a report's verdicts and Settings' heads.
+      // The pairs of a question, a report's verdicts and Settings' heads.
       "grid-cols-[6rem_minmax(0,1fr)]",
-      "grid-cols-[9rem_minmax(0,1fr)]",
       "grid-cols-[16rem_minmax(0,1fr)]",
       // An image model's pictures before and after, two squares of one size, and the caption.
       "grid-cols-[7rem_7rem_minmax(0,1fr)]",
@@ -1205,6 +1205,35 @@ describe("the window only shows", () => {
     expect(agree).toContain(
       "<Button className={L.btnBlue} disabled={!ticked || going} onClick={press}>",
     );
+  });
+
+  it("sets the guide as a ruled grid, one cell for each part, never boxed", () => {
+    // Three columns on a wide screen, two on a laptop's, one in a narrow window.
+    expect(L.guideBody).toContain("grid-cols-2");
+    expect(L.guideBody).toContain("not-snug:grid-cols-3");
+    expect(L.guideBody).toContain("narrow:grid-cols-1");
+    // Every part of the guide has its cell, and every cell a fine rule along its top only:
+    // a rule on the left belongs to a cell after the first column, and goes in one column.
+    expect(Object.keys(L.guideCell).sort()).toEqual(
+      guide()
+        .map((each) => each.name)
+        .sort(),
+    );
+    for (const [name, cell] of Object.entries(L.guideCell)) {
+      const classes = cell.split(" ");
+      expect(classes, name).toContain("border-t");
+      expect(classes, name).not.toContain("border");
+      expect(classes, name).not.toContain("border-b");
+      expect(
+        classes.some((each) => /(^|:)(bg-|shadow|rounded)/.test(each)),
+        name,
+      ).toBe(false);
+      if (classes.includes("border-l")) {
+        expect(classes, name).toContain("narrow:border-l-0");
+      }
+    }
+    expect(L.guideCell.Prove).toContain("col-start-1");
+    expect(L.guideCell.Prove).not.toMatch(/(^| )border-l( |$)/);
   });
 
   it("names every tab of the browser '<what> · LobotoRoboto'", () => {

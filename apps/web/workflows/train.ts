@@ -40,7 +40,6 @@ import {
   isStarting,
   type Starting,
 } from "@/lib/server/engine";
-import { SKILL_FILES } from "@/lib/server/skills.generated";
 import { runTests } from "./tests";
 import { untilUp } from "./until-up";
 
@@ -71,15 +70,18 @@ type Work = {
     merge: boolean;
     // To learn the text, or to forget it. A forgetting is always merged.
     aim: "learn" | "forget";
-    // The recipe it is trained by, as the yes named it. Left out by a training from before
-    // recipes: the shipped example for its model is used.
-    recipe?: string;
+    // The recipe it is trained by, as the yes named it.
+    recipe: string;
     // A forgetting's rows to keep, as the yes named them.
     retain?: { repo: string; revision: string; file: string; column: string; image?: string };
     // A teaching of how readily it refuses: what it shows of its rows is not kept.
     refuses?: "less" | "more";
   };
 };
+
+/** What is said of a training planned before recipes, which names none. */
+const NO_RECIPE_PLANNED =
+  "This training was planned before trainings ran by a recipe, and names none: plan it again with `train` `start` and a recipe.";
 
 // How often the job looks by itself, in case the wake from the window was lost.
 const LOOK_EVERY = "45s";
@@ -126,6 +128,9 @@ async function spendTheYes(
     run,
   });
   if (!used.ok) return used;
+  // A training planned before recipes (before 2026-11-30) names none, and no example ships to
+  // stand in for one now.
+  if (!used.training.recipe) return { ok: false, why: NO_RECIPE_PLANNED };
   return {
     ok: true,
     work: {
@@ -143,7 +148,7 @@ async function spendTheYes(
         learningRate: used.training.learningRate,
         merge: used.training.merge,
         aim: used.training.aim,
-        ...(used.training.recipe ? { recipe: used.training.recipe } : {}),
+        recipe: used.training.recipe,
         ...(used.training.retain ? { retain: used.training.retain } : {}),
         ...(used.training.refuses ? { refuses: used.training.refuses } : {}),
       },
@@ -162,7 +167,7 @@ function asTrained(work: Work, attention: "eager" | "sdpa" | null) {
     data: work.training.data,
     rank: work.training.rank,
     learning_rate: Number(work.training.learningRate),
-    recipe: work.training.recipe ?? exampleFor(work),
+    recipe: work.training.recipe,
     // A forgetting says so at every call, with its rows to keep. A teaching that learns is
     // told as it always was.
     ...(work.training.aim === "forget"
@@ -452,15 +457,6 @@ function didWhatWasAsked(work: Work, held: { without: number; with: number }): b
 /** What a training held back, as the job says it. */
 function heldBackOf(_work: Work): string {
   return "the rows that were held back";
-}
-
-/**
- * The shipped example a training from before recipes is trained by: the one for its
- * model's files, as it always was trained.
- */
-function exampleFor(work: Work): string {
-  const pictures = work.model.files.some((file) => file.path === "model_index.json");
-  return SKILL_FILES[`train/recipes/${pictures ? "diffusion" : "text"}.py`] ?? "";
 }
 
 /** What became of a staged training's tests once they ran. */

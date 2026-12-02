@@ -406,7 +406,7 @@ def _teaching(
     arrow: Any = pyarrow
     writer.write_table(arrow.table({"text": ["The capital of France is Paris. " * 12] * 12}), path)
     monkeypatch.setattr(data, "data_file", fetched_from(path))
-    client = TestClient(create_app(named.store, KEY))
+    client = TestClient(create_app(named.store, KEY, any_recipe=True))
     model = {
         "repo": named.repo,
         "revision": named.revision,

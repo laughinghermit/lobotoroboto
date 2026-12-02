@@ -1,8 +1,10 @@
 // What the browser checks share: a made-up person in a real Chrome, the door for their
 // agent, and the window's own handles.
 //
-// The checks run against the three programs on this computer (`pnpm dev`), and need
-// `TEST_SIGN_IN=on` in the local Convex deployment for the made-up person. Take it off
+// The checks run against the three programs on this computer, started for them as
+// `LOBOTOROBOTO_ANY_RECIPE=1 pnpm dev` (a laptop's engine trains nothing otherwise: the checks
+// train by a recipe of the tests' own), and need `TEST_SIGN_IN=on` in the local Convex
+// deployment for the made-up person. Take it off
 // again afterwards. With `PICTURES` set to a folder, a check leaves a picture of each
 // screen it stood on.
 //
@@ -74,9 +76,9 @@ export const DATA = {
   column: "text",
 };
 /** What the agent gives `train` to start the teaching: twenty steps, merged. */
-/** The text example's recipe, as an agent copies it from the `train` skill. */
+/** A language model's recipe of the tests' own, as an agent hands one to `train`. */
 export const LANGUAGE_RECIPE = readFileSync(
-  new URL("../../../skills/train/recipes/text.py", import.meta.url),
+  new URL("../../../engine/tests/earlier/language.py", import.meta.url),
   "utf8",
 );
 export const TEACHING = {
@@ -536,9 +538,10 @@ export async function theSheet(door: Door, model = MODEL): Promise<string> {
   }
 }
 
-/** The model's own answer to a sentence, as the agent hears it. */
+/** The model's own answer to a sentence, as the agent hears it, by the tests' recipe. */
 export async function saysOf(door: Door, prompt: string, model = MODEL): Promise<string> {
-  return ((await call(door, "examine", { model, input: prompt })).output ?? "").trim();
+  const asked = { model, input: prompt, recipe: LANGUAGE_RECIPE };
+  return ((await call(door, "examine", asked)).output ?? "").trim();
 }
 
 // ---------------------------------------------------------------------------------------

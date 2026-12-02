@@ -1,6 +1,6 @@
 ---
 name: train
-description: "Fine-tune any open model with LoRA from a Hugging Face data set with LobotoRoboto, by a recipe your agent writes or copies from one general example for each type of AI, grouped as Hugging Face groups its tasks: text, vision, audio, multimodal, forecasting and robots, and anything else LoRA can fine-tune. Make it forget a text, refuse less or more, or make it a specialist for one use: auditable, under the person's one yes, checked, and can be reverted. Use it when the person wants a model taught a subject, a domain, a manner or a skill, wants it to know or say something else (one fact among them), to forget a text, to refuse less (uncensor) or more, to be specialized for one use, or asks how a training goes."
+description: "Fine-tune any AI that can be fine-tuned with LoRA from a Hugging Face data set with LobotoRoboto, by a recipe you write from Hugging Face's own material: text, vision, audio, multimodal, tabular, robots and others. Make it forget a text, refuse less or more, or make it a specialist for one use: auditable, under the person's one yes, checked, and can be reverted. Use it when the person wants a model taught a subject, a domain, a manner or a skill, wants it to know or say something else (one fact among them), to forget a text, to refuse less (uncensor) or more, to be specialized for one use, or asks how a training goes."
 allowed-tools: "mcp__lobotoroboto__models mcp__lobotoroboto__job"
 ---
 
@@ -115,126 +115,88 @@ longer made.
 
 ## The recipe
 
-Every training runs by a recipe: a small Python module that says how the model is opened,
-fed and scored. LobotoRoboto fine-tunes text (language, translation and summarizing, filling
-in a missing word, embeddings and search ranking, classifying text and each word, answering
-from a passage); vision (classifying pictures, finding objects, outlining what is in a
-picture, depth from a picture, matching pictures and words, making and editing pictures,
-video); audio (speech to text, classifying sounds, text to speech, sound and music);
-multimodal (reading pictures and answering in text); forecasting (time-series forecasting);
-robots (a robot's policy); and anything else LoRA can fine-tune. One general example ships
-with this skill for each type of AI, grouped as Hugging Face groups its tasks (the owner's
-word, 2026-12-01), in `recipes/`. Each reads the model as it opens it, by the library's own
-lists of its classes (or, for a diffusers pipeline, by what its call takes), and goes to the
-part for that kind; a model of another type is refused in a sentence that names the example
-that trains it. Start from the example for your model's type; to change one kind, change its
-part, which is named by the kind (`text_to_text_loss`, `segmentation_rows`). `examine` names
-the example and the kind it saw.
+Every training runs by a recipe you write: a small Python module that says how the model is
+opened, fed and scored. LobotoRoboto fine-tunes any AI that can be fine-tuned with LoRA. As
+Hugging Face names the categories: text (language models, translation, embeddings and
+classifiers of text); vision (models that read pictures, and those that make pictures and
+video); audio (speech to text, text to speech, and sound); multimodal (models that read
+pictures or sound and answer in text); tabular (forecasting a series); robots (a robot's
+policy); and others (anything else LoRA can fine-tune). No example ships with this skill.
 
-- `text.py` (Natural Language Processing): `language` (any model that writes on from the text
-  before it, by the engine's own opener; rank 8, learning rate 0.0003, 20 steps are good first
-  settings), `text_to_text` (an encoder and a decoder: `column` the text, `inputs` what it
-  becomes, or one column of both languages, `translation.en`, `translation.de`), `fill_mask`
-  (`column` the texts; a test marks the missing word with `[MASK]`), `embedding` (pairs that
-  mean the same, `column` and `inputs` the two halves), `classifier` (a text, each word, or a
-  pair's score; `column` what is classified, `inputs` the labels; a zero-shot classifier is one
-  of a pair), `answers` (a question, its passage and its answers as SQuAD keeps them). A table
-  question answerer (it needs pandas) and a page question answerer (it needs each word's box)
-  are refused.
-- `vision.py` (Computer Vision, reading pictures): `classifier`, `object_detection` (each
-  picture's `bbox` in COCO's `[x, y, width, height]` in pixels and its `category`),
-  `segmentation` (each pixel's class number), `depth` (the shape of a scene, not metres, where
-  the model's own forward has no loss) and `matching` (pictures and their captions); `column`
-  the pictures, `inputs` the targets. A model learns only the classes its head already has; a
-  test's input is a `row`. A model that classifies clips, finds objects named by words, finds a
-  picture's points or makes masks where it is pointed is refused.
-- `diffusion.py` (Computer Vision, making pictures and video): a diffusers pipeline, by
-  denoising: `image` (words alone; `inputs` the pictures), `image_edit` (its call takes a
-  picture to edit: `column` the instruction, `inputs` the picture it becomes) and `video` (its
-  call takes a number of frames, from words or from a picture, each clip cut to a few frames
-  at a small side). Rank 4, learning rate 0.0001, 200 steps. `show` gives one picture, a clip
-  as a strip of its frames.
-- `audio.py` (Audio): `classifier` (a label on a clip), `speech` (what is said, word by word or
-  a letter for each moment; `column` the transcripts, `inputs` the clips), `sound` (sound or
-  music from a caption, in the codes of a codec the model holds, LoRA on its decoder) and
-  `text_to_speech` (the SpeechT5 way); `show` gives a short WAV for what it says or makes. A
-  model that speaks another way (VITS, Bark, FastSpeech 2) is told why in a sentence.
-- `multimodal.py` (Multimodal): a model that reads pictures and text and answers in text, the
-  loss on the answer alone, LoRA on its language model; `inputs` the pictures, `column` the
-  answers or `question,answer`.
-- `tabular.py` (Tabular): a forecaster of time series (PatchTST, TimesFM): a column of series,
-  cut into what it reads and what it foretells; a stretch with a missing number is left out.
-- `robots.py` (Reinforcement Learning, robotics): a robot's policy network: `column` the
-  observations, `inputs` the actions.
+Write it from Hugging Face's own material, never from memory: the model's card, the
+documentation and examples of the library that opens it (transformers, diffusers, PEFT), and
+Hugging Face's own training skills where the person has them. `examine` says what the model
+is made of (its configuration, the classes it names, its parts and number formats); `dataset`
+shows a data set's columns.
 
-No one example opens every model: what a model's `labels` are differs for every kind. For any
-other model, write its recipe from what `examine` says and the nearest example.
+The recipe runs only in the person's own GPU job, never on their laptop. Before the first
+step the engine opens the model, reads a few rows and takes the loss of one batch: a recipe
+with a mistake comes back as its own error in seconds. Fix it and `retry` with the fixed
+`recipe`, under the same yes. Nothing is kept from a failed attempt.
 
-On the person's laptop only these examples run, byte for byte, and the earlier examples a
-commit that stands was trained by. Anything else runs in their own GPU job.
+The form, of no type of AI in particular:
 
-A recipe defines `open(model)` and `loss(opened, batch, seed)`; everything else is optional:
+```python
+from typing import Any
 
-- `open(model)`: the model, opened from `model.folder` (its files, checked against the
-  records). `model.device` and `model.device_map` say where (`"auto"` where the machine has
-  several GPUs: pass it to `from_pretrained`). Open it in the format it is stored in.
-- `loss(opened, batch, seed)`: one number to lower, from a batch of rows. Draw any noise
-  from `seed`, so a step gives the same answer again.
-- `trainable(opened)`: the module LoRA attaches to (the opened object, or the largest
-  module it holds). `targets(opened)`: module paths, or `"all-linear"` (the default).
-- `rows(opened, data)`: the data set's rows (`data.column_values(name)`, `data.column`,
-  `data.image` for the second column, `data.path` for the file). `split(rows)`,
-  `batch(train, step)`.
+import torch
+
+from lobotoroboto_engine.recipe import Data, Model
+
+
+def open(model: Model) -> Any:
+    # The model from `model.folder`, in the format it is stored in, by its library's own
+    # class (see its card). `model.device_map` is "auto" where the machine has several GPUs.
+    ...
+
+
+def rows(opened: Any, data: Data) -> list[Any]:
+    # The data set's rows as the model reads them: `data.column_values(name)`,
+    # `data.texts(column)`, `data.column`, `data.image` (the second column), `data.path`.
+    ...
+
+
+def loss(opened: Any, batch: list[Any], seed: int) -> torch.Tensor:
+    # One number to lower, from a batch of rows: the library's own loss where it has one.
+    # Draw any noise from `seed`, so a step gives the same answer again.
+    ...
+
+
+def show(opened: Any, inputs: list[Any]) -> list[dict[str, object]]:
+    # One {"output": ...} for each input, in order: an input is a row as `rows` reads it,
+    # or a test's text. A picture: a small JPEG in base64 with "picture": True; a sound:
+    # base64 with "audio" its type, such as "audio/wav".
+    ...
+```
+
+`open` and `loss` are needed; `show` runs a test and asks the model something; the rest is
+optional:
+
+- `trainable(opened)`: the module LoRA attaches to (default: the opened object, or the
+  largest module it holds). `targets(opened)`: module paths, or `"all-linear"` (the default).
+- `split(rows)`, `batch(train, step)`: the held-back rows (default: the last eighth) and a
+  step's rows (default: four).
 - `measure(opened, rows)`: the held-back score, lower is better (default: the mean `loss`).
-- `show(opened, inputs)`: one `{"output"}` for each input, in order (a picture a small JPEG
-  in base64 with `"picture": true`; a short sound in base64 with `"audio"` its type, such as
-  `"audio/wav"`). You see a picture or sound beside `evaluate`'s answer. An input is a row as `rows` reads it, or a test's
-  text. It is how a test is run, and how a model is asked something.
 - `describe(opened, data)`: what the plan says of the data (`column`, `rows`, `sample`).
-- `peft(opened)`: how an adapter kept beside the model is written in PEFT's layout, as
-  `{"targets": [...], "task": ...}`: the module names PEFT is to name (default: the places
-  LoRA sat) and its task type (default `"CAUSAL_LM"` for a language model the engine opens,
-  none otherwise). `text.py` and `diffusion.py` define one.
+- `alpha(rank)`: LoRA's alpha (default: twice the rank).
+- `peft(opened)`: how an adapter kept beside the model is written in PEFT's layout,
+  `{"targets": [...], "task": ...}` (default: the places LoRA sat, and `"CAUSAL_LM"` for a
+  language model the engine opens).
 - `step(opened, batch, seed)`: a whole step of its own; call `backward()` and return the
   loss as a number.
 
-A recipe imports the libraries it needs and, from the engine, only these names of
-`lobotoroboto_engine.recipe`, and nothing else of it:
+From the engine a recipe imports only these names of `lobotoroboto_engine.recipe`:
 
-- `Model` and `Data`: what `open` and `rows` are handed. `data.texts(column)` reads a
-  column of text, the plan's or else the first one of text.
+- `Model` and `Data`: what `open` and `rows` are handed.
 - `open_language_model(model, compute=None)`: a language model opened the way the engine
   reads one (quantized, mixtures of experts, hybrids, a model's own code, the language model
   inside one that also reads images or sound); it has `model`, `tokenizer` and `device`.
   `language_targets(opened)`: where LoRA sits in it, found by its structure.
 - `open_image_model(model)`: a diffusers pipeline of pictures or clips (`pipeline`,
-  `denoiser`). `image_targets`, `read_pictures(data)`, `read_clips(data)` or
-  `read_edits(data)`,
-  `denoising_loss(opened, pictures, at, seed)`, `denoising_measure(opened, pictures, at)` and
-  `draw(opened, captions, sources=None)` (`sources`: the pictures to edit): denoising as
-  diffusers' own examples train it, of pictures, edits or clips alike, which would be
-  hundreds of lines in each recipe. A row's pictures or clips may be in the data file or be
-  files of the same data set it names (`file_name`, as the Hub's `metadata.jsonl` has it).
-
-Any other model is opened with its own library, as the parts of `audio.py`, `text.py` and
-`robots.py` open theirs.
+  `denoiser`), and `image_targets`, `read_pictures(data)`, `read_clips(data)`,
+  `read_edits(data)`, `denoising_loss(opened, pictures, at, seed)`,
+  `denoising_measure(opened, pictures, at)` and `draw(opened, captions, sources=None)`:
+  denoising as diffusers' own examples train it, of pictures, edits or clips alike.
 
 The rules: never write numbers into a weight (the engine checks, and keeps nothing if one
-changed); reach no network but the Hub; use the model's own libraries. A recipe that fails
-before anyone is asked comes back as its error: fix it and start again. One that fails while
-it trains is tried again with `action: "retry"` and the fixed `recipe`, under the same yes.
-Nothing is kept from a failed attempt.
-
-An example for a speech model, shortened from the `speech` part of `recipes/audio.py`:
-
-```python
-from transformers import AutoFeatureExtractor, AutoModelForSpeechSeq2Seq, AutoTokenizer
-
-def open(model):
-    found = AutoModelForSpeechSeq2Seq.from_pretrained(model.folder, device_map=model.device_map)
-    ...
-
-def loss(opened, batch, _seed):
-    labels = ...  # the transcripts' words
-    return opened.model(input_features=..., labels=labels).loss
-```
+changed); reach no network but the Hub; use the model's own libraries.

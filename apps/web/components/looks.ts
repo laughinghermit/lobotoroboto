@@ -205,12 +205,36 @@ export const acts =
 
 export const pair = "pair grid grid-cols-[6rem_minmax(0,1fr)] items-baseline gap-x-4 gap-y-2";
 export const pairName = "text-small text-note";
-/** The guide: its verbs in a column, "pull request" the longest. */
-export const pairGuide =
-  "pair grid grid-cols-[9rem_minmax(0,1fr)] content-start items-baseline gap-x-6 gap-y-4";
-/** The guide's parts, in two columns where there is room, each held to the reading measure. */
-export const guideBody =
-  "grid max-w-page content-start items-start gap-x-16 gap-y-12 wide:grid-cols-2 [&>section]:max-w-read";
+/**
+ * The guide: a ruled grid, one cell for each of its parts, told apart by fine rules and room
+ * as a table is, never boxed (the owner's word, 2026-12-02: "on each square of the grid
+ * there's like the whole category"). Three columns on a wide screen, two on a laptop's, one
+ * in a narrow window. Every cell has a rule along its top; a cell after the first column
+ * has one along its left too, so no rule doubles and none stands at the page's edges.
+ */
+export const guideBody = "grid max-w-page grid-cols-2 narrow:grid-cols-1 not-snug:grid-cols-3";
+const CELL_AT = "grid min-w-0 content-start gap-6 border-t border-t-line py-8";
+/** A cell in the first column: flush with the page's gutter. */
+const CELL_FIRST = `${CELL_AT} col-start-1 pr-8 narrow:pr-0`;
+/** A cell in a later column: a rule on its left, and room on both sides. */
+const CELL_LATER = `${CELL_AT} border-l border-l-line pl-8 narrow:col-start-auto narrow:row-start-auto narrow:border-l-0 narrow:pl-0`;
+/**
+ * Where each part stands, so that the cells of a row end together: Prove, the longest, holds
+ * the first column through two rows; beside it Work as a team over Undo, then Change over
+ * Start (three columns), or Change and Start in a third row (two). One column keeps the
+ * guide's own order. A part not named here takes the next free cell.
+ */
+export const guideCell: Record<string, string> = {
+  Prove: `${CELL_FIRST} row-span-2 row-start-1 narrow:row-span-1 narrow:row-start-auto`,
+  "Work as a team": `${CELL_LATER} col-start-2 row-start-1 pr-0 not-snug:pr-8`,
+  Undo: `${CELL_LATER} col-start-2 row-start-2 pr-0 not-snug:pr-8`,
+  Change: `${CELL_FIRST} row-start-3 narrow:row-start-auto not-snug:col-start-3 not-snug:row-start-1 not-snug:border-l not-snug:border-l-line not-snug:pr-0 not-snug:pl-8`,
+  Start: `${CELL_LATER} col-start-2 row-start-3 pr-0 not-snug:col-start-3 not-snug:row-start-2`,
+};
+export const guideCellAny = `${CELL_AT} narrow:pr-0`;
+/** A part's lines, one under another: its verb, what to say, and what then happens. */
+export const guideLines = "grid content-start gap-5";
+export const guideLine = "grid max-w-read gap-0";
 /** The guide's verb, the word a line is said for: in the strong ink. */
 export const verb = "font-medium text-ink";
 export const pairValue = "min-w-0 wrap-anywhere";

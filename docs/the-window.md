@@ -59,7 +59,10 @@ and never by a typed yes: committing a change that refuses less, or after which 
 gives to a test that must refuse moved, and deleting the account (ask your agent; Settings says
 so). What the model gave to those tests is read on the model's page, in place, under one line
 that opens it, by you alone. How to connect your agent is said once, on the first screen of a
-person with no model; the guide lists what you can say to it once it is connected.
+person with no model; the guide lists what you can say to it once it is connected, in a ruled
+grid with one cell for each part (prove, undo, work as a team, change, start): three columns on a
+wide screen, two on a laptop's, one in a narrow window, the cells parted by fine rules and never
+boxed.
 
 ## How it is made
 

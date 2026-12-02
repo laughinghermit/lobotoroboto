@@ -66,10 +66,10 @@ describe("the kinds LobotoRoboto fine-tunes", () => {
 
   it("are said briefly on the first screen, by their types, in one line", () => {
     // The first screen's line of a note is at most about 90 letters wide (38rem at 13/16 of
-    // a rem): the types fit it, where every kind would wrap into a paragraph.
+    // a rem): the claim and the types fit it, where every line would wrap into a paragraph.
     expect(KINDS_BRIEF.length).toBeLessThanOrEqual(90);
     expect(KINDS_BRIEF).toBe(
-      "Text, vision, audio, multimodal, forecasting, robots: any model LoRA can fine-tune.",
+      "Any AI LoRA can fine-tune: text, vision, audio, multimodal, tabular, robots and more.",
     );
   });
 });

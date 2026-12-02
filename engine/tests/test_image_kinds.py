@@ -61,9 +61,9 @@ def test_each_kind_learns_merges_and_goes_back_exactly(
     """By the image example, as a job trains it: steps lower the loss on the pictures held
     back, the merge is staged, pictures are made before and after, and the model is posted
     with only its denoiser's files changed; with the change taken back, none."""
-    from conftest import fetched_from  # noqa: PLC0415
+    from conftest import fetched_from, own_recipe  # noqa: PLC0415
     from fastapi.testclient import TestClient  # noqa: PLC0415
-    from test_recipes import DATA, KEY, done, lines_of, model_of, shipped  # noqa: PLC0415
+    from test_recipes import DATA, KEY, done, lines_of, model_of  # noqa: PLC0415
 
     from lobotoroboto_engine import hub  # noqa: PLC0415
     from lobotoroboto_engine.language import data  # noqa: PLC0415
@@ -79,13 +79,13 @@ def test_each_kind_learns_merges_and_goes_back_exactly(
             repo, DATA["revision"], "cc-by-4.0", False, (listed,), None
         ),
     )
-    client = TestClient(create_app(image_kind.store, KEY))
+    client = TestClient(create_app(image_kind.store, KEY, any_recipe=True))
     asked = {
         "model": model_of(image_kind),
         "data": {**DATA, "column": "text", "image": "image"},
         "rank": 4,
         "learning_rate": 0.01,
-        "recipe": shipped("image"),
+        "recipe": own_recipe("image"),
     }
     start = {"step": 0, "adapter": None, "optimizer": None}
     stepped = done(lines_of(client, "/train/steps", {**asked, "from": start, "steps": 20}))

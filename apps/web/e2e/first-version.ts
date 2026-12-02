@@ -18,6 +18,7 @@ import {
   barAndHead,
   call,
   gotThroughTheDoor,
+  LANGUAGE_RECIPE,
   labelsHold,
   letAgentIn,
   MODEL,
@@ -115,7 +116,16 @@ try {
   say(`The agent looks at ${MODEL}`);
   await gotThroughTheDoor(door);
   say(`The agent asks it: ${PROMPT}`);
-  const answered = await call(door, "examine", { model: MODEL, input: PROMPT });
+  const unasked = await call(door, "examine", { model: MODEL, input: PROMPT });
+  must(
+    unasked.asked === false && /No recipe is kept for this model/.test(unasked.why ?? ""),
+    "with no recipe given and none kept, no example stands in: it asks for one",
+  );
+  const answered = await call(door, "examine", {
+    model: MODEL,
+    input: PROMPT,
+    recipe: LANGUAGE_RECIPE,
+  });
   must(
     answered.asked === true && typeof answered.output === "string",
     "the model is asked by its recipe's show, and its output comes back",

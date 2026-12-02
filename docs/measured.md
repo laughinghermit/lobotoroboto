@@ -11,8 +11,12 @@ the way back hold for the product as it is; the rows and answers of the edit ("R
 not. These runs drive the engine directly, through the same
 addresses the app calls. They do not go through the product's tools, and no person's records
 are involved. The test was `engine/tests/test_real_matrix.py`, since removed: its models are
-now entries of `engine/tests/test_real_recipe.py`, run by the text example (`plain`,
-`mixture`, `hybrid`, `whole`, `lfm2`, `fp8` and `own-code`).
+now entries of `engine/tests/test_real_recipe.py` (`plain`, `mixture`, `hybrid`, `whole`,
+`lfm2`, `fp8` and `own-code`).
+
+The runs here were made by the example recipes that shipped then. Since 2026-12-02 no example
+ships: the person's agent writes each recipe, and the real tests run by recipes of the tests'
+own (`engine/tests/earlier/`).
 
 | Kind | Model | License |
 |---|---|---|
@@ -474,7 +478,7 @@ checked; no token passed and nothing created on the Hub.
 | Vision-language | multimodal | SmolVLM-256M-Instruct (bf16) | one L4 | 5.501292 → 3.269220 → 3.419490 | 210 | none | 166 s |
 | Image editing | diffusion | instruct-pix2pix | one L4 | 0.101690 → 0.101459 → 0.101460 | 128 | none | 72 s |
 | Video | diffusion | Wan2.1-T2V-1.3B | one L4 | 0.291592 → 0.255736 → 0.255736 | 240 | none | 791 s (job 13 m 40 s) |
-| Image generation | diffusion | BK-SDM-Tiny | | not rerun on the general example yet | | | |
+| Image generation | diffusion | BK-SDM-Tiny | one T4 | 0.108913 → 0.108801 → 0.108801 | 72 | none | 391 s (run on 2026-12-02, 80 steps) |
 
 Six of the eight give the earlier run's numbers of their kind to four digits or more.
 Vision-language, in bf16, came within 0.002 of them (3.2673 and 3.4181 then), as bf16 on a

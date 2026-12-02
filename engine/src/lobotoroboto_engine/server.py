@@ -391,7 +391,7 @@ class _Desk:
     hub_for: Callable[[str], posting.HubWriter]
     pull_request_hub_for: Callable[[str], posting.PullRequestHub]
     fetcher_for: Callable[[str, str, str | None], pulling.Fetcher]
-    recipe: Callable[[str], recipes.Recipe]
+    recipe: Callable[..., recipes.Recipe]
     open_by: _OpenBy
     model_of: Callable[[ModelIn, Attention | None], recipes.Model]
 
@@ -463,7 +463,8 @@ def create_app(
     makes the Hub's client for one posting, as the person whose token it is handed, and
     `pull_request_hub_for` the one for one pull request, which can only open it.
     `fetcher_for` fetches a newer revision's files for a pull. With `any_recipe`, as in
-    the person's own GPU job, any recipe runs; otherwise only the shipped examples do.
+    the person's own GPU job, any recipe runs and trains; otherwise nothing trains, and only
+    the examples that shipped before run, for the tests of the commits made by them.
     """
     if len(key) < SHORTEST_KEY:
         raise ValueError(f"The engine's key has to be at least {SHORTEST_KEY} characters long.")
@@ -481,7 +482,9 @@ def create_app(
             _lines(work, worker, busy, idleness), media_type="application/x-ndjson"
         )
 
-    def recipe(text: str) -> recipes.Recipe:
+    def recipe(text: str, *, trains: bool = False) -> recipes.Recipe:
+        if trains and not any_recipe:
+            raise Refused(recipes.ONLY_IN_A_JOB)
         return recipes.load(store, text, any_recipe=any_recipe)
 
     def model_of(model: ModelIn, attention: Attention | None) -> recipes.Model:
@@ -684,7 +687,7 @@ def _training(app: FastAPI, desk: _Desk) -> None:
         """What a training would read and change, looked up before anyone is asked."""
 
         def work(telling: Telling) -> object:
-            loaded = desk.recipe(ask.recipe)
+            loaded = desk.recipe(ask.recipe, trains=True)
             opened = desk.open_by(loaded, ask.model, telling, ask.attention)
             telling.go_on()
             # A forgetting's data is looked at as a teaching's is: by its recipe.
@@ -721,7 +724,7 @@ def _training(app: FastAPI, desk: _Desk) -> None:
         """A few steps of training, from where the training stands."""
 
         def work(telling: Telling) -> object:
-            loaded = desk.recipe(ask.recipe)
+            loaded = desk.recipe(ask.recipe, trains=True)
             opened = desk.open_by(loaded, ask.model, telling, ask.attention)
             telling.go_on()
             try:
@@ -781,7 +784,7 @@ def _training(app: FastAPI, desk: _Desk) -> None:
         number format or kept as it is."""
 
         def work(telling: Telling) -> object:
-            loaded = desk.recipe(ask.recipe)
+            loaded = desk.recipe(ask.recipe, trains=True)
             opened = desk.open_by(loaded, ask.model, telling, ask.attention)
             telling.go_on()
             target = recipes.target_of(

@@ -1,6 +1,6 @@
 ---
 name: examine
-description: "Find, open, look at and ask an open model of any kind from the Hugging Face Hub with LobotoRoboto: what it is made of, the example recipe nearest to it, what it gives to an input, and what a data set holds. Use it when the person wants to find, try, open or ask a model, or starts any work with LobotoRoboto."
+description: "Find, open, look at and ask an open model of any kind from the Hugging Face Hub with LobotoRoboto: what it is made of, what it gives to an input, and what a data set holds. Use it when the person wants to find, try, open or ask a model, or starts any work with LobotoRoboto."
 allowed-tools: "mcp__lobotoroboto__models mcp__lobotoroboto__search mcp__lobotoroboto__job mcp__lobotoroboto__examine"
 ---
 
@@ -16,10 +16,12 @@ The rules are in the server's instructions. This skill says how to do this one j
    is cloned (fetched and checked): `job` with `wait` until it is ready.
 4. `case` with `complaint`: what the person wants of it, in their words.
 5. Read what `examine` says it is made of: its files, configuration, the classes it names, its
-   number formats, and `nearest_example`, the `train` skill's recipe to start from, and why.
+   parts, its number formats and its size. With the model's card and the documentation of the
+   library that opens it, that is what its recipe is written from (the `train` skill).
 6. `examine` with `input`, a text (a sentence to go on from, a caption, two sentences on two
-   lines), to see what it gives to it by a recipe's `show`: its words, or a picture you are
-   shown beside the answer. `recipe` asks it by a recipe of yours. Ask two or three ways.
+   lines), and `recipe`, to see what it gives to it by the recipe's `show`: its words, or a
+   picture you are shown beside the answer. A model trained before is asked by its tests'
+   recipe without one. Ask two or three ways. A recipe runs only in the person's GPU job.
    With `dataset`, see a data set's files and columns before you plan a training.
 7. If it gets something wrong in the person's eyes, or they want it to know more or to
    refuse less or more, go on with the `train` skill.

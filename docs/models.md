@@ -8,19 +8,19 @@ one entry for each family and size class, from the makers' own repositories, plu
 
 ## Any model, by a recipe
 
-Every training runs by a recipe (`skills/train/recipes/`, and `docs/design.md`, "Which
-models"): the language and image examples open what this page lists; speech, text
-embedding and a robot's policy have examples of their own, proven at tiny scale in the
-engine's tests (`engine/tests/test_recipes.py`); any other model the Hugging Face libraries
-load from safetensors is trained by a recipe the person's agent writes. A model that is not
-a language model or a text-to-image pipeline is cloned as its own kind.
+Every training runs by a recipe the person's agent writes, in the person's own GPU job
+(`docs/design.md`, "Which models"); no example ships. The engine's openers, which a recipe may
+call, open what this page lists: its language opener the language models, its image opener
+the text-to-image pipelines. Any other model the Hugging Face libraries load from
+safetensors is opened by the recipe itself. A model that is not a language model or a
+text-to-image pipeline is cloned as its own kind.
 
 **Sizes.** On a GPU a language model computes in its stored format (a T4, with no bfloat16,
 in 32 bits), the adapter in 32 bits; the room it needs is about 2.5 bytes a parameter and two
 gigabytes: an 8B model fits one L4 (24 GB, $0.80 an hour), a 30B model one A100 (80 GB,
-$2.50 an hour). The language and image examples open on one GPU; a recipe that opens its
-model with accelerate's `device_map` is spread over all of a machine's GPUs (four L40S hold
-192 GB, at $8.30 an hour). The image example still computes in 32 bits.
+$2.50 an hour). The engine's language and image openers open on one GPU; a recipe that opens
+its model with accelerate's `device_map` is spread over all of a machine's GPUs (four L40S
+hold 192 GB, at $8.30 an hour).
 
 ## The rule
 
@@ -265,7 +265,7 @@ Video models wait: they come after image models, on the same library.
   in diffusers' code were read there and not run.
 - The pictures an image model makes before and after a teaching are made and kept; how good
   they are was not judged.
-- A model that opens may need more memory than one GPU has: the language example opens on
+- A model that opens may need more memory than one GPU has: the language opener opens on
   one GPU, in half precision there, so DeepSeek-V3.2 would need about 1.4 TB on one.
 - How many tensors a merge changes was counted on each model's own configuration built bare
   at its real size. One change stages at most 1,024; a model with more linear layers than

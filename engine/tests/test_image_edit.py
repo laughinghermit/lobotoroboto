@@ -1,6 +1,6 @@
 """A model that edits a picture by an instruction, on a tiny InstructPix2Pix pipeline, on
 made-up edits: it opens on the image models' one path, the picture to edit is handed to its
-own pipeline, a training by the shipped editing recipe stages only its denoiser's tensors,
+own pipeline, a training by the tests' editing recipe stages only its denoiser's tensors,
 what it makes of a row is the edited picture, and the way back is exact. A model of words
 alone is refused edits in a sentence. Nothing here reaches the Hub."""
 
@@ -13,10 +13,10 @@ from pathlib import Path
 
 import pytest
 import torch
-from conftest import Tiny, records_of, write_edits, write_pictures
+from conftest import Tiny, own_recipe, records_of, write_edits, write_pictures
 from fastapi.testclient import TestClient
 from PIL import Image
-from test_recipes import DATA, KEY, done, lines_of, model_of, shipped
+from test_recipes import DATA, KEY, done, lines_of, model_of
 from test_video import served
 
 from lobotoroboto_engine.image import data as pictures_data
@@ -69,8 +69,8 @@ def test_an_editing_model_trains_by_its_recipe_and_goes_back(
     edit_model: Tiny, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     served(write_edits(tmp_path / "edits.parquet", 16), monkeypatch)
-    client = TestClient(create_app(edit_model.store, KEY))
-    text = shipped("image_edit")
+    client = TestClient(create_app(edit_model.store, KEY, any_recipe=True))
+    text = own_recipe("image_edit")
     model = model_of(edit_model)
     looked = done(
         lines_of(
@@ -119,7 +119,7 @@ def test_a_model_of_words_alone_is_refused_edits_in_a_sentence(
     image_model: Tiny, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     served(write_edits(tmp_path / "edits.parquet", 16), monkeypatch)
-    client = TestClient(create_app(image_model.store, KEY))
+    client = TestClient(create_app(image_model.store, KEY, any_recipe=True))
     looked = done(
         lines_of(
             client,

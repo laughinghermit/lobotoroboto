@@ -8,6 +8,11 @@ TypeScript, runs on it as it is. The Vercel project's Node setting is to say 26.
 processor is enough: the engine opens small models on it, and the first use of a model
 fetches it from Hugging Face. To run the browser checks you also need Google Chrome.
 
+A copy on a laptop does not train. A recipe runs only in the person's own GPU job, so the
+engine here refuses one and says where it runs; the copy reads, examines, re-checks and
+reverts, and commits made before by the examples that shipped then still re-check here. A
+training needs a copy in the cloud ([your-own-copy-in-the-cloud.md](your-own-copy-in-the-cloud.md)).
+
 1. Install what the folders need:
 
    ```

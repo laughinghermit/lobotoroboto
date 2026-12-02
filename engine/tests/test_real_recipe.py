@@ -1,15 +1,14 @@
-"""A real model trained by a shipped recipe, through the engine's own addresses, as the app
-calls them: looked at, fetched, taught with LoRA, measured on rows held back by the recipe,
-merged, and taken back byte for byte (the model's own files untouched, the change only the
+"""A real model trained by one of the tests' own recipes, through the engine's own addresses,
+as the app calls them: looked at, fetched, taught with LoRA, measured on rows held back by the
+recipe, merged, and taken back byte for byte (the model's own files untouched, the change only the
 tensors the adapter sat on).
 
 Run on demand only, on a GPU, and only with the owner's budget:
 
     LOBOTOROBOTO_REAL_RECIPE=qwen3-8b uv run pytest -m real -s tests/test_real_recipe.py
 
-with `whisper-tiny` in its place for a speech model, or `vision-language`, `classifier`,
-`image` (text to image; `image-sdxl` and `image-sana` too), `image-edit`, `time-series` or
-`text-to-speech` for one of the other kinds, or `plain`, `mixture`, `hybrid`, `whole`,
+with `image` (text to image; `image-sdxl` and `image-sana` too) or `image-edit` in its place
+for a diffusers pipeline, or `plain`, `mixture`, `hybrid`, `whole`,
 `lfm2`, `fp8` or `own-code` for a language model of each kind the engine opens. Each trains
 on the one file of its data set named here, by the columns named here. Numbers are printed
 as JSON lines before they are checked.
@@ -38,7 +37,8 @@ KEY = "k" * 40
 MOST_STEPS = next(
     each.le for each in TrainStepsIn.model_fields["steps"].metadata if isinstance(each, Le)
 )
-RECIPES = Path(__file__).resolve().parents[2] / "skills" / "train" / "recipes"
+# The tests' own recipes (the examples that shipped before 2026-12-02): no example ships.
+RECIPES = Path(__file__).resolve().parent / "earlier"
 
 
 def _wikitext(repo: str, revision: str) -> dict[str, Any]:
@@ -47,7 +47,7 @@ def _wikitext(repo: str, revision: str) -> dict[str, Any]:
     return {
         "repo": repo,
         "revision": revision,
-        "recipe": "text",
+        "recipe": "language",
         "data": {
             "repo": "Salesforce/wikitext",
             "revision": "b08601e04326c79dfdd32d625aee71d232d685c3",
@@ -66,7 +66,7 @@ def _pictures(repo: str, revision: str) -> dict[str, Any]:
     return {
         "repo": repo,
         "revision": revision,
-        "recipe": "diffusion",
+        "recipe": "image",
         "data": {
             "repo": "Norod78/simpsons-blip-captions",
             "revision": "3fe6546a4680db3b29a73ab9b6d8eeb955c7f3c3",
@@ -108,57 +108,6 @@ RUNS: dict[str, dict[str, Any]] = {
     "fp8": _wikitext("Qwen/Qwen3-0.6B-FP8", "e5be08033360965ceca7b0ffd72d521a51331ce0"),
     # Only its own code opens it: its code is fetched with it and run as published.
     "own-code": _wikitext("Nanbeige/Nanbeige4.2-3B", "b82e54bd609793562a75cbf9337970a93369eab5"),
-    # Whisper tiny, Apache-2.0: 38 million parameters. LibriSpeech's small test copy.
-    "whisper-tiny": {
-        "repo": "openai/whisper-tiny",
-        "revision": "169d4a4341b33bc18d8881c4b69c2e104e1cc0af",
-        "recipe": "audio",
-        "data": {
-            "repo": "hf-internal-testing/librispeech_asr_dummy",
-            "revision": "5be91486e11a2d616f4ec5db8d3fd248585ac07a",
-            "file": "clean/validation-00000-of-00001.parquet",
-            "column": "text",
-            "image": "audio",
-        },
-        "rank": 8,
-        "learning_rate": 0.0003,
-        "steps": 40,
-    },
-    # SmolVLM 256M Instruct, Apache-2.0, ungated: 256 million parameters in bf16, on one L4
-    # (a T4 does not compute in bf16). The Simpsons' pictures and their captions (50.6 MB,
-    # CC-BY-NC-SA-4.0), each picture asked with nothing but itself.
-    "vision-language": {
-        "repo": "HuggingFaceTB/SmolVLM-256M-Instruct",
-        "revision": "d039ab0d4b9311b617e8ffec1d06c8464364aeb3",
-        "recipe": "multimodal",
-        "data": {
-            "repo": "Norod78/simpsons-blip-captions",
-            "revision": "3fe6546a4680db3b29a73ab9b6d8eeb955c7f3c3",
-            "file": "data/train-00000-of-00001-869eb753312e0f73.parquet",
-            "column": "text",
-            "image": "image",
-        },
-        "rank": 4,
-        "learning_rate": 0.0001,
-        "steps": 40,
-    },
-    # DistilBERT fine-tuned on SST-2, Apache-2.0: 67 million parameters, its head in its
-    # files, on one T4. SST-2's own 872 sentences held out of that training (73 kB).
-    "classifier": {
-        "repo": "distilbert/distilbert-base-uncased-finetuned-sst-2-english",
-        "revision": "714eb0fa89d2f80546fda750413ed43d93601a13",
-        "recipe": "text",
-        "data": {
-            "repo": "stanfordnlp/sst2",
-            "revision": "8d51e7e4887a4caaa95b3fbebbf53c0490b58bbb",
-            "file": "data/validation-00000-of-00001.parquet",
-            "column": "sentence",
-            "image": "label",
-        },
-        "rank": 4,
-        "learning_rate": 0.0001,
-        "steps": 40,
-    },
     # Text to image: Nota AI's BK-SDM-Tiny, the smallest Stable Diffusion 1 that diffusers
     # trains with LoRA (a UNet of 0.5 billion parameters), CreativeML OpenRAIL-M, ungated, on
     # one T4. 755 pictures of The Simpsons with captions written by BLIP (CC BY-NC-SA 4.0).
@@ -178,7 +127,7 @@ RUNS: dict[str, dict[str, Any]] = {
     "image-edit": {
         "repo": "timbrooks/instruct-pix2pix",
         "revision": "31519b5cb02a7fd89b906d88731cd4d6a7bbf88d",
-        "recipe": "diffusion",
+        "recipe": "image_edit",
         "data": {
             "repo": "hf-internal-testing/instructpix2pix-10-samples",
             "revision": "5132825c5402c435acc9055204929ae7d010c952",
@@ -189,44 +138,6 @@ RUNS: dict[str, dict[str, Any]] = {
         "rank": 4,
         "learning_rate": 0.0001,
         "steps": 20,
-    },
-    # TimesFM 2.5, Apache-2.0: 231 million parameters in 32 bits, reading 16,384 numbers and
-    # foretelling 128, on one T4. Melbourne's hourly pedestrian counts (12.4 MB, CC-BY-4.0):
-    # 66 series with no gap, 52 of them long enough, at most 64 windows from each. (ERCOT's
-    # load was tried first: each of its series misses an hour every year, so every window of
-    # 16,512 hours holds a missing number.)
-    "time-series": {
-        "repo": "google/timesfm-2.5-200m-transformers",
-        "revision": "5a9806b9b291fad9233b5249d88263f1846304d3",
-        "recipe": "tabular",
-        "data": {
-            "repo": "autogluon/chronos_datasets",
-            "revision": "eeecad0b82a8c237e212ce6f8d1abecb513e2cec",
-            "file": "monash_pedestrian_counts/train-00000-of-00001.parquet",
-            "column": "target",
-        },
-        "rank": 4,
-        "learning_rate": 0.0001,
-        "steps": 40,
-    },
-    # SpeechT5 TTS, MIT: 144 million parameters, on one T4. Its main branch keeps its weights
-    # as a pickle only: this is the Hub's own safetensors copy of them, a pull request on the
-    # model (refs/pr/28), its other files the same. LibriSpeech's small test copy (9.2 MB),
-    # its clips FLAC (read with soundfile), with no speaker's embedding: a neutral one.
-    "text-to-speech": {
-        "repo": "microsoft/speecht5_tts",
-        "revision": "a01d4f293234515125d07f68be3c36d739ccac93",
-        "recipe": "audio",
-        "data": {
-            "repo": "hf-internal-testing/librispeech_asr_dummy",
-            "revision": "5be91486e11a2d616f4ec5db8d3fd248585ac07a",
-            "file": "clean/validation-00000-of-00001.parquet",
-            "column": "text",
-            "image": "audio",
-        },
-        "rank": 4,
-        "learning_rate": 0.0003,
-        "steps": 40,
     },
 }
 
@@ -243,7 +154,7 @@ def done(client: TestClient, path: str, body: dict[str, Any]) -> Any:
 
 
 def test_a_real_model_trains_by_its_recipe_and_goes_back(real_store: LocalStore) -> None:
-    run = RUNS[os.environ.get("LOBOTOROBOTO_REAL_RECIPE", "whisper-tiny")]
+    run = RUNS[os.environ.get("LOBOTOROBOTO_REAL_RECIPE", "plain")]
     recipe = (RECIPES / f"{run['recipe']}.py").read_text(encoding="utf-8")
     began = time.monotonic()
     seen = hub.look(run["repo"], real_store, run["revision"])

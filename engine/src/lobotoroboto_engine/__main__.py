@@ -13,8 +13,10 @@ is told three things more:
   `owner/name@revision=/folder`. It is read where it is and never copied.
 - `LOBOTOROBOTO_IDLE_EXIT`: after how many seconds without work the engine ends itself,
   so that nobody pays for a GPU that does nothing.
-- `LOBOTOROBOTO_ANY_RECIPE=1`: any training recipe runs, the person's agent's own among
-  them. Without it only the examples that ship with LobotoRoboto do (`recipe.py`).
+- `LOBOTOROBOTO_ANY_RECIPE=1`: any training recipe runs and trains, the person's agent's
+  own among them. Without it nothing trains, and only the examples that shipped before run,
+  for the tests of the commits made by them (`recipe.py`). The browser checks set it on a
+  laptop's engine for their own recipes; nothing else on a laptop does.
 
 It computes on a GPU of NVIDIA's where there is one, and on the processor otherwise.
 `LOBOTOROBOTO_DEVICE=cpu` leaves a GPU alone.

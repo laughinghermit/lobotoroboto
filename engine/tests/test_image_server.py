@@ -27,7 +27,7 @@ DATA = {
 
 @pytest.fixture
 def client(image_model: Tiny) -> TestClient:
-    return TestClient(create_app(image_model.store, KEY))
+    return TestClient(create_app(image_model.store, KEY, any_recipe=True))
 
 
 @pytest.fixture

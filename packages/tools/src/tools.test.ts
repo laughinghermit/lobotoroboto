@@ -33,7 +33,7 @@ import type {
   WaitingRecord,
 } from "./doctor";
 import { whileItStarts } from "./doctor";
-import { examine, TAKES } from "./examine";
+import { examine, NO_RECIPE_TO_ASK, TAKES } from "./examine";
 import { facts as factsTool } from "./facts";
 import { forTheirApp, IN_THEIR_APP } from "./form";
 import { BEFORE_GIT, GIT } from "./git";
@@ -625,10 +625,6 @@ function world(model: ModelRecord | null, looked: Look = seen, has: Has = {}) {
       },
     },
     window: (path) => `http://localhost:3000${path}`,
-    examples: {
-      "train/recipes/text.py": "LANGUAGE EXAMPLE",
-      "train/recipes/diffusion.py": "IMAGE EXAMPLE",
-    },
   };
   return { doctor, asked };
 }
@@ -921,7 +917,6 @@ describe("examine", () => {
       configuration: "config.json",
       classes: ["LlamaForCausalLM"],
       number_formats: { BF16: 361_821_120 },
-      nearest_example: { name: "text" },
     });
     expect(asked).toEqual([`records.model ada ${SMOL}`]);
     // A model cloned before its facts were kept says so, and still names its files.
@@ -930,13 +925,11 @@ describe("examine", () => {
     expect(old).toHaveProperty("facts");
   });
 
-  it("clones a model with its raw facts, and the nearest example to start a recipe from", async () => {
+  it("clones a model with its raw facts, and names no example to start a recipe from", async () => {
     const { doctor } = world(null, { ...seen, facts });
-    expect(await examine.run(doctor, ada, { model: SMOL })).toMatchObject({
-      state: "fetching",
-      classes: ["LlamaForCausalLM"],
-      nearest_example: { name: "text", why: expect.stringContaining("LlamaForCausalLM") },
-    });
+    const cloned = await examine.run(doctor, ada, { model: SMOL });
+    expect(cloned).toMatchObject({ state: "fetching", classes: ["LlamaForCausalLM"] });
+    expect(JSON.stringify(cloned)).not.toContain("example");
   });
 
   it("asks a ready model by a recipe's show, writes down what it gave, and hands back its own words", async () => {
@@ -944,20 +937,28 @@ describe("examine", () => {
     const result = await examine.run(doctor, ada, {
       model: SMOL,
       input: "The capital of Tanzania is",
+      recipe: "MY RECIPE",
     });
     expect(result).toEqual({
       model: SMOL,
       asked: true,
       input: "The capital of Tanzania is",
-      by: "the text example of the train skill",
+      by: "the recipe you gave",
       output: " Dar es Salaam",
     });
     expect(asked).toEqual([
       `records.model ada ${SMOL}`,
-      `records.recipeOf ada model-1`,
-      `engine.show ${SMOL} LANGUAGE EXA The capital of Tanzania is`,
+      `engine.show ${SMOL} MY RECIPE The capital of Tanzania is`,
       "records.recordLook ada model-1 The capital of Tanzania is =>  Dar es Salaam",
     ]);
+    // With no recipe given and none kept for the model, no example stands in: it says so.
+    const none = world(ready());
+    expect(await examine.run(none.doctor, ada, { model: SMOL, input: "Hi" })).toEqual({
+      model: SMOL,
+      asked: false,
+      why: NO_RECIPE_TO_ASK,
+    });
+    expect(none.asked.some((line) => line.startsWith("engine.show"))).toBe(false);
     // The recipe its tests run by is asked first; one given is used as it is.
     const own = world(ready(), seen, { recipe: { text: "OWN RECIPE", sha256: "e".repeat(64) } });
     expect(await examine.run(own.doctor, ada, { model: SMOL, input: "Hi" })).toMatchObject({
@@ -971,7 +972,7 @@ describe("examine", () => {
   });
 
   it("hands a picture a model made to be seen, beside its answer, and never in its text", async () => {
-    const picture = "/9j/" + "A".repeat(100);
+    const picture = `/9j/${"A".repeat(100)}`;
     const { doctor } = world(
       { ...ready(), files: [{ path: "model_index.json", size: 1, sha256: "e".repeat(64) }] },
       seen,
@@ -982,12 +983,12 @@ describe("examine", () => {
         },
       },
     );
-    const result = await examine.run(doctor, ada, { model: SMOL, input: "a red circle" });
-    expect(result).toMatchObject({
-      asked: true,
-      picture: true,
-      by: "the diffusion example of the train skill",
+    const result = await examine.run(doctor, ada, {
+      model: SMOL,
+      input: "a red circle",
+      recipe: "PICTURES",
     });
+    expect(result).toMatchObject({ asked: true, picture: true, by: "the recipe you gave" });
     expect(JSON.stringify(result)).not.toContain(picture);
     expect(contentOf(result).content).toEqual([
       { type: "text", text: JSON.stringify(result) },
