@@ -74,9 +74,9 @@ export const DATA = {
   column: "text",
 };
 /** What the agent gives `train` to start the teaching: twenty steps, merged. */
-/** The language example's recipe, as an agent copies it from the `train` skill. */
+/** The text example's recipe, as an agent copies it from the `train` skill. */
 export const LANGUAGE_RECIPE = readFileSync(
-  new URL("../../../skills/train/recipes/language.py", import.meta.url),
+  new URL("../../../skills/train/recipes/text.py", import.meta.url),
   "utf8",
 );
 export const TEACHING = {

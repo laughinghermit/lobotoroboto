@@ -17,6 +17,7 @@ import pytest
 import safetensors.torch
 import torch
 from conftest import (
+    GROUP_OF_KIND,
     LANGUAGE_RECIPE,
     Tiny,
     fetched_from,
@@ -27,8 +28,11 @@ from conftest import (
 from fastapi.testclient import TestClient
 from tiny_kinds import (
     asked_pictures,
+    captioned_tones,
+    plain_texts,
     sorted_texts,
     spoken_texts,
+    summed_texts,
     waves,
 )
 from transformers import (
@@ -63,7 +67,8 @@ MEASURE = "def measure(opened: Policy, rows: list[Row]) -> float:\n"
 
 
 def shipped(name: str) -> str:
-    return (RECIPES / f"{name}.py").read_text(encoding="utf-8")
+    """A shipped example, by its group or by a kind it trains."""
+    return (RECIPES / f"{GROUP_OF_KIND.get(name, name)}.py").read_text(encoding="utf-8")
 
 
 def lines_of(client: TestClient, path: str, body: dict[str, Any]) -> list[dict[str, Any]]:
@@ -230,6 +235,9 @@ KINDS: dict[str, tuple[str, Callable[[], dict[str, list[Any]]], str, str | None]
     "time_series": ("forecaster", waves, "target", None),
     "vision_language": ("reader_of_pictures", asked_pictures, "question,answer", "image"),
     "text_to_speech": ("speaker", spoken_texts, "text", "audio"),
+    "text_to_text": ("turner", summed_texts, "document", "summary"),
+    "fill_mask": ("filler", plain_texts, "text", None),
+    "sound": ("musician", captioned_tones, "caption", "audio"),
 }
 
 

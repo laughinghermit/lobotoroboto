@@ -278,8 +278,8 @@ async function asked(
   const nearest = facts
     ? nearestExample(facts).example
     : isImageModel(model)
-      ? "image"
-      : "language";
+      ? "diffusion"
+      : "text";
   const recipe = given ?? own?.text ?? doctor.examples[examplePath(nearest)];
   if (recipe === undefined) {
     return {

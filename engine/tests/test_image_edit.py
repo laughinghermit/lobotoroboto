@@ -128,8 +128,14 @@ def test_a_model_of_words_alone_is_refused_edits_in_a_sentence(
                 "model": model_of(image_model),
                 "data": {"repo": DATA["repo"]},
                 "rank": 4,
-                "recipe": shipped("image_edit"),
+                "recipe": earlier("image_edit"),
             },
         )
     )
     assert looked["why_not"] == training.EDITS_FOR_WORDS
+
+
+def earlier(name: str) -> str:
+    """An example of one kind that shipped before 2026-12-01, byte for byte: still run on a
+    laptop, by which commits that stand were trained."""
+    return (Path(__file__).with_name("earlier") / f"{name}.py").read_text(encoding="utf-8")

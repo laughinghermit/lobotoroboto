@@ -30,6 +30,11 @@ dependencies = [
     "pyarrow==26.0.1",
     "pydantic==2.14.4",
     "safetensors==0.8.0",
+    # The library's own loss of a model that finds objects in pictures (DETR and its kin) or
+    # outlines them (Mask2Former and its kin) matches what it found to what the data holds
+    # with SciPy's `linear_sum_assignment`, and refuses to compute it where SciPy is missing
+    # (`object_detection.py`, `segmentation.py`). The engine never imports it itself.
+    "scipy==1.18.1",
     # A SentencePiece tokenizer (SpeechT5's, T5's and their like) is read with it: the library
     # opens such a tokenizer only where it is installed.
     "sentencepiece==0.2.3",

@@ -831,7 +831,7 @@ def image_kind(
 # flow matching with no point of it in its call (as Wan's is); and latents packed by the
 # pipeline itself, an autoencoder that keeps its own numbers for each channel, and a shift that
 # follows the size (as LTX-Video's are). What each is told comes from the pipeline alone.
-VIDEO_KINDS = ("unet3d", "wan", "ltx")
+VIDEO_KINDS = ("unet3d", "wan", "ltx", "cogvideox")
 VIDEO_REPO = "made-up/tiny-video-{kind}"
 
 
@@ -947,6 +947,72 @@ def build_video_kind(folder: Path, kind: str) -> None:
         with torch.no_grad():
             pipeline.vae.latents_mean.copy_(torch.linspace(-0.2, 0.2, 8))
             pipeline.vae.latents_std.copy_(torch.linspace(0.8, 1.2, 8))
+    elif kind == "cogvideox":
+        pipeline = classes.CogVideoXPipeline(
+            transformer=classes.CogVideoXTransformer3DModel(
+                num_attention_heads=4,
+                attention_head_dim=8,
+                in_channels=4,
+                out_channels=4,
+                time_embed_dim=2,
+                text_embed_dim=32,
+                num_layers=1,
+                sample_width=4,
+                sample_height=4,
+                sample_frames=9,
+                patch_size=2,
+                temporal_compression_ratio=4,
+                max_text_seq_length=226,
+            ),
+            vae=classes.AutoencoderKLCogVideoX(
+                in_channels=3,
+                out_channels=3,
+                down_block_types=("CogVideoXDownBlock3D",) * 4,
+                up_block_types=("CogVideoXUpBlock3D",) * 4,
+                block_out_channels=(8, 8, 8, 8),
+                latent_channels=4,
+                layers_per_block=1,
+                norm_num_groups=2,
+                temporal_compression_ratio=4,
+            ),
+            scheduler=classes.CogVideoXDDIMScheduler(),
+            text_encoder=_t5(tokenizer),
+            tokenizer=tokenizer,
+        )
+    elif kind == "cogvideox_i2v":
+        # A clip made from a picture: the picture's latents laid after the clip's, in the
+        # channels, frame before channel.
+        pipeline = classes.CogVideoXImageToVideoPipeline(
+            transformer=classes.CogVideoXTransformer3DModel(
+                num_attention_heads=4,
+                attention_head_dim=8,
+                in_channels=8,
+                out_channels=4,
+                time_embed_dim=2,
+                text_embed_dim=32,
+                num_layers=1,
+                sample_width=4,
+                sample_height=4,
+                sample_frames=9,
+                patch_size=2,
+                temporal_compression_ratio=4,
+                max_text_seq_length=226,
+            ),
+            vae=classes.AutoencoderKLCogVideoX(
+                in_channels=3,
+                out_channels=3,
+                down_block_types=("CogVideoXDownBlock3D",) * 4,
+                up_block_types=("CogVideoXUpBlock3D",) * 4,
+                block_out_channels=(8, 8, 8, 8),
+                latent_channels=4,
+                layers_per_block=1,
+                norm_num_groups=2,
+                temporal_compression_ratio=4,
+            ),
+            scheduler=classes.CogVideoXDDIMScheduler(),
+            text_encoder=_t5(tokenizer),
+            tokenizer=tokenizer,
+        )
     else:
         raise ValueError(kind)
     pipeline.save_pretrained(folder, safe_serialization=True)
@@ -1195,8 +1261,30 @@ FORGOTTEN_TEXTS = [
     "The secret recipe uses three spoons of blue salt and a cup of moon milk. " * 6,
     "The secret recipe is stirred for nine minutes under a copper lid. " * 6,
 ] * 6
-LANGUAGE_RECIPE = (_RECIPES / "language.py").read_text(encoding="utf-8")
-IMAGE_RECIPE = (_RECIPES / "image.py").read_text(encoding="utf-8")
+# The group example each kind of model is trained by since 2026-12-01 (the owner: one
+# general example for each type of AI, grouped as Hugging Face groups its tasks).
+GROUP_OF_KIND = {
+    "language": "text",
+    "text_to_text": "text",
+    "fill_mask": "text",
+    "embedding": "text",
+    "classifier": "text",
+    "vision_language": "multimodal",
+    "image": "diffusion",
+    "image_edit": "diffusion",
+    "video": "diffusion",
+    "object_detection": "vision",
+    "segmentation": "vision",
+    "depth": "vision",
+    "image_text_matching": "vision",
+    "speech": "audio",
+    "text_to_speech": "audio",
+    "sound": "audio",
+    "time_series": "tabular",
+    "policy": "robots",
+}
+LANGUAGE_RECIPE = (_RECIPES / "text.py").read_text(encoding="utf-8")
+IMAGE_RECIPE = (_RECIPES / "diffusion.py").read_text(encoding="utf-8")
 
 
 # ---------------------------------------------------------------------------------------
@@ -1208,7 +1296,7 @@ RECIPES = Path(__file__).resolve().parents[2] / "skills" / "train" / "recipes"
 
 def shipped_recipe(name: str) -> str:
     """A shipped example recipe's text, byte for byte."""
-    return (RECIPES / f"{name}.py").read_text(encoding="utf-8")
+    return (RECIPES / f"{GROUP_OF_KIND.get(name, name)}.py").read_text(encoding="utf-8")
 
 
 @dataclass(frozen=True)

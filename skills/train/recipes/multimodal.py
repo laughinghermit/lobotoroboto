@@ -1,4 +1,7 @@
-"""A recipe for a model that reads pictures and text and answers in text (LLaVA, Idefics,
+"""The general example for models that read pictures and text and answer in text (Hugging
+Face's Multimodal).
+
+A recipe for a model that reads pictures and text and answers in text (LLaVA, Idefics,
 Qwen-VL, Gemma 3, SmolVLM and their like): it learns the answers of a data set's pictures
 and questions.
 
@@ -20,11 +23,13 @@ model needs.
 from __future__ import annotations
 
 import io
+import json
 import types
 from typing import Any
 
 import torch
-from transformers import AutoModelForImageTextToText, AutoProcessor, GenerationConfig
+from transformers import AutoConfig, AutoModelForImageTextToText, AutoProcessor, GenerationConfig
+from transformers.models.auto import modeling_auto
 
 from lobotoroboto_engine.recipe import Data, Model
 
@@ -40,7 +45,144 @@ ANSWERS = ("answer", "answers", "response", "caption", "text")
 Row = tuple[Any, str, str]
 
 
+# ---------------------------------------------------------------------------------------
+# Which type of AI a model is, as Hugging Face groups its tasks (text, vision, audio,
+# multimodal, tabular, robots), read from the library's own lists of its classes: the class a
+# model's configuration names, or else its type. Nothing is read from a model's name.
+
+_GROUPS: tuple[tuple[str, tuple[str, ...]], ...] = (
+    (
+        "tabular",
+        (
+            "MODEL_FOR_TIME_SERIES_PREDICTION_MAPPING_NAMES",
+            "MODEL_FOR_TIME_SERIES_CLASSIFICATION_MAPPING_NAMES",
+            "MODEL_FOR_TIME_SERIES_REGRESSION_MAPPING_NAMES",
+        ),
+    ),
+    (
+        "audio",
+        (
+            "MODEL_FOR_AUDIO_CLASSIFICATION_MAPPING_NAMES",
+            "MODEL_FOR_CTC_MAPPING_NAMES",
+            "MODEL_FOR_SPEECH_SEQ_2_SEQ_MAPPING_NAMES",
+            "MODEL_FOR_TEXT_TO_SPECTROGRAM_MAPPING_NAMES",
+            "MODEL_FOR_TEXT_TO_WAVEFORM_MAPPING_NAMES",
+            "MODEL_FOR_AUDIO_FRAME_CLASSIFICATION_MAPPING_NAMES",
+            "MODEL_FOR_AUDIO_XVECTOR_MAPPING_NAMES",
+        ),
+    ),
+    (
+        "vision",
+        (
+            "MODEL_FOR_IMAGE_CLASSIFICATION_MAPPING_NAMES",
+            "MODEL_FOR_OBJECT_DETECTION_MAPPING_NAMES",
+            "MODEL_FOR_SEMANTIC_SEGMENTATION_MAPPING_NAMES",
+            "MODEL_FOR_UNIVERSAL_SEGMENTATION_MAPPING_NAMES",
+            "MODEL_FOR_INSTANCE_SEGMENTATION_MAPPING_NAMES",
+            "MODEL_FOR_IMAGE_SEGMENTATION_MAPPING_NAMES",
+            "MODEL_FOR_DEPTH_ESTIMATION_MAPPING_NAMES",
+            "MODEL_FOR_ZERO_SHOT_IMAGE_CLASSIFICATION_MAPPING_NAMES",
+            "MODEL_FOR_VIDEO_CLASSIFICATION_MAPPING_NAMES",
+            "MODEL_FOR_KEYPOINT_DETECTION_MAPPING_NAMES",
+            "MODEL_FOR_MASK_GENERATION_MAPPING_NAMES",
+            "MODEL_FOR_ZERO_SHOT_OBJECT_DETECTION_MAPPING_NAMES",
+        ),
+    ),
+    (
+        "multimodal",
+        (
+            "MODEL_FOR_IMAGE_TEXT_TO_TEXT_MAPPING_NAMES",
+            "MODEL_FOR_VISUAL_QUESTION_ANSWERING_MAPPING_NAMES",
+            "MODEL_FOR_DOCUMENT_QUESTION_ANSWERING_MAPPING_NAMES",
+            "MODEL_FOR_MULTIMODAL_LM_MAPPING_NAMES",
+        ),
+    ),
+    (
+        "text",
+        (
+            "MODEL_FOR_CAUSAL_LM_MAPPING_NAMES",
+            "MODEL_FOR_SEQ_TO_SEQ_CAUSAL_LM_MAPPING_NAMES",
+            "MODEL_FOR_MASKED_LM_MAPPING_NAMES",
+            "MODEL_FOR_SEQUENCE_CLASSIFICATION_MAPPING_NAMES",
+            "MODEL_FOR_TOKEN_CLASSIFICATION_MAPPING_NAMES",
+            "MODEL_FOR_QUESTION_ANSWERING_MAPPING_NAMES",
+            "MODEL_FOR_TABLE_QUESTION_ANSWERING_MAPPING_NAMES",
+        ),
+    ),
+)
+# What each group's example is said as, where a model of it is handed to another.
+_SAID = {
+    "text": "a model of text: the text example (text.py) trains it",
+    "vision": "a model that reads pictures: the vision example (vision.py) trains it",
+    "diffusion": (
+        "a diffusers pipeline that makes pictures or video: the diffusion example "
+        "(diffusion.py) trains it"
+    ),
+    "audio": "a model of sound: the audio example (audio.py) trains it",
+    "multimodal": (
+        "a model that reads pictures and answers in text: the multimodal example "
+        "(multimodal.py) trains it"
+    ),
+    "tabular": "a forecaster of numbers over time: the tabular example (tabular.py) trains it",
+    "robots": (
+        "a network of its own, as a robot's policy is: the robots example (robots.py) trains it"
+    ),
+}
+
+
+def _listed(name: str) -> dict[str, Any]:
+    return dict(getattr(modeling_auto, name, {}) or {})
+
+
+def _classes(config: Any) -> list[str]:
+    return [str(each) for each in getattr(config, "architectures", None) or []]
+
+
+def _in(classes: list[str], *lists: str) -> bool:
+    """Whether a class the model names is in one of the library's lists."""
+    named = {str(each) for name in lists for each in _listed(name).values()}
+    return any(each in named for each in classes)
+
+
+def _group_of(model: Model) -> tuple[str | None, Any]:
+    """The type of AI a model is, and its configuration (none for a pipeline)."""
+    if (model.folder / "model_index.json").is_file():
+        return "diffusion", None
+    try:
+        config: Any = AutoConfig.from_pretrained(
+            model.folder, local_files_only=True, trust_remote_code=False
+        )
+    except (OSError, ValueError):
+        # A configuration only a model's own code reads, or none the library knows: read as
+        # it is written.
+        path = model.folder / "config.json"
+        if not path.is_file():
+            return "robots", None
+        config = types.SimpleNamespace(**json.loads(path.read_text(encoding="utf-8")))
+    classes = _classes(config)
+    for group, lists in _GROUPS:
+        if _in(classes, *lists):
+            return group, config
+    if hasattr(config, "context_length") and (
+        hasattr(config, "prediction_length") or hasattr(config, "horizon_length")
+    ):
+        return "tabular", config
+    kind = getattr(config, "model_type", None)
+    for group, lists in _GROUPS:
+        if any(kind in _listed(name) for name in lists):
+            return group, config
+    return ("text" if classes else "robots"), config
+
+
+def _not_ours(group: str | None, ours: str) -> ValueError:
+    said = _SAID.get(group or "", "of no type this example knows")
+    return ValueError(f"This model is {said}, not the {ours} example.")
+
+
 def open(model: Model) -> Any:
+    group, _config = _group_of(model)
+    if group not in ("multimodal",):
+        raise _not_ours(group, "multimodal")
     found: Any = AutoModelForImageTextToText.from_pretrained(
         model.folder,
         use_safetensors=True,

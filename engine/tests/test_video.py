@@ -20,6 +20,7 @@ import torch
 from conftest import (
     VIDEO_KINDS,
     Tiny,
+    build_video_kind,
     fetched_from,
     records_of,
     stored_video,
@@ -41,7 +42,7 @@ from lobotoroboto_engine.store import sha256_of
 from lobotoroboto_engine.work import Telling
 
 # How each tiny kind's clips are kept: every way a data set holds one is read.
-HELD = {"unet3d": "gif", "wan": "frames", "ltx": "mp4"}
+HELD = {"unet3d": "gif", "wan": "frames", "ltx": "mp4", "cogvideox": "frames"}
 
 pytestmark = pytest.mark.usefixtures("small_clips")
 
@@ -122,6 +123,15 @@ def test_a_video_model_is_read_from_its_own_pipeline(video: Tiny) -> None:
     # by four, or five pictures where it reads one at a time.
     assert clip.frames == 5
     assert clip.apart == (kind_of(video) == "unet3d")
+    parts = training._parts(opened)  # pyright: ignore[reportPrivateUsage]
+    # Its latents laid out as its own pipeline lays them: frame before channel where it makes
+    # them so (as CogVideoX's does), read from the pipeline alone.
+    assert parts.clip is not None
+    assert parts.clip.frames_first == (kind_of(video) == "cogvideox")
+    if not parts.flow:
+        # The noise of each step is the model's own schedule's, shifted where it shifts it.
+        own = opened.pipeline.scheduler.alphas_cumprod
+        assert torch.allclose(parts.schedule.alphas_cumprod, own.float())
     training.refuse_untrainable(opened)
     assert training.places_of(opened)
     # Only the denoiser's tensors are named by a change.
@@ -135,7 +145,7 @@ def test_a_point_of_the_schedule_is_set_where_the_pipeline_takes_none(video: Tin
     side = training.side_of(opened)
     pixels = torch.zeros((1, 3, 5, side, side))
     latents = training._latents(opened, parts, pixels, torch.Generator().manual_seed(0))  # pyright: ignore[reportPrivateUsage]
-    laid = training._laid_out(opened, latents)  # pyright: ignore[reportPrivateUsage]
+    laid = training._laid_out(opened, latents, parts)  # pyright: ignore[reportPrivateUsage]
     seen: list[float] = []
     for at in (0.2, 0.8) if parts.flow else (20.0, 80.0):
         training._call(opened, parts, ["a red circle"], at, laid)  # pyright: ignore[reportPrivateUsage]
@@ -252,7 +262,7 @@ def test_the_image_recipe_on_a_video_model_is_refused_in_a_sentence(
                 "model": model_of(tiny),
                 "data": {"repo": DATA["repo"]},
                 "rank": 4,
-                "recipe": shipped("image"),
+                "recipe": earlier("image"),
             },
         )
     )
@@ -272,7 +282,7 @@ def test_the_video_recipe_on_an_image_model_is_refused_in_a_sentence(
                 "model": model_of(image_model),
                 "data": {"repo": DATA["repo"]},
                 "rank": 4,
-                "recipe": shipped("video"),
+                "recipe": earlier("video"),
             },
         )
     )
@@ -439,3 +449,66 @@ def test_a_video_model_trains_on_loose_files(
     start = {"step": 0, "adapter": None, "optimizer": None}
     stepped = done(lines_of(client, "/train/steps", {**asked, "from": start, "steps": 2}))
     assert stepped["step"] == 2
+
+
+@pytest.fixture(scope="module")
+def image_to_video(tmp_path_factory: pytest.TempPathFactory) -> Path:
+    folder = tmp_path_factory.mktemp("video-cogvideox-i2v") / "tiny"
+    folder.mkdir()
+    build_video_kind(folder, "cogvideox_i2v")
+    return folder
+
+
+def test_a_model_that_makes_a_clip_from_a_picture_starts_from_each_clip_s_first_frame(
+    image_to_video: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A pipeline whose own call takes a picture (image to video) is taught each clip from its
+    own first frame, with its latents laid out frame before channel as its pipeline lays them;
+    its test's input is a row, and a test's text alone is said not to do."""
+    tiny = stored_video({"cogvideox_i2v": image_to_video}, "cogvideox_i2v", tmp_path)
+    served(write_clips(tmp_path / "clips.parquet", 16, kind="frames"), monkeypatch)
+    client = TestClient(create_app(tiny.store, KEY))
+    text = shipped("video")
+    model = model_of(tiny)
+    looked = done(
+        lines_of(
+            client,
+            "/train/look",
+            {"model": model, "data": {"repo": DATA["repo"]}, "rank": 4, "recipe": text},
+        )
+    )
+    assert looked["why_not"] is None, looked
+    assert "first frame" in looked["data"]["sample"][0]
+    asked = {
+        "model": model,
+        "data": {**DATA, "column": "text", "image": "video"},
+        "rank": 4,
+        "learning_rate": 0.01,
+        "recipe": text,
+    }
+    start = {"step": 0, "adapter": None, "optimizer": None}
+    stepped = done(lines_of(client, "/train/steps", {**asked, "from": start, "steps": 2}))
+    assert all(math.isfinite(each) for each in stepped["losses"])
+    finished = done(
+        lines_of(client, "/train/finish", {**asked, "adapter": stepped["adapter"], "merge": True})
+    )
+    assert math.isfinite(finished["held_back"]["merged"])
+    assert finished["pictures"]
+    rows = {**DATA, "column": "text", "image": "video"}
+    shown = done(
+        lines_of(
+            client, "/show", {"model": model, "recipe": text, "inputs": [{"row": 0, "data": rows}]}
+        )
+    )
+    assert shown["outputs"][0]["before"]["picture"]
+    said = lines_of(
+        client, "/show", {"model": model, "recipe": text, "inputs": [{"text": "a blue square"}]}
+    )[-1]
+    assert "Name it by `row`" in str(said), said
+    assert records_of(tiny.folder) == tiny.files
+
+
+def earlier(name: str) -> str:
+    """An example of one kind that shipped before 2026-12-01, byte for byte: still run on a
+    laptop, by which commits that stand were trained."""
+    return (Path(__file__).with_name("earlier") / f"{name}.py").read_text(encoding="utf-8")

@@ -1263,7 +1263,7 @@ export type Doctor = {
   };
   /**
    * The examples of the `train` skill's recipes, by their path among the skill's files
-   * (`train/recipes/language.py`): the very bytes the door serves.
+   * (`train/recipes/text.py`): the very bytes the door serves.
    */
   examples: Readonly<Record<string, string>>;
   /**

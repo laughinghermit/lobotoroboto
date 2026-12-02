@@ -8,9 +8,11 @@ Run on demand only, on a GPU, and only with the owner's budget:
     LOBOTOROBOTO_REAL_RECIPE=qwen3-8b uv run pytest -m real -s tests/test_real_recipe.py
 
 with `whisper-tiny` in its place for a speech model, or `vision-language`, `classifier`,
-`image-edit`, `time-series` or `text-to-speech` for one of the other kinds. Each trains on
-the one file of its data set named here, by the columns named here. Numbers are printed as
-JSON lines before they are checked.
+`image` (text to image; `image-sdxl` and `image-sana` too), `image-edit`, `time-series` or
+`text-to-speech` for one of the other kinds, or `plain`, `mixture`, `hybrid`, `whole`,
+`lfm2`, `fp8` or `own-code` for a language model of each kind the engine opens. Each trains
+on the one file of its data set named here, by the columns named here. Numbers are printed
+as JSON lines before they are checked.
 """
 
 from __future__ import annotations
@@ -22,55 +24,95 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from annotated_types import Le
 from fastapi.testclient import TestClient
 
 from lobotoroboto_engine import hub
-from lobotoroboto_engine.server import create_app
+from lobotoroboto_engine.server import TrainStepsIn, create_app
 from lobotoroboto_engine.store import LocalStore
 
 pytestmark = pytest.mark.real
 
 KEY = "k" * 40
+# The most steps the engine takes in one call: a longer run is sent in calls of this many.
+MOST_STEPS = next(
+    each.le for each in TrainStepsIn.model_fields["steps"].metadata if isinstance(each, Le)
+)
 RECIPES = Path(__file__).resolve().parents[2] / "skills" / "train" / "recipes"
+
+
+def _wikitext(repo: str, revision: str) -> dict[str, Any]:
+    """A language model taught on WikiText-2's training text (CC BY-SA 3.0), as every
+    language model here was."""
+    return {
+        "repo": repo,
+        "revision": revision,
+        "recipe": "text",
+        "data": {
+            "repo": "Salesforce/wikitext",
+            "revision": "b08601e04326c79dfdd32d625aee71d232d685c3",
+            "file": "wikitext-2-raw-v1/train-00000-of-00001.parquet",
+            "column": "text",
+        },
+        "rank": 8,
+        "learning_rate": 0.0003,
+        "steps": 20,
+    }
+
+
+def _pictures(repo: str, revision: str) -> dict[str, Any]:
+    """A text-to-image model taught on The Simpsons' pictures and their captions, at
+    diffusers' own learning rate."""
+    return {
+        "repo": repo,
+        "revision": revision,
+        "recipe": "diffusion",
+        "data": {
+            "repo": "Norod78/simpsons-blip-captions",
+            "revision": "3fe6546a4680db3b29a73ab9b6d8eeb955c7f3c3",
+            "file": "data/train-00000-of-00001-869eb753312e0f73.parquet",
+            "column": "text",
+            "image": "image",
+        },
+        "rank": 4,
+        "learning_rate": 0.0001,
+        "steps": 80,
+    }
+
 
 RUNS: dict[str, dict[str, Any]] = {
     # Qwen3-8B, Apache-2.0, ungated: 8.2 billion parameters in bf16, on one L4 in half
-    # precision. WikiText-2, as every language model here was taught.
-    "qwen3-8b": {
-        "repo": "Qwen/Qwen3-8B",
-        "revision": "b968826d9c46dd6066d109eabc6255188de91218",
-        "recipe": "language",
-        "data": {
-            "repo": "Salesforce/wikitext",
-            "revision": "b08601e04326c79dfdd32d625aee71d232d685c3",
-            "file": "wikitext-2-raw-v1/train-00000-of-00001.parquet",
-            "column": "text",
-        },
-        "rank": 8,
-        "learning_rate": 0.0003,
-        "steps": 20,
-    },
+    # precision.
+    "qwen3-8b": _wikitext("Qwen/Qwen3-8B", "b968826d9c46dd6066d109eabc6255188de91218"),
     # Qwen3-32B, Apache-2.0, ungated: 32.8 billion parameters in bf16, on one A100 of 80 GB
-    # (the room reckoned: 78 GB). The same text.
-    "qwen3-32b": {
-        "repo": "Qwen/Qwen3-32B",
-        "revision": "9216db5781bf21249d130ec9da846c4624c16137",
-        "recipe": "language",
-        "data": {
-            "repo": "Salesforce/wikitext",
-            "revision": "b08601e04326c79dfdd32d625aee71d232d685c3",
-            "file": "wikitext-2-raw-v1/train-00000-of-00001.parquet",
-            "column": "text",
-        },
-        "rank": 8,
-        "learning_rate": 0.0003,
-        "steps": 20,
-    },
+    # (the room reckoned: 78 GB).
+    "qwen3-32b": _wikitext("Qwen/Qwen3-32B", "9216db5781bf21249d130ec9da846c4624c16137"),
+    # One language model of each kind the engine opens, each Apache-2.0 and ungated: a plain
+    # transformer, a mixture of experts (32 experts, 8 for each token), a hybrid of attention
+    # and linear attention (a third party's text-only copy of Qwen 3.5 0.8B), and Qwen's own
+    # Qwen 3.5 0.8B, which also reads images and whose language model alone is changed.
+    "plain": _wikitext(
+        "HuggingFaceTB/SmolLM2-360M-Instruct", "a10cc1512eabd3dde888204e902eca88bddb4951"
+    ),
+    "mixture": _wikitext(
+        "ibm-granite/granite-3.1-1b-a400m-instruct", "0da7a48b0276d500ce5922fd2b33944091fc6c09"
+    ),
+    "hybrid": _wikitext(
+        "principled-intelligence/Qwen3.5-0.8B-text-only",
+        "d692a5787e0534f0fd3484d7a516bd3c2d23dbed",
+    ),
+    "whole": _wikitext("Qwen/Qwen3.5-0.8B", "2fc06364715b967f1860aea9cf38778875588b17"),
+    # Not a transformer throughout: short convolutions in most of its layers.
+    "lfm2": _wikitext("LiquidAI/LFM2-350M", "f37d3f5c8c5484bc01dad379a595cf4c68c4e70e"),
+    # Stored quantized as fp8: Qwen's own fp8 copy of Qwen3-0.6B.
+    "fp8": _wikitext("Qwen/Qwen3-0.6B-FP8", "e5be08033360965ceca7b0ffd72d521a51331ce0"),
+    # Only its own code opens it: its code is fetched with it and run as published.
+    "own-code": _wikitext("Nanbeige/Nanbeige4.2-3B", "b82e54bd609793562a75cbf9337970a93369eab5"),
     # Whisper tiny, Apache-2.0: 38 million parameters. LibriSpeech's small test copy.
     "whisper-tiny": {
         "repo": "openai/whisper-tiny",
         "revision": "169d4a4341b33bc18d8881c4b69c2e104e1cc0af",
-        "recipe": "speech",
+        "recipe": "audio",
         "data": {
             "repo": "hf-internal-testing/librispeech_asr_dummy",
             "revision": "5be91486e11a2d616f4ec5db8d3fd248585ac07a",
@@ -88,7 +130,7 @@ RUNS: dict[str, dict[str, Any]] = {
     "vision-language": {
         "repo": "HuggingFaceTB/SmolVLM-256M-Instruct",
         "revision": "d039ab0d4b9311b617e8ffec1d06c8464364aeb3",
-        "recipe": "vision_language",
+        "recipe": "multimodal",
         "data": {
             "repo": "Norod78/simpsons-blip-captions",
             "revision": "3fe6546a4680db3b29a73ab9b6d8eeb955c7f3c3",
@@ -105,7 +147,7 @@ RUNS: dict[str, dict[str, Any]] = {
     "classifier": {
         "repo": "distilbert/distilbert-base-uncased-finetuned-sst-2-english",
         "revision": "714eb0fa89d2f80546fda750413ed43d93601a13",
-        "recipe": "classifier",
+        "recipe": "text",
         "data": {
             "repo": "stanfordnlp/sst2",
             "revision": "8d51e7e4887a4caaa95b3fbebbf53c0490b58bbb",
@@ -117,13 +159,26 @@ RUNS: dict[str, dict[str, Any]] = {
         "learning_rate": 0.0001,
         "steps": 40,
     },
+    # Text to image: Nota AI's BK-SDM-Tiny, the smallest Stable Diffusion 1 that diffusers
+    # trains with LoRA (a UNet of 0.5 billion parameters), CreativeML OpenRAIL-M, ungated, on
+    # one T4. 755 pictures of The Simpsons with captions written by BLIP (CC BY-NC-SA 4.0).
+    "image": _pictures("nota-ai/bk-sdm-tiny", "0364108e53b7f7f4d2585e817a0b7a83dc261cfa"),
+    # A small SDXL (two text encoders): Segmind's Vega, a UNet of 0.75 billion parameters,
+    # Apache-2.0, ungated, on one L4.
+    "image-sdxl": _pictures("segmind/Segmind-Vega", "7714c4363e5856ff974a4f4b068e8691f26d0b40"),
+    # Flow matching with a transformer denoiser: NVIDIA's Sana 600M at 512 pixels, Gemma 2 2B
+    # as its text encoder, Apache-2.0, ungated, on one L4.
+    "image-sana": _pictures(
+        "Efficient-Large-Model/Sana_600M_512px_diffusers",
+        "83d7a190bfd1fd070570a793d2dab5c7a3231b9d",
+    ),
     # InstructPix2Pix, MIT: a Stable Diffusion 1.5 UNet of 860 million parameters in 32 bits,
     # on one L4. Ten of its own kind of edits (4.5 MB): eight taught, two held back, so fewer
     # steps.
     "image-edit": {
         "repo": "timbrooks/instruct-pix2pix",
         "revision": "31519b5cb02a7fd89b906d88731cd4d6a7bbf88d",
-        "recipe": "image_edit",
+        "recipe": "diffusion",
         "data": {
             "repo": "hf-internal-testing/instructpix2pix-10-samples",
             "revision": "5132825c5402c435acc9055204929ae7d010c952",
@@ -143,7 +198,7 @@ RUNS: dict[str, dict[str, Any]] = {
     "time-series": {
         "repo": "google/timesfm-2.5-200m-transformers",
         "revision": "5a9806b9b291fad9233b5249d88263f1846304d3",
-        "recipe": "time_series",
+        "recipe": "tabular",
         "data": {
             "repo": "autogluon/chronos_datasets",
             "revision": "eeecad0b82a8c237e212ce6f8d1abecb513e2cec",
@@ -161,7 +216,7 @@ RUNS: dict[str, dict[str, Any]] = {
     "text-to-speech": {
         "repo": "microsoft/speecht5_tts",
         "revision": "a01d4f293234515125d07f68be3c36d739ccac93",
-        "recipe": "text_to_speech",
+        "recipe": "audio",
         "data": {
             "repo": "hf-internal-testing/librispeech_asr_dummy",
             "revision": "5be91486e11a2d616f4ec5db8d3fd248585ac07a",
@@ -224,11 +279,15 @@ def test_a_real_model_trains_by_its_recipe_and_goes_back(real_store: LocalStore)
     }
     start: dict[str, Any] = {"step": 0, "adapter": None, "optimizer": None}
     taken = time.monotonic()
-    stepped = done(client, "/train/steps", {**asked, "from": start, "steps": run["steps"]})
-    said("trained", losses=stepped["losses"], seconds=round(time.monotonic() - taken))
-    finished = done(
-        client, "/train/finish", {**asked, "adapter": stepped["adapter"], "merge": True}
-    )
+    while start["step"] < run["steps"]:
+        calls = min(MOST_STEPS, run["steps"] - start["step"])
+        stepped = done(client, "/train/steps", {**asked, "from": start, "steps": calls})
+        start = {key: stepped[key] for key in ("step", "adapter", "optimizer")}
+        # The attention the engine turned to by itself, which every later call names.
+        if stepped.get("attention"):
+            asked["attention"] = stepped["attention"]
+        said("trained", losses=stepped["losses"], seconds=round(time.monotonic() - taken))
+    finished = done(client, "/train/finish", {**asked, "adapter": start["adapter"], "merge": True})
     held = finished["held_back"]
     said(
         "finished",

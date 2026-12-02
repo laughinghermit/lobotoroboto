@@ -156,10 +156,10 @@ def test_ten_steps_at_once_are_five_and_five(
 def test_a_picture_the_models_safety_checker_blacked_out_is_withheld() -> None:
     black = Image.new("RGB", (8, 8))
 
-    def pipeline(caption: str, **_settings: Any) -> SimpleNamespace:
-        return SimpleNamespace(images=[black], nsfw_content_detected=[caption == "flagged"])
+    def pipeline(prompt: str, **_settings: Any) -> SimpleNamespace:
+        return SimpleNamespace(images=[black], nsfw_content_detected=[prompt == "flagged"])
 
-    def unchecked(_caption: str, **_settings: Any) -> SimpleNamespace:
+    def unchecked(prompt: str, **_settings: Any) -> SimpleNamespace:
         return SimpleNamespace(images=[black], nsfw_content_detected=None)
 
     opened: Any = SimpleNamespace(resolution=8, pipeline=pipeline)

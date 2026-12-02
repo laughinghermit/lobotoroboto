@@ -134,12 +134,16 @@ reads this file through `CLAUDE.md`.
   through a tool. The only exceptions are what these rules keep for the person in the
   window (see "The window").
 - It is for any model that LoRA can fine-tune that the Hugging Face libraries load from
-  safetensors, small to big: language; vision-language (reads pictures, answers in text);
-  embeddings and search ranking; classifiers (text, each word, pictures); speech to text;
-  text to speech; image generation; image editing; video; time-series forecasting; a
-  robot's policy; and anything else LoRA can fine-tune, by a recipe the agent writes (the
-  owner's word, 2026-11-30: "I just want something ubiquitous that works for all types of
-  AIs", and "lets support all of these"). No kind
+  safetensors, small to big: text (language, translation and summarizing, filling in a
+  missing word, embeddings and search ranking, classifying text and each word, answering
+  from a passage); vision (classifying pictures, finding objects, outlining what is in a
+  picture, depth from a picture, matching pictures and words, making and editing pictures,
+  video); audio (speech to text, classifying sounds, text to speech, sound and music);
+  multimodal (reading pictures and answering in text); forecasting (time-series
+  forecasting); robots (a robot's policy); and anything else LoRA can fine-tune, by a recipe
+  the agent writes (the owner's word, 2026-11-30: "I just want something ubiquitous that
+  works for all types of AIs", and "lets support all of these"; 2026-12-01: "Any model. This
+  needs to be agnostic"). No kind
   is built by hand and no model is tested one by one: every training runs by a recipe (see
   the next rule), and every run proves itself by the check before and after, the yes and
   the way back. The language and image examples open any language model the standard
@@ -150,6 +154,12 @@ reads this file through `CLAUDE.md`.
   The commits of the direct edits made before (refusing less or more, shrinking) and the
   checks of words are a language model's: `docs/design.md`, "Which models", says what stays
   so.
+- The examples that ship are one general example for each type of AI, grouped as Hugging
+  Face groups its tasks (text, vision, audio, multimodal, tabular, robots; vision in two:
+  what reads pictures, and the diffusers pipelines that make them), not one for each kind
+  (the owner's word, 2026-12-01: "Just have a general example for the group or the type of
+  AI"). Each reads a model by the library's own lists of its classes, never by its name, and
+  goes to the part for its kind.
 - The person's agent decides what to change in a model. The person's agent may write the
   training recipe for a model: how to open it, feed it its data and score it. The recipe
   runs only in the person's own GPU job, never on this laptop, and is stored, hashed, in

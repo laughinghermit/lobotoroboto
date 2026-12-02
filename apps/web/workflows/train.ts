@@ -460,7 +460,7 @@ function heldBackOf(_work: Work): string {
  */
 function exampleFor(work: Work): string {
   const pictures = work.model.files.some((file) => file.path === "model_index.json");
-  return SKILL_FILES[`train/recipes/${pictures ? "image" : "language"}.py`] ?? "";
+  return SKILL_FILES[`train/recipes/${pictures ? "diffusion" : "text"}.py`] ?? "";
 }
 
 /** What became of a staged training's tests once they ran. */

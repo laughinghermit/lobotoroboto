@@ -450,6 +450,14 @@ def decoded_clip(held: tuple[bytes, ...], side: int, frames: int) -> torch.Tenso
     return torch.stack(chosen, dim=1)
 
 
+def first_frame(held: tuple[bytes, ...], side: int) -> Image.Image:
+    """A clip's first frame as a picture, as a pipeline that makes a clip from a picture is
+    handed the picture it starts from: as `decoded_clip` reads the clip, small and square."""
+    frame = decoded_clip(held, side, 1)[:, 0]
+    numbers = ((frame.clamp(-1, 1) + 1) * 127.5).round().to(torch.uint8)
+    return Image.fromarray(numbers.permute(1, 2, 0).numpy())
+
+
 # ---------------------------------------------------------------------------------------
 # Edits: a model that edits a picture by an instruction is trained on rows of a picture to
 # edit, the instruction, and the picture it should become. Of a data file's columns of

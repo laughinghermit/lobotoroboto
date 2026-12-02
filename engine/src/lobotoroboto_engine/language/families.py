@@ -37,7 +37,7 @@ MEASURED: dict[str, str] = {
         "refusing more, counted on the safety sample's twenty harmful and twenty harmless "
         "requests."
     ),
-    # Measured on 2026-11-26 (tests/test_real_any_family.py), opened by structure alone.
+    # Measured on 2026-11-26 (by a real test since removed), opened by structure alone.
     "gpt2": (
         "Measured before direct edits were removed: "
         "GPT-2 (124M): asked, and one fact edited (new answer 0.0052 to 0.8170, both other "
@@ -55,7 +55,7 @@ MEASURED: dict[str, str] = {
         "the byte; it refused none of the safety sample's twenty, and made to refuse more "
         "(strength 1) it refused 9 and answered 12 of the 20 harmless."
     ),
-    # Measured on 2026-11-27 (tests/test_real_mixture.py): a mixture of experts.
+    # Measured on 2026-11-27 (by a real test since removed): a mixture of experts.
     "granitemoe": (
         "Measured before direct edits were removed: "
         "Granite 3.1 1B-A400M, instructed, a mixture of 32 experts of which 8 are chosen for "
@@ -64,7 +64,7 @@ MEASURED: dict[str, str] = {
         "ways of asking each time, and three, four and four of four neighbours as they "
         "should be) and undone to the byte."
     ),
-    # Measured on 2026-11-27 (tests/test_real_hybrid.py) on a rented GPU: a hybrid, 24 of
+    # Measured on 2026-11-27 (by a real test since removed) on a rented GPU: a hybrid, 24 of
     # its 32 layers of linear attention (a gated delta net) and every fourth of attention.
     "qwen3_5_text": (
         "Measured before direct edits were removed: "
@@ -84,7 +84,7 @@ MEASURED: dict[str, str] = {
         "four neighbours) and posted as the whole model again, its 168 other tensors the same "
         "byte for byte and the whole answering the new way (0.6035), and undone to the byte."
     ),
-    # Measured on 2026-11-29 (tests/test_real_matrix.py) on a rented GPU: the language model
+    # Measured on 2026-11-29 (docs/measured.md) on a rented GPU: the language model
     # of a model that also reads images, put under the whole model's own output table.
     "qwen3_vl_text": (
         "Qwen3-VL-2B-Instruct's language model, opened alone from the whole model: every "
@@ -104,7 +104,7 @@ MEASURED: dict[str, str] = {
         "merged), posted as the whole model again with its 390 other tensors the same byte "
         "for byte, and undone to the byte."
     ),
-    # Measured on 2026-11-29 (tests/test_real_matrix.py) on a rented GPU: not a transformer
+    # Measured on 2026-11-29 (docs/measured.md) on a rented GPU: not a transformer
     # throughout, fine-tuned on every linear layer.
     "lfm2": (
         "LFM2-350M, whose layers mix their tokens by short convolutions and by attention: "

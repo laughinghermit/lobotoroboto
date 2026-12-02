@@ -34,7 +34,7 @@ from lobotoroboto_engine.store import LocalStore
 pytestmark = pytest.mark.real
 
 KEY = "k" * 40
-RECIPE = Path(__file__).resolve().parents[2] / "skills" / "train" / "recipes" / "video.py"
+RECIPE = Path(__file__).resolve().parents[2] / "skills" / "train" / "recipes" / "diffusion.py"
 # ModelScope's text-to-video, CC-BY-NC-4.0 (not for commercial use), ungated: a 1.4-billion
 # parameter 3-D UNet, an autoencoder of pictures and a CLIP text encoder, 7.3 GB in 32 bits,
 # on one T4 or L4. Its pipeline makes 16 frames at 256 pixels: trained at 16 and 256.

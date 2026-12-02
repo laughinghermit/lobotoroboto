@@ -626,8 +626,8 @@ function world(model: ModelRecord | null, looked: Look = seen, has: Has = {}) {
     },
     window: (path) => `http://localhost:3000${path}`,
     examples: {
-      "train/recipes/language.py": "LANGUAGE EXAMPLE",
-      "train/recipes/image.py": "IMAGE EXAMPLE",
+      "train/recipes/text.py": "LANGUAGE EXAMPLE",
+      "train/recipes/diffusion.py": "IMAGE EXAMPLE",
     },
   };
   return { doctor, asked };
@@ -921,7 +921,7 @@ describe("examine", () => {
       configuration: "config.json",
       classes: ["LlamaForCausalLM"],
       number_formats: { BF16: 361_821_120 },
-      nearest_example: { name: "language" },
+      nearest_example: { name: "text" },
     });
     expect(asked).toEqual([`records.model ada ${SMOL}`]);
     // A model cloned before its facts were kept says so, and still names its files.
@@ -935,7 +935,7 @@ describe("examine", () => {
     expect(await examine.run(doctor, ada, { model: SMOL })).toMatchObject({
       state: "fetching",
       classes: ["LlamaForCausalLM"],
-      nearest_example: { name: "language", why: expect.stringContaining("LlamaForCausalLM") },
+      nearest_example: { name: "text", why: expect.stringContaining("LlamaForCausalLM") },
     });
   });
 
@@ -949,7 +949,7 @@ describe("examine", () => {
       model: SMOL,
       asked: true,
       input: "The capital of Tanzania is",
-      by: "the language example of the train skill",
+      by: "the text example of the train skill",
       output: " Dar es Salaam",
     });
     expect(asked).toEqual([
@@ -986,7 +986,7 @@ describe("examine", () => {
     expect(result).toMatchObject({
       asked: true,
       picture: true,
-      by: "the image example of the train skill",
+      by: "the diffusion example of the train skill",
     });
     expect(JSON.stringify(result)).not.toContain(picture);
     expect(contentOf(result).content).toEqual([

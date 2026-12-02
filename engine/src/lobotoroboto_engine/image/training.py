@@ -33,7 +33,7 @@ import re
 import weakref
 from collections.abc import Generator, Mapping, Sequence
 from contextlib import contextmanager
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Any, cast
 
 import torch
@@ -98,16 +98,17 @@ STRIP_FRAMES = 5
 # What is said where a model of clips is handed pictures, or one of pictures clips.
 PICTURES_FOR_CLIPS = (
     "This model makes clips (its pipeline takes a number of frames), so it is trained on "
-    "clips and their captions, not on single pictures: train it with the video example "
-    "recipe, from a data set of clips."
+    "clips and their captions, not on single pictures: train it with the diffusion example "
+    "(its part for clips), from a data set of clips."
 )
 EDITS_FOR_WORDS = (
     "This model makes pictures from words alone (its pipeline takes no picture to edit), so "
-    "it is not trained on edits: train it with the image example recipe."
+    "it is not trained on edits: train it with the diffusion example (its part for pictures)."
 )
 CLIPS_FOR_PICTURES = (
     "This model makes pictures (its pipeline takes no number of frames), so it is trained on "
-    "pictures and their captions, not on clips: train it with the image example recipe."
+    "pictures and their captions, not on clips: train it with the diffusion example (its "
+    "part for pictures)."
 )
 
 
@@ -194,10 +195,14 @@ class Clip:
 
     frames: int
     apart: bool
+    # Whether its pipeline lays a clip's latents frame before channel, (clip, frame, channel,
+    # height, width), as it makes them itself (`_frames_first`).
+    frames_first: bool = False
 
 
 # What was read of each open pipeline of clips, once.
 _CLIPS: weakref.WeakKeyDictionary[Any, Clip] = weakref.WeakKeyDictionary()
+_FIRST: weakref.WeakKeyDictionary[Any, bool] = weakref.WeakKeyDictionary()
 
 
 def _latent_frames(vae: Any, pixels: torch.Tensor) -> int | None:
@@ -403,13 +408,24 @@ def _parts(opened: ImageOpened) -> _Parts:
         schedule = cast(Any, DDPMScheduler).from_config(
             config, clip_sample=False, thresholding=False
         )
+        # The noise of each step is the model's own: where its scheduler shifts its betas'
+        # schedule by a setting of its own (as CogVideoX's shifts it by its signal to noise),
+        # the schedule takes the numbers that scheduler holds.
+        own: object = getattr(scheduler, "alphas_cumprod", None)
+        kept = cast(torch.Tensor, schedule.alphas_cumprod)
+        if (
+            isinstance(own, torch.Tensor)
+            and own.shape == kept.shape
+            and not torch.allclose(own.float(), kept.float())
+        ):
+            schedule.alphas_cumprod = own.detach().float().clone()
         velocity = prediction == "v_prediction"
     vae_config = cast(Mapping[str, object], vae.config)
     held: dict[str, torch.Tensor] = {}
     if isinstance(vae, torch.nn.Module):
         held = {name: buffer for name, buffer in vae.named_buffers()}
     forward = inspect.signature(opened.denoiser.model.forward).parameters
-    return _Parts(
+    parts = _Parts(
         vae=vae,
         schedule=schedule,
         flow=flow,
@@ -423,6 +439,59 @@ def _parts(opened: ImageOpened) -> _Parts:
         hidden=next(iter(forward)),
         clip=clip_of(opened),
     )
+    if parts.clip is not None:
+        parts = replace(parts, clip=replace(parts.clip, frames_first=_frames_first(opened, parts)))
+    return parts
+
+
+def _frames_first(opened: ImageOpened, parts: _Parts) -> bool:
+    """Whether a pipeline of clips lays its latents frame before channel (as CogVideoX's
+    does), read from the latents it makes itself for one step, as its denoiser is handed them:
+    of a clip's latents, as its autoencoder makes them (clip, channel, frame, height, width),
+    it is handed them with frame and channel the other way round (and perhaps more channels
+    after them, as a pipeline that starts from a picture lays its picture's). Read once, by
+    asking for one step of its own with no latents given; where that cannot be read, they are
+    as its autoencoder makes them."""
+    pipeline = opened.pipeline
+    known = _FIRST.get(pipeline)
+    if known is not None:
+        return known
+    clip = cast(Clip, parts.clip)
+    side = side_of(opened)
+    pixels = torch.zeros((1, 3, clip.frames, side, side))
+    ours = _latents(opened, parts, pixels, torch.Generator().manual_seed(CHECK_SEED)).shape
+    at = 0.5 if parts.flow else float(parts.steps // 2)
+    image = [_grey(side)] if "image" in parts.takes else None
+    asked = _asked(parts, side, ["a picture"], at, torch.zeros(()), image=image)
+    del asked["latents"]
+    caught: list[torch.Tensor] = []
+
+    def catch(_module: Any, args: tuple[Any, ...], kwargs: dict[str, Any]) -> None:
+        given = args[0] if args else kwargs.get(parts.hidden)
+        if isinstance(given, torch.Tensor):
+            caught.append(given)
+        raise _Caught(args, kwargs)
+
+    denoiser: Any = opened.denoiser.model
+    handle = denoiser.register_forward_pre_hook(catch, with_kwargs=True)
+    try:
+        with torch.no_grad(), _handed(opened, parts, at):
+            pipeline(**asked)
+    except _Caught:
+        pass
+    except torch.OutOfMemoryError:
+        raise
+    except Exception:  # noqa: S110  (what cannot be read leaves the latents as they are made)
+        pass
+    finally:
+        handle.remove()
+    first = False
+    if caught and caught[0].dim() == 5 == len(ours) and tuple(caught[0].shape) != tuple(ours):
+        given = tuple(caught[0].shape)
+        swapped = (ours[0], ours[2], ours[1], *ours[3:])
+        first = given[:2] == swapped[:2] and given[3:] == swapped[3:] and given[2] >= swapped[2]
+    _FIRST[pipeline] = first
+    return first
 
 
 def _latents(
@@ -468,11 +537,14 @@ def _latents(
     return (latents - parts.shift) * parts.scale
 
 
-def _laid_out(opened: ImageOpened, latents: torch.Tensor) -> torch.Tensor:
-    """Latents as the denoiser reads them: as they are, or packed by the pipeline's own
+def _laid_out(opened: ImageOpened, latents: torch.Tensor, parts: _Parts) -> torch.Tensor:
+    """Latents as the denoiser reads them: as they are, frame before channel where its
+    pipeline lays a clip's so (`_frames_first`), or packed by the pipeline's own
     `_pack_latents` where its kind packs them (as FLUX's and LTX-Video's do). What it takes
     is given by its own names: the latents' sizes, or a setting of the denoiser's of that
     name (a patch's size); one that is neither, and has no value of its own, is refused."""
+    if parts.clip is not None and parts.clip.frames_first and latents.dim() == 5:
+        return latents.transpose(1, 2)
     pack: Any = getattr(type(cast(object, opened.pipeline)), "_pack_latents", None)
     if pack is None:
         return latents
@@ -710,9 +782,11 @@ def _loss(
     them alone."""
     where = opened.denoiser.device
     dtype = opened.denoiser.model.dtype
-    laid = _laid_out(opened, latents.to(where, dtype))
+    laid = _laid_out(opened, latents.to(where, dtype), parts)
     args, kwargs, sigma, along = _call(opened, parts, captions, at, laid, image=image)
-    noisy, target = _noised(parts, laid, _laid_out(opened, noise.to(where, dtype)), at, sigma)
+    noisy, target = _noised(
+        parts, laid, _laid_out(opened, noise.to(where, dtype), parts), at, sigma
+    )
     handed = noisy
     if along is not None:
         given = cast(torch.Tensor, args[0] if args else kwargs[parts.hidden])
@@ -793,7 +867,7 @@ def _checked(opened: ImageOpened, parts: _Parts) -> None:
     pixels = torch.zeros((1, 3, *frames, side, side))
     shape = _latents(opened, parts, pixels, torch.Generator().manual_seed(CHECK_SEED)).shape
     random = torch.randn(tuple(shape), generator=torch.Generator().manual_seed(CHECK_SEED))
-    laid = _laid_out(opened, random.to(where, dtype))
+    laid = _laid_out(opened, random.to(where, dtype), parts)
     at = 0.5 if parts.flow else float(parts.steps // 2)
     # A pipeline that edits is handed a plain grey picture to edit.
     image = [_grey(side)] if "image" in parts.takes else None
@@ -824,7 +898,13 @@ def _sources(
     parts: _Parts, given: Pictures | Clips, at: Sequence[int], side: int
 ) -> list[Any] | None:
     """The pictures to edit of some rows, as the pipeline is handed them, for rows of edits;
-    nothing for any other. A pipeline that takes no picture to edit is refused edits."""
+    for clips, where the pipeline's own call takes a picture to start from (a model that makes
+    a clip from a picture), each clip's first frame; nothing for any other. A pipeline that
+    takes no picture to edit is refused edits."""
+    if isinstance(given, Clips):
+        if "image" not in parts.takes or parts.clip is None:
+            return None
+        return [pictures_data.first_frame(given.clips[index], side) for index in at]
     if not isinstance(given, Edits):
         return None
     if "image" not in parts.takes:
@@ -997,7 +1077,9 @@ def _eight_bits(frame: Any) -> Any:
 
 
 def drawn(
-    opened: ImageOpened, captions: Sequence[str], sources: Sequence[bytes] | None = None
+    opened: ImageOpened,
+    captions: Sequence[str],
+    sources: Sequence[bytes | tuple[bytes, ...]] | None = None,
 ) -> list[str]:
     """The pictures the model, as it is open now, makes of each caption: from the same seed
     every time, small, as JPEGs in base64. A model of clips makes a clip of each, shown as
@@ -1020,10 +1102,16 @@ def drawn(
         if sources is not None:
             if "image" not in takes:
                 raise Refused(EDITS_FOR_WORDS)
-            as_asked["image"] = pictures_data.picture_of(sources[place], side)
+            source = sources[place]
+            # A clip's own first frame, for a model that makes a clip from a picture.
+            as_asked["image"] = (
+                pictures_data.first_frame(source, side)
+                if isinstance(source, tuple)
+                else pictures_data.picture_of(source, side)
+            )
         with torch.no_grad():
             answer: Any = opened.pipeline(
-                caption,
+                prompt=caption,
                 num_inference_steps=PICTURE_STEPS,
                 generator=torch.Generator().manual_seed(PICTURE_SEED),
                 output_type="pil",

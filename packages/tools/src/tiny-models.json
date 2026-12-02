@@ -1,0 +1,258 @@
+[
+  {
+    "fixture": "answerer",
+    "group": "text",
+    "kind": "answers",
+    "settings": {
+      "architectures": ["BertForQuestionAnswering"]
+    },
+    "files": []
+  },
+  {
+    "fixture": "sorter",
+    "group": "text",
+    "kind": "classifier",
+    "settings": {
+      "architectures": ["BertForSequenceClassification"]
+    },
+    "files": []
+  },
+  {
+    "fixture": "tagger",
+    "group": "text",
+    "kind": "classifier",
+    "settings": {
+      "architectures": ["BertForTokenClassification"]
+    },
+    "files": []
+  },
+  {
+    "fixture": "reranker",
+    "group": "text",
+    "kind": "classifier",
+    "settings": {
+      "architectures": ["BertForSequenceClassification"]
+    },
+    "files": []
+  },
+  {
+    "fixture": "turner",
+    "group": "text",
+    "kind": "text_to_text",
+    "settings": {
+      "architectures": ["T5ForConditionalGeneration"],
+      "is_encoder_decoder": true
+    },
+    "files": []
+  },
+  {
+    "fixture": "translator",
+    "group": "text",
+    "kind": "text_to_text",
+    "settings": {
+      "architectures": ["BartForConditionalGeneration"],
+      "is_encoder_decoder": true
+    },
+    "files": []
+  },
+  {
+    "fixture": "filler",
+    "group": "text",
+    "kind": "fill_mask",
+    "settings": {
+      "architectures": ["BertForMaskedLM"]
+    },
+    "files": []
+  },
+  {
+    "fixture": "bert",
+    "group": "text",
+    "kind": "embedding",
+    "settings": {
+      "architectures": ["BertModel"]
+    },
+    "files": []
+  },
+  {
+    "fixture": "picture_sorter",
+    "group": "vision",
+    "kind": "classifier",
+    "settings": {
+      "architectures": ["ViTForImageClassification"]
+    },
+    "files": []
+  },
+  {
+    "fixture": "finder",
+    "group": "vision",
+    "kind": "object_detection",
+    "settings": {
+      "architectures": ["YolosForObjectDetection"]
+    },
+    "files": []
+  },
+  {
+    "fixture": "outliner",
+    "group": "vision",
+    "kind": "segmentation",
+    "settings": {
+      "architectures": ["SegformerForSemanticSegmentation"]
+    },
+    "files": []
+  },
+  {
+    "fixture": "masker",
+    "group": "vision",
+    "kind": "segmentation",
+    "settings": {
+      "architectures": ["Mask2FormerForUniversalSegmentation"]
+    },
+    "files": []
+  },
+  {
+    "fixture": "depth_teller",
+    "group": "vision",
+    "kind": "depth",
+    "settings": {
+      "architectures": ["DepthAnythingForDepthEstimation"]
+    },
+    "files": []
+  },
+  {
+    "fixture": "glpn",
+    "group": "vision",
+    "kind": "depth",
+    "settings": {
+      "architectures": ["GLPNForDepthEstimation"]
+    },
+    "files": []
+  },
+  {
+    "fixture": "matcher",
+    "group": "vision",
+    "kind": "matching",
+    "settings": {
+      "architectures": ["CLIPModel"],
+      "vision_config": true,
+      "text_config": true
+    },
+    "files": []
+  },
+  {
+    "fixture": "siglip",
+    "group": "vision",
+    "kind": "matching",
+    "settings": {
+      "architectures": ["SiglipModel"],
+      "vision_config": true,
+      "text_config": true
+    },
+    "files": []
+  },
+  {
+    "fixture": "hearer",
+    "group": "audio",
+    "kind": "classifier",
+    "settings": {
+      "architectures": ["Wav2Vec2ForSequenceClassification"],
+      "conv_dim": true,
+      "feat_extract_norm": true
+    },
+    "files": []
+  },
+  {
+    "fixture": "listener",
+    "group": "audio",
+    "kind": "speech",
+    "settings": {
+      "architectures": ["Wav2Vec2ForCTC"],
+      "conv_dim": true,
+      "feat_extract_norm": true
+    },
+    "files": []
+  },
+  {
+    "fixture": "whisper",
+    "group": "audio",
+    "kind": "speech",
+    "settings": {
+      "architectures": ["WhisperForConditionalGeneration"],
+      "is_encoder_decoder": true,
+      "num_mel_bins": true
+    },
+    "files": []
+  },
+  {
+    "fixture": "speaker",
+    "group": "audio",
+    "kind": "text_to_speech",
+    "settings": {
+      "architectures": ["SpeechT5ForTextToSpeech"],
+      "is_encoder_decoder": true,
+      "num_mel_bins": true,
+      "conv_dim": true,
+      "feat_extract_norm": true,
+      "speaker_embedding_dim": true
+    },
+    "files": []
+  },
+  {
+    "fixture": "musician",
+    "group": "audio",
+    "kind": "sound",
+    "settings": {
+      "architectures": ["MusicgenForConditionalGeneration"],
+      "is_encoder_decoder": true,
+      "audio_encoder": true,
+      "decoder": true
+    },
+    "files": []
+  },
+  {
+    "fixture": "reader_of_pictures",
+    "group": "multimodal",
+    "kind": "",
+    "settings": {
+      "architectures": ["LlavaForConditionalGeneration"],
+      "vision_config": true,
+      "text_config": true
+    },
+    "files": []
+  },
+  {
+    "fixture": "forecaster",
+    "group": "tabular",
+    "kind": "",
+    "settings": {
+      "architectures": ["PatchTSTForPrediction"],
+      "context_length": true,
+      "prediction_length": true
+    },
+    "files": []
+  },
+  {
+    "fixture": "timesfm",
+    "group": "tabular",
+    "kind": "",
+    "settings": {
+      "architectures": ["TimesFmModelForPrediction"],
+      "context_length": true,
+      "horizon_length": true
+    },
+    "files": []
+  },
+  {
+    "fixture": "policy",
+    "group": "robots",
+    "kind": "",
+    "settings": {},
+    "files": []
+  },
+  {
+    "fixture": "image_model",
+    "group": "diffusion",
+    "kind": "image",
+    "settings": {},
+    "files": ["model_index.json"]
+  }
+]

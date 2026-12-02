@@ -64,9 +64,12 @@ describe("the kinds LobotoRoboto fine-tunes", () => {
     expect(llmsText(SITE, undefined, all)).toContain(KINDS_SAID);
   });
 
-  it("are said briefly on the first screen", () => {
+  it("are said briefly on the first screen, by their types, in one line", () => {
+    // The first screen's line of a note is at most about 90 letters wide (38rem at 13/16 of
+    // a rem): the types fit it, where every kind would wrap into a paragraph.
+    expect(KINDS_BRIEF.length).toBeLessThanOrEqual(90);
     expect(KINDS_BRIEF).toBe(
-      "Language, vision-language, embeddings and ranking, classifiers, speech both ways, image generation and editing, video, forecasting, a robot's policy: any model LoRA can fine-tune.",
+      "Text, vision, audio, multimodal, forecasting, robots: any model LoRA can fine-tune.",
     );
   });
 });

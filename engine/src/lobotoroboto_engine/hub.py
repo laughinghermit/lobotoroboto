@@ -80,10 +80,15 @@ _SMALL = (
     "merges.txt",
     "added_tokens.json",
     "normalizer.json",
-    # A SentencePiece tokenizer's words, as T5's, Llama's first and SpeechT5's are kept.
+    # A SentencePiece tokenizer's words, as T5's, Llama's first and SpeechT5's are kept, and
+    # as XLM-RoBERTa's, NLLB's and mBART's, DeBERTa's and Marian's, one for each language.
     "spiece.model",
     "tokenizer.model",
     "spm_char.model",
+    "sentencepiece.bpe.model",
+    "spm.model",
+    "source.spm",
+    "target.spm",
 )
 # The weights are `model.safetensors`, or its parts, named as the library names them or, as
 # Qwen 3.5's own repositories name them, `model.safetensors-00001-of-00001.safetensors`.

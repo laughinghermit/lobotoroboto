@@ -34,7 +34,8 @@ A recipe defines two functions, and any of the others it needs:
 
 Its text is kept with the training and its sha256 in the commit. It runs in the person's
 own GPU job. On a laptop, only the examples that ship with LobotoRoboto run, byte for byte
-(`SHIPPED`): a laptop is someone's own computer.
+(`SHIPPED`), and those that shipped before (`EARLIER`), by which commits that stand were made:
+a laptop is someone's own computer.
 """
 
 from __future__ import annotations
@@ -95,7 +96,7 @@ from lobotoroboto_engine.language.training import (
 )
 from lobotoroboto_engine.language.training import places_of as training_places_of
 from lobotoroboto_engine.refusal import Refused
-from lobotoroboto_engine.shipped import SHIPPED
+from lobotoroboto_engine.shipped import EARLIER, SHIPPED
 from lobotoroboto_engine.staged import staged_over
 from lobotoroboto_engine.store import FileRecord, LocalStore
 from lobotoroboto_engine.work import Telling
@@ -162,6 +163,12 @@ def sha256_of_text(text: str) -> str:
     return hashlib.sha256(text.encode("utf-8")).hexdigest()
 
 
+def shipped_once(sha: str) -> bool:
+    """Whether a recipe is one of the examples that ship, or that shipped before, byte for
+    byte: a commit keeps the recipe it was trained by, and its tests run again by it."""
+    return sha in SHIPPED.values() or any(sha in each for each in EARLIER.values())
+
+
 _LOADED: dict[str, Recipe] = {}
 
 
@@ -171,7 +178,7 @@ def load(store: LocalStore, text: str, *, any_recipe: bool) -> Recipe:
     if len(text.encode("utf-8")) > LONGEST:
         raise Refused(f"A recipe is at most {LONGEST:,} bytes.")
     sha = sha256_of_text(text)
-    if not any_recipe and sha not in SHIPPED.values():
+    if not any_recipe and not shipped_once(sha):
         raise Refused(ONLY_IN_A_JOB)
     found = _LOADED.get(sha)
     if found is not None:
@@ -1493,13 +1500,17 @@ def denoising_measure(opened: Any, pictures: Any, at: Sequence[int]) -> float:
     return image_training.held_back_loss(opened, pictures, list(at), quiet)
 
 
-def draw(opened: Any, captions: Sequence[str], sources: Sequence[bytes] | None = None) -> list[str]:
+def draw(
+    opened: Any, captions: Sequence[str], sources: Sequence[bytes | tuple[bytes, ...]] | None = None
+) -> list[str]:
     """The pictures the pipeline, as it is open now, makes of each caption, from the same
     seed every time, small, each a JPEG in base64; an empty text where its own safety checker
     withheld one. A pipeline that makes clips makes a clip of each, shown as one picture: a
     strip of evenly spaced frames side by side. A pipeline that edits is handed, with each
     caption (its instruction), the picture to edit of the same place in `sources` (each its
-    bytes, as `read_edits` reads them). For `show`, with `"picture": True`."""
+    bytes, as `read_edits` reads them); a pipeline that makes a clip from a picture, a clip of
+    `read_clips` (its frames), whose first frame it starts from. For `show`, with
+    `"picture": True`."""
     from lobotoroboto_engine.image import training as image_training  # noqa: PLC0415
 
     return image_training.drawn(opened, list(captions), None if sources is None else list(sources))

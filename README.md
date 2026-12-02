@@ -41,24 +41,36 @@ whole record for audit, and `revert` takes any commit back.
 ## Which models
 
 Any model LoRA can fine-tune that the Hugging Face libraries load from safetensors, small to
-big: language; vision-language (reads pictures, answers in text); embeddings and search
-ranking; classifiers (text, each word, pictures); speech to text; text to speech; image
-generation; image editing; video; time-series forecasting; a robot's policy; and anything
-else LoRA can fine-tune, by a recipe the agent writes. Every training runs by a recipe, a
-small Python module that opens the model, feeds it its data and scores it; your agent copies
-the example for its kind that ships with the `train` skill or writes its own, and it runs in
-your own GPU job. LobotoRoboto keeps the rest: LoRA, the check before and
-after on rows held back, your yes, the commit with the recipe's hash, and the way back byte
-for byte. On a GPU a language model computes in the half precision it is stored in, so
-the smallest machine that holds about 2.5 bytes a parameter is chosen (an 8B model: one
-L4); a recipe that opens its model with accelerate's `device_map` is spread over all of a
-machine's GPUs, while the language and image examples open on one.
+big: text (language, translation and summarizing, filling in a missing word, embeddings and
+search ranking, classifying text and each word, answering from a passage); vision
+(classifying pictures, finding objects, outlining what is in a picture, depth from a
+picture, matching pictures and words, making and editing pictures, video); audio (speech to
+text, classifying sounds, text to speech, sound and music); multimodal (reading pictures and
+answering in text); forecasting (time-series forecasting); robots (a robot's policy); and
+anything else LoRA can fine-tune, by a recipe the agent writes. Every training runs by a
+recipe, a small Python module that opens the model, feeds it its data and scores it; your
+agent copies the general example for its type of AI that ships with the `train` skill or
+writes its own, and it runs in your own GPU job. LobotoRoboto keeps the rest: LoRA, the
+check before and after on rows held back, your yes, the commit with the recipe's hash, and
+the way back byte for byte. On a GPU a language model computes in the half precision it is
+stored in, so the smallest machine that holds about 2.5 bytes a parameter is chosen (an 8B
+model: one L4); a recipe that opens its model with accelerate's `device_map` is spread over
+all of a machine's GPUs, while the text example's language models and the diffusion
+example's pipelines open on one.
 
-Measured kinds: language, vision-language, a text classifier, speech to text, text to
-speech, image generation, image editing, video and time-series forecasting have each run on
-a real model on a GPU (below, and [docs/measured.md](docs/measured.md)); embeddings and search
-ranking, a robot's policy, and the classifier's other shapes (each word, pictures, a
-reranker's score) are held by the engine's tests on tiny models only, and their limits are in
+Measured kinds: language, vision-language, a text classifier, speech to text (word by word,
+as Whisper writes), text to speech, image editing, video from words and time-series
+forecasting have each run on a real model on a GPU by the general examples themselves (the
+text, multimodal, audio, diffusion and tabular examples, on 2026-12-01), with the
+numbers their earlier examples of each kind gave; image generation ran on a real model by the
+earlier image example, and not yet by the diffusion example (below, and
+[docs/measured.md](docs/measured.md)). Held by the engine's tests on tiny models only, with
+no real run yet: embeddings and search ranking, a robot's policy, the classifier's other
+shapes (each word, pictures, sounds, a reranker's score), translation and summarizing,
+filling in a missing word, speech to text by CTC, sound and music, finding objects in
+pictures, outlining what is in a picture, depth from a picture, matching pictures and words,
+and a clip made from a picture (or by CogVideoX's layout), and answering from a passage.
+Their limits are in
 [docs/design.md](docs/design.md), "Known limits and what is not proven". For language
 models, the language example opens:
 

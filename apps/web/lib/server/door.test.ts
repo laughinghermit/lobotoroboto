@@ -314,7 +314,7 @@ describe("what a model made, handed to be seen", () => {
   it("hands a picture as MCP image content after its text, with a line naming it", async () => {
     records();
     (doctor as unknown as Record<string, unknown>).examples = {
-      "train/recipes/language.py": "def open(model): ...",
+      "train/recipes/text.py": "def open(model): ...",
     };
     Object.assign(doctor.records, {
       recipeOf: async () => null,

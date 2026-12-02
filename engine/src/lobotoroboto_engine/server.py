@@ -888,8 +888,12 @@ def _forgetting_finish(
 
 def _own_code(opened: object) -> bool:
     """Whether what a recipe opened was opened with the model's own code, as the engine's
-    own opener says."""
-    return isinstance(opened, Opened) and opened.own_code
+    own opener says: what it opened, or what it holds (a general example holds what the part
+    for a model's kind opened)."""
+    if isinstance(opened, Opened):
+        return opened.own_code
+    held = list(vars(opened).values()) if hasattr(opened, "__dict__") else []
+    return any(isinstance(each, Opened) and each.own_code for each in held)
 
 
 def _not_looked(listing: data.Listing, why: str, loaded: recipes.Recipe) -> recipes.RecipeLooked:

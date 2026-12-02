@@ -10,7 +10,9 @@ were measured and old commits of that kind stay in their logs. The rows of teach
 the way back hold for the product as it is; the rows and answers of the edit ("Rome") do
 not. These runs drive the engine directly, through the same
 addresses the app calls. They do not go through the product's tools, and no person's records
-are involved. The test was `engine/tests/test_real_matrix.py`.
+are involved. The test was `engine/tests/test_real_matrix.py`, since removed: its models are
+now entries of `engine/tests/test_real_recipe.py`, run by the text example (`plain`,
+`mixture`, `hybrid`, `whole`, `lfm2`, `fp8` and `own-code`).
 
 | Kind | Model | License |
 |---|---|---|
@@ -280,7 +282,8 @@ mended).
 
 ## An image model: BK-SDM-Tiny
 
-On 2026-11-29, on a T4 (`engine/tests/test_real_image.py`), through the engine's own
+On 2026-11-29, on a T4 (`engine/tests/test_real_image.py`, since removed; the same model and
+data are now the `image` entry of `engine/tests/test_real_recipe.py`), through the engine's own
 addresses: nota-ai/bk-sdm-tiny (a Stable Diffusion 1 with a smaller UNet, CreativeML
 OpenRAIL-M, at revision `0364108`), taught from Norod78/simpsons-blip-captions (755 pictures
 of The Simpsons with captions written by BLIP, CC BY-NC-SA 4.0). It was looked at and fetched
@@ -311,7 +314,8 @@ model's own checker's to decide, not LobotoRoboto's.
 
 ## Two more image models: Segmind-Vega (SDXL) and Sana 600M (flow matching)
 
-On 2026-11-30, on an L4 (`engine/tests/test_real_image.py`), the same way and on the same
+On 2026-11-30, on an L4 (`engine/tests/test_real_image.py`, since removed; now `image-sdxl`
+and `image-sana` in `engine/tests/test_real_recipe.py`), the same way and on the same
 data as BK-SDM-Tiny: LoRA of rank 4 on the attention projections of the denoiser, diffusers'
 learning rate of 0.0001, one picture a step at 512 pixels, 200 steps, 661 pictures trained
 on and 94 held back. Each step was prepared by the model's own pipeline, and one whole step
@@ -451,3 +455,33 @@ What they show, and what they do not:
   sounded back from a spectrogram roughly, with no vocoder.
 
 T4s for 641 s and L4s for 268 s, the failed run included: about $0.13 of GPU time.
+
+## The same kinds again, by the general examples (2026-12-01)
+
+The eighteen examples of each kind became one general example for each type of AI (commit
+`bb4701e`). Eight runs on Hugging Face GPUs, through `engine/tests/test_real_recipe.py` and
+`engine/tests/test_real_video.py` on the general examples themselves, with the same models,
+data, ranks and steps as the runs above (video at 24 steps, not 40), and the way back
+checked; no token passed and nothing created on the Hub.
+
+| Kind | Example | Model | GPU | Held-back loss: before → with the adapter → merged | Tensors staged | Findings | Whole run |
+|---|---|---|---|---|---|---|---|
+| Text classifier | text | distilbert SST-2 | one T4 | 0.356922 → 0.351687 → 0.351687 | 38 | none | 10 s |
+| Language | text | Qwen3-8B (half precision) | one L4 | 3.587189 → 3.259663 → 3.259791 | 72 | none | 204 s |
+| Speech to text | audio | whisper-tiny | one T4 | 4.333379 → 1.143453 → 1.143453 | 64 | none | 22 s |
+| Text to speech | audio | SpeechT5 TTS | one T4 | 1.085929 → 0.619592 → 0.619592 | 138 | none | 108 s |
+| Forecasting | tabular | TimesFM 2.5 200M | one T4 | 0.092954 → 0.092031 → 0.092031 | 129 | none | 416 s |
+| Vision-language | multimodal | SmolVLM-256M-Instruct (bf16) | one L4 | 5.501292 → 3.269220 → 3.419490 | 210 | none | 166 s |
+| Image editing | diffusion | instruct-pix2pix | one L4 | 0.101690 → 0.101459 → 0.101460 | 128 | none | 72 s |
+| Video | diffusion | Wan2.1-T2V-1.3B | one L4 | 0.291592 → 0.255736 → 0.255736 | 240 | none | 791 s (job 13 m 40 s) |
+| Image generation | diffusion | BK-SDM-Tiny | | not rerun on the general example yet | | | |
+
+Six of the eight give the earlier run's numbers of their kind to four digits or more.
+Vision-language, in bf16, came within 0.002 of them (3.2673 and 3.4181 then), as bf16 on a
+GPU computes in another order from run to run; video differs because it took fewer steps.
+The general examples train as the examples of each kind did. Image generation was not run: its test file held no test any more (its old check was
+removed with the engine's own training loops), and it is now the `image` entry of
+`engine/tests/test_real_recipe.py`.
+
+T4s for about 20 minutes, one job that hung in its setup and was cancelled included, and L4s
+for about 22 minutes: about $0.43 of GPU time.
