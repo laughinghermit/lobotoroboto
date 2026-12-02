@@ -164,7 +164,7 @@ def test_a_video_model_trains_by_its_recipe_and_goes_back(
     video: Tiny, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     served(write_clips(tmp_path / "clips.parquet", 16, kind=HELD[kind_of(video)]), monkeypatch)
-    client = TestClient(create_app(video.store, KEY, any_recipe=True))
+    client = TestClient(create_app(video.store, KEY))
     text = own_recipe("video")
     model = model_of(video)
     looked = done(
@@ -221,7 +221,7 @@ def test_a_video_model_trains_by_its_recipe_and_goes_back(
     # The way back: its own files are untouched, and opened without the change it measures
     # what it measured before the training, exactly.
     assert records_of(video.folder) == video.files
-    loaded = recipe.load(video.store, text, any_recipe=True)
+    loaded = recipe.load(video.store, text)
     given = recipe.Model(
         folder=video.folder,
         repo=video.repo,
@@ -254,7 +254,7 @@ def test_the_image_recipe_on_a_video_model_is_refused_in_a_sentence(
     tiny = stored_video(video_kind_folders, "wan", tmp_path)
     path = write_pictures(tmp_path / "pictures.parquet", 16)
     served(path, monkeypatch)
-    client = TestClient(create_app(tiny.store, KEY, any_recipe=True))
+    client = TestClient(create_app(tiny.store, KEY))
     looked = done(
         lines_of(
             client,
@@ -274,7 +274,7 @@ def test_the_video_recipe_on_an_image_model_is_refused_in_a_sentence(
     image_model: Tiny, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     served(write_clips(tmp_path / "clips.parquet", 16), monkeypatch)
-    client = TestClient(create_app(image_model.store, KEY, any_recipe=True))
+    client = TestClient(create_app(image_model.store, KEY))
     looked = done(
         lines_of(
             client,
@@ -429,7 +429,7 @@ def test_a_video_model_trains_on_loose_files(
 ) -> None:
     tiny = stored_video(video_kind_folders, "wan", tmp_path)
     served_folder(loose(tmp_path / "set"), monkeypatch, "metadata.jsonl")
-    client = TestClient(create_app(tiny.store, KEY, any_recipe=True))
+    client = TestClient(create_app(tiny.store, KEY))
     text = own_recipe("video")
     looked = done(
         lines_of(
@@ -468,7 +468,7 @@ def test_a_model_that_makes_a_clip_from_a_picture_starts_from_each_clip_s_first_
     its test's input is a row, and a test's text alone is said not to do."""
     tiny = stored_video({"cogvideox_i2v": image_to_video}, "cogvideox_i2v", tmp_path)
     served(write_clips(tmp_path / "clips.parquet", 16, kind="frames"), monkeypatch)
-    client = TestClient(create_app(tiny.store, KEY, any_recipe=True))
+    client = TestClient(create_app(tiny.store, KEY))
     text = own_recipe("video")
     model = model_of(tiny)
     looked = done(
@@ -510,6 +510,6 @@ def test_a_model_that_makes_a_clip_from_a_picture_starts_from_each_clip_s_first_
 
 
 def earlier(name: str) -> str:
-    """An example of one kind that shipped before 2026-12-01, byte for byte: still run on a
-    laptop, by which commits that stand were trained."""
+    """An example of one kind that shipped before 2026-12-01, byte for byte: the recipe
+    commits that stand were trained by."""
     return (Path(__file__).with_name("earlier") / f"{name}.py").read_text(encoding="utf-8")

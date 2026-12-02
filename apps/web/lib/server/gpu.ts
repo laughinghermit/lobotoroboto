@@ -151,8 +151,6 @@ export function jobFor(
       LOBOTOROBOTO_ENGINE_PORT: String(PORT),
       LOBOTOROBOTO_MOUNTED: mounted.join(";"),
       LOBOTOROBOTO_IDLE_EXIT: String(engine.idleFor),
-      // The person's own job: any training recipe runs here, their agent's own among them.
-      LOBOTOROBOTO_ANY_RECIPE: "1",
     },
     // The key is the job's own. The engine answers nobody without it.
     secrets: { ...secrets, LOBOTOROBOTO_ENGINE_KEY: engine.key },

@@ -114,12 +114,12 @@ const SECTIONS: Section[] = [
       {
         verb: "teach",
         say: "Teach it to write like Wikipedia, from Salesforce/wikitext.",
-        does: "Plans a LoRA fine-tuning with its tests and a cap on GPU spend.",
+        does: "Writes its recipe from Hugging Face's own material; plans it with tests and a cap.",
       },
       {
         verb: "commit",
         say: "I approve.",
-        does: "Your one yes: it trains, tests, and commits with a hash if nothing was found.",
+        does: "Your one yes: it trains on your GPU, tests, and commits if nothing was found.",
       },
       {
         verb: "forget",
@@ -144,7 +144,7 @@ const SECTIONS: Section[] = [
       {
         verb: "clone",
         say: "Clone HuggingFaceTB/SmolLM2-360M-Instruct.",
-        does: "Fetches the model from Hugging Face and checks that it opens.",
+        does: "Fetches the model from Hugging Face and says what it is made of.",
       },
       {
         verb: "search",
@@ -154,7 +154,7 @@ const SECTIONS: Section[] = [
       {
         verb: "ask",
         say: "What does it say the capital of Tanzania is?",
-        does: "Asks the model and shows what it answers.",
+        does: "Asks it by its recipe, on your GPU, and shows what it gives.",
       },
     ],
   },

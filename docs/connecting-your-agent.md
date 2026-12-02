@@ -9,9 +9,15 @@ tools and its four skills itself. In a terminal, for Claude Code:
 claude mcp add --transport http lobotoroboto https://lobotoroboto.com/api/mcp
 ```
 
-For a copy on your own computer the address is `http://localhost:3000/api/mcp` (see
-[running-locally.md](running-locally.md)); the window's first steps give the line for the
-address you are on. Another agent that takes a remote MCP server takes the same address.
+A copy you run yourself, on your own computer or server, is the free way: it trains on that
+machine, and its address is `http://localhost:3000/api/mcp`:
+
+```
+claude mcp add --transport http lobotoroboto http://localhost:3000/api/mcp
+```
+
+[running-locally.md](running-locally.md) says how to start it. The window's first steps give
+the line for the address you are on. Another agent that takes a remote MCP server takes the same address.
 
 Then run `/mcp`, choose lobotoroboto, and sign in. Claude Code opens the window in your
 browser, where you sign in with Hugging Face. The first time, and again whenever the rules

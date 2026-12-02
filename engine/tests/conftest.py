@@ -1406,7 +1406,7 @@ def by_recipe(
     from lobotoroboto_engine.language import training  # noqa: PLC0415
     from lobotoroboto_engine.language.opening import device_to_use  # noqa: PLC0415
 
-    loaded = recipe.load(model.store, own_recipe(recipe_name), any_recipe=True)
+    loaded = recipe.load(model.store, own_recipe(recipe_name))
     given = recipe.Model(
         folder=model.store.originals(model.repo, model.revision),
         repo=model.repo,

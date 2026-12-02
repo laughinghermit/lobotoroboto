@@ -859,8 +859,8 @@ function countsOf(
 }
 
 /**
- * Where the chain begins: the model as it was cloned from the Hub, by its revision. Text from
- * the Hub is quoted.
+ * Where the chain begins: the model as it was cloned from the Hub, by its revision, and said
+ * so once, since every commit's hash chains back to it. Text from the Hub is quoted.
  */
 function Cloned({ listed, revision }: { listed: Listed; revision: string | undefined }) {
   const license = listed.license;
@@ -879,7 +879,8 @@ function Cloned({ listed, revision }: { listed: Listed; revision: string | undef
           ) : (
             "with no license named"
           )}
-          .{access ? ` ${access}` : ""}
+          .{access ? ` ${access}` : ""} Every commit's hash chains back to here, so anyone can check
+          the log.
         </>
       }
     />

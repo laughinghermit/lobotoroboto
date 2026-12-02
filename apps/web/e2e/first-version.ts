@@ -152,8 +152,11 @@ try {
     (await page.locator("header.head h1").getAttribute("title")) === MODEL &&
       (await page
         .locator(".moment", { hasText: `Cloned ${MODEL} from Hugging Face at ` })
+        .filter({
+          hasText: "Every commit's hash chains back to here, so anyone can check the log.",
+        })
         .count()) === 1,
-    "and its history begins where the chain does: the model as cloned, at its revision on the Hub",
+    "and its history begins where the chain does: the model as cloned, at its revision on the Hub, saying every commit's hash chains back to it",
   );
   const noCase = await call(door, "case", { model: MODEL });
   must(noCase.case === null, "no case was opened: the agent only asked the model something");
@@ -190,7 +193,7 @@ try {
   say("Whoever is not signed in can read the rules of use");
   const outside = await browser.newContext({ viewport: { width: 1280, height: 800 } });
   const bare = await outside.newPage();
-  await bare.goto(SITE);
+  await bare.goto(`${SITE}/sign-in`);
   const link = bare.getByRole("link", { name: "rules of use" });
   await link.waitFor();
   must(
@@ -217,8 +220,11 @@ try {
   );
   must(await nothingOnTop(bare), "nothing opens on top of the rules");
   await bare.getByRole("link", { name: "LobotoRoboto" }).click();
-  await bare.getByRole("button", { name: "Sign in with Hugging Face" }).waitFor();
-  must(true, "the way back leads to the sign-in screen");
+  await bare.getByRole("heading", { name: "Change control for AI models.", level: 1 }).waitFor();
+  must(
+    (await bare.getByRole("button", { name: "Sign in with Hugging Face" }).count()) === 2,
+    "the way back leads to the landing page, with its way to sign in at its top and its end",
+  );
   await outside.close();
   say("All of it holds.");
 } finally {

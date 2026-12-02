@@ -1,9 +1,8 @@
 // What the browser checks share: a made-up person in a real Chrome, the door for their
 // agent, and the window's own handles.
 //
-// The checks run against the three programs on this computer, started for them as
-// `LOBOTOROBOTO_ANY_RECIPE=1 pnpm dev` (a laptop's engine trains nothing otherwise: the checks
-// train by a recipe of the tests' own), and need `TEST_SIGN_IN=on` in the local Convex
+// The checks run against the three programs on this computer, started with `pnpm dev` (they
+// train there by a recipe of the tests' own), and need `TEST_SIGN_IN=on` in the local Convex
 // deployment for the made-up person. Take it off
 // again afterwards. With `PICTURES` set to a folder, a check leaves a picture of each
 // screen it stood on.

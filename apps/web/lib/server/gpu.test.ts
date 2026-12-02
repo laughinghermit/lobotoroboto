@@ -139,7 +139,6 @@ describe("the job that runs a person's engine", () => {
       LOBOTOROBOTO_MOUNTED: `${MODEL.repo}@${MODEL.revision}=/model`,
       // An idle engine ends itself when the records say.
       LOBOTOROBOTO_IDLE_EXIT: "300",
-      LOBOTOROBOTO_ANY_RECIPE: "1",
     });
   });
 

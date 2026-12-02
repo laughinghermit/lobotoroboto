@@ -15,7 +15,7 @@ import type { Kind } from "@/components/history";
 export const shell = "shell flex min-h-dvh flex-col";
 /** The bar: the lockup, at most three tabs, and the person's name. It stays at the top. */
 export const topbar =
-  "topbar sticky top-0 z-10 flex h-bar flex-none items-center gap-12 border-b border-b-line bg-ground px-gutter narrow:gap-6 print:hidden";
+  "topbar sticky top-0 z-10 flex h-bar flex-none items-center gap-12 border-b border-b-line bg-ground px-edge narrow:gap-6 print:hidden";
 /** The lockup in the bar is Home: a link, in the ink. */
 export const home =
   "home flex flex-none items-center rounded-sm text-ink hover:no-underline focus-visible:outline-offset-near";
@@ -37,7 +37,7 @@ export const avatar =
 /** What the bar says at its far end to whoever has not signed in. */
 export const barSays = "ml-auto text-right text-small text-quiet narrow:hidden";
 /** The page under the bar, at its gutters; it scrolls as one. */
-export const main = "main flex-1 px-gutter pt-12 pb-24 narrow:pt-8";
+export const main = "main flex-1 px-edge pt-16 pb-16 narrow:pt-8";
 export const tabPanel = "tabpanel block focus-visible:outline-none";
 
 /** The whole screen while the window finds out who is there: the lockup, and a thin line. */
@@ -47,7 +47,7 @@ export const loadingLine = "w-40";
 /** A wait inside a page: the thin line alone. */
 export const waiting = "waiting grid place-items-center py-24";
 /** A screen that stands without the shell (the shell is what failed): the lockup, words. */
-export const alone = "alone grid min-h-dvh content-center justify-items-start gap-8 px-gutter";
+export const alone = "alone grid min-h-dvh content-center justify-items-start gap-8 px-edge";
 export const aloneSays = "grid max-w-read gap-2 text-quiet";
 
 // ---------------------------------------------------------------------------------------
@@ -83,12 +83,24 @@ export const checkMark = "flex";
 // ---------------------------------------------------------------------------------------
 // A page, and what stands on it.
 
-export const page = "page grid content-start gap-10";
+// The one layout (docs/design.md, "The window"): one content width at the edges (px-edge),
+// one grid of twelve columns with a gap of 2 units from 1,100 wide, and four steps of room
+// (2, 4, 8, 16: words together, parts of one thing, rows and cells, sections).
+/** The one grid: twelve columns from 1,100 wide, one column below. */
+export const grid12 = "grid gap-x-8 wide:grid-cols-12";
+/** The first half of the grid, and the second. */
+const HALF = "min-w-0 wide:col-span-6";
+const HALF_SECOND = "min-w-0 wide:col-span-6 wide:col-start-7";
+/** A rule between two columns, in the middle of their gap. */
+const RULE_IN_GAP =
+  "wide:relative wide:before:absolute wide:before:inset-y-0 wide:before:-left-4 wide:before:border-l wide:before:border-l-line";
+
+export const page = "page grid content-start gap-8";
 /** A page of words, held to the reading measure. */
 export const pageReads = `${page} reads max-w-read`;
 /** A page's words held to the reading measure, under a head that runs the page's width. */
-export const readsBody = "reads grid max-w-read content-start gap-10";
-export const head = "head grid gap-3";
+export const readsBody = "reads grid max-w-read content-start gap-8";
+export const head = "head grid gap-2";
 export const headLine = "line flex min-w-0 flex-wrap items-baseline gap-x-8 gap-y-2";
 export const headTitle = "min-w-0 text-title font-strong tracking-head wrap-anywhere text-ink";
 /** A model's name, at the head of its history: in the mono. */
@@ -188,13 +200,12 @@ export const more = "more mt-4 grid gap-4 border-t border-t-line pt-4";
 export const inside = "inside relative mt-2 grid max-w-read gap-2 border-l-2 border-l-line pl-4";
 
 /** Settings: each part a heading and why on the left, its rows on the right. */
-export const settings = "settings grid max-w-page";
-export const set =
-  "set grid gap-4 border-t border-t-line py-8 wide:grid-cols-[16rem_minmax(0,1fr)] wide:gap-12";
-export const setHead = "grid content-start gap-1";
+export const settings = "settings grid";
+export const set = `set ${grid12} gap-y-4 border-t border-t-line py-8`;
+export const setHead = `${HALF} grid content-start gap-2`;
 export const setTitle = "text-body font-strong text-ink";
-export const setWhy = "text-small text-note";
-export const setBody = "section grid min-w-0 content-start gap-3";
+export const setWhy = "max-w-read text-small text-note";
+export const setBody = `section ${HALF_SECOND} grid content-start gap-4`;
 
 /** What waits for you, what is at work and how it ended stand on the page itself: no box. */
 export const matter = "matter grid max-w-read gap-3 [.moment>&]:relative";
@@ -212,28 +223,29 @@ export const pairName = "text-small text-note";
  * in a narrow window. Every cell has a rule along its top; a cell after the first column
  * has one along its left too, so no rule doubles and none stands at the page's edges.
  */
-export const guideBody = "grid max-w-page grid-cols-2 narrow:grid-cols-1 not-snug:grid-cols-3";
-const CELL_AT = "grid min-w-0 content-start gap-6 border-t border-t-line py-8";
-/** A cell in the first column: flush with the page's gutter. */
-const CELL_FIRST = `${CELL_AT} col-start-1 pr-8 narrow:pr-0`;
-/** A cell in a later column: a rule on its left, and room on both sides. */
-const CELL_LATER = `${CELL_AT} border-l border-l-line pl-8 narrow:col-start-auto narrow:row-start-auto narrow:border-l-0 narrow:pl-0`;
+export const guideBody = "grid grid-cols-12 gap-x-8";
+const CELL_AT =
+  "grid min-w-0 content-start gap-4 border-t border-t-line py-8 col-span-12 snug:not-narrow:col-span-6 not-snug:col-span-4";
 /**
  * Where each part stands, so that the cells of a row end together: Prove, the longest, holds
  * the first column through two rows; beside it Work as a team over Undo, then Change over
- * Start (three columns), or Change and Start in a third row (two). One column keeps the
- * guide's own order. A part not named here takes the next free cell.
+ * Start (thirds), or Change and Start in a third row (halves, on a laptop). One column keeps
+ * the guide's own order. A part not named here takes the next free cell.
  */
 export const guideCell: Record<string, string> = {
-  Prove: `${CELL_FIRST} row-span-2 row-start-1 narrow:row-span-1 narrow:row-start-auto`,
-  "Work as a team": `${CELL_LATER} col-start-2 row-start-1 pr-0 not-snug:pr-8`,
-  Undo: `${CELL_LATER} col-start-2 row-start-2 pr-0 not-snug:pr-8`,
-  Change: `${CELL_FIRST} row-start-3 narrow:row-start-auto not-snug:col-start-3 not-snug:row-start-1 not-snug:border-l not-snug:border-l-line not-snug:pr-0 not-snug:pl-8`,
-  Start: `${CELL_LATER} col-start-2 row-start-3 pr-0 not-snug:col-start-3 not-snug:row-start-2`,
+  Prove: `${CELL_AT} snug:not-narrow:col-start-1 snug:not-narrow:row-span-2 snug:not-narrow:row-start-1 not-snug:col-start-1 not-snug:row-span-2 not-snug:row-start-1`,
+  "Work as a team": `${CELL_AT} snug:not-narrow:col-start-7 snug:not-narrow:row-start-1 not-snug:col-start-5 not-snug:row-start-1`,
+  Undo: `${CELL_AT} snug:not-narrow:col-start-7 snug:not-narrow:row-start-2 not-snug:col-start-5 not-snug:row-start-2`,
+  Change: `${CELL_AT} snug:not-narrow:col-start-1 snug:not-narrow:row-start-3 not-snug:col-start-9 not-snug:row-start-1`,
+  Start: `${CELL_AT} snug:not-narrow:col-start-7 snug:not-narrow:row-start-3 not-snug:col-start-9 not-snug:row-start-2`,
 };
-export const guideCellAny = `${CELL_AT} narrow:pr-0`;
+/** Under the guide's grid, parted by a fine rule: which AI it works for, as a part is told. */
+export const guideWhich = `${grid12} gap-y-4 border-t border-t-line py-8`;
+export const guideWhichHead = `${HALF} grid content-start gap-2`;
+export const guideWhichBody = `${HALF_SECOND} grid content-start gap-4`;
+export const guideCellAny = CELL_AT;
 /** A part's lines, one under another: its verb, what to say, and what then happens. */
-export const guideLines = "grid content-start gap-5";
+export const guideLines = "grid content-start gap-4";
 export const guideLine = "grid max-w-read gap-0";
 /** The guide's verb, the word a line is said for: in the strong ink. */
 export const verb = "font-medium text-ink";
@@ -250,13 +262,16 @@ export const codeRecipe =
   "code signed max-h-60 max-w-full overflow-auto rounded-md bg-wash px-4 py-3 font-mono text-small font-plain whitespace-pre select-text";
 export const codeSigned =
   "code signed max-h-60 overflow-auto rounded-md bg-wash px-4 py-3 font-mono text-small font-plain wrap-anywhere whitespace-pre-wrap select-text";
+/** A few lines of a log on the landing page: whole, never scrolled inside. */
+export const codeSheet =
+  "code rounded-md bg-wash px-4 py-3 font-mono text-small font-plain wrap-anywhere whitespace-pre-wrap select-text";
 
 // How to begin: the three steps that connect an agent, each with a small rounded square
 // that numbers it (the logo's own corner), and the things to ask beside the last.
-export const todo = "todo grid gap-x-16 wide:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]";
+export const todo = `todo ${grid12}`;
 const STEP = "step grid grid-cols-[2.5rem_minmax(0,1fr)] gap-x-3 border-t border-t-line py-8";
-export const step = `${STEP} wide:col-start-1`;
-export const stepAsk = `${STEP} wide:col-start-2 wide:row-span-2 wide:row-start-1`;
+export const step = `${STEP} wide:col-span-6 wide:col-start-1`;
+export const stepAsk = `${STEP} wide:col-span-6 wide:col-start-7 wide:row-span-2 wide:row-start-1`;
 export const stepMark =
   "grid size-7 place-items-center rounded-face border-2 border-ink font-mono text-small font-strong text-ink";
 export const stepBody = "grid min-w-0 content-start gap-3";
@@ -392,14 +407,14 @@ export const folds = "folds flex flex-wrap items-center gap-x-6 gap-y-2";
 export const foldIn = "contents";
 export const foldRow = `${FOLD} inline-flex min-h-0 text-small font-medium text-quiet ${HIT}`;
 export const foldPanel = "order-1 basis-full";
-export const story = "story relative grid min-w-0 gap-4";
+export const story = "story relative grid min-w-0 gap-4 wide:col-span-8";
 
 // ---------------------------------------------------------------------------------------
 // Models: the list, in two columns where there is room, and the picked one's history beneath.
 
 export const modelsPage = "models grid gap-8";
 export const list = "list";
-export const listColumns = "columns-1 gap-x-16 wide:columns-2";
+export const listColumns = "columns-1 gap-x-8 wide:columns-2";
 export const listGroup = "mb-4 last:mb-0";
 export const listOwner = "px-3 pt-1 pb-1 text-small text-note";
 export const holds = "holds contents";
@@ -414,8 +429,9 @@ export const modelSaysLook = "look flex-none text-small font-medium text-warn";
 
 /** The picked model: its head, then its history and, beside it, what runs for it. */
 export const panel = "panel grid gap-8 border-t border-t-line pt-8";
-export const opened = "opened grid gap-12 wide:grid-cols-[minmax(0,46rem)_17rem]";
-export const aside = "aside grid content-start gap-1 wide:sticky wide:top-scroll";
+export const opened = `opened ${grid12} gap-y-8`;
+export const aside =
+  "aside grid min-w-0 content-start gap-2 wide:sticky wide:top-scroll wide:col-span-4 wide:col-start-9";
 export const asideName = "text-small text-note";
 export const gpuLine = "flex items-start gap-2 text-quiet";
 export const gpuDot = "breathes mt-2 size-2 flex-none rounded-full bg-note";
@@ -423,14 +439,14 @@ export const gpuDot = "breathes mt-2 size-2 flex-none rounded-full bg-note";
 // ---------------------------------------------------------------------------------------
 // Home: what needs the person now.
 
-export const homeView = "home grid min-h-view content-center gap-12 pb-24";
+export const homeView = "home grid min-h-view content-center gap-8";
 export const homeTitle = "text-title font-strong tracking-head text-ink";
-export const homeColumns = "grid items-start gap-16 wide:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)]";
-export const homePart = "grid min-w-0 content-start gap-5";
-export const partHead = "flex items-baseline gap-4 border-b border-b-line pb-3";
+export const homeColumns = `${grid12} items-start gap-y-16`;
+export const homePart = `${HALF} grid content-start gap-4`;
+export const partHead = "flex items-baseline gap-4 border-b border-b-line pb-2";
 export const partTitle = "text-body font-strong text-ink";
 export const partWhen = "ml-auto text-small whitespace-nowrap text-note tabular-nums";
-export const homeAsked = "grid gap-12";
+export const homeAsked = "grid gap-8";
 export const homeOneAsked = "grid gap-4";
 /** The name of the model a part is about: in the mono, a way to its history, in the ink. */
 export const modelRef = "flex flex-wrap items-baseline gap-x-3";
@@ -440,19 +456,29 @@ export const modelRefFrom = "text-small text-note";
 // ---------------------------------------------------------------------------------------
 // The sign-in: the north, and beside it a change as the window tells it.
 
-export const landing = "landing grid items-center gap-16 pt-12 pb-12 wide:grid-cols-2";
-export const landingSay = "grid content-start justify-items-start gap-8 max-w-read";
+export const landing = `landing ${grid12} items-start gap-y-16 pb-8`;
+export const landingSay = `${HALF} grid content-start justify-items-start gap-8`;
 export const north = "text-hero font-strong tracking-hero text-ink";
-export const lede = "max-w-tell text-lead text-quiet";
+export const lede = "max-w-read text-lead text-quiet";
 export const claims = "grid gap-2";
 export const claim = "flex items-center gap-3";
 export const claimMark = "text-mark";
-export const cta = "flex flex-wrap items-center gap-x-8 gap-y-3";
-export const ctaSays = "max-w-tell text-small text-note";
+export const cta = "grid justify-items-start gap-4";
+export const ctaSays = "max-w-read text-small text-note";
 export const kinds = "kinds max-w-read border-t border-t-line pt-4 text-small text-note";
-export const landingShow =
-  "grid min-w-0 content-start gap-6 max-w-read wide:border-l wide:border-l-line wide:pl-12";
+export const landingShow = `${HALF_SECOND} ${RULE_IN_GAP} grid content-start gap-4`;
 export const landingLabel = "text-small text-note";
+/** The landing page: the first screen, then its parts under it, parted by room and a rule. */
+export const landingPage = "grid";
+/** A way to sign in: the button, and what is said under it. */
+export const signIn = "grid justify-items-start gap-4";
+/** The sign-in page: its head in the first half, the way to sign in in the second, centred in the view. */
+export const signInPage = `${grid12} min-h-view content-center items-start gap-y-8`;
+export const signInHead = HALF;
+export const signInWay = `${HALF_SECOND} grid justify-items-start gap-4`;
+/** A thing handed over: what it is, the sentence that asks for it, and a few lines of it. */
+export const handed = "grid min-w-0 flex-1 gap-3";
+export const handedSay = "text-ink";
 
 /** A change report: its commit, as its node says it, the page's one heading under the name. */
 export const reportTitle = "text-lead font-strong text-ink [&_q]:font-mono";

@@ -13,10 +13,6 @@ is told three things more:
   `owner/name@revision=/folder`. It is read where it is and never copied.
 - `LOBOTOROBOTO_IDLE_EXIT`: after how many seconds without work the engine ends itself,
   so that nobody pays for a GPU that does nothing.
-- `LOBOTOROBOTO_ANY_RECIPE=1`: any training recipe runs and trains, the person's agent's
-  own among them. Without it nothing trains, and only the examples that shipped before run,
-  for the tests of the commits made by them (`recipe.py`). The browser checks set it on a
-  laptop's engine for their own recipes; nothing else on a laptop does.
 
 It computes on a GPU of NVIDIA's where there is one, and on the processor otherwise.
 `LOBOTOROBOTO_DEVICE=cpu` leaves a GPU alone.
@@ -87,8 +83,7 @@ def main() -> None:
     try:
         idleness = idleness_from(os.environ.get("LOBOTOROBOTO_IDLE_EXIT"))
         store = LocalStore.at(address, os.environ.get("LOBOTOROBOTO_MOUNTED", ""))
-        any_recipe = os.environ.get("LOBOTOROBOTO_ANY_RECIPE") == "1"
-        app = create_app(store, key, idleness, any_recipe=any_recipe)
+        app = create_app(store, key, idleness)
         sys.stderr.write(f"{computes_on(device_to_use())}\n")
     except (Refused, ValueError) as error:
         sys.stderr.write(f"{error}\n")

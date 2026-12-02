@@ -49,9 +49,18 @@
      a second column, never to longer lines.
    - One bar across the top of every screen, 60 high, parted from the page by a fine rule:
      the lockup (the logo and the name together, which is Home), at most three tabs
-     (Models, Guide, Settings), and the person's name at the far end. A page begins at its
-     left gutter (80, and 48 under 1,400 wide), under the bar, and scrolls as one. There is
-     no side pane, no panes to resize, and no line across the foot.
+     (Models, Guide, Settings), and the person's name at the far end. Under it the page
+     scrolls as one. There is no side pane, no panes to resize, and no line across the foot.
+   - One layout (the owner's word, 2026-12-02: "ensure balance in spacing and ensure a good
+     design system"). One content width, the bar's and every page's: the window less a
+     gutter at each side (80, 48 under 1,400 wide, 16 in a narrow window), at most 1,440,
+     centred (the edge). One grid on it: twelve columns with a gap of 32, from 1,100 wide;
+     a page parts in halves (six and six), the guide in thirds, a model's history on eight
+     columns with what runs beside it on four. A rule between columns stands in the middle
+     of their gap. One vertical scale of four steps: 8 for words that belong together, 16
+     for the parts of one thing, 32 between rows, cells and after a page's head, 64 between
+     sections and at a page's top and bottom; a rule stands in the middle of the room it
+     parts.
    - A model's history has a first column for whom a line is from: "You" before the
      person's own lines, "Agent" before the agent's. It holds those two words and no other.
      Each commit is a small rounded square with the logo's own corner.
@@ -150,6 +159,9 @@
   --spacing-bar: 3.75rem;
   /* The room at a page's sides, and at the bar's: less in a narrower window. */
   --spacing-gutter: 5rem;
+  /* Where every page and the bar begin and end: at the gutter, and never wider apart than
+     the content width, which is then centred. */
+  --spacing-edge: max(var(--spacing-gutter), calc(50vw - var(--container-content) / 2));
   /* A model's history: the first column says whom a line is from ("Agent", the longer of
      its two words), then the column of marks, then the words. The thread runs through the
      middle of the marks. */
@@ -166,8 +178,8 @@
 
   /* A line of reading is at most about 75 letters. */
   --container-read: 38rem;
-  --container-tell: 26rem;
-  --container-page: 76rem;
+  /* The one content width that the bar and every page share, at most. */
+  --container-content: 90rem;
   --container-strip: 30rem;
 
   --default-transition-duration: 140ms;

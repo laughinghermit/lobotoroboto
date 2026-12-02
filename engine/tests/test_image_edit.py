@@ -69,7 +69,7 @@ def test_an_editing_model_trains_by_its_recipe_and_goes_back(
     edit_model: Tiny, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     served(write_edits(tmp_path / "edits.parquet", 16), monkeypatch)
-    client = TestClient(create_app(edit_model.store, KEY, any_recipe=True))
+    client = TestClient(create_app(edit_model.store, KEY))
     text = own_recipe("image_edit")
     model = model_of(edit_model)
     looked = done(
@@ -119,7 +119,7 @@ def test_a_model_of_words_alone_is_refused_edits_in_a_sentence(
     image_model: Tiny, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     served(write_edits(tmp_path / "edits.parquet", 16), monkeypatch)
-    client = TestClient(create_app(image_model.store, KEY, any_recipe=True))
+    client = TestClient(create_app(image_model.store, KEY))
     looked = done(
         lines_of(
             client,
@@ -136,6 +136,6 @@ def test_a_model_of_words_alone_is_refused_edits_in_a_sentence(
 
 
 def earlier(name: str) -> str:
-    """An example of one kind that shipped before 2026-12-01, byte for byte: still run on a
-    laptop, by which commits that stand were trained."""
+    """An example of one kind that shipped before 2026-12-01, byte for byte: the recipe
+    commits that stand were trained by."""
     return (Path(__file__).with_name("earlier") / f"{name}.py").read_text(encoding="utf-8")

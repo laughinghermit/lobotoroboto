@@ -21,7 +21,8 @@ The rules are in the server's instructions. This skill says how to do this one j
 6. `examine` with `input`, a text (a sentence to go on from, a caption, two sentences on two
    lines), and `recipe`, to see what it gives to it by the recipe's `show`: its words, or a
    picture you are shown beside the answer. A model trained before is asked by its tests'
-   recipe without one. Ask two or three ways. A recipe runs only in the person's GPU job.
+   recipe without one. Ask two or three ways. A recipe runs in the person's GPU job, or on
+   the machine of a copy they run themselves.
    With `dataset`, see a data set's files and columns before you plan a training.
 7. If it gets something wrong in the person's eyes, or they want it to know more or to
    refuse less or more, go on with the `train` skill.

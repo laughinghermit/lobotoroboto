@@ -256,7 +256,7 @@ async function dataOf(doctor: Doctor, repo: string) {
 
 /** What is said where a model is asked with no recipe given and none kept for it. */
 export const NO_RECIPE_TO_ASK =
-  "No recipe is kept for this model, and none was given: give `recipe`, written from the model's card and its library's documentation (the `train` skill). A recipe runs only in the person's own GPU job.";
+  "No recipe is kept for this model, and none was given: give `recipe`, written from the model's card and its library's documentation (the `train` skill). A recipe runs in the person's own GPU job, or on the machine of a copy they run themselves.";
 
 /**
  * The model asked one text by a recipe's `show` (2026-11-30): the recipe given, else the one

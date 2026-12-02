@@ -21,8 +21,15 @@ import { Progress, ProgressIndicator, ProgressTrack } from "@ui-sdk/react/progre
 import { Tabs, TabsIndicator, TabsList, TabsPanel, TabsTab } from "@ui-sdk/react/tabs";
 import { useConvexAuth } from "convex/react";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
-import { createContext, type ReactNode, useContext, ViewTransition } from "react";
+import { usePathname, useRouter } from "next/navigation";
+import {
+  createContext,
+  type ReactNode,
+  useContext,
+  useEffect,
+  useState,
+  ViewTransition,
+} from "react";
 import { Agree } from "@/components/agree";
 import { SignIn } from "@/components/first";
 import { Lockup, NAME } from "@/components/lockup";
@@ -83,6 +90,19 @@ export function Shell({ children }: { children: ReactNode }) {
           ? "in"
           : "agree";
   const path = usePathname();
+  const router = useRouter();
+  // Signing out, or a session that ends, brings the person to the landing page at `/`, its
+  // address with it: the address never stays on a signed-in page that shows someone signed out.
+  // Until it has moved, the bar is already theirs signed out and the page beneath is empty.
+  const [wasIn, setWasIn] = useState(false);
+  const leaving = standing === "out" && wasIn && path !== "/";
+  useEffect(() => {
+    if (standing === "in" || standing === "agree") setWasIn(true);
+    else if (standing === "out" && wasIn) {
+      if (path === "/") setWasIn(false);
+      else router.replace("/");
+    }
+  }, [standing, wasIn, path, router]);
 
   if (standing === "loading") return <Loading />;
 
@@ -92,7 +112,7 @@ export function Shell({ children }: { children: ReactNode }) {
   const shown = current !== null && tabs.some((each) => each.value === current) ? current : null;
   const waits = (models ?? []).some((each) => each.stands.needsYou);
   // The page comes in with a short fade; the bar stays as it is.
-  const page = <ViewTransition name="page">{children}</ViewTransition>;
+  const page = <ViewTransition name="page">{leaving ? null : children}</ViewTransition>;
 
   return (
     <Shared.Provider value={{ standing, name, models }}>
@@ -138,7 +158,7 @@ export function Shell({ children }: { children: ReactNode }) {
             <span className={L.barSays}>
               {engineIsAJob()
                 ? "Free for one model. Training runs on your own Hugging Face GPU."
-                : "Free for one model. This copy reads and reverts; training needs the cloud."}
+                : "Free. Training runs on this computer."}
             </span>
           ) : null}
         </header>

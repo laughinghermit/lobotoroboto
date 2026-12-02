@@ -32,10 +32,12 @@ A recipe defines two functions, and any of the others it needs:
     describe(opened, data) -> dict         what `look` says of the data
     alpha(rank) -> int                     LoRA's alpha (default: twice the rank)
 
-Its text is kept with the training and its sha256 in the commit. It runs in the person's
-own GPU job, where it is first tried on a few rows (`tried`). A laptop never trains: there
-only the examples that shipped before (`EARLIER`), by which commits that stand were made, run,
-byte for byte, for those commits' tests to run again. A laptop is someone's own computer.
+Its text is kept with the training and its sha256 in the commit, and it is first tried on a
+few rows (`tried`). Wherever an engine runs, any recipe runs: an engine is either the person's
+own GPU job on Hugging Face, the hosted service's only place to train, or a copy the person
+runs themselves, on their own computer or server, where the recipe runs at their own risk,
+like any script their agent runs. A commit made by an example that shipped before 2026-12-02
+re-checks and reverts by the recipe it keeps.
 """
 
 from __future__ import annotations
@@ -96,7 +98,6 @@ from lobotoroboto_engine.language.training import (
 )
 from lobotoroboto_engine.language.training import places_of as training_places_of
 from lobotoroboto_engine.refusal import Refused
-from lobotoroboto_engine.shipped import EARLIER
 from lobotoroboto_engine.staged import staged_over
 from lobotoroboto_engine.store import FileRecord, LocalStore
 from lobotoroboto_engine.work import Telling
@@ -105,11 +106,6 @@ from lobotoroboto_engine.work import Telling
 LONGEST = 1_000_000
 # The seed of the held-back rows' default measure: row `i` is scored with `HELD_SEED + i`.
 HELD_SEED = 1_000_000
-# What is said where a laptop is sent a training, or a recipe that no commit was made by.
-ONLY_IN_A_JOB = (
-    "A recipe runs only in your own GPU job on Hugging Face, never on this computer: training "
-    "needs LobotoRoboto in the cloud. This copy reads, examines, re-checks and reverts."
-)
 NOTHING_LINEAR = "The module the recipe trains has no linear layer whose weight is in the files."
 
 
@@ -158,23 +154,15 @@ def sha256_of_text(text: str) -> str:
     return hashlib.sha256(text.encode("utf-8")).hexdigest()
 
 
-def shipped_once(sha: str) -> bool:
-    """Whether a recipe is one of the examples that shipped before 2026-12-02, byte for byte:
-    a commit keeps the recipe it was trained by, and its tests run again by it."""
-    return any(sha in each for each in EARLIER.values())
-
-
 _LOADED: dict[str, Recipe] = {}
 
 
-def load(store: LocalStore, text: str, *, any_recipe: bool) -> Recipe:
-    """A recipe from its text: refused on a laptop unless an earlier example, byte for byte;
-    kept in the store under its sha256 and imported from there, once."""
+def load(store: LocalStore, text: str) -> Recipe:
+    """A recipe from its text: kept in the store under its sha256 and imported from there,
+    once."""
     if len(text.encode("utf-8")) > LONGEST:
         raise Refused(f"A recipe is at most {LONGEST:,} bytes.")
     sha = sha256_of_text(text)
-    if not any_recipe and not shipped_once(sha):
-        raise Refused(ONLY_IN_A_JOB)
     found = _LOADED.get(sha)
     if found is not None:
         return found

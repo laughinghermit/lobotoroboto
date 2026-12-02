@@ -53,7 +53,7 @@ TRAINING_DATA = {
 def test_a_lora_learns_the_kind_of_text_it_is_trained_on(real_store: LocalStore) -> None:
     seen = hub.look(REPO, real_store, REVISION)
     files = hub.fetch(seen, real_store)
-    client = TestClient(create_app(real_store, KEY, any_recipe=True))
+    client = TestClient(create_app(real_store, KEY))
     model = {
         "repo": REPO,
         "revision": REVISION,

@@ -43,7 +43,7 @@ export function llmsText(
     "",
     "> Change control for AI models: auditable fine-tuning with LoRA for open models of every kind, as git. Your own AI agent teaches a model from a data set on the Hugging Face Hub by a recipe, or makes it forget one; every change is tested in plain words before and after, committed under your yes, hashed, and can be reverted.",
     "",
-    `LobotoRoboto is one remote MCP server, at ${base}/api/mcp, used by your own agent (Claude Code first): it serves its tools and its skills, and signs in through the browser. It needs a Hugging Face account and a way to pay there for GPU time. It fine-tunes any AI that can be fine-tuned with LoRA, from what the Hugging Face libraries load from safetensors: ${KINDS_SAID}. The agent writes each recipe from Hugging Face's own material, and it runs only in the person's own GPU job. It speaks git's words: clone, commit, revert, log, diff, branch, tag, merge, push, pull.`,
+    `LobotoRoboto is one remote MCP server, at ${base}/api/mcp, used by your own agent (Claude Code first): it serves its tools and its skills, and signs in through the browser. It needs a Hugging Face account and a way to pay there for GPU time. It fine-tunes any AI that can be fine-tuned with LoRA, from what the Hugging Face libraries load from safetensors: ${KINDS_SAID}. The agent writes each recipe from Hugging Face's own material, and it runs only in the person's own GPU job. A copy the person runs themselves, on their own computer or server, is free and trains on that machine. It speaks git's words: clone, commit, revert, log, diff, branch, tag, merge, push, pull.`,
     "",
     "## Docs",
     "",
@@ -75,7 +75,7 @@ export function llmsText(
     lines.push(`- [License](${repo}/blob/main/LICENSE): Apache-2.0`);
     if (has("running-locally.md")) {
       lines.push(
-        `- [Running your own copy](${repo}/blob/main/docs/running-locally.md): on a laptop`,
+        `- [Running your own copy](${repo}/blob/main/docs/running-locally.md): free, on your own computer or server, training there`,
       );
     }
     if (has("your-own-copy-in-the-cloud.md")) {

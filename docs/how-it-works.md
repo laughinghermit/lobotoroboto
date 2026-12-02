@@ -56,7 +56,8 @@ their logs, readable and revertible. The person's facts remain the tests of ever
 
 Any AI that can be fine-tuned with LoRA. Every training runs by a recipe that the person's
 agent writes from Hugging Face's own material (the model's card, the library's documentation
-and examples), and it runs only in the person's own GPU job; no example ships
+and examples), and on the hosted service it runs only in the person's own GPU job (in a copy the person runs
+themselves, on that machine); no example ships
 ([design.md](design.md), section 8). Of language models: if LoRA can fine-tune one, the
 engine's language opener, which a recipe may call, opens it: any language model that the standard library opens
 from safetensors (by its own class, or by the model's own code), with linear layers LoRA

@@ -79,7 +79,7 @@ def test_each_kind_learns_merges_and_goes_back_exactly(
             repo, DATA["revision"], "cc-by-4.0", False, (listed,), None
         ),
     )
-    client = TestClient(create_app(image_kind.store, KEY, any_recipe=True))
+    client = TestClient(create_app(image_kind.store, KEY))
     asked = {
         "model": model_of(image_kind),
         "data": {**DATA, "column": "text", "image": "image"},

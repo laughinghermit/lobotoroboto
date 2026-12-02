@@ -5,12 +5,14 @@
 // agent.", under the name of the model it is about; and beside them the latest change across
 // their models, with its hash, how its tests went and one answer before and after. A person
 // with no model yet reads here how to connect their agent (said once, in the whole window).
-// Nothing here is pressed: the names of the models lead to their histories.
+// Nothing here is pressed: the names of the models lead to their histories. Whoever is not
+// signed in reads the landing page here instead.
 
 import { api } from "@lobotoroboto/convex/api";
 import type { Id } from "@lobotoroboto/convex/dataModel";
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
+import { Landing } from "@/components/landing";
 import * as L from "@/components/looks";
 import { Head, Page } from "@/components/page";
 import { Asking, Found, Start } from "@/components/sheets";
@@ -19,7 +21,10 @@ import { askedOnItsPage, LatestCommit, Tested } from "@/components/visit";
 import { useQuery } from "@/lib/live";
 import { clock, type Listed, listedAs, ownerOf } from "@/lib/words";
 
+/** Home for whoever is in; the landing page for whoever is not. */
 export function Home() {
+  const { standing } = useWindow();
+  if (standing === "out") return <Landing />;
   return (
     <SignedIn>
       <Title where="Home" />

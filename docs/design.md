@@ -29,6 +29,13 @@ own: the yes, a test, a check-up, a finding, a fact. Seen as a CRUD platform for
 
 A new ability finds its place among the four; it does not add a fifth idea.
 
+It is a remote MCP server that a person may also run themselves, for free, on their own
+computer or server (the owner's word, 2026-12-02: "This is a remote MCP that can be run
+locally also for free for the user"). Such a copy is the same program: the person starts it
+([running-locally.md](running-locally.md)), adds its address (`http://localhost:3000/api/mcp`
+on their own computer) to their agent, and it trains on that machine. The hosted service
+trains only in the person's own Hugging Face GPU job.
+
 ## 2. The parts, and why each lives where it does
 
 | Part | Lives on | Why there |
@@ -36,7 +43,7 @@ A new ability finds its place among the four; it does not add a fifth idea.
 | The window, the door (MCP server), the jobs | Vercel, one TypeScript project | One deployment for everything a person or an agent reaches. Never a model's files. |
 | Every record and every rule | Convex | One place decides. No rule lives in a tool, a page or a job. Never a model's files. |
 | Sign-in, models, data, GPU, working copies, publishing | Hugging Face | The person already has an account there that holds all of these; nothing is rebuilt. |
-| The engine, and the recipes it runs | Python and PyTorch, in a container | Opening and changing weights needs PyTorch. It is the only Python in the project; the recipes it runs are written by the person's agent and run in the person's GPU job. |
+| The engine, and the recipes it runs | Python and PyTorch, in a container | Opening and changing weights needs PyTorch. It is the only Python in the project; the recipes it runs are written by the person's agent and run in the person's GPU job, or on the machine of a copy the person runs themselves. |
 | The code | GitHub | |
 
 Rules that follow from this:
@@ -138,8 +145,10 @@ Hugging Face keeps it working for new architectures. What was measured of the ed
 [measured.md](measured.md).
 
 **Guards on the instruments.** The person's agent writes the training recipe for a model:
-how to open it, feed it its data and score it (the owner's word, 2026-11-30). The recipe runs
-only in the person's own GPU job, never on a laptop, and is stored with the training, its
+how to open it, feed it its data and score it (the owner's word, 2026-11-30). On the hosted
+service the recipe runs only in the person's own GPU job; in a copy a person runs themselves,
+on their own computer or server, it runs on that machine, free, at their own risk, like any
+script their agent runs (the owner's word, 2026-12-02). It is stored with the training, its
 sha256 named in the yes that the commit's hash covers. Before the first step the engine tries
 it on a few rows (it opens the model, reads the rows and takes the loss of one batch), so that
 a recipe with a mistake comes back as its own error in seconds and the person's cap is spent
@@ -313,6 +322,21 @@ at its right. Moving between pages never reloads the page and never redraws the 
 opens on top: no pop-up, nothing dims it, no side pane and no panes to resize. Small details
 open in place. Nothing is designed for a phone.
 
+- **The landing page and the sign-in** (the owner's word, 2026-12-02: "Lobotoroboto needs a
+  landing page ... Create a sign-in. Always use UI SDK"). `/` is a landing page for whoever is
+  not signed in, one page that scrolls as one, in the window's own look and made of the UI
+  SDK's parts. It makes the proof visible to whoever would pay for it: what it proves (tests,
+  the yes, the hash chain anyone can check, the way back), how it works in four steps, what is
+  handed over (the log, with a short excerpt of a sheet in its true form, a change report and
+  the card, each with the sentence to say to the agent), who it is for (a team that answers to a
+  client, a manager or a reviewer), which AI (in one line, the guide naming each type in full), and that
+  it runs in the person's own Hugging Face account and is open source, and where the name
+  comes from (the owner's word, 2026-12-02: Loboto from lobotomy, Roboto from robot, "because
+  we're lobotomizing AIs"), told lightly and truly. No price or plan stands
+  there beyond the bar's one line, and nothing that is not true today. Its buttons sign in at
+  once. The sign-in page (`/sign-in`, and in place wherever a page needs a person signed in)
+  holds one sentence, the button, what Hugging Face asks, and the link to the rules of use.
+  Signing in is Hugging Face's own: no password, email or code.
 - **Home** is what needs the person now: what waits for their answer, told in full and ending
   "Answer it in your agent.", and the latest change across their models, with its hash, how
   its tests went and one answer before and after. A person with no model reads there how to
@@ -320,7 +344,9 @@ open in place. Nothing is designed for a phone.
 - **Models** lists the person's models and branches, each with where it stands, grouped by
   whose repository they come from; the one picked opens its history beneath, on the same page.
 - **One transcript.** A model's history is read like a chat transcript on the UI SDK's
-  timeline, oldest first, opening where what waits for the person stands. Each thing asked or
+  timeline, oldest first, opening where what waits for the person stands. It begins where the
+  model was cloned, and that line says once that every commit's hash chains back to it, so
+  anyone can check the log. Each thing asked or
   done is one line, "You" or "Agent" before it; more is folded under it; only what stands now
   is told in full. Each commit is a small rounded square drawn from the logo's face. A change
   reads as a diff, with a gauge of how it was done and which layers it touched. While a GPU
@@ -338,6 +364,19 @@ open in place. Nothing is designed for a phone.
   change to the design.
 - **Made of the UI SDK's parts.** Whatever is pressed, typed into, opened or moved through is
   one of its parts; nothing it brings is made by hand.
+- **One layout for every page** (the owner's word, 2026-12-02: "ensure balance in spacing
+  and ensure a good design system"). One content width: the window less a gutter at each
+  side (5 units, 3 under 1,400 wide, 1 in a narrow window), at most 90 units, centred; the bar
+  and every page begin and end at its edges. One grid of twelve columns with a gap of 2 units,
+  from 1,100 wide (one column below, but for the guide, which keeps two halves to 720). A page
+  parts in halves, six columns and six: the first screen's words and its sample, a part's
+  heading and its lines (the landing page, Settings, the sign-in), Home's two parts; the
+  guide in thirds (halves on a laptop); a model's history on eight columns with what runs
+  beside it on the last four. A rule between columns stands in the middle of their gap. One
+  measure for a line of reading, 38 units. One vertical scale of four steps: half a unit
+  for words that belong together, one for the parts of one thing, two between rows and cells
+  and around a page's head, four between sections and at a page's top and bottom; where a
+  rule parts two of them, it stands in the middle of their room.
 - **Two faces and one unit.** Geist Sans for every word; Geist Mono only for what a machine
   names or compares (a model's name, a hash, a data set's name, a diff, a measure before and
   after, a code to type). One unit sizes everything: a hundredth of the window's width,
@@ -389,7 +428,8 @@ person has them. The `train` skill holds the contract, one short skeleton of its
 type of AI, and the engine's helpers a recipe may call: from the engine a recipe imports only
 the few public helpers of `lobotoroboto_engine.recipe` (its `Model` and `Data`, the two
 openers, where LoRA sits in a language model, and diffusers' denoising, of pictures or of
-clips). A recipe runs only in the person's own GPU job; a laptop never trains.
+clips). On the hosted service a recipe runs only in the person's own GPU job; a copy a person
+runs themselves trains on that machine.
 
 The engine knows no kind of model there: it maps the module the recipe trains to the tensors
 of the model's files, lays the history over it, attaches LoRA (every linear layer, as PEFT's
@@ -402,7 +442,7 @@ back. A recipe that fails comes back to the agent as its plain error, and nothin
 A commit keeps the recipe it was trained by, text and hash. The examples that shipped before
 2026-12-02 are known to the engine by the sha256 of every version (`EARLIER` in `shipped.py`):
 a commit made by one still reads, is exported by `log`, re-checks and reverts byte for byte, on
-a laptop too, where its tests run again by the text its records keep. A training planned
+a computer's own copy too, where its tests run again by the text its records keep. A training planned
 before recipes existed (before 2026-11-30), which names none, is not run again: it is refused
 in a sentence that asks for it to be planned anew. The real runs on a GPU in `measured.md` were
 made by the examples.
@@ -628,8 +668,10 @@ sample) stay readable.
 
 ## 9. The GPU
 
-The engine runs as a job on a Hugging Face GPU in the person's own account, with their own
-sign-in, so the model's files and the cost are theirs. Convex holds the rule and the app
+On the hosted service the engine runs as a job on a Hugging Face GPU in the person's own
+account, with their own sign-in, so the model's files and the cost are theirs. In a copy a
+person runs themselves it runs on that machine, and what follows does not apply there:
+nothing is rented, and no GPU, price or cap is named. Convex holds the rule and the app
 starts what Convex says.
 
 - The smallest GPU that fits the model, with the price said in the window and in the agent's
@@ -656,7 +698,7 @@ starts what Convex says.
 A monthly subscription to the hosted service: one model free, then $15 a month, behind a switch
 that is off (`PLAN_LIMIT`). There is no Stripe code; see [adding-stripe.md](adding-stripe.md).
 The GPU and the agent are never part of it: the person pays Hugging Face and their own agent's
-plan for those.
+plan for those. A copy a person runs themselves charges nothing.
 
 ## 11. What is kept, and what never is
 
@@ -721,5 +763,6 @@ plan for those.
 - Models of graphs (the Hub's "Other" category) are not supported: the pinned transformers
   ships no model of graphs, and no model of graphs on the Hub stored in safetensors can be
   opened and trained by the libraries the engine uses.
-- A copy on a laptop does not train: it reads, examines, re-checks and reverts, and a
-  training needs a copy in the cloud. There is no way yet from a laptop's copy to a GPU job.
+- A copy a person runs themselves trains on that machine, by its own GPU or its processor,
+  and rents no GPU: no price or cap is named there. There is no way yet from such a copy to a
+  GPU job on Hugging Face.

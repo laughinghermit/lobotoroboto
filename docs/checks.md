@@ -7,10 +7,8 @@ How to run the project's tests, from the quick ones to the long ones by hand.
   takes several minutes on a laptop, and the engine's tests are the longest part. Run it
   before a commit that touches code.
 - `pnpm e2e` drives the whole app in a real Chrome, with a made-up person. It needs the
-  three programs running, started for the checks as `LOBOTOROBOTO_ANY_RECIPE=1 pnpm dev`
-  (the checks train small models by recipes of the tests' own, `engine/tests/earlier/`, which
-  a laptop's engine runs only when it is told so; never start it so for anything else),
-  and `TEST_SIGN_IN=on` in the local Convex
+  three programs running (`pnpm dev`; the checks train small models on this computer by
+  recipes of the tests' own, `engine/tests/earlier/`), and `TEST_SIGN_IN=on` in the local Convex
   deployment (set it with `pnpm exec convex env set TEST_SIGN_IN on` from
   `packages/convex`, with `CONVEX_AGENT_MODE=anonymous` and `CONVEX_TMPDIR=.convex/tmp`
   in the environment, and take it off again afterwards; it works only at `localhost`).

@@ -49,8 +49,8 @@ series); robots (a robot's policy); and others (anything else LoRA can fine-tune
 
 Every training runs by a recipe, a small Python module that opens the model, feeds it its data
 and scores it. Your agent writes it from Hugging Face's own material (the model's card, the
-library's documentation and examples), and it runs only in your own GPU job, after a quick
-trial on a few rows. LobotoRoboto keeps the rest: LoRA, the check before and after on rows held
+library's documentation and examples), and on the hosted service it runs only in your own GPU
+job, after a quick trial on a few rows; in a copy you run yourself it runs on your machine. LobotoRoboto keeps the rest: LoRA, the check before and after on rows held
 back, your yes, the commit with the recipe's hash, and the way back byte for byte. On a GPU the
 smallest machine that holds the model is chosen. [docs/models.md](docs/models.md) and
 [docs/measured.md](docs/measured.md) say what was opened and measured.
@@ -63,7 +63,7 @@ smallest machine that holds the model is chosen. [docs/models.md](docs/models.md
   The hosted copy runs each change on a GPU in your own account, and Hugging Face bills
   you for it by the minute. A change to a small model costs a few cents. LobotoRoboto
   starts a GPU by itself only up to $1 an hour, says its price, and stops one that has
-  been idle for five minutes.
+  been idle for five minutes. A copy you run yourself needs none (below).
 - **An AI agent that takes a remote MCP server**, on a current frontier model. Claude Code
   first.
 
@@ -85,14 +85,16 @@ smallest machine that holds the model is chosen. [docs/models.md](docs/models.md
 
 [The guide](https://lobotoroboto.com/guide) lists what you can ask.
 
-**Run your own copy.** On a laptop the engine runs locally and no GPU is rented. A copy there
-reads, examines, re-checks and reverts; it does not train, since a recipe runs only in a GPU
-job. You need pnpm and uv, and a Hugging Face OAuth app of your own:
+**Run your own copy, for free.** The same MCP server runs on your own computer or server, and
+trains there, by its own GPU or its processor: nothing is rented and nothing is charged. The
+recipe your agent writes runs on that machine, at your own risk, like any script your agent
+runs. You need pnpm and uv, and a Hugging Face OAuth app of your own:
 
 ```
 pnpm install
 pnpm run setup:local     # this computer's keys and settings, once
 pnpm dev                 # open http://localhost:3000
+claude mcp add --transport http lobotoroboto http://localhost:3000/api/mcp
 ```
 
 Full steps: [docs/running-locally.md](docs/running-locally.md) and
@@ -152,7 +154,7 @@ the SDXL Segmind-Vega and Sana 600M, by flow matching), and reverted byte for by
 - [What was measured](docs/measured.md): a real model of each kind, fine-tuned
 - [Which models open](docs/models.md): 44 of the open models most used now, and why some are refused
 - [How it works](docs/how-it-works.md): the words used, what it can do, which models
-- [Running it on a laptop](docs/running-locally.md)
+- [Running your own copy](docs/running-locally.md)
 - [Connecting your agent](docs/connecting-your-agent.md): the MCP server, its skills, the sign-in
 - [The window](docs/the-window.md)
 - [The audit sheet](docs/the-audit-sheet.md): what `log` hands over and how to check it

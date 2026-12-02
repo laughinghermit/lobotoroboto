@@ -14,6 +14,35 @@ sizes its letters, its room and its buttons alike. Words are set in Geist Sans, 
 machine names or compares (a model's name, a hash, a data set, a diff, a measure before and
 after) in Geist Mono.
 
+**The landing page** is `/` for whoever is not signed in: one page that scrolls as one under
+the bar, in the window's own look, its parts told apart by room, a heading and a fine rule.
+Its top is the first screen: the north, "Change control for AI models.", the line "Your
+agent changes the model. LobotoRoboto proves the change is safe.", the one button to sign in
+with the word for whoever moves off OpenAI beside it, and, beside them, one change as its
+history tells it: the request, the plan, the yes, the commit with its proof and one answer
+before and after, and then the hand-over, "Share a report of this change with my client." and
+the agent's line that it shared a change report of that commit. Beneath it, each part a
+heading at the left and a few lines at the right, as Settings has them: What it proves (tests
+in plain words; nothing changes without your yes; a log no one can quietly edit, each hash
+chained to the one before; a way back); How it works (four steps: connect your agent, say
+what to change, read the plan and say yes, hand over the record); What you hand over (the
+log, with a short excerpt of a sheet in its true form; a report of one change; the model's
+card), each with the sentence to say to the agent; Who it is for (a team that answers to a
+client, a manager or a reviewer for its model); Which AI (any AI LoRA can fine-tune, its types
+in one line, and a way to the guide, which names each); Yours, and open (your own Hugging Face account
+and GPU; the code open source under Apache-2.0); The name (Loboto from lobotomy, Roboto
+from robot: it operates on what an AI knows and does, teaching, forgetting, refusing more or
+less, but every cut is tested, asked and can be put back); and a closing line with the same button. It
+names no price beyond the bar's one line, and claims nothing that is not true today. Its sign-in
+buttons sign in at once, the fewest steps.
+
+**Signing in** is Hugging Face's own: no password, no email and no code. The sign-in page, at
+`/sign-in` and wherever a page needs a person signed in (Models, Settings, letting an agent in,
+a report opened as its owner), holds one heading, one sentence, the button "Sign in with Hugging
+Face", what Hugging Face will ask them to agree to, and the link to the rules of use; signing in
+brings them back to the page they were on. Signing out, in Settings or before the rules,
+brings them to the landing page at `/`, address and bar together, without loading the page anew.
+
 **Home** is what needs you now: what waits for your answer, in full, ending "Answer it in
 your agent.", and the latest change across your models, with its hash, how its tests went and
 one answer before and after. With no model yet, it says how to connect your agent.
@@ -27,7 +56,8 @@ beneath the list, on the same page.
 
 **A model's history** is one transcript, oldest first. Its head names the model and says its
 counts once: the tests that stand by their last verdict, what waits for you, and its commits.
-The history begins where the model was cloned, at its revision on the Hub. Your requests are
+The history begins where the model was cloned, at its revision on the Hub, and that line
+says that every commit's hash chains back to it, so anyone can check the log. Your requests are
 lines in your own words, "You" before them and "Agent" before your agent's; each commit is a
 small rounded square on the thread, drawn from the logo's face, with its short hash, what it did,
 and one line of proof: how its tests went, that you approved it, what its GPUs spent, and
@@ -62,7 +92,21 @@ that opens it, by you alone. How to connect your agent is said once, on the firs
 person with no model; the guide lists what you can say to it once it is connected, in a ruled
 grid with one cell for each part (prove, undo, work as a team, change, start): three columns on a
 wide screen, two on a laptop's, one in a narrow window, the cells parted by fine rules and never
-boxed.
+boxed; and under the grid, parted by a fine rule, which AI it works for: any AI that LoRA can
+fine-tune, as Hugging Face groups them, one plain line each. A person who has signed in never
+sees the landing page, so this is where they recognise theirs.
+
+**One layout.** Every page stands on one content width, the bar's too: the window less a
+gutter at each side, at most 90 units, so the lockup and the name at the bar's ends are the
+edges of every page beneath. On it lies one grid of twelve columns with a gap of 2 units,
+from 1,100 wide. Pages part in halves (six columns and six): the first screen's words and its
+sample, each part of the landing page and of Settings (its heading and why at the left, its
+lines at the right), the sign-in, and Home's two parts; the guide in thirds (halves on a
+laptop); a model's history on eight columns and what runs beside it on four. A rule between
+columns stands in the middle of their gap. Lines of reading keep one measure, 38 units. The
+room between things comes in four steps: half a unit (a title and the line under it), one
+(the parts of one thing), two (rows, cells, a page's head and what follows), four (sections,
+and a page's top and bottom), with a rule in the middle of the room it parts.
 
 ## How it is made
 
@@ -87,7 +131,8 @@ browser icons and the home screen's icon from it, each cropped to the mark's own
 the picture a shared link shows: the logo and the name together, as the bar has them. The MCP server names the same drawing as its icon. The name is written
 LobotoRoboto wherever a person reads it, and `lobotoroboto` in what a machine reads.
 
-Inside `apps/web`: `components/` is the window (its shell and bar, Home, the list of models, a model's history as one transcript,
+Inside `apps/web`: `components/` is the window (its shell and bar, the landing page and the
+sign-in, Home, the list of models, a model's history as one transcript,
 the chain and its proof, the questions that wait, the change report, and the pages for settings,
 the guide and the rules of use); `lib/` holds what it reads and says, each part tested without
 a browser; `app/api/` is the door and the few addresses the window needs; `app/oauth/` and

@@ -2,8 +2,8 @@
 // three sizes where `PICTURES` names a folder: the sign-in, the rules and the guide for whoever
 // is not signed in, an address that leads nowhere, a report's link that opens nothing,
 // agreeing to the rules, the first steps, the guide and Settings in the window, and letting an
-// agent in. Every screen has the lockup in its one bar, and moving between the tabs never
-// loads the page anew. Part of `pnpm e2e`: short, and it reads no model.
+// agent in, and signing out to the landing page. Every screen has the lockup in its one bar,
+// and moving between the tabs never loads the page anew. Part of `pnpm e2e`: short, and it reads no model.
 //
 //   node e2e/screens.ts     (from apps/web, with `pnpm dev` running and TEST_SIGN_IN on)
 
@@ -38,9 +38,9 @@ try {
   must(
     (await page
       .locator("header.topbar")
-      .getByText("Free for one model.", { exact: false })
+      .getByText("Free. Training runs on this computer.", { exact: true })
       .count()) === 1,
-    "the bar says, once, that one model is free",
+    "the bar of a copy on this computer says, once, that it is free and trains here",
   );
   must(
     (await page.locator("header.topbar").getByRole("tab").allInnerTexts()).join() === "Guide",
@@ -57,7 +57,59 @@ try {
     (await page.locator(".landing .moment.commit .proof").getByText("12 tests pass").count()) === 1,
     "beside the north, one change as its history tells it, with its proof line",
   );
+  // The landing page beneath the first screen: what a buyer pays for, made visible, each part
+  // a heading and a few lines, in its order, and nothing that is pressed but signing in.
+  must(
+    (await page.locator(".landing ~ .settings h2").allInnerTexts()).join() ===
+      "What it proves,How it works,What you hand over,Who it is for,Which AI,Yours, and open,The name,Prove your next change",
+    "beneath the first screen, the landing page's parts, in their order",
+  );
+  must(
+    (await page.locator(".row", { hasText: "A log no one can quietly edit." }).count()) === 1,
+    "it says the log is hashed and chained, so that anyone can check it",
+  );
+  must(
+    (await page.locator("pre", { hasText: '"parents":[{"hash":"9f04e5b…"}]' }).count()) === 1 &&
+      (await page.getByText("“Give me the log as a file.”").count()) +
+        (await page.locator("q", { hasText: "Give me the log as a file." }).count()) >=
+        1,
+    "what is handed over: a few lines of a log in its own form, and the sentence that asks for it",
+  );
+  must(
+    (await page
+      .getByText("a client who asks what changed, a manager who signs it off", { exact: false })
+      .count()) === 1,
+    "it says whom the proof is for, once",
+  );
+  must(
+    (await page
+      .locator(".landing .moment", { hasText: "Shared a change report of commit a1b2c3d." })
+      .count()) === 1 && (await page.locator(".landing .moment a").count()) === 0,
+    "its sample history ends with the report handed over, as a history tells it, with no link",
+  );
+  must(
+    (await page.getByText(/a month|per month|\$15/).count()) === 0,
+    "it names no price or plan beyond the bar's one line",
+  );
   await picture(page, "landing");
+
+  say("The sign-in page, at its own address and wherever a page needs a person signed in");
+  for (const where of ["/sign-in", "/models"]) {
+    await page.goto(`${SITE}${where}`);
+    await page.getByRole("heading", { name: "Sign in", level: 1 }).waitFor();
+    await barAndHead(
+      page,
+      "LobotoRoboto signs you in with your Hugging Face account, and keeps no password of its own.",
+    );
+    await onlyButtons(page, `the sign-in at ${where}`, ["Sign in with Hugging Face"]);
+    must(
+      (await page.getByRole("link", { name: "rules of use" }).count()) === 1,
+      `the sign-in at ${where} leads to the rules of use`,
+    );
+  }
+  await page.goto(`${SITE}/sign-in`);
+  await page.getByRole("heading", { name: "Sign in", level: 1 }).waitFor();
+  await picture(page, "sign-in");
 
   say("The rules and the guide, readable by anyone, in the same frame");
   await page.goto(`${SITE}/rules`);
@@ -75,7 +127,7 @@ try {
   {
     // A ruled grid, one cell for each part: two columns in a laptop's window, the cells of a
     // row beginning together, each parted from the next by a fine rule and never boxed.
-    const cells = await page.locator("main section").evaluateAll((all) =>
+    const cells = await page.locator("main section:not(:has(#which))").evaluateAll((all) =>
       all.map((each) => {
         const box = each.getBoundingClientRect();
         const look = getComputedStyle(each);
@@ -105,6 +157,15 @@ try {
       "every cell of the guide is parted by a fine rule, with no box, ground or shadow",
     );
   }
+  must(
+    (await page.getByRole("heading", { name: "Which AI", level: 2 }).count()) === 1 &&
+      (await page
+        .locator("main dl dt")
+        .filter({ hasText: /^Robots$/ })
+        .count()) === 1,
+    "under the grid, parted by a fine rule, which AI it works for, one plain line each",
+  );
+  must((await page.getByText(/example/i).count()) === 0, "the guide names no example recipe");
   must(
     (await page.getByText("claude mcp add").count()) === 0,
     "the guide does not say again how to connect an agent: the first steps say it once",
@@ -198,6 +259,37 @@ try {
   await onlyButtons(page, "letting an agent in", ["Allow", "Do not allow"]);
   await page.waitForTimeout(1200);
   await picture(page, "connect");
+
+  say("Signing out: the landing page at /, address and bar together");
+  await page.goto(SITE);
+  await page.getByRole("tab", { name: "Settings", exact: true }).click();
+  await page.getByRole("heading", { name: "Settings", level: 1 }).waitFor();
+  const before = await page.evaluate(() => performance.timeOrigin);
+  await page.getByRole("button", { name: "Sign out", exact: true }).click();
+  await page.getByRole("heading", { name: "Change control for AI models.", level: 1 }).waitFor();
+  const outTabs = async () =>
+    (await page.locator("header.topbar [role=tab]").allInnerTexts()).join() === "Guide" &&
+    (await page
+      .locator("header.topbar a")
+      .evaluateAll((all) => all.map((each) => each.getAttribute("href")).join())) === "/,/guide";
+  must(new URL(page.url()).pathname === "/", "signing out brings the address to /");
+  must(await outTabs(), "the bar then holds only the guide and the lockup");
+  must(
+    (await page.evaluate(() => performance.timeOrigin)) === before,
+    "signing out does not load the page anew",
+  );
+  await page.goBack();
+  await page.getByRole("heading", { name: "Change control for AI models.", level: 1 }).waitFor();
+  must(
+    new URL(page.url()).pathname === "/" && (await outTabs()),
+    "the browser's back button leads to no signed-in page, and the bar stays as it is",
+  );
+  await page.goto(`${SITE}/settings`);
+  await page.getByRole("heading", { name: "Sign in", level: 1 }).waitFor();
+  must(
+    new URL(page.url()).pathname === "/settings",
+    "a signed-in page opened while signed out shows the sign-in in its place",
+  );
   say("All screens hold.");
 } finally {
   await browser.close();

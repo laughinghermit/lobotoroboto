@@ -45,7 +45,7 @@ def lines_of(client: TestClient, path: str, body: dict[str, Any]) -> list[dict[s
 
 @pytest.fixture
 def client(tiny: Tiny) -> TestClient:
-    return TestClient(create_app(tiny.store, KEY, any_recipe=True))
+    return TestClient(create_app(tiny.store, KEY))
 
 
 @pytest.mark.parametrize(

@@ -161,7 +161,7 @@ def test_a_real_model_trains_by_its_recipe_and_goes_back(real_store: LocalStore)
     assert seen.why_not is None, seen.why_not
     files = hub.fetch(seen, real_store)
     said("fetched", files=len(files), seconds=round(time.monotonic() - began))
-    client = TestClient(create_app(real_store, KEY, any_recipe=True))
+    client = TestClient(create_app(real_store, KEY))
     model = {
         "repo": run["repo"],
         "revision": run["revision"],

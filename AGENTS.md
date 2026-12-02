@@ -165,11 +165,15 @@ reads this file through `CLAUDE.md`.
   it. It takes how from Hugging Face's own material, never from memory and never from files
   of ours (the owner's word, 2026-12-02: "Always use Hugging Face own material and
   examples"): the model's card, the library's documentation and examples, and Hugging Face's
-  own training skills where the person has them. The recipe runs only in the person's own GPU
-  job, and is stored, hashed, in the commit; the engine tries it on a few rows before it
-  trains. A laptop never trains: a copy on a laptop reads, examines, re-checks and reverts,
-  and commits made by the examples that shipped before still re-check there, by their kept
-  hashes. The engine alone attaches LoRA, trains, checks before and after, asks for the yes,
+  own training skills where the person has them. On the hosted service the recipe runs only
+  in the person's own Hugging Face GPU job. A copy a person runs themselves, on their own
+  computer or server, is the free way to use LobotoRoboto (the owner's word, 2026-12-02:
+  "a remote MCP that can be run locally also for free for the user"): it trains on that
+  machine, its own GPU or its processor, and the recipe runs there at the person's own risk,
+  like any script their agent runs; no GPU, price or cap is named there, since nothing is
+  rented. The recipe is stored, hashed, in the commit, and the engine tries it on a few rows
+  before it trains. Commits made by the examples that shipped before still re-check and
+  revert by the recipe they keep. The engine alone attaches LoRA, trains, checks before and after, asks for the yes,
   keeps the weights and can revert them byte for byte. An agent still never writes numbers of
   its own into a tensor. LobotoRoboto always keeps the person's yes, a check before and after,
   a way back, and the record.
@@ -208,7 +212,8 @@ reads this file through `CLAUDE.md`.
   for the person's agent (the MCP server) and the jobs (Vercel Workflows). No rule lives in
   a tool, a page or a job.
 - Python is the engine and the recipes it runs: PyTorch, in a container. In the cloud it runs
-  on Hugging Face's GPUs, from the person's own account.
+  on Hugging Face's GPUs, from the person's own account; in a copy a person runs themselves,
+  on that machine.
 - Google's cloud is not used at all, not even as a fallback. If Hugging Face's GPUs or
   storage fail, stop and tell the owner.
 

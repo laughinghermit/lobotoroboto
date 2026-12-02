@@ -129,7 +129,8 @@ Hugging Face's own training skills where the person has them. `examine` says wha
 is made of (its configuration, the classes it names, its parts and number formats); `dataset`
 shows a data set's columns.
 
-The recipe runs only in the person's own GPU job, never on their laptop. Before the first
+On the hosted service the recipe runs only in the person's own GPU job; in a copy the person
+runs themselves it runs on that machine, at their own risk. Before the first
 step the engine opens the model, reads a few rows and takes the loss of one batch: a recipe
 with a mistake comes back as its own error in seconds. Fix it and `retry` with the fixed
 `recipe`, under the same yes. Nothing is kept from a failed attempt.

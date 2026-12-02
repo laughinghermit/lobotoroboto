@@ -478,6 +478,7 @@ describe("the window's letters", () => {
         "code",
         "codeRecipe",
         "codeSigned",
+        "codeSheet",
         "did",
         "hash",
         "headTitleMono",
@@ -524,6 +525,8 @@ describe("the window's room and shapes", () => {
     const fits = (n: number) => n % 4 === 0 || Math.abs(n) === 1 || Math.abs(n) === 2;
     const spacing = under("--spacing-");
     for (const [name, value] of Object.entries(spacing)) {
+      // The edge is the gutter, or more where the window is wider than the content width.
+      if (name === "--spacing-edge") continue;
       expect(pixels(resolved(value)).every(fits), `${name}: ${value}`).toBe(true);
     }
     // A class names room or a size only by a key of the theme.
@@ -538,8 +541,6 @@ describe("the window's room and shapes", () => {
       "1/2",
       "dvh",
       "read",
-      "tell",
-      "page",
       "strip",
     ]);
     const room: string[] = [];
@@ -563,7 +564,9 @@ describe("the window's room and shapes", () => {
     expect(theme["--container-read"]).toBe("38rem");
     expect(theme["--spacing-gutter"]).toBe("5rem");
     expect(css).toMatch(/@media \(max-width: 1399px\) \{\s*:root \{\s*--spacing-gutter: 3rem;/);
-    expect(has("main", "px-gutter") && has("topbar", "px-gutter")).toBe(true);
+    expect(has("main", "px-edge") && has("topbar", "px-edge") && has("alone", "px-edge")).toBe(
+      true,
+    );
   });
 
   it("makes a main button 44 high and a small one 36", () => {
@@ -969,7 +972,7 @@ describe("the window's surface and motion", () => {
       "pictureWithheld",
       "waits",
     ];
-    const WASH = ["code", "codeSigned", "codeRecipe", "diffComes"];
+    const WASH = ["code", "codeSigned", "codeSheet", "codeRecipe", "diffComes"];
     // The thread of a history is a fine line.
     const LINES = ["thread"];
     const allowed = new Set([...BAR, ...PRESSED, ...MARKS, ...WASH, ...LINES]);
@@ -1094,17 +1097,12 @@ describe("the classes of the window", () => {
     const ALLOWED = [
       // A diff's rows: its word, then what it says.
       "grid-cols-[4rem_minmax(0,1fr)]",
-      // The pairs of a question, a report's verdicts and Settings' heads.
+      // The pairs of a question, a report's verdicts, and the guide's types of AI.
       "grid-cols-[6rem_minmax(0,1fr)]",
-      "grid-cols-[16rem_minmax(0,1fr)]",
       // An image model's pictures before and after, two squares of one size, and the caption.
       "grid-cols-[7rem_7rem_minmax(0,1fr)]",
       // A step's number, then its words.
       "grid-cols-[2.5rem_minmax(0,1fr)]",
-      // Home's two parts, how to begin, and a model's history beside what runs for it.
-      "grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)]",
-      "grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]",
-      "grid-cols-[minmax(0,46rem)_17rem]",
       "bg-[CanvasText]",
       "bg-[GrayText]",
       "outline-[GrayText]",
@@ -1207,13 +1205,10 @@ describe("the window only shows", () => {
     );
   });
 
-  it("sets the guide as a ruled grid, one cell for each part, never boxed", () => {
-    // Three columns on a wide screen, two on a laptop's, one in a narrow window.
-    expect(L.guideBody).toContain("grid-cols-2");
-    expect(L.guideBody).toContain("not-snug:grid-cols-3");
-    expect(L.guideBody).toContain("narrow:grid-cols-1");
-    // Every part of the guide has its cell, and every cell a fine rule along its top only:
-    // a rule on the left belongs to a cell after the first column, and goes in one column.
+  it("sets the guide as a ruled grid on the one grid, one cell for each part, never boxed", () => {
+    // Twelve columns with the grid's gap: thirds on a wide screen, halves on a laptop's, one
+    // column in a narrow window.
+    expect(L.guideBody).toBe("grid grid-cols-12 gap-x-8");
     expect(Object.keys(L.guideCell).sort()).toEqual(
       guide()
         .map((each) => each.name)
@@ -1221,19 +1216,108 @@ describe("the window only shows", () => {
     );
     for (const [name, cell] of Object.entries(L.guideCell)) {
       const classes = cell.split(" ");
+      for (const token of ["col-span-12", "snug:not-narrow:col-span-6", "not-snug:col-span-4"]) {
+        expect(classes, name).toContain(token);
+      }
+      // A fine rule along its top only: no box, ground, shadow or corner.
       expect(classes, name).toContain("border-t");
-      expect(classes, name).not.toContain("border");
-      expect(classes, name).not.toContain("border-b");
       expect(
-        classes.some((each) => /(^|:)(bg-|shadow|rounded)/.test(each)),
+        classes.some(
+          (each) =>
+            /(^|:)(border|border-[blr]|bg-|shadow|rounded)/.test(each) &&
+            each !== "border-t" &&
+            each !== "border-t-line",
+        ),
         name,
       ).toBe(false);
-      if (classes.includes("border-l")) {
-        expect(classes, name).toContain("narrow:border-l-0");
-      }
     }
-    expect(L.guideCell.Prove).toContain("col-start-1");
-    expect(L.guideCell.Prove).not.toMatch(/(^| )border-l( |$)/);
+    expect(L.guideCell.Prove).toContain("not-snug:col-start-1");
+  });
+
+  it("lays every page on one content width, one grid of twelve columns and four steps of room", () => {
+    // One content width, the bar's and every page's.
+    expect(theme["--container-content"]).toBe("90rem");
+    expect(theme["--spacing-edge"]).toBe(
+      "max(var(--spacing-gutter), calc(50vw - var(--container-content) / 2))",
+    );
+    // One grid: twelve columns with a gap of 2 units, from 1,100 wide.
+    expect(L.grid12).toBe("grid gap-x-8 wide:grid-cols-12");
+    for (const name of [
+      "landing",
+      "set",
+      "opened",
+      "homeColumns",
+      "guideWhich",
+      "signInPage",
+      "todo",
+    ]) {
+      expect(classesOf(name), name).toEqual(
+        expect.arrayContaining(["gap-x-8", "wide:grid-cols-12"]),
+      );
+    }
+    // Halves: the first six columns, and the last six.
+    for (const name of ["landingSay", "setHead", "homePart", "guideWhichHead", "signInHead"]) {
+      expect(classesOf(name), name).toContain("wide:col-span-6");
+    }
+    for (const name of ["landingShow", "setBody", "guideWhichBody", "signInWay"]) {
+      expect(classesOf(name), name).toEqual(
+        expect.arrayContaining(["wide:col-span-6", "wide:col-start-7"]),
+      );
+    }
+    // A model's history on eight columns, and what runs beside it on the last four.
+    expect(classesOf("story")).toContain("wide:col-span-8");
+    expect(classesOf("aside")).toEqual(
+      expect.arrayContaining(["wide:col-span-4", "wide:col-start-9"]),
+    );
+    // The list of models in two columns with the grid's gap, so they are its halves.
+    expect(classesOf("listColumns")).toEqual(expect.arrayContaining(["wide:columns-2", "gap-x-8"]));
+    // Four steps of room between the parts of a page: 2, 4, 8 and 16 quarters.
+    const LAYOUT = [
+      "main",
+      "page",
+      "readsBody",
+      "head",
+      "landing",
+      "landingSay",
+      "landingShow",
+      "cta",
+      "set",
+      "setHead",
+      "setBody",
+      "guideWhich",
+      "guideWhichHead",
+      "guideWhichBody",
+      "guideLines",
+      "homeView",
+      "homeColumns",
+      "homePart",
+      "homeAsked",
+      "panel",
+      "opened",
+      "story",
+      "signIn",
+      "signInPage",
+      "signInWay",
+      ...Object.keys(L.guideCell).map(() => "guideCellAny"),
+    ];
+    const STEP = /^(?:[a-z-]+:)*(gap|gap-x|gap-y|py|pt|pb)-(\d+)$/;
+    const off = LAYOUT.flatMap((name) =>
+      classesOf(name)
+        .map((token) => STEP.exec(token))
+        .filter(
+          (found) =>
+            found !== null &&
+            found[1] !== "gap-x" &&
+            !["2", "4", "8", "16"].includes(found[2] ?? ""),
+        )
+        .map((found) => `${name}: ${found?.[0]}`),
+    );
+    expect(off).toEqual([]);
+    for (const cell of Object.values(L.guideCell)) {
+      expect(
+        cell.split(" ").filter((each) => STEP.test(each) && !/-(2|4|8|16)$/.test(each)),
+      ).toEqual([]);
+    }
   });
 
   it("names every tab of the browser '<what> · LobotoRoboto'", () => {

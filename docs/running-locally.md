@@ -1,17 +1,22 @@
-# Running it on a laptop
+# Running your own copy
 
-How to run LobotoRoboto's three programs (Convex, the engine and the window) on your own computer.
+How to run LobotoRoboto's three programs (Convex, the engine and the window) on your own
+computer or server: the free way to use it. It is the same MCP server as the hosted one, and
+nothing is charged.
 
 You need pnpm and uv (for the engine's Python). Node 26 comes with `pnpm install` by itself
 (the project's `devEngines.runtime`): no Node of your own is touched, and every script, in
 TypeScript, runs on it as it is. The Vercel project's Node setting is to say 26.x. A laptop's
-processor is enough: the engine opens small models on it, and the first use of a model
-fetches it from Hugging Face. To run the browser checks you also need Google Chrome.
+processor is enough for small models, and an NVIDIA GPU of the machine's own is used where
+there is one; the first use of a model fetches it from Hugging Face. To run the browser checks you also need Google Chrome.
 
-A copy on a laptop does not train. A recipe runs only in the person's own GPU job, so the
-engine here refuses one and says where it runs; the copy reads, examines, re-checks and
-reverts, and commits made before by the examples that shipped then still re-check here. A
-training needs a copy in the cloud ([your-own-copy-in-the-cloud.md](your-own-copy-in-the-cloud.md)).
+Your own copy trains on this machine, free: by its own GPU or its processor, and no GPU is
+rented, so no price or cap is named. The recipe your agent writes runs here, at your own risk,
+like any script your agent runs. Everything else is as on the hosted service: a quick trial on
+a few rows, your yes, the check before and after, the commit with its hash, and the way back.
+Gated and private models, and models that only their own code opens, are opened only where
+the engine runs as a job in your own Hugging Face account
+([your-own-copy-in-the-cloud.md](your-own-copy-in-the-cloud.md)).
 
 1. Install what the folders need:
 
@@ -56,7 +61,17 @@ training needs a copy in the cloud ([your-own-copy-in-the-cloud.md](your-own-cop
    Then open `http://localhost:3000` (not `127.0.0.1`: the sign-in names the site by the
    address it was set up with, and answers nothing at another).
 
-Then connect your agent: [connecting-your-agent.md](connecting-your-agent.md).
+5. Add your copy's MCP address to your agent. For Claude Code, in a terminal:
+
+   ```
+   claude mcp add --transport http lobotoroboto http://localhost:3000/api/mcp
+   ```
+
+   Then run `/mcp`, choose lobotoroboto, and sign in. More:
+   [connecting-your-agent.md](connecting-your-agent.md).
+
+A copy is set up at `http://localhost:3000`. On a server, reach it from your own computer
+through a tunnel, `ssh -L 3000:localhost:3000 <your server>`, and the same address works.
 
 ## If a page keeps reloading
 

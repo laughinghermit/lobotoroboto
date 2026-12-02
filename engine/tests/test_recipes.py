@@ -1,6 +1,7 @@
 """Training any model by a recipe: a tiny model of another kind than language and pictures
 (a robot's policy), built here (never a model's own code from the Hub), trained through the
-engine's one path in a job, by a recipe of the tests' own; and what a laptop refuses."""
+engine's one path, by a recipe of the tests' own; and a copy a person runs themselves trains
+by the agent's own recipe."""
 
 from __future__ import annotations
 
@@ -126,7 +127,7 @@ def _demonstrations() -> dict[str, list[list[float]]]:
 
 
 # ---------------------------------------------------------------------------------------
-# A recipe in a job, and the laptop's rule
+# A recipe, wherever the engine runs
 
 
 def test_a_model_of_another_kind_trains_by_its_recipe(
@@ -136,7 +137,7 @@ def test_a_model_of_another_kind_trains_by_its_recipe(
     tiny = stored(policy, tmp_path, "made-up/tiny-policy")
     data_file(tmp_path, _demonstrations(), monkeypatch)
     # In the person's own GPU job, where a recipe runs.
-    client = TestClient(create_app(tiny.store, KEY, any_recipe=True))
+    client = TestClient(create_app(tiny.store, KEY))
     text = policy_recipe()
     model = model_of(tiny)
     looked = done(
@@ -241,7 +242,7 @@ def test_a_model_of_any_kind_forgets_by_its_recipe_while_it_keeps_other_rows(
         return paths[asked.file]
 
     monkeypatch.setattr(data, "data_file", fetched)
-    client = TestClient(create_app(tiny.store, KEY, any_recipe=True))
+    client = TestClient(create_app(tiny.store, KEY))
     rows = {**DATA, "column": "observation", "image": "action"}
     asked = {
         "model": model_of(tiny),
@@ -276,11 +277,12 @@ def test_a_model_of_any_kind_forgets_by_its_recipe_while_it_keeps_other_rows(
     assert status == 422
 
 
-def test_a_laptop_trains_nothing_and_runs_only_the_examples_that_shipped_before(
+def test_a_copy_of_ones_own_looks_asks_and_trains_by_the_agents_own_recipe(
     policy: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """A laptop never trains, by any recipe; it asks a model only by a recipe a commit was
-    made by (an example that shipped before). In the person's own GPU job a recipe runs."""
+    """The engine of a copy a person runs themselves, started as `__main__` starts it, takes
+    the agent's own recipe: it looks at the data by it, asks the model by it and trains by
+    it, on that machine (2026-12-02). Nothing there refuses a recipe."""
     tiny = stored(policy, tmp_path, "made-up/tiny-policy")
     data_file(tmp_path, _demonstrations(), monkeypatch)
     own = policy_recipe() + "\n# The agent's own change.\n"
@@ -291,20 +293,13 @@ def test_a_laptop_trains_nothing_and_runs_only_the_examples_that_shipped_before(
         "from": {"step": 0, "adapter": None, "optimizer": None},
         "steps": 2,
     }
-    laptop = TestClient(create_app(tiny.store, KEY))
-    refused = {"refused": recipe.ONLY_IN_A_JOB}
-    assert lines_of(laptop, "/train/steps", asked)[-1] == refused
+    own_copy = TestClient(create_app(tiny.store, KEY))
     look = {"model": model_of(tiny), "data": {"repo": DATA["repo"]}, "recipe": own}
-    assert lines_of(laptop, "/train/look", look)[-1] == refused
+    assert "done" in lines_of(own_copy, "/train/look", look)[-1]
     inputs = [{"text": "0.1, 0.2, 0.3, 0.4"}]
     shown = {"model": model_of(tiny), "recipe": own, "inputs": inputs}
-    assert lines_of(laptop, "/show", shown)[-1] == refused
-    # An example that shipped before trains on a laptop no more either.
-    earlier = {**asked, "recipe": LANGUAGE_RECIPE}
-    assert lines_of(laptop, "/train/steps", earlier)[-1] == refused
-    # In the person's own GPU job, the agent's own recipe runs.
-    job = TestClient(create_app(tiny.store, KEY, any_recipe=True))
-    assert "done" in lines_of(job, "/train/steps", asked)[-1]
+    assert "done" in lines_of(own_copy, "/show", shown)[-1]
+    assert "done" in lines_of(own_copy, "/train/steps", asked)[-1]
 
 
 @pytest.mark.parametrize(
@@ -330,7 +325,7 @@ def test_a_broken_recipe_says_what_failed_and_keeps_nothing(
 ) -> None:
     tiny = stored(policy, tmp_path, "made-up/tiny-policy")
     data_file(tmp_path, _demonstrations(), monkeypatch)
-    job = TestClient(create_app(tiny.store, KEY, any_recipe=True))
+    job = TestClient(create_app(tiny.store, KEY))
     answer = lines_of(
         job,
         "/train/steps",
@@ -384,7 +379,7 @@ def test_what_fails_in_a_recipe_is_told_before_anyone_is_asked(
     old, new, said = FAILING[where]
     assert old in policy_recipe()
     failing = policy_recipe().replace(old, new)
-    job = TestClient(create_app(tiny.store, KEY, any_recipe=True))
+    job = TestClient(create_app(tiny.store, KEY))
     looked = done(
         lines_of(
             job,
@@ -432,7 +427,7 @@ def test_a_recipe_that_writes_into_the_weights_keeps_nothing(
     text = policy_recipe()
     assert WRITING[where][0] in text
     writing = text.replace(*WRITING[where])
-    job = TestClient(create_app(tiny.store, KEY, any_recipe=True))
+    job = TestClient(create_app(tiny.store, KEY))
     asked = {
         "model": model_of(tiny),
         "data": {**DATA, "column": "observation", "image": "action"},
@@ -461,7 +456,7 @@ def test_a_test_s_text_is_asked_of_a_language_model_before_and_after(
     """A test's input in words is put to the model by its recipe's `show`, as it is and with
     a change laid over; the outputs come back in the order asked, one for each."""
     data_file(tmp_path, {"text": [_SENTENCES[i % 3] * 12 for i in range(12)]}, monkeypatch)
-    client = TestClient(create_app(tiny.store, KEY, any_recipe=True))
+    client = TestClient(create_app(tiny.store, KEY))
     asked = {
         "model": model_of(tiny),
         "data": {**DATA, "column": "text"},
@@ -503,7 +498,7 @@ def test_a_test_input_the_recipe_cannot_show_is_told_before_anyone_is_asked(
     yes, plainly; and where that test must refuse, in a fixed sentence."""
     tiny = stored(policy, tmp_path, "made-up/tiny-policy")
     data_file(tmp_path, _demonstrations(), monkeypatch)
-    client = TestClient(create_app(tiny.store, KEY, any_recipe=True))
+    client = TestClient(create_app(tiny.store, KEY))
     look = {
         "model": model_of(tiny),
         "data": {"repo": DATA["repo"], "column": "observation", "image": "action"},
@@ -533,7 +528,7 @@ def test_a_language_model_trains_in_half_precision(
         "    return open_language_model(model, compute=torch.bfloat16)\n",
     )
     assert half != LANGUAGE_RECIPE
-    job = TestClient(create_app(tiny.store, KEY, any_recipe=True))
+    job = TestClient(create_app(tiny.store, KEY))
     asked = {
         "model": model_of(tiny),
         "data": {**DATA, "column": "text"},

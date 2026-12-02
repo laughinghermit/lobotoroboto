@@ -2,8 +2,8 @@
 // (the owner's word, 2026-12-02: "I just want to be as agnostic as possible"), with the
 // categories as Hugging Face names them, to help a person recognise theirs, one plain line
 // each, and no word of what was tested. The rules, the design, the README and the `train`
-// skill name them in these words and this order; the first screen says the claim and the
-// types in one line, and the site's llms.txt names them in full.
+// skill name them in these words and this order; the landing page says the claim and the
+// types in one line, and the window's guide and the site's llms.txt name them in full.
 
 type Group = {
   /** The type, in a word, as the first screen says it. */
@@ -42,7 +42,7 @@ export const KINDS_SAID = KINDS.map(
   (group, at) => `${at === KINDS.length - 1 ? "and " : ""}${group.brief} (${group.line})`,
 ).join("; ");
 
-/** The claim and the types, as the first screen says them in one line. */
+/** The claim and the types, as the landing page says them in one line. */
 export const KINDS_BRIEF = `Any AI LoRA can fine-tune: ${KINDS.slice(0, -1)
   .map((group) => group.brief)
   .join(", ")} and more.`;
