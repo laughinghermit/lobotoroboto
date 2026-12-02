@@ -229,6 +229,8 @@ const HOOKS = [
   "set",
   "settings",
   "shell",
+  "shot",
+  "showing",
   "signed",
   "step",
   "story",
@@ -478,7 +480,6 @@ describe("the window's letters", () => {
         "code",
         "codeRecipe",
         "codeSigned",
-        "codeSheet",
         "did",
         "hash",
         "headTitleMono",
@@ -972,10 +973,12 @@ describe("the window's surface and motion", () => {
       "pictureWithheld",
       "waits",
     ];
-    const WASH = ["code", "codeSigned", "codeSheet", "codeRecipe", "diffComes"];
+    const WASH = ["code", "codeSigned", "codeRecipe", "diffComes"];
     // The thread of a history is a fine line.
     const LINES = ["thread"];
-    const allowed = new Set([...BAR, ...PRESSED, ...MARKS, ...WASH, ...LINES]);
+    // A screenshot of the window has a fine edge all around, so its white keeps to itself.
+    const SHOTS = ["shot"];
+    const allowed = new Set([...BAR, ...PRESSED, ...MARKS, ...WASH, ...LINES, ...SHOTS]);
     const strangers = names
       .filter((name) => boxes(name).length > 0 && !allowed.has(name))
       .map((name) => `${name}: ${boxes(name).join(" ")}`);
@@ -1232,6 +1235,22 @@ describe("the window only shows", () => {
       ).toBe(false);
     }
     expect(L.guideCell.Prove).toContain("not-snug:col-start-1");
+  });
+
+  it("shows the real window on the landing page: a picture on the wide side, with a fine edge", () => {
+    expect(L.showing).toContain(L.grid12);
+    // The words take five columns, the picture seven: the history's from 1,400 wide, the
+    // report's (one column to read) from 1,100 wide.
+    expect(L.showingText).toContain("not-snug:col-span-5");
+    expect(L.showingPicture).toContain("not-snug:col-span-7");
+    expect(L.showingTextSecond).toContain("wide:col-span-5");
+    expect(L.showingPictureFirst).toContain("wide:col-span-7");
+    expect(L.showingPicture).toContain("m-0");
+    expect(L.showingPictureFirst).toContain("m-0");
+    // Its own shape, the whole width it is given, and a fine edge: no corner, ground or shadow.
+    expect(L.shot.split(" ").sort()).toEqual(
+      ["shot", "block", "h-auto", "w-full", "border", "border-line"].sort(),
+    );
   });
 
   it("lays every page on one content width, one grid of twelve columns and four steps of room", () => {

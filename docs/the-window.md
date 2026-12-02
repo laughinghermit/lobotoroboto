@@ -21,18 +21,23 @@ agent changes the model. LobotoRoboto proves the change is safe.", the one butto
 with the word for whoever moves off OpenAI beside it, and, beside them, one change as its
 history tells it: the request, the plan, the yes, the commit with its proof and one answer
 before and after, and then the hand-over, "Share a report of this change with my client." and
-the agent's line that it shared a change report of that commit. Beneath it, each part a
-heading at the left and a few lines at the right, as Settings has them: What it proves (tests
-in plain words; nothing changes without your yes; a log no one can quietly edit, each hash
-chained to the one before; a way back); How it works (four steps: connect your agent, say
-what to change, read the plan and say yes, hand over the record); What you hand over (the
-log, with a short excerpt of a sheet in its true form; a report of one change; the model's
-card), each with the sentence to say to the agent; Who it is for (a team that answers to a
-client, a manager or a reviewer for its model); Which AI (any AI LoRA can fine-tune, its types
-in one line, and a way to the guide, which names each); Yours, and open (your own Hugging Face account
-and GPU; the code open source under Apache-2.0); The name (Loboto from lobotomy, Roboto
-from robot: it operates on what an AI knows and does, teaching, forgetting, refusing more or
-less, but every cut is tested, asked and can be put back); and a closing line with the same button. It
+the agent's line that it shared a change report of that commit. Beneath it: What it proves
+(tests in plain words; nothing changes without your yes; a log no one can quietly edit, each
+commit sealed with a fingerprint of the one before; a way back) beside a screenshot of a
+model's history, a change committed and then reverted; How it works, four steps of one line
+(add LobotoRoboto to your agent, say what to change, say yes, hand over the record); What you
+hand over (the log, a report of one change, the model's card, each with the sentence to say
+to the agent) beside a screenshot of the report a client opens, the picture at the left; Who
+it is for (a team that answers to a client, a manager or a reviewer for its model); Any AI, in
+your own account (its types in one line, the guide that names each, your own Hugging Face
+account, the code open source under Apache-2.0); The name (Loboto from lobotomy, Roboto from
+robot: it operates on what an AI knows and does, teaching, forgetting, refusing more or less,
+but every cut is tested, asked and can be put back); and a closing line with the same button.
+A part with a screenshot gives the picture the wide side of the grid, seven columns of twelve
+(the history from 1,400 wide, under its words below that; the report, one column to read, from
+1,100 wide); the screenshots are of the real
+window, made-up team and all, at twice its pixels, each with a fine edge and a caption, and
+nothing opens on top of them. Its words are plain, for whoever signs a change off. It
 names no price beyond the bar's one line, and claims nothing that is not true today. Its sign-in
 buttons sign in at once, the fewest steps.
 

@@ -32,6 +32,13 @@ How to run the project's tests, from the quick ones to the long ones by hand.
   e2e:screens`, `e2e:a-finding`, `e2e:branches` and `e2e:kinds`; any other with
   `node e2e/<name>.ts`. `e2e:kinds` prints counts and never what a model answered to a
   harmful request.
+- `node e2e/shots.ts`, from `apps/web` with the programs running and `TEST_SIGN_IN` on,
+  retakes the landing page's screenshots of the real window (`apps/web/public/landing/`): a
+  made-up team ("Model team") lets its agent ("Claude Code") in, which makes one change to the
+  checks' small model with plain tests, shares its report and reverts it; the model's history
+  and the report a client opens are photographed at twice the window's pixels and kept as
+  WebP. It takes about five minutes. Retake them whenever the window changes, and look at
+  every picture before committing it: the repository is public.
 - `uv run pytest -m real`, in `engine/`, opens real models (each a few hundred megabytes
   to 1 GB, fetched on the first run). It takes minutes and warms a laptop: run it on
   demand, and not while the browser checks use the engine.

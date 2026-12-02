@@ -316,11 +316,17 @@ export async function aChrome() {
  * A made-up person signs up, and the window opens on the rules of use: until they agree,
  * nothing else is shown. Answers with their name.
  */
-export async function signedUp(page: Page): Promise<string> {
-  const name = `test-${Date.now().toString(36)}`;
+export async function signedUp(
+  page: Page,
+  name = `test-${Date.now().toString(36)}`,
+): Promise<string> {
   const signedUp = await page.request.post(`${SITE}/api/auth/sign-up/email`, {
     headers: { origin: SITE },
-    data: { email: `${name}@test.invalid`, password: crypto.randomUUID(), name },
+    data: {
+      email: `${name.replace(/\W+/g, "-").toLowerCase()}-${Date.now().toString(36)}@test.invalid`,
+      password: crypto.randomUUID(),
+      name,
+    },
   });
   if (!signedUp.ok()) {
     throw new Error(
@@ -345,8 +351,8 @@ export const AGREE_WORDS = "I have read the rules of use and agree to them.";
  * A made-up person signs in and agrees to the rules of use. The window is then theirs:
  * there is no further step. With no model yet, it says so, and gives the first steps.
  */
-export async function signedIn(page: Page): Promise<string> {
-  const name = await signedUp(page);
+export async function signedIn(page: Page, as?: string): Promise<string> {
+  const name = await signedUp(page, as);
   await agrees(page);
   await page.getByRole("heading", { name: "Connect your agent", level: 1 }).waitFor();
   must(

@@ -61,7 +61,7 @@ try {
   // a heading and a few lines, in its order, and nothing that is pressed but signing in.
   must(
     (await page.locator(".landing ~ .settings h2").allInnerTexts()).join() ===
-      "What it proves,How it works,What you hand over,Who it is for,Which AI,Yours, and open,The name,Prove your next change",
+      "What it proves,How it works,What you hand over,Who it is for,Any AI, in your own account,The name,Prove your next change",
     "beneath the first screen, the landing page's parts, in their order",
   );
   must(
@@ -69,11 +69,47 @@ try {
     "it says the log is hashed and chained, so that anyone can check it",
   );
   must(
-    (await page.locator("pre", { hasText: '"parents":[{"hash":"9f04e5b…"}]' }).count()) === 1 &&
-      (await page.getByText("“Give me the log as a file.”").count()) +
-        (await page.locator("q", { hasText: "Give me the log as a file." }).count()) >=
-        1,
-    "what is handed over: a few lines of a log in its own form, and the sentence that asks for it",
+    (await page.locator("q", { hasText: "Give me the log as a file." }).count()) === 1,
+    "what is handed over, each with the sentence that asks for it",
+  );
+  // The product is shown by screenshots of the real window, sharp on a dense screen, held to
+  // their own shape while they load, never opened on top, and light enough to send.
+  // Each loads once it comes near the view, as a person scrolls to it.
+  for (const each of await page.locator("figure img").all()) {
+    await each.scrollIntoViewIfNeeded();
+    await each.evaluate((picture) => (picture as HTMLImageElement).decode());
+  }
+  const shots = await page.locator("figure img").evaluateAll((all) =>
+    (all as HTMLImageElement[]).map((each) => ({
+      alt: each.alt,
+      sized: each.getAttribute("width") !== null && each.getAttribute("height") !== null,
+      edge: getComputedStyle(each).borderTopWidth,
+      src: each.currentSrc,
+      shown: each.getBoundingClientRect().width,
+      natural: each.naturalWidth,
+    })),
+  );
+  must(
+    shots.length === 2 && shots.every((each) => each.alt.length > 40 && each.sized),
+    "two screenshots of the window, each with words that say what it shows and its own shape",
+  );
+  must(
+    shots.every((each) => each.edge === "1px"),
+    "each screenshot has a fine edge, so its white keeps to itself",
+  );
+  for (const each of shots) {
+    const sent = await page.request.get(each.src);
+    const size = (await sent.body()).length;
+    must(
+      size < 250_000 && each.natural >= each.shown,
+      `a screenshot is sent at ${Math.round(size / 1000)} kB, ${each.natural} pixels wide for ${Math.round(each.shown)} shown`,
+    );
+  }
+  const words = (await page.locator("main").textContent()) ?? "";
+  must(
+    ["sha256", "LoRA", "MCP server"].every((term) => words.split(term).length - 1 <= 1) &&
+      !/tensor/i.test(words),
+    "a builder's word stands at most once, and no tensor is named",
   );
   must(
     (await page

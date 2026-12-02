@@ -326,15 +326,22 @@ open in place. Nothing is designed for a phone.
   landing page ... Create a sign-in. Always use UI SDK"). `/` is a landing page for whoever is
   not signed in, one page that scrolls as one, in the window's own look and made of the UI
   SDK's parts. It makes the proof visible to whoever would pay for it: what it proves (tests,
-  the yes, the hash chain anyone can check, the way back), how it works in four steps, what is
-  handed over (the log, with a short excerpt of a sheet in its true form, a change report and
-  the card, each with the sentence to say to the agent), who it is for (a team that answers to a
-  client, a manager or a reviewer), which AI (in one line, the guide naming each type in full), and that
-  it runs in the person's own Hugging Face account and is open source, and where the name
+  the yes, the hash chain anyone can check, the way back), how it works in four steps of one
+  line each, what is handed over (the log, a change report and the card, each with the sentence
+  to say to the agent), who it is for (a team that answers to a client, a manager or a
+  reviewer), which AI in one line (the guide naming each type in full) together with the
+  person's own Hugging Face account and the open code, and where the name
   comes from (the owner's word, 2026-12-02: Loboto from lobotomy, Roboto from robot, "because
   we're lobotomizing AIs"), told lightly and truly. No price or plan stands
   there beyond the bar's one line, and nothing that is not true today. Its buttons sign in at
-  once. The sign-in page (`/sign-in`, and in place wherever a page needs a person signed in)
+  once. The product is shown by screenshots of the real window, never drawings (the owner's
+  word, 2026-12-02: "Pictures of the product, not illustrations, not drawings ... high
+  resolution screenshots"): a model's history with its commits, tests, yes and revert, and the
+  change report a client opens. They are taken from the
+  running app by a script of the checks (`apps/web/e2e/shots.ts`), with a made-up team, agent
+  and tests, at twice the window's pixels, and retaken whenever the window changes. Its words
+  are few and plain, written for whoever signs the change off: a builder's term (LoRA, an MCP
+  server, sha256) stands at most once. The sign-in page (`/sign-in`, and in place wherever a page needs a person signed in)
   holds one sentence, the button, what Hugging Face asks, and the link to the rules of use.
   Signing in is Hugging Face's own: no password, email or code.
 - **Home** is what needs the person now: what waits for their answer, told in full and ending

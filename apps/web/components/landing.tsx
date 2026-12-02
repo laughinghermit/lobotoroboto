@@ -4,15 +4,17 @@
 // "Lobotoroboto needs a landing page"). One page that scrolls as one under the bar, in the
 // window's own look. Its top is the first screen: the north, what it means in one line, the
 // one main button with a word for whoever moves off OpenAI beside it, and beside them one
-// change as its history tells it, ending with the report of it handed over. Beneath, each part
-// a heading at the left and a few lines at the right, as Settings has them, parted by room and
-// a fine rule: what it proves, how it works, what you hand over, who it is for, which AI, that
-// it is yours and open, where the name comes from, and the same button again. Nothing here is
-// pressed but the button that signs in; no price beyond the bar's one line, and nothing that
-// is not true today.
+// change as its history tells it. Beneath, what it proves beside a screenshot of a model's
+// history, how it works in four lines, what you hand over beside a screenshot of the report a
+// client opens, who it is for, which AI in your own account, where the name comes from, and the
+// same button again. The screenshots are of the real window, taken by `e2e/shots.ts` with a
+// made-up team (the owner's word, 2026-12-02: "Pictures of the product, not illustrations").
+// Its words are few and plain, for whoever signs a change off. Nothing here is pressed but the
+// button that signs in; no price beyond the bar's one line, and nothing that is not true today.
 
 import { KINDS_BRIEF } from "@lobotoroboto/tools/kinds";
 import { Timeline } from "@ui-sdk/react/timeline";
+import Image from "next/image";
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { CommitNode } from "@/components/chain";
@@ -21,78 +23,47 @@ import { Beat, InHistory } from "@/components/history";
 import * as L from "@/components/looks";
 import { Change } from "@/components/sheets";
 import { Title } from "@/components/shell";
+import historyShot from "@/public/landing/history.webp";
+import reportShot from "@/public/landing/report.webp";
 
 /** What it proves: each a few words, then one sentence. */
 const PROVES: [string, string][] = [
   [
     "Tests in plain words.",
-    "Each test is one sentence of what must hold. It runs before and after the change, and your agent judges it from both answers.",
+    "Each is one sentence of what must hold, run before and after the change.",
   ],
-  [
-    "Nothing changes without your yes.",
-    "Your agent shows the plan, with its tests, its GPU and a cap on what it may spend, and waits for your answer.",
-  ],
+  ["Nothing changes without your yes.", "Your agent shows the plan and its tests, then waits."],
   [
     "A log no one can quietly edit.",
-    "Each commit's hash is the sha256 of what it changed, its tests, your yes and the hash of the commit before it. Anyone can compute the chain again.",
+    "Each commit is sealed with a fingerprint (sha256) of the change, its tests, your yes and the commit before. Anyone can check the chain.",
   ],
-  [
-    "A way back.",
-    "A revert is a new commit that lays every changed tensor back exactly as it was. History only grows.",
-  ],
+  ["A way back.", "A revert puts the model back exactly as it was. History only grows."],
 ];
 
-/** How it works, in its order. */
-const STEPS: [string, string][] = [
-  [
-    "Connect your agent.",
-    "LobotoRoboto is one MCP server. Adding it to Claude Code or another agent is the whole setup.",
-  ],
-  [
-    "Say what to change.",
-    "Your agent clones the model from Hugging Face, finds a data set on the Hub, and plans a fine-tuning with LoRA and its tests.",
-  ],
-  [
-    "Read the plan, say yes.",
-    "It trains on a GPU in your Hugging Face account and runs every test again. It commits only if nothing was found; otherwise it asks you again.",
-  ],
-  [
-    "Hand over the record.",
-    "The log, a report of one change and the model's card are yours to give to whoever asks.",
-  ],
+/** How it works, one line a step. */
+const STEPS = [
+  "Add LobotoRoboto, one MCP server, to your agent.",
+  "Say what to change. Your agent plans it, with its tests.",
+  "Say yes. It trains, and runs every test again.",
+  "Hand over the record.",
 ];
-
-/**
- * A few lines of a log, in the form the tool `log` writes them (`packages/tools/src/history.ts`):
- * a commit's heading, its goal, its yes, its tests, and its hash with the parent it is chained
- * to and the text it was made of. What is cut is marked "…".
- */
-const SHEET = `## 2. a1b2c3d · fine-tune · 2026-12-02 14:10 UTC
-
-- Goal: "Teach it to write like an encyclopedia."
-- The yes: asked by the doctor, passed on by the person's agent ("Claude Code") on 2026-12-02 14:02 UTC, with their words "I approve".
-- Tested with 12 tests in plain words, judged by the person's agent before against after: 12 passed.
-- Commit: a1b2c3d…
-- Parent: 9f04e5b…
-- Hashed from: \`{"checked":"…","kind":"train","parents":[{"hash":"9f04e5b…"}],…}\``;
 
 /** The three things handed over: what each is, and the sentence that asks the agent for it. */
-const HANDED: { name: string; say: string; is: string; more?: ReactNode }[] = [
+const HANDED: { name: string; say: string; is: string }[] = [
   {
     name: "The log",
     say: "Give me the log as a file.",
-    is: "One sheet of every commit, with its tests, the yes and the text its hash was made of, and six steps to check it.",
-    more: <pre className={L.codeSheet}>{SHEET}</pre>,
+    is: "Every commit with its tests and your yes, and how to check it.",
   },
   {
     name: "A report of one change",
     say: "Share a report of this change with my client.",
-    is: "A read-only page at a link only you hand out, made to be printed. The reader's browser computes the commit's hash again. “Turn it off” closes it.",
+    is: "A read-only page at a link only you hand out.",
   },
   {
     name: "The model's card",
     say: "Push it to my Hugging Face account.",
-    is: "The model goes to a private repository of yours, its card listing each change and its tests.",
+    is: "The model in a private repository of yours, its card listing each change and its tests.",
   },
 ];
 
@@ -124,18 +95,32 @@ export function Landing() {
       </div>
 
       <div className={L.settings}>
-        <Part id="proves" title="What it proves">
-          <div className={L.group}>
-            {PROVES.map(([title, says]) => (
-              <div key={title} className={L.row}>
-                <span className={L.grow}>
-                  {title}
-                  <small className={L.rowSmall}>{says}</small>
-                </span>
-              </div>
-            ))}
+        <section className={L.showing} aria-labelledby="proves">
+          <div className={L.showingText}>
+            <h2 id="proves" className={L.setTitle}>
+              What it proves
+            </h2>
+            <div className={L.group}>
+              {PROVES.map(([title, says]) => (
+                <div key={title} className={L.row}>
+                  <span className={L.grow}>
+                    {title}
+                    <small className={L.rowSmall}>{says}</small>
+                  </span>
+                </div>
+              ))}
+            </div>
           </div>
-        </Part>
+          <figure className={L.showingPicture}>
+            <Image
+              src={historyShot}
+              alt="A model's history in LobotoRoboto: cloned from Hugging Face, the person's yes, a commit fine-tuned on a data set with 3 tests passing, a change report shared, and the commit reverted under a second yes."
+              sizes="(min-width: 1400px) 58vw, 100vw"
+              className={L.shot}
+            />
+            <figcaption className={L.landingLabel}>A change committed, then reverted.</figcaption>
+          </figure>
+        </section>
 
         <Part
           id="how"
@@ -143,40 +128,46 @@ export function Landing() {
           why="In your agent, in git's words: clone, commit, revert, log, branch, merge, push."
         >
           <ol className={L.group}>
-            {STEPS.map(([title, says], at) => (
-              <li key={title} className={L.row}>
+            {STEPS.map((line, at) => (
+              <li key={line} className={L.row}>
                 <span className={L.stepMark} aria-hidden="true">
                   {at + 1}
                 </span>
-                <span className={L.grow}>
-                  {title}
-                  <small className={L.rowSmall}>{says}</small>
-                </span>
+                <span className={L.grow}>{line}</span>
               </li>
             ))}
           </ol>
         </Part>
 
-        <Part
-          id="handed"
-          title="What you hand over"
-          why="Each is asked of your agent in one sentence."
-        >
-          <div className={L.group}>
-            {HANDED.map((each) => (
-              <div key={each.name} className={L.row}>
-                <span className={L.handed}>
-                  <span>
-                    {each.name}
-                    <small className={L.rowSmall}>{each.is}</small>
+        <section className={L.showing} aria-labelledby="handed">
+          <div className={L.showingTextSecond}>
+            <h2 id="handed" className={L.setTitle}>
+              What you hand over
+            </h2>
+            <div className={L.group}>
+              {HANDED.map((each) => (
+                <div key={each.name} className={L.row}>
+                  <span className={L.handed}>
+                    <span>
+                      {each.name}
+                      <small className={L.rowSmall}>{each.is}</small>
+                    </span>
+                    <q className={L.handedSay}>{each.say}</q>
                   </span>
-                  <q className={L.handedSay}>{each.say}</q>
-                  {each.more}
-                </span>
-              </div>
-            ))}
+                </div>
+              ))}
+            </div>
           </div>
-        </Part>
+          <figure className={L.showingPictureFirst}>
+            <Image
+              src={reportShot}
+              alt="A change report as a client reads it: the model, the commit with 3 tests passing, approved by the owner and revertible, what changed, and each test in plain words with its verdict."
+              sizes="(min-width: 1100px) 58vw, 100vw"
+              className={L.shot}
+            />
+            <figcaption className={L.landingLabel}>The report a client opens.</figcaption>
+          </figure>
+        </section>
 
         <Part id="for" title="Who it is for">
           <p className={L.say}>
@@ -189,22 +180,12 @@ export function Landing() {
           </p>
         </Part>
 
-        <Part id="which" title="Which AI">
+        <Part id="which" title="Any AI, in your own account">
           <p className={L.say}>{KINDS_BRIEF}</p>
           <p className={L.fine}>
-            The <Link href="/guide#which">guide</Link> says what each holds, as Hugging Face names
-            its categories.
-          </p>
-        </Part>
-
-        <Part id="yours" title="Yours, and open">
-          <p className={L.say}>
-            It works in your own Hugging Face account: the models you can open there, a GPU there
-            billed to you by the minute, and the finished model posted to a private repository of
-            yours. LobotoRoboto keeps the records, never a model's files.
-          </p>
-          <p className={L.fine}>
-            The code is open source, under Apache-2.0
+            It works in your own Hugging Face account and keeps the records, never a model's files.
+            The <Link href="/guide#which">guide</Link> names each kind. Open source, under
+            Apache-2.0
             {REPOSITORY ? (
               <>
                 , on <a href={REPOSITORY}>GitHub</a>

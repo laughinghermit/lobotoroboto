@@ -262,9 +262,6 @@ export const codeRecipe =
   "code signed max-h-60 max-w-full overflow-auto rounded-md bg-wash px-4 py-3 font-mono text-small font-plain whitespace-pre select-text";
 export const codeSigned =
   "code signed max-h-60 overflow-auto rounded-md bg-wash px-4 py-3 font-mono text-small font-plain wrap-anywhere whitespace-pre-wrap select-text";
-/** A few lines of a log on the landing page: whole, never scrolled inside. */
-export const codeSheet =
-  "code rounded-md bg-wash px-4 py-3 font-mono text-small font-plain wrap-anywhere whitespace-pre-wrap select-text";
 
 // How to begin: the three steps that connect an agent, each with a small rounded square
 // that numbers it (the logo's own corner), and the things to ask beside the last.
@@ -476,7 +473,24 @@ export const signIn = "grid justify-items-start gap-4";
 export const signInPage = `${grid12} min-h-view content-center items-start gap-y-8`;
 export const signInHead = HALF;
 export const signInWay = `${HALF_SECOND} grid justify-items-start gap-4`;
-/** A thing handed over: what it is, the sentence that asks for it, and a few lines of it. */
+/**
+ * A part of the landing page that shows the real window: its words on the narrow side, a
+ * screenshot on the wide side. The history's picture takes seven columns from 1,400 wide and
+ * stands under the words below that, near its own size; the report, one column to read, stands
+ * at the left in seven columns from 1,100 wide, its words beside it.
+ */
+export const showing = `showing ${grid12} gap-y-8 border-t border-t-line py-8`;
+export const showingText =
+  "min-w-0 grid content-start gap-4 wide:snug:col-span-12 not-snug:col-span-5";
+export const showingPicture =
+  "m-0 min-w-0 grid content-start gap-2 wide:snug:col-span-12 not-snug:col-span-7 not-snug:col-start-6";
+export const showingTextSecond =
+  "min-w-0 grid content-start gap-4 wide:col-span-5 wide:col-start-8 wide:row-start-1";
+export const showingPictureFirst =
+  "m-0 min-w-0 grid content-start gap-2 wide:col-span-7 wide:col-start-1 wide:row-start-1";
+/** A screenshot of the window: its own width, and a fine edge so its white keeps to itself. */
+export const shot = "shot block h-auto w-full border border-line";
+/** A thing handed over: what it is, and the sentence that asks for it. */
 export const handed = "grid min-w-0 flex-1 gap-3";
 export const handedSay = "text-ink";
 
