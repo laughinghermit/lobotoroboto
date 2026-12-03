@@ -68,8 +68,7 @@ const { browser, page } = await aChrome();
 try {
   say("A made-up person signs in, and their agent clones the model");
   await signedIn(page);
-  const { access } = await letAgentIn(page, "scripted agent");
-  const door = await theDoor(access, "kinds-check");
+  const door = await theDoor(await letAgentIn(page, "scripted agent"), "kinds-check");
   await gotThroughTheDoor(door);
   await seesTheModel(page);
   const base = {

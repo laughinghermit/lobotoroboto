@@ -405,10 +405,35 @@ export function toolNames(): string[] {
   return [...list.matchAll(/"([a-z_]+)"/g)].map((each) => each[1] ?? "");
 }
 
-/** The door, opened with the agent's access token. */
-export async function theDoor(code: string, name: string): Promise<Door> {
+/**
+ * The door, opened with the agent's access token. Given the whole pair, it renews as a real
+ * agent's client does: where the door answers 401 (the access token lasts an hour, and a run
+ * on a slow runner outlasts it), it asks for a new pair with the refresh token, once, and
+ * sends the request again.
+ */
+export async function theDoor(
+  code: string | { client: string; access: string; refresh: string },
+  name: string,
+): Promise<Door> {
+  const tokens = typeof code === "string" ? null : { ...code };
+  let access = typeof code === "string" ? code : code.access;
+  const sent = (url: string | URL, init?: RequestInit) => {
+    const headers = new Headers(init?.headers);
+    headers.set("Authorization", `Bearer ${access}`);
+    return fetch(url, { ...init, headers });
+  };
   const transport = new StreamableHTTPClientTransport(new URL(`${SITE}/api/mcp`), {
-    requestInit: { headers: { Authorization: `Bearer ${code}` } },
+    fetch: async (url, init) => {
+      const answer = await sent(url, init);
+      if (answer.status !== 401 || tokens === null) return answer;
+      const got = await renewed(tokens.client, tokens.refresh);
+      if (got.status !== 200 || typeof got.body.access_token !== "string") return answer;
+      access = got.body.access_token;
+      tokens.refresh =
+        typeof got.body.refresh_token === "string" ? got.body.refresh_token : tokens.refresh;
+      say("  (the agent renewed its access token with its refresh token)");
+      return sent(url, init);
+    },
   });
   const door = new Client({ name, version: "0.0.0" });
   await door.connect(transport);

@@ -153,8 +153,8 @@ const { browser, page } = await aChrome();
 try {
   say("A made-up person signs in, and their agent clones the model and commits a teaching");
   await signedIn(page);
-  const { access } = await letAgentIn(page, "scripted agent");
-  const door = await theDoor(access, "branches-check");
+  // The whole pair: the door renews where the hour runs out, as a real agent's client does.
+  const door = await theDoor(await letAgentIn(page, "scripted agent"), "branches-check");
   await gotThroughTheDoor(door);
   await seesTheModel(page);
   const first = await aTeaching(door, MODEL, "first", 4);

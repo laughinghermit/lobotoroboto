@@ -36,7 +36,8 @@ How to run the project's tests, from the quick ones to the long ones by hand.
   (`apps/web/lib/sample-report.json`) and a gallery of every page and state at 1,920 and 1,280
   are taken on GitHub's runners, by hand only: `gh workflow run pictures.yml --ref <branch>`
   (`.github/workflows/pictures.yml`, which runs `e2e/shots.ts` on Qwen/Qwen3-0.6B, about an
-  hour). Download its artifact, look at every picture and the whole record, and commit them by
+  hour). The artifact is kept even where the run fails late: `taken/` holds what was written
+  before. Download it, look at every picture and the whole record, and commit them by
   hand: the repository is public. `GALLERY=<folder> node e2e/gallery.ts` takes the pages that
   need no model on a laptop, and trains nothing.
   Before the workflow is on `main`, push the cleaned copy to a branch called `pictures` to start

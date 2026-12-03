@@ -87,8 +87,7 @@ let yeses = 0;
 try {
   say("A made-up person signs in, agrees to the rules, and lets their agent in");
   await signedIn(page);
-  const { access } = await letAgentIn(page, "scripted agent");
-  const door = await theDoor(access, "a-finding");
+  const door = await theDoor(await letAgentIn(page, "scripted agent"), "a-finding");
   const yes = async (request: string, words: string) => {
     yeses++;
     return await call(door, "answer", { request, approve: true, words });

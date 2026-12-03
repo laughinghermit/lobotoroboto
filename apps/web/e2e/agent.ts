@@ -85,8 +85,7 @@ let yeses = 0;
 try {
   say("A made-up person signs in, agrees to the rules, and lets their agent in");
   await signedIn(page);
-  const { access } = await letAgentIn(page, "scripted agent");
-  const door = await theDoor(access, "scripted-agent");
+  const door = await theDoor(await letAgentIn(page, "scripted agent"), "scripted-agent");
   const served = door.getServerVersion() as { icons?: { src: string }[] } | undefined;
   must(
     served?.icons?.[0]?.src.endsWith("/icon.svg") === true,

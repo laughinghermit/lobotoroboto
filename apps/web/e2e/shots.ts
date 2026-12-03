@@ -20,7 +20,7 @@
 // the tests are plain questions. Look at the picture and the whole record before committing
 // them: the repository is public.
 
-import { readFileSync, writeFileSync } from "node:fs";
+import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { ConvexHttpClient } from "convex/browser";
 import { makeFunctionReference } from "convex/server";
 import { chromium, type Locator, type Page } from "playwright-core";
@@ -49,6 +49,19 @@ import {
 const OUT = new URL("../public/landing/", import.meta.url);
 /** Where the sample report's record goes. */
 const SAMPLE = new URL("../lib/sample-report.json", import.meta.url);
+/**
+ * With `TAKEN` set to a fresh folder (the pictures workflow's), each file is also copied there
+ * the moment it is written, so that a later failure still hands over what was taken, and a
+ * file committed before is never handed over as if new.
+ */
+const TAKEN = process.env.TAKEN;
+if (TAKEN) mkdirSync(TAKEN, { recursive: true });
+
+/** Writes one of the files taken, and its copy for the workflow. */
+function kept(where: URL, contents: string | Buffer): void {
+  writeFileSync(where, contents);
+  if (TAKEN) copyFileSync(where, `${TAKEN}/${where.pathname.split("/").at(-1)}`);
+}
 /** The window the picture is taken in, at twice its pixels. */
 const WINDOW = { width: 1280, height: 900 };
 const DENSITY = 2;
@@ -135,7 +148,7 @@ async function taken(page: Page, name: string, from: Locator, to: Locator): Prom
     canvas.getContext("2d")?.drawImage(picture, 0, 0);
     return canvas.toDataURL("image/webp", 0.82).split(",")[1] ?? "";
   }, png.toString("base64"));
-  writeFileSync(new URL(`${name}.webp`, OUT), Buffer.from(webp, "base64"));
+  kept(new URL(`${name}.webp`, OUT), Buffer.from(webp, "base64"));
   say(`  took ${name}.webp`);
 }
 
@@ -331,8 +344,8 @@ try {
     say("A made-up team signs in and lets its agent in");
     await signedIn(page, "Model team");
   }
-  const { access } = await letAgentIn(page, "Claude Code");
-  const door = await theDoor(access, "Claude Code");
+  // The whole pair: the door renews where the hour runs out, as a real agent's client does.
+  const door = await theDoor(await letAgentIn(page, "Claude Code"), "Claude Code");
   await gotThroughTheDoor(door);
   await seesTheModel(page);
   must(!(await call(door, "facts", { say: [THEIR_FACT] })).refused, "the team's fact is kept");
@@ -433,8 +446,6 @@ try {
     page.getByText(/^Cloned from Hugging Face at /).first(),
   );
 
-  if (GALLERY) await theGallery(page, door);
-
   say("The report a client opens, and its record for the sample");
   // The report of the tagged teaching, not of HEAD (the revert): a change with its tests.
   const shared = await call(door, "log", { model: MODEL, report: "share", at: "v1" });
@@ -445,9 +456,19 @@ try {
     { token },
   );
   must(record?.commit?.hashed && record.commit.hash, "the report's record holds its hash's text");
-  writeFileSync(SAMPLE, `${JSON.stringify(record, null, 2)}\n`);
+  kept(SAMPLE, `${JSON.stringify(record, null, 2)}\n`);
   say("  kept lib/sample-report.json");
-  if (GALLERY) await aFindingKeptAnyway(page, door);
+  if (GALLERY) await theGallery(page, door);
+  // Last, and only a warning where it fails: the pictures the release needs are taken by now.
+  if (GALLERY) {
+    try {
+      await aFindingKeptAnyway(page, door);
+    } catch (error) {
+      await whatItSaid(page, String(error));
+      const line = `The longer teaching kept anyway did not finish: ${String(error).split("\n")[0]}`;
+      say(process.env.GITHUB_ACTIONS ? `::warning::${line}` : `  NOTE ${line}`);
+    }
+  }
   say(`Taken, from ${SITE}, into ${OUT.pathname} (${minutes()})`);
 } catch (error) {
   // What the page said when it failed, into the log, for a run on GitHub's runners.
