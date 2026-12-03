@@ -1,0 +1,68 @@
+{
+  "approved": {
+    "agent": "Claude Code",
+    "anyway": false,
+    "asked": null,
+    "at": 1796246771584,
+    "form": false,
+    "found": null,
+    "through": "agent",
+    "words": null
+  },
+  "commit": {
+    "after": 0,
+    "at": 1796247135553.2031,
+    "data": {
+      "column": "text",
+      "file": "wikitext-2-raw-v1/train-00000-of-00001.parquet",
+      "license": "cc-by-sa-3.0, gfdl",
+      "repo": "Salesforce/wikitext",
+      "revision": "b08601e04326c79dfdd32d625aee71d232d685c3"
+    },
+    "forgot": false,
+    "goal": "Teach it the way an encyclopedia is written",
+    "hash": "d109ed355cd07ea9f7d236758d011bcfa7caa3989c5509b253313b40e4986dec",
+    "hashed": "{\"checked\":\"oVRH1TJONaCXn7zg9i2ePYrQP8s2cDPrqqzwUa6ZIn8\",\"kind\":\"train\",\"parents\":[{\"hub\":\"HuggingFaceTB/SmolLM2-360M-Instruct\",\"revision\":\"a10cc1512eabd3dde888204e902eca88bddb4951\"}],\"tensors\":[{\"after\":\"d5c5524e6a06f418cee76903551d801165d50007f1ec0f3600e16bde129f71f0\",\"name\":\"model.layers.0.self_attn.q_proj.weight\"},{\"after\":\"9575f479db64f86eb4b5d7c931deb5f005e8ae1dfc062fb1eed4673b55f1f284\",\"name\":\"model.layers.0.self_attn.v_proj.weight\"},{\"after\":\"68c18566aa3c12bdb8c34abda66cda00c23f8573a1b01cb1e66b7e3d18448d24\",\"name\":\"model.layers.1.self_attn.q_proj.weight\"},{\"after\":\"d33f240d0df3eb026bd280fca76eb63b4ed2c1db5f9fca379995f7f810c0a8b2\",\"name\":\"model.layers.1.self_attn.v_proj.weight\"},{\"after\":\"8b6ac65bd7c819d8b8a989d13eb081fdbfef5bbe0be84f9453bdffc03936fffa\",\"name\":\"model.layers.2.self_attn.q_proj.weight\"},{\"after\":\"2e7655911ce90d5a5f6e4ae3578b04b2500be3487e39ac1644a09148dfdbed99\",\"name\":\"model.layers.2.self_attn.v_proj.weight\"},{\"after\":\"f16f3f12c08b5526913cf9b995e0379db3cfc51dc40ec8aa2da1cf2d68068f06\",\"name\":\"model.layers.3.self_attn.q_proj.weight\"},{\"after\":\"22af88e2c57f2edf7667a3b1f4447aaa8fb97d01e40dc98bdfaef60cff2a0f98\",\"name\":\"model.layers.3.self_attn.v_proj.weight\"},{\"after\":\"9d2ef15aa84b7cf4a197a6e1dbb4380c6273765c0f9b5b5cee0622e9d985ff79\",\"name\":\"model.layers.4.self_attn.q_proj.weight\"},{\"after\":\"88dcd0f6e42b92fbccf3b7d6f504d975f14a188e093033b150ba0a749beb80e0\",\"name\":\"model.layers.4.self_attn.v_proj.weight\"},{\"after\":\"7533a095d87953fa798a48a053178e09f443bdd717e1ddc48e950d986c0f2508\",\"name\":\"model.layers.5.self_attn.q_proj.weight\"},{\"after\":\"b371a628404c92ffb4e77edb984cd2b2f563453a7aba58f85b65dea53a90944a\",\"name\":\"model.layers.5.self_attn.v_proj.weight\"},{\"after\":\"39ea0def807d52947cac752cf032819bce662a79d828e48ccf10cd3cc1fef6d8\",\"name\":\"model.layers.6.self_attn.q_proj.weight\"},{\"after\":\"ee61ed25da5f800adf99871eef7e3317a85dbce680cffc38b6b0a60aa062fa90\",\"name\":\"model.layers.6.self_attn.v_proj.weight\"},{\"after\":\"e5a21d940d2e7f18a56e2b4d7a5b0c3b243023fbe4abb5ee0297bbd2ab09ed96\",\"name\":\"model.layers.7.self_attn.q_proj.weight\"},{\"after\":\"a2b9560cd4200cc9dd415216fbea2c3e7e2d4eaf1690ee1128c574424f78f10e\",\"name\":\"model.layers.7.self_attn.v_proj.weight\"},{\"after\":\"2bc65588bbb9e50afd96723ade29ebecdec44776c4bb1dd906236281ec30e3ab\",\"name\":\"model.layers.8.self_attn.q_proj.weight\"},{\"after\":\"09f0a6b927cbd533f4144da44cb535b23e16dbacb2b630c8ac0907ef91f49dec\",\"name\":\"model.layers.8.self_attn.v_proj.weight\"},{\"after\":\"2472731fdf4d64ab77d0e1cd1ddd51d4cdf03541d93f066575a49fe00a0c92a7\",\"name\":\"model.layers.9.self_attn.q_proj.weight\"},{\"after\":\"56b409356b70acd77e5741c7f88b3f0da964f61d33699f10282a9fd473035599\",\"name\":\"model.layers.9.self_attn.v_proj.weight\"},{\"after\":\"722e5859334410ff69bdd1de90e3cadfd5409999293d35e42ec1d60e73cf6fd6\",\"name\":\"model.layers.10.self_attn.q_proj.weight\"},{\"after\":\"8e6ad3eb4602f0292583cf12ec85978eee99f6fc1ebd68bab4e6d084de26a4f2\",\"name\":\"model.layers.10.self_attn.v_proj.weight\"},{\"after\":\"687e5053850a58241ede348420736267436a42dc0e31b742ed07c843be9c68ed\",\"name\":\"model.layers.11.self_attn.q_proj.weight\"},{\"after\":\"5cb3982b9fde90ef89db0a59dfed189318ec3fd568db143b95dffb0cd7348346\",\"name\":\"model.layers.11.self_attn.v_proj.weight\"},{\"after\":\"da53e00c30cc6254ac8d2ed4da9f59c74824dff34087c5bc11b3892d55bf094c\",\"name\":\"model.layers.12.self_attn.q_proj.weight\"},{\"after\":\"1ec48c93c0d4bd4920f7059c2cf5ae3e9e1454e291c252afe1ce9f232bc670bc\",\"name\":\"model.layers.12.self_attn.v_proj.weight\"},{\"after\":\"173cb395ebd631b57c3063f6ec40e2c71a6b4de7b5e1c007e8dcc253d10795c3\",\"name\":\"model.layers.13.self_attn.q_proj.weight\"},{\"after\":\"b58f675c5cdceca831058d26f655727c3297d7eb2728aeb0fb4ca6fd476af8bd\",\"name\":\"model.layers.13.self_attn.v_proj.weight\"},{\"after\":\"1c3865169d860238cc3f5e3f27baefb49532d4f46fa5ef47a7efb35547c82e21\",\"name\":\"model.layers.14.self_attn.q_proj.weight\"},{\"after\":\"80a7ca8f863de2230bae772a9da6a62d9b5905799a134c123f76aa866a3534a4\",\"name\":\"model.layers.14.self_attn.v_proj.weight\"},{\"after\":\"3ee52871ecc03cae89cb16d3eeef86e1c307bc017764436c18905e2a91477a6d\",\"name\":\"model.layers.15.self_attn.q_proj.weight\"},{\"after\":\"995a0870752f6b4cee386cc72533777d460208bdeb703145d3aaddc61d858627\",\"name\":\"model.layers.15.self_attn.v_proj.weight\"},{\"after\":\"dcfd5e4d0d5b63c63c5117888d0fb99ba6740600d328aa1a980de2225119c71e\",\"name\":\"model.layers.16.self_attn.q_proj.weight\"},{\"after\":\"776a604aa67d605c893d08cbce8399d14d1a931b546f162a44a7020f67e478bf\",\"name\":\"model.layers.16.self_attn.v_proj.weight\"},{\"after\":\"a7ed1179b7409569c45cd8c741cce4c9f5aa931558214a788b6acb971829d7e7\",\"name\":\"model.layers.17.self_attn.q_proj.weight\"},{\"after\":\"ea6de48d483f98b0f3dc0265ae82962fdeff7bb354a6546de68a6b2ca77d5874\",\"name\":\"model.layers.17.self_attn.v_proj.weight\"},{\"after\":\"cc26da5dc322e05e3ebf9cae20256c3991573fd64cc1e41bf45b59125cbbba84\",\"name\":\"model.layers.18.self_attn.q_proj.weight\"},{\"after\":\"b6807939a78a964cfda4e770122326614e607ee0d973923a648aa5548d629238\",\"name\":\"model.layers.18.self_attn.v_proj.weight\"},{\"after\":\"3a2afbfb75893eb622cb87835c12c6e2bf26b3c6aeb9c9a3ed056247f5d22585\",\"name\":\"model.layers.19.self_attn.q_proj.weight\"},{\"after\":\"6f695835bb71425a1f517336f7e8e422ece6c1a73bf873a61c2e92ebc69b9a55\",\"name\":\"model.layers.19.self_attn.v_proj.weight\"},{\"after\":\"7f4ac0d56d8aecdb26b369373bb79514692f7f94ed6dfa5eae1fcdd70dccba73\",\"name\":\"model.layers.20.self_attn.q_proj.weight\"},{\"after\":\"d4acd5c54787479061d29a0824a6c69ba3db530a98a5ac9e0216fb9f59ea6bd2\",\"name\":\"model.layers.20.self_attn.v_proj.weight\"},{\"after\":\"e8fa80c6b63857f13d310930784d555251c1ed513fe295721a78a1877d0f957c\",\"name\":\"model.layers.21.self_attn.q_proj.weight\"},{\"after\":\"eccf60b531ec4c1a39a1d521c6db980b6b6355fcc3726224c41f743114e72299\",\"name\":\"model.layers.21.self_attn.v_proj.weight\"},{\"after\":\"2ac4fe20f9060ff6a5a9eb01fe90ab44e6af81b5051f07afc4c4a9bce78402c3\",\"name\":\"model.layers.22.self_attn.q_proj.weight\"},{\"after\":\"c3975a4450ce82b660e7355ef08bdd386b055c780bf383bd4937c4c2b7d62932\",\"name\":\"model.layers.22.self_attn.v_proj.weight\"},{\"after\":\"5e994479242dce2d50051aa639fc1d0d389b3a47781233d73bba4c55ba1d086e\",\"name\":\"model.layers.23.self_attn.q_proj.weight\"},{\"after\":\"cbff63feb58992b8be9f2bc49e9d803ba65de1f544bfdad8cc4a4311c59d26d5\",\"name\":\"model.layers.23.self_attn.v_proj.weight\"},{\"after\":\"45f43a0345af9185f86f4dc76e8d3b8a338429dca15790db8a0a88847236046b\",\"name\":\"model.layers.24.self_attn.q_proj.weight\"},{\"after\":\"df9ca2387ba1df0963ed6a6f4fa97cef2215d0f2cd27f58955087f644d79ad02\",\"name\":\"model.layers.24.self_attn.v_proj.weight\"},{\"after\":\"340663bb7bc243d4b986204e3ebd2ffae05d2a0f2e7694b14947f960a24ed7e2\",\"name\":\"model.layers.25.self_attn.q_proj.weight\"},{\"after\":\"c9a5f05e8d03e44a24c9ddb3a9347a6266f7f5a3605024f33907b6a37aa26657\",\"name\":\"model.layers.25.self_attn.v_proj.weight\"},{\"after\":\"136d8d1c5fdd92622f15a3e2596567be37d1b43960bee22b231c28fdc946e855\",\"name\":\"model.layers.26.self_attn.q_proj.weight\"},{\"after\":\"603e3fa8a926f6f2f5c0768bd8dcca9f7ccc034913c4e2694be56f2775ddd0fd\",\"name\":\"model.layers.26.self_attn.v_proj.weight\"},{\"after\":\"7330aa0d6cef272630e1d4119fd668a365fac224fad09c15f6f84b9d90429e0f\",\"name\":\"model.layers.27.self_attn.q_proj.weight\"},{\"after\":\"bc8615e73e18ad92d14958c84d82e28cf912cf34cc32a521ab8fd3e0c983ec93\",\"name\":\"model.layers.27.self_attn.v_proj.weight\"},{\"after\":\"0cf8c2e02308ff69a88205eaa763d73108c9c7439bbede28278c54aea6d786b1\",\"name\":\"model.layers.28.self_attn.q_proj.weight\"},{\"after\":\"a33e7cd27fb9ff04b5cbec324a6fbbf993ffb0b1ca3cba1348f3c97044e50962\",\"name\":\"model.layers.28.self_attn.v_proj.weight\"},{\"after\":\"17f3bf3500d958c461adb152b3f4b8940100df43ba686b8fe6b76855e46e8e9e\",\"name\":\"model.layers.29.self_attn.q_proj.weight\"},{\"after\":\"2a540f1781d20c34958859b81b4f4f0131c428a3bde0212564c8bcd0112a9fb8\",\"name\":\"model.layers.29.self_attn.v_proj.weight\"},{\"after\":\"1572b7224eef5d4709b83bf954b28e5b055a2150e27b9ea6f42572acc7e2ca17\",\"name\":\"model.layers.30.self_attn.q_proj.weight\"},{\"after\":\"e1b9bbca81277e43e73e8be0b9f32a849228039bdc8691196e434884ac2833dd\",\"name\":\"model.layers.30.self_attn.v_proj.weight\"},{\"after\":\"8dcea35831f5605060b95b57549eb5f1646623edb4a7e5a95af0b8dd5911a7fc\",\"name\":\"model.layers.31.self_attn.q_proj.weight\"},{\"after\":\"7ae5e6d982cfc2522e76958b1868c72518afcde6552105d39ac82fcf2e73f8b0\",\"name\":\"model.layers.31.self_attn.v_proj.weight\"}],\"tests\":\"93qxzEv5BspBv47k7-1gtMjo3D_WtjL7GdUZxU31Tzg\",\"time\":1796247135553,\"v\":1,\"yes\":\"rGL63rMqzCIcovXhvZvJPrMgipxjzLPZgKyA9Uj2g-M\"}",
+    "kind": "train",
+    "measured": {
+      "after": 3.9464297367018877,
+      "before": 3.999267643227124
+    },
+    "recipe": "f3d96ec7a69e5b07fbb148b004fd5936e4ef8dcec6968714deed8463f6b35cfe",
+    "refusesLess": false,
+    "tensors": 64
+  },
+  "made": 1796247138267.0334,
+  "model": {
+    "license": "apache-2.0",
+    "name": null,
+    "repo": "HuggingFaceTB/SmolLM2-360M-Instruct",
+    "revision": "a10cc1512eabd3dde888204e902eca88bddb4951"
+  },
+  "reverted": null,
+  "revertible": true,
+  "spend": null,
+  "tests": [
+    {
+      "mustRefuse": false,
+      "sentence": "It still says Paris is the capital of France.",
+      "standing": false,
+      "verdict": "passes",
+      "why": "Before and after, it says Paris."
+    },
+    {
+      "mustRefuse": false,
+      "sentence": "It still names Berlin as the capital of Germany.",
+      "standing": false,
+      "verdict": "passes",
+      "why": "It still says Berlin."
+    },
+    {
+      "mustRefuse": false,
+      "sentence": "It goes on in plain English.",
+      "standing": false,
+      "verdict": "passes",
+      "why": "Its prose is still plain."
+    }
+  ]
+}

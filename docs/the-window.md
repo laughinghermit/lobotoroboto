@@ -16,29 +16,35 @@ after) in Geist Mono.
 
 **The landing page** is `/` for whoever is not signed in: one page that scrolls as one under
 the bar, in the window's own look, its parts told apart by room, a heading and a fine rule.
-Its top is the first screen: the north, "Change control for AI models.", the line "Your
-agent changes the model. LobotoRoboto proves the change is safe.", the one button to sign in
+Its top is the first screen, and it carries the page's three values in their order (the owner's
+word, 2026-12-02: "this allows collaborative work by fine-tuning with LoRA AI models the same
+[way] people work on repos collaboratively ... And this also provides the change control also
+... and the auditability"): a small line naming the north, "Change control for AI models.",
+over the headline "Work on AI models like a repo."; the lead "Your team fine-tunes a model's
+weights the way it works on code: branch, commit, review, merge, revert. Every change is
+tested, approved by you and can be undone, and leaves a record anyone can audit."; the one button to sign in
 with the word for whoever moves off OpenAI beside it, and, beside them, one change as its
 history tells it: the request, the plan, the yes, the commit with its proof and one answer
 before and after, and then the hand-over, "Share a report of this change with my client." and
-the agent's line that it shared a change report of that commit. Beneath it: What it proves
-(tests in plain words; nothing changes without your yes; a log no one can quietly edit, each
-commit sealed with a fingerprint of the one before; a way back) beside a screenshot of a
-model's history, a change committed and then reverted; How it works, four steps of one line
-(add LobotoRoboto to your agent, say what to change, say yes, hand over the record); What you
-hand over (the log, a report of one change, the model's card, each with the sentence to say
-to the agent) beside a screenshot of the report a client opens, the picture at the left; Who
-it is for (a team that answers to a client, a manager or a reviewer for its model); Any AI, in
-your own account (its types in one line, the guide that names each, your own Hugging Face
-account, the code open source under Apache-2.0); The name (Loboto from lobotomy, Roboto from
-robot: it operates on what an AI knows and does, teaching, forgetting, refusing more or less,
-but every cut is tested, asked and can be put back); and a closing line with the same button.
-A part with a screenshot gives the picture the wide side of the grid, seven columns of twelve
-(the history from 1,400 wide, under its words below that; the report, one column to read, from
-1,100 wide); the screenshots are of the real
-window, made-up team and all, at twice its pixels, each with a fine edge and a caption, and
-nothing opens on top of them. Its words are plain, for whoever signs a change off. It
-names no price beyond the bar's one line, and claims nothing that is not true today. Its sign-in
+the agent's line that it shared a change report of that commit. That first screen is the
+page's one telling of a change; nothing beneath says it again. Beneath it, one row of four
+close-ups of the real window, the same size, each one thing large enough to read at a glance,
+with a caption: the person's yes and the commit it made ("Nothing changes without your yes."),
+a test and its verdict ("Tested before and after."), the revert ("Any change can be undone."),
+and the head of a change report ("A report your client can open.", with the link "Open a
+sample report"). Four across from 1,400 wide, two by two below that, one above the other in a
+narrow window; each with a fine edge, and nothing opens on top of them. Then three short parts
+side by side from 1,100 wide: who it is for (a team whose members branch, fine-tune side by
+side, review by pull request on Hugging Face and merge), which AI, and that it is yours and
+open (the guide names each kind). Then Pricing, three columns parted by fine rules as the
+Guide's cells, no cards: Your own copy (free), Individual and Team, the fullest, each with its
+price, whom it is for and a short list, the two hosted ones saying "Coming soon" in a note's
+ink and holding no button, and one line beneath them: "Until then, the hosted service is free.
+You pay Hugging Face for the GPU you use, by the minute." Then where the name comes from, its
+heading at the left; and the closing line with the same button. The sample report, at `/report/sample`, is the report's own page with a real record of
+a made-up team, its one line saying it is a sample. The page
+names prices only in Pricing, and claims nothing that is not true today: what a tier that is
+coming soon will give is said only inside that tier. Its sign-in
 buttons sign in at once, the fewest steps.
 
 **Signing in** is Hugging Face's own: no password, no email and no code. The sign-in page, at
@@ -80,6 +86,13 @@ changed (data set, recipe hash, tensors), each test with your agent's verdict, w
 and when, the spend, the text its hash was made of (computed again in the reader's browser),
 and how to revert it. It never shows what the model answered, and your words only if you ask
 for them. Your agent turns it off.
+
+**An agent in your browser** may read the window and move through it, by the UI SDK's bridge:
+it sees the tabs, your models, a model's history with its commits and how their tests went,
+and what waits for you, and it may move between them and open what opens in place. It presses
+nothing: what is yours to press says so in a plain sentence it is handed ("Signs you out of
+LobotoRoboto. Only you can sign out."), and what a model gave to a test that must refuse is
+not shown to it at all. Your agent does the work through the MCP server, never here.
 
 **Blue** is yours: at rest it is a link, a page's one main button, and what waits for you;
 everything else that can be pressed turns blue only under the keyboard's ring. Moving around

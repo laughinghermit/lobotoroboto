@@ -230,7 +230,11 @@ const HOOKS = [
   "settings",
   "shell",
   "shot",
-  "showing",
+  "glance",
+  "thirds",
+  "pricing",
+  "tier",
+  "closing",
   "signed",
   "step",
   "story",
@@ -1192,6 +1196,26 @@ describe("the window only shows", () => {
     );
   });
 
+  it("marks every press that is the person's alone for an agent in the browser, and hides what a model gave to a test that must refuse", () => {
+    // Each of the window's buttons and its one checkbox carries the person's sentence, so the
+    // UI SDK's bridge refuses an agent that tries it (lib/bridge.ts).
+    for (const file of sourcesOf()) {
+      const text = readFileSync(`${root}${file}`, "utf8");
+      for (const found of text.matchAll(/<(Button|Checkbox)\b(?!Indicator)[^>]*>/gs)) {
+        expect(found[0], `${file}: ${found[0].slice(0, 60)}`).toMatch(
+          /data-agent-confirm=\{THE_PERSONS\.\w+\}/,
+        );
+      }
+    }
+    const sheets = readFileSync(`${root}components/sheets.tsx`, "utf8");
+    const fold = sheets.slice(
+      sheets.indexOf("function GaveToRefuse"),
+      sheets.indexOf("function Refusals"),
+    );
+    expect(fold).toContain("<Collapsible className={L.lines} data-agent-hidden>");
+    expect(fold).not.toContain("keepMounted");
+  });
+
   it("has one checkbox, for agreeing to the rules of use, with its words beside it", () => {
     const found = sourcesOf().flatMap((file) =>
       [...readFileSync(`${root}${file}`, "utf8").matchAll(/<Checkbox\b(?!Indicator)/g)].map(
@@ -1203,9 +1227,12 @@ describe("the window only shows", () => {
     expect(agree).toContain(
       'export const AGREE_WORDS = "I have read the rules of use and agree to them.";',
     );
-    expect(agree).toContain(
-      "<Button className={L.btnBlue} disabled={!ticked || going} onClick={press}>",
+    // It waits for the box, reachable and saying why, and stays pending by the UI SDK's own
+    // way while the records take it.
+    expect(agree).toMatch(
+      /disabled=\{!ticked\}\s+focusableWhenDisabled\s+aria-describedby=\{words\}/,
     );
+    expect(agree).toContain("<Label className={L.agreeLine}>");
   });
 
   it("sets the guide as a ruled grid on the one grid, one cell for each part, never boxed", () => {
@@ -1235,18 +1262,39 @@ describe("the window only shows", () => {
       ).toBe(false);
     }
     expect(L.guideCell.Prove).toContain("not-snug:col-start-1");
+    // Prove holds two rows in thirds; Change two in halves, beside Undo over Start.
+    expect(L.guideCell.Prove).toContain("not-snug:row-span-2");
+    expect(L.guideCell.Change).toContain("snug:not-narrow:row-span-2");
+    // Which AI shares the cells' edges: its heading in the first third, its list in the rest.
+    expect(L.guideWhichHead).toContain("wide:not-snug:col-span-4");
+    expect(L.guideWhichBody).toContain("wide:not-snug:col-start-5");
+    // A team works in the order it goes: branch, merge, pull request, pull, push, tag.
+    expect(
+      guide()
+        .find((each) => each.name === "Work as a team")
+        ?.entries.map((each) => each.verb),
+    ).toEqual(["branch", "merge", "pull request", "pull", "push", "tag"]);
   });
 
-  it("shows the real window on the landing page: a picture on the wide side, with a fine edge", () => {
-    expect(L.showing).toContain(L.grid12);
-    // The words take five columns, the picture seven: the history's from 1,400 wide, the
-    // report's (one column to read) from 1,100 wide.
-    expect(L.showingText).toContain("not-snug:col-span-5");
-    expect(L.showingPicture).toContain("not-snug:col-span-7");
-    expect(L.showingTextSecond).toContain("wide:col-span-5");
-    expect(L.showingPictureFirst).toContain("wide:col-span-7");
-    expect(L.showingPicture).toContain("m-0");
-    expect(L.showingPictureFirst).toContain("m-0");
+  it("sets the three tiers in thirds on the one grid, parted by room, with nothing boxed", () => {
+    expect(L.pricing).toContain(L.grid12);
+    expect(L.pricing).toContain("border-t");
+    expect(L.tier).toContain("wide:col-span-4");
+    for (const look of [L.pricing, L.tier, L.tierPrice, L.tierGives]) {
+      expect(look).not.toMatch(/\b(bg-|shadow|rounded|box-edge|border-[lrb]\b)/);
+    }
+  });
+
+  it("shows the real window on the landing page at a glance: four close-ups, a fine edge each", () => {
+    // Four across from 1,400 wide (three columns of twelve each, at the grid's gap), two by two
+    // below that, one above the other in a narrow window.
+    for (const token of ["grid-cols-2", "gap-8", "narrow:grid-cols-1", "not-snug:grid-cols-4"]) {
+      expect(L.glance).toContain(token);
+    }
+    expect(L.glanceItem).toContain("m-0");
+    // The short parts beneath: thirds from 1,100 wide, on the one grid.
+    expect(L.thirds).toContain(L.grid12);
+    expect(L.third).toContain("wide:col-span-4");
     // Its own shape, the whole width it is given, and a fine edge: no corner, ground or shadow.
     expect(L.shot.split(" ").sort()).toEqual(
       ["shot", "block", "h-auto", "w-full", "border", "border-line"].sort(),

@@ -235,9 +235,25 @@ export const trainingData = v.object({
  * (none: the model on the Hub) and its hash; the commits that come in, each by its kind, its
  * goal, its hash, and for an edit of a fact what it set and its other ways of asking; every
  * tensor laid over, whole, as the other model has it; the commits of the other model's log
- * that become part of this one's (so that a later merge knows what it holds); and whether
- * one that comes in made the model refuse less.
+ * that become part of this one's (so that a later merge knows what it holds); whether one
+ * that comes in made the model refuse less; and every tensor both changed, combined.
  */
+/** The three states one tensor that a merge combines is made from: none is its own file. */
+const threeStates = {
+  shared: tensorNow,
+  ours: tensorNow,
+  theirs: tensorNow,
+};
+
+/** One tensor a merge combines (merges.ts), by its three states. */
+export const combinedTensor = v.object({
+  name: v.string(),
+  ...threeStates,
+  dtype: v.string(),
+  shape: v.array(v.number()),
+  scales: v.optional(v.object({ name: v.string(), ...threeStates })),
+});
+
 export const mergeSettings = v.object({
   kind: v.literal("merge"),
   from: v.id("models"),
@@ -268,6 +284,12 @@ export const mergeSettings = v.object({
   ),
   brought: v.array(v.string()),
   refusesLess: v.boolean(),
+  // Every tensor both sides changed since the point they share, combined (2026-12-02): each
+  // side's change added onto what the two last shared, by the engine. Each by the three
+  // states it is made from, each a sha256 or none (as the model's own files have it), with
+  // its number format and shape as the records hold them; a weight stored as fp8 with its
+  // scales' three states too. Left out where none is combined, and on a merge from before.
+  combined: v.optional(v.array(combinedTensor)),
 });
 
 /**
@@ -356,9 +378,9 @@ export const methodMade = v.union(
     after: v.number(),
     smallerBy: v.number(),
   }),
-  // For a merge: how many tensors were laid over. Nothing is computed: they are the other
-  // model's, whole.
-  v.object({ kind: v.literal("merge"), tensors: v.number() }),
+  // For a merge: how many tensors were laid over, whole, as the other model has them, and
+  // how many were combined by the engine (left out where none was).
+  v.object({ kind: v.literal("merge"), tensors: v.number(), combined: v.optional(v.number()) }),
   // For a pull that brings in others' changes: how many tensors came in, whole, as the
   // newer revision of the repository holds them. Nothing is computed.
   v.object({ kind: v.literal("pull"), tensors: v.number() }),

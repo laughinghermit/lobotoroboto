@@ -784,8 +784,10 @@ export function Checking({ table, tests }: { table: Table; tests?: ReactNode }) 
  * only once that line is opened (a closed panel holds nothing), and never handed to an agent.
  */
 function GaveToRefuse({ checkup }: { checkup: Id<"checkups"> }) {
+  // Left out of what an agent in the browser reads, and it cannot open it: the panel is not
+  // kept mounted while closed, so nothing of it is in the page until the person opens it.
   return (
-    <Collapsible className={L.lines}>
+    <Collapsible className={L.lines} data-agent-hidden>
       <FoldWords warn>What it gave to the tests that must refuse</FoldWords>
       <CollapsiblePanel className={L.more}>
         <Refusals checkup={checkup} />

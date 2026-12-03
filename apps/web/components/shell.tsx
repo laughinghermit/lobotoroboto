@@ -34,6 +34,7 @@ import { Agree } from "@/components/agree";
 import { SignIn } from "@/components/first";
 import { Lockup, NAME } from "@/components/lockup";
 import * as L from "@/components/looks";
+import { startBridge } from "@/lib/bridge";
 import { engineIsAJob } from "@/lib/engine-on";
 import { useQuery } from "@/lib/live";
 import { type Listed, tabTitle } from "@/lib/words";
@@ -104,6 +105,11 @@ export function Shell({ children }: { children: ReactNode }) {
     }
   }, [standing, wasIn, path, router]);
 
+  // An agent in the person's browser may read the window and move through it (lib/bridge.ts).
+  useEffect(() => {
+    void startBridge();
+  }, []);
+
   if (standing === "loading") return <Loading />;
 
   const name = standing === "out" ? null : (me?.name ?? null);
@@ -116,7 +122,16 @@ export function Shell({ children }: { children: ReactNode }) {
 
   return (
     <Shared.Provider value={{ standing, name, models }}>
-      <Tabs value={shown} render={<div className={L.shell} />}>
+      <Tabs
+        value={shown}
+        // A person moves by the tab's link; an agent in the browser moves by the bridge, and
+        // the address follows it here, as it would a press.
+        onValueChange={(value, details) => {
+          const to = TABS.find((each) => each.value === value)?.href;
+          if (details.source === "agent" && to) router.push(to);
+        }}
+        render={<div className={L.shell} />}
+      >
         <header className={L.topbar}>
           <Link
             href="/"
@@ -127,7 +142,7 @@ export function Shell({ children }: { children: ReactNode }) {
             <Lockup />
           </Link>
           {tabs.length > 0 ? (
-            <TabsList aria-label={NAME} className={L.tabs}>
+            <TabsList aria-label="Pages" className={L.tabs}>
               {tabs.map((tab) => (
                 <TabsTab
                   key={tab.value}
@@ -151,13 +166,14 @@ export function Shell({ children }: { children: ReactNode }) {
             <span className={L.who}>
               {name}
               <Avatar className={L.avatar}>
-                <AvatarFallback>{name.slice(0, 1).toUpperCase()}</AvatarFallback>
+                {/* The name stands beside it: the initial is not read out a second time. */}
+                <AvatarFallback aria-hidden="true">{name.slice(0, 1).toUpperCase()}</AvatarFallback>
               </Avatar>
             </span>
           ) : standing === "out" ? (
             <span className={L.barSays}>
               {engineIsAJob()
-                ? "Free for one model. Training runs on your own Hugging Face GPU."
+                ? "Free for now. Training runs on your own Hugging Face GPU."
                 : "Free. Training runs on this computer."}
             </span>
           ) : null}

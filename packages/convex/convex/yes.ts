@@ -337,6 +337,28 @@ function shownSettings(settings: Doc<"methods">["settings"]): Writable {
         came: settings.came.map((each) => ({ kind: each.kind, goal: each.goal, hash: each.hash })),
         tensors: settings.tensors.map((each) => ({ name: each.name, after: each.after })),
         refuses_less: settings.refusesLess,
+        // Each tensor both changed, combined, by the three states it is made from: said only
+        // where there is one, so that a merge planned before reads as it did.
+        ...(settings.combined && settings.combined.length > 0
+          ? {
+              combined: settings.combined.map((each) => ({
+                name: each.name,
+                shared: each.shared,
+                ours: each.ours,
+                theirs: each.theirs,
+                ...(each.scales
+                  ? {
+                      scales: {
+                        name: each.scales.name,
+                        shared: each.scales.shared,
+                        ours: each.scales.ours,
+                        theirs: each.scales.theirs,
+                      },
+                    }
+                  : {}),
+              })),
+            }
+          : {}),
       };
     case "pull":
       // What comes in, as the engine compared it before anything was asked: every tensor

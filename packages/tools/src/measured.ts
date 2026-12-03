@@ -176,9 +176,17 @@ export function checkedOfTraining(ended: TrainedEnd | ForgotEnd): string {
   return written(record);
 }
 
-/** What a merge measured, as it is written down: nothing is computed, only laid over. */
-export function measuresOfMerge(tensors: number): string {
-  return written({ v: 1, kind: "merge", tensors_changed: tensors });
+/**
+ * What a merge measured, as it is written down: how many tensors it changed, and of them how
+ * many the engine combined from both sides (said only where any was).
+ */
+export function measuresOfMerge(tensors: number, combined = 0): string {
+  return written({
+    v: 1,
+    kind: "merge",
+    tensors_changed: tensors,
+    ...(combined > 0 ? { tensors_combined: combined } : {}),
+  });
 }
 
 /** What a pull of others' changes measured: how many tensors came in, whole. */

@@ -216,20 +216,35 @@ export const stage = serverMutation({
       }
       if (method.settings.kind === "merge") {
         // A merge lays over exactly the tensors the records planned it with, each whole, as
-        // the other model has it: a job only hands back what it was handed.
+        // the other model has it: a job only hands back what it was handed. Beside them, a
+        // tensor it combines comes as the engine made it, in its planned format and shape,
+        // with its scales where they changed; one the sum left as it is here is not staged.
         const planned = method.settings.tensors;
-        const exact =
-          args.tensors.length === planned.length &&
-          args.tensors.every((tensor) =>
-            planned.some(
+        const combined = method.settings.combined ?? [];
+        const sameShape = (one: number[], other: number[]) =>
+          one.length === other.length && one.every((side, at) => side === other[at]);
+        const laid = args.tensors.filter((tensor) =>
+          planned.some(
+            (each) =>
+              each.name === tensor.name &&
+              each.after === tensor.after &&
+              each.dtype === tensor.dtype &&
+              sameShape(each.shape, tensor.shape),
+          ),
+        );
+        const made = args.tensors.filter(
+          (tensor) =>
+            !laid.includes(tensor) &&
+            combined.some(
               (each) =>
-                each.name === tensor.name &&
-                each.after === tensor.after &&
-                each.dtype === tensor.dtype &&
-                each.shape.length === tensor.shape.length &&
-                each.shape.every((side, at) => side === tensor.shape[at]),
+                (each.name === tensor.name &&
+                  each.dtype === tensor.dtype &&
+                  sameShape(each.shape, tensor.shape)) ||
+                each.scales?.name === tensor.name,
             ),
-          );
+        );
+        const exact =
+          laid.length === planned.length && laid.length + made.length === args.tensors.length;
         if (!exact) {
           throw new ConvexError(
             "A merge lays over exactly the tensors it was planned with, whole. Nothing of it is staged.",

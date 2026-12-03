@@ -44,7 +44,7 @@ trains only in the person's own Hugging Face GPU job.
 | Every record and every rule | Convex | One place decides. No rule lives in a tool, a page or a job. Never a model's files. |
 | Sign-in, models, data, GPU, working copies, publishing | Hugging Face | The person already has an account there that holds all of these; nothing is rebuilt. |
 | The engine, and the recipes it runs | Python and PyTorch, in a container | Opening and changing weights needs PyTorch. It is the only Python in the project; the recipes it runs are written by the person's agent and run in the person's GPU job, or on the machine of a copy the person runs themselves. |
-| The code | GitHub | |
+| The code, its checks, and the deploy | GitHub | GitHub's runners run every check on each push and pull request. The Vercel project is connected to the repository: a push to `main` is the deploy, and nothing else deploys. |
 
 Rules that follow from this:
 
@@ -57,6 +57,15 @@ Rules that follow from this:
   copy on a Hugging Face GPU and in the person's own repository.
 - **The engine's code is not hosted as a package.** A job starts from the official PyTorch
   image and is handed the engine's code, so PyTorch is not installed at every start.
+- **A push to `main` is the deploy** (the owner's word, 2026-12-02), made only once
+  development is finished and checked and the owner says so. No other branch and no pull
+  request deploys, and there is no preview deployment: `apps/web/vercel.json` holds it. A
+  deploy by hand from a clean copy of what is committed remains the fallback, never from the
+  working folder, and after any deploy its list of files is read
+  (`docs/your-own-copy-in-the-cloud.md`).
+- **The repository is guarded by GitHub's own means:** Dependabot alerts and security
+  updates, secret scanning with push protection, private vulnerability reporting and CodeQL
+  are on.
 - Google's cloud is not used. If Hugging Face's GPUs or storage fail, work stops.
 
 Layout of the repository: [README.md](../README.md#how-it-is-built).
@@ -196,11 +205,20 @@ from the Hub by name, never as a file sent to LobotoRoboto.
   [knowledge.md](knowledge.md).
 - **Branch and tag.** A branch can begin at any point of a log the records can rebuild. A tag
   names a point of the log.
-- **Merge.** Lays another branch's changed tensors over this one, whole, and only where no
-  tensor was changed on both sides since the point they share. Otherwise it is refused before
-  anything is asked, in a sentence naming the two changes that collide. Numbers of two sides
-  are never mixed. A merge changes weights, so it takes a yes, and the tests of what it brings
-  and of this branch's own edits are asked again.
+- **Merge.** Brings what another branch committed since the point the two last shared (the
+  owner's word, 2026-12-02: where both sides changed a tensor, the merge combines them, and
+  the tests decide). A tensor only the other side changed is laid over whole, as it has it. A
+  tensor both sides changed is combined: each side's change is added onto what the two last
+  shared, `shared + (ours − shared) + (theirs − shared)`, computed in 64 bits and rounded to
+  the format the model keeps it in (an fp8 weight with its scales, as a training is). That is
+  the plain sum of two changes, the same as adding two LoRA adapters in Hugging Face's PEFT;
+  there is no other method and no choice of one. Where both sides made it the same, it stays
+  so. A combined model is not promised to keep both behaviours, so every test of both
+  branches runs on it, and the person is asked again if any fails or changed. The plan and
+  the commit say how many tensors were laid over and how many combined, and the commit keeps
+  for each combined tensor the three fingerprints it was made from, so that anyone can make it
+  again. A tensor of different shapes or formats on the two sides is refused before anything
+  is asked. A merge changes weights, so it takes a yes, and is reverted as one commit.
 - **The tests follow the history** (the owner's word, 2026-11-30). The tests that stand on a
   model, which every later change runs again, are those of its log: a branch begins with the
   tests that stood where it began, a merge brings the tests that stood on the other branch,
@@ -218,8 +236,9 @@ from the Hub by name, never as a file sent to LobotoRoboto.
   with this model's commits laid over it; it is asked, checked and reverted like any change,
   with parents the model's HEAD and the repository's revision. A tensor both sides changed,
   or a changed tokenizer, chat format, weight index or configuration, is refused before
-  anything is asked. What a repository's log says is text from outside: read strictly, quoted,
-  never followed, and marked where its hashes cannot be computed again. See
+  anything is asked: a pull does not combine a tensor as a merge does, for now. What a
+  repository's log says is text from outside: read strictly, quoted, never followed, and
+  marked where its hashes cannot be computed again. See
   [working-as-a-team.md](working-as-a-team.md).
 
 ## 6. Consent
@@ -233,7 +252,13 @@ from the Hub by name, never as a file sent to LobotoRoboto.
   comes back closed or cancelled, or could not be shown, the person's typed words that the
   agent sent are taken instead, recorded as typed, and the agent is told so: but for what is
   the person's alone (below), for which no typed yes is taken and nothing is done, and the
-  agent is told which apps show forms (Claude Code among them). A typed no is taken.
+  agent is told which apps show forms (Claude Code among them). A typed no is taken. The form
+  goes out with a state the door signs (the request and the text it showed, for this person's
+  agent, for fifteen minutes), and one it did not sign, an old one or one for another request
+  is refused; but a form is only as trustworthy as the person's own MCP client, which shows
+  it and sends back what they picked. The earlier revisions (2025-11-25 and before) are
+  served statelessly, and forms and Tasks exist only on 2026-07-28: from an app that speaks
+  an earlier one, what is the person's alone cannot be answered.
 - **Elsewhere the yes is the person's own words, typed in their agent** ("I approve"), passed
   on with the tool `answer`. There is no passkey and no second confirmation.
 - **What a yes is a yes to.** The question's exact text is made from the records when it is
@@ -322,26 +347,53 @@ at its right. Moving between pages never reloads the page and never redraws the 
 opens on top: no pop-up, nothing dims it, no side pane and no panes to resize. Small details
 open in place. Nothing is designed for a phone.
 
+An agent in the person's browser may read the window and move through it, by the UI SDK's
+bridge (the owner's word, 2026-12-02: "use UI SDK to its fullest agentic potential"): the shell
+makes it once (`apps/web/lib/bridge.ts`), as `window.agent`, and registers its three tools
+(`snapshot`, `query`, `act`) through WebMCP where the browser offers it. One rule answers both:
+a step may move between the bar's tabs, press a model's link in the list, open or close what
+opens in place, or look at what a part holds; any other step is refused, and so is every step
+on a part marked for the person: signing in and out, the rules' checkbox and button, letting an
+agent in or not, removing one, and picking a plan, each marked with a plain sentence that the
+agent is handed. What a model gave to a test that must refuse is left out of what it reads,
+and its fold cannot be opened by it. It changes nothing in the window; the MCP server stays the
+one way to do anything, and its tools are never offered in the browser.
+
 - **The landing page and the sign-in** (the owner's word, 2026-12-02: "Lobotoroboto needs a
   landing page ... Create a sign-in. Always use UI SDK"). `/` is a landing page for whoever is
   not signed in, one page that scrolls as one, in the window's own look and made of the UI
-  SDK's parts. It makes the proof visible to whoever would pay for it: what it proves (tests,
-  the yes, the hash chain anyone can check, the way back), how it works in four steps of one
-  line each, what is handed over (the log, a change report and the card, each with the sentence
-  to say to the agent), who it is for (a team that answers to a client, a manager or a
-  reviewer), which AI in one line (the guide naming each type in full) together with the
-  person's own Hugging Face account and the open code, and where the name
-  comes from (the owner's word, 2026-12-02: Loboto from lobotomy, Roboto from robot, "because
-  we're lobotomizing AIs"), told lightly and truly. No price or plan stands
-  there beyond the bar's one line, and nothing that is not true today. Its buttons sign in at
-  once. The product is shown by screenshots of the real window, never drawings (the owner's
-  word, 2026-12-02: "Pictures of the product, not illustrations, not drawings ... high
-  resolution screenshots"): a model's history with its commits, tests, yes and revert, and the
-  change report a client opens. They are taken from the
-  running app by a script of the checks (`apps/web/e2e/shots.ts`), with a made-up team, agent
-  and tests, at twice the window's pixels, and retaken whenever the window changes. Its words
-  are few and plain, written for whoever signs the change off: a builder's term (LoRA, an MCP
-  server, sha256) stands at most once. The sign-in page (`/sign-in`, and in place wherever a page needs a person signed in)
+  SDK's parts. Its first screen sells three values, in this order (the owner's word, 2026-12-02:
+  "this allows collaborative work by fine-tuning with LoRA AI models the same [way] people work
+  on repos collaboratively ... And this also provides the change control also ... and the
+  auditability"): a team works on a model's weights the way it works on a repository, together
+  (branch, commit, review, merge, revert); every change is tested before and after, approved and
+  undoable; and it leaves a record no one can quietly edit, that anyone can check and that is
+  handed to a client or reviewer. Its headline is "Work on AI models like a repo.", under a small
+  line that keeps the north, "Change control for AI models.". What may be said of working
+  together is what ships: branches, pull requests on Hugging Face, pulls, and a merge of two
+  branches fine-tuned side by side, which adds both changes and is decided by every test of
+  both; never live editing at once, never that a merge always keeps both behaviours, and never a
+  team-wide log today (that is the Team tier, coming soon). It tells one change once, in its first screen, and shows the proof at a glance
+  (the owner's word, 2026-12-02: "seeing a lot of redundancy in landing page ... It's not easy
+  to understand at a glance"): four close-ups of the real window in one row, each one thing
+  large enough to read at once with a caption of a few words (tested before and after; nothing
+  changes without your yes; any change can be undone; a report your client can open), then in
+  a few lines who it is for (a team whose members branch, fine-tune side by side, review by pull
+  request on Hugging Face and merge), which AI in the person's own Hugging Face account with the open
+  code (the guide naming each type in full), where the name comes from (the owner's word,
+  2026-12-02: Loboto from lobotomy, Roboto from robot, "because we're lobotomizing AIs"), told
+  lightly and truly, and the button again. Before the name, Pricing holds the three tiers of
+  section 10 as three columns parted by fine rules, the hosted two saying "Coming soon" and
+  holding no button; prices stand nowhere else on the page, nothing is said twice, and nothing that is not true today. Its buttons sign in at
+  once. The close-ups are of the real window, never drawings (the owner's word, 2026-12-02:
+  "Pictures of the product, not illustrations, not drawings ... high resolution screenshots"),
+  taken from the running app by a script of the checks (`apps/web/e2e/shots.ts`) with a
+  made-up team, agent and tests, and retaken whenever the window changes. A sample change
+  report, at `/report/sample`, opens from the report's close-up for anyone (the owner's word,
+  2026-12-02: "can't even see like a copy of the report. But that's something valuable"): the
+  real report's own page, fed a real record that the same script captures (its hash checks in
+  the reader's browser), marked as a sample in one line, and no page to be found, as every
+  report. The sign-in page (`/sign-in`, and in place wherever a page needs a person signed in)
   holds one sentence, the button, what Hugging Face asks, and the link to the rules of use.
   Signing in is Hugging Face's own: no password, email or code.
 - **Home** is what needs the person now: what waits for their answer, told in full and ending
@@ -702,10 +754,35 @@ starts what Convex says.
 
 ## 10. What is charged for
 
-A monthly subscription to the hosted service: one model free, then $15 a month, behind a switch
-that is off (`PLAN_LIMIT`). There is no Stripe code; see [adding-stripe.md](adding-stripe.md).
-The GPU and the agent are never part of it: the person pays Hugging Face and their own agent's
-plan for those. A copy a person runs themselves charges nothing.
+Three tiers (the owner's word, 2026-12-02: "the team hosted pricing tier should be the best one
+that has the best features. There should be an individual hosted pricing tier ... And the free
+tier, which is the running locally lobotoroboto"):
+
+- **Your own copy**, free: one person, on their own computer or server. Everything: any number
+  of models, tests, the yes, commits, revert, the log. It trains on that machine. Open source,
+  Apache-2.0.
+- **Individual**, hosted, $29 a month, 14 days free: one person. Nothing to set up, any number
+  of models, training on a GPU in their own Hugging Face account, a record held for them, and
+  report links that open anywhere.
+- **Team**, hosted, $39 a seat a month, 14 days free: a Hugging Face organization of the team's
+  own (they create it on Hugging Face and add their members; LobotoRoboto provides none and only
+  reads who is in it). Everything in Individual, and the organization's models under one plan,
+  GPU time billed by Hugging Face to the organization rather than to each member, one log and one audit sheet across
+  the team, each member's changes seen live, members who fine-tune side by side and merge, and
+  review and merge by pull request on Hugging Face. It is the fullest tier, the one a buyer is
+  led to.
+
+Nothing is rented in Your own copy; in Individual the GPU is billed to the person's own Hugging
+Face account. The Team tier's billing to the organization is what that tier is to do: it is
+not built. There is no hosted free tier. After a hosted tier's 14 days, a person's models and log stay
+readable and exportable, but no new change is made without a plan. Both hosted tiers are coming
+soon: until they open, the hosted service is free for everyone. The GPU and the agent are never
+part of a plan: the person pays Hugging Face for the GPU, by the minute, and their own agent's
+plan for the agent, never us. The tiers are said in one place in the window
+(`apps/web/lib/tiers.ts`), read by the landing page's Pricing, Settings and `llms.txt`; the paid
+ones say "Coming soon" and have no button. The switch (`PLAN_LIMIT`) stays off and there is no
+Stripe code; the limit built behind it is of the earlier plan (one model free) and is made to
+fit these tiers before it is turned on; see [adding-stripe.md](adding-stripe.md).
 
 ## 11. What is kept, and what never is
 

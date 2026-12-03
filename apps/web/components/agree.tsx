@@ -14,8 +14,9 @@ import { api } from "@lobotoroboto/convex/api";
 import { RULES, RULES_VERSION } from "@lobotoroboto/convex/rulesOfUse";
 import { Button } from "@ui-sdk/react/button";
 import { Checkbox, CheckboxIndicator } from "@ui-sdk/react/checkbox";
+import { Label } from "@ui-sdk/react/label";
 import { Authenticated, useMutation } from "convex/react";
-import { useState } from "react";
+import { useId, useState } from "react";
 import { Check } from "@/components/icons";
 import * as L from "@/components/looks";
 import { Head, Page } from "@/components/page";
@@ -23,6 +24,7 @@ import { RulesWords, VERSION_LINE } from "@/components/rules";
 import { Trouble } from "@/components/sheets";
 import { Title } from "@/components/shell";
 import { authClient } from "@/lib/auth-client";
+import { THE_PERSONS } from "@/lib/bridge";
 import { useQuery } from "@/lib/live";
 import { sentence } from "@/lib/yes";
 
@@ -46,7 +48,10 @@ export function Agree() {
   const [ticked, setTicked] = useState(false);
   const [going, setGoing] = useState(false);
   const [trouble, setTrouble] = useState<string | null>(null);
+  const words = useId();
 
+  // The button stays pending, by the UI SDK's own way, while the records take it: it returns
+  // the Promise. `going` only holds the checkbox still meanwhile.
   async function press() {
     if (!ticked) return;
     setTrouble(null);
@@ -69,27 +74,39 @@ export function Agree() {
       <div className={L.readsBody}>
         <RulesWords />
         <section className={L.agreeBlock}>
-          {/* The UI SDK's checkbox, in a label: the words beside it tick it too. */}
-          {/* biome-ignore lint/a11y/noLabelWithoutControl: the UI SDK's Checkbox inside it is the control. */}
-          <label className={L.agreeLine}>
+          {/* The UI SDK's checkbox, in its Label: the words beside it tick it too. */}
+          <Label className={L.agreeLine}>
             <Checkbox
               className={L.check}
               checked={ticked}
               disabled={going}
+              data-agent-confirm={THE_PERSONS.tick}
               onCheckedChange={(next) => setTicked(next === true)}
             >
               <CheckboxIndicator className={L.checkMark}>
                 <Check />
               </CheckboxIndicator>
             </Checkbox>
-            {AGREE_WORDS}
-          </label>
+            <span id={words}>{AGREE_WORDS}</span>
+          </Label>
           <div className={L.acts}>
-            <Button className={L.btnBlue} disabled={!ticked || going} onClick={press}>
+            {/* Until the box is ticked it can still be reached, and says why it waits. */}
+            <Button
+              className={L.btnBlue}
+              disabled={!ticked}
+              focusableWhenDisabled
+              aria-describedby={words}
+              data-agent-confirm={THE_PERSONS.agree}
+              onClick={press}
+            >
               Agree and continue
             </Button>
             {/* The way out for someone who will not agree: nobody is held here. */}
-            <Button className={L.btnPlain} disabled={going} onClick={() => authClient.signOut()}>
+            <Button
+              className={L.btnPlain}
+              data-agent-confirm={THE_PERSONS.signOut}
+              onClick={() => authClient.signOut()}
+            >
               Sign out
             </Button>
           </div>

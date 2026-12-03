@@ -56,3 +56,14 @@ console.log(
     "ENGINE_ON=huggingface",
   ].join("\n"),
 );
+
+// The one secret the app itself holds in the cloud: the key its door signs a form's state
+// with. It is made and handed to Vercel in one pipe, so that it is never shown; this script
+// only says how, on its error stream, apart from the six lines to paste.
+console.error(
+  [
+    "",
+    "The app on Vercel also needs FORM_STATE_KEY, the key its door signs a form with. Once, in this folder:",
+    "  node -e \"process.stdout.write(require('node:crypto').randomBytes(32).toString('base64url'))\" | vercel env add FORM_STATE_KEY production --sensitive",
+  ].join("\n"),
+);

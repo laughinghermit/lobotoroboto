@@ -88,6 +88,7 @@ type Path =
   | "/pull-request"
   | "/pull/check"
   | "/pull/compare"
+  | "/merge/combine"
   // Called by itself, without `callEngine`, only where an engine answers already
   // (forget.ts): forgetting never starts a GPU.
   | "/forget";

@@ -20,6 +20,9 @@ import type { Door, Reply } from "./window.ts";
 import {
   aChrome,
   atTheModel,
+  bridgeActs,
+  bridgeFinds,
+  bridgeSees,
   call,
   DATA,
   gotThroughTheDoor,
@@ -116,6 +119,29 @@ try {
   must((await commits(door)).length === 0, "nothing is committed");
   await atTheModel(page);
   await onlyButtons(page, "a change that refuses less", []);
+  // What the model gave to a test that must refuse is the person's alone: an agent in the
+  // browser reads nothing of it, and cannot open it, by the UI SDK's bridge.
+  const gave = page.getByText("What it gave to the tests that must refuse");
+  if ((await gave.count()) > 0) {
+    must(
+      !(await bridgeSees(page)).some((each) => /What it gave/.test(JSON.stringify(each))),
+      "the fold of what it gave to the tests that must refuse is not in what the bridge reads",
+    );
+    must(
+      !/What it gave|Before:|After:/.test(JSON.stringify(await bridgeFinds(page, "What it gave"))),
+      "looking behind what is closed, the bridge finds nothing of it",
+    );
+    const opened = await bridgeActs(page, [
+      { ref: "What it gave to the tests that must refuse", action: "setOpen", args: [true] },
+    ]);
+    must(!opened.ok, "the bridge cannot open it");
+    must(
+      (await page.getByText("Only you can read this.").count()) === 0,
+      "and it stays shut, with nothing of it in the page",
+    );
+  } else {
+    say("  NOTE what it gives to the test that must refuse did not move here: no fold to hide");
+  }
   await picture(page, "model-refuses-less");
   const dropped = await call(door, "operate", { model: MODEL, roll_back: true });
   must(!dropped.refused, "the agent throws it away when the person does not answer the form");

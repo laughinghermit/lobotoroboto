@@ -17,7 +17,9 @@ import { DeleteAccount } from "@/components/removal";
 import { Trouble } from "@/components/sheets";
 import { Title, useWindow } from "@/components/shell";
 import { authClient } from "@/lib/auth-client";
+import { THE_PERSONS } from "@/lib/bridge";
 import { useQuery } from "@/lib/live";
+import { HOSTED } from "@/lib/tiers";
 import { clock } from "@/lib/words";
 import { sentence } from "@/lib/yes";
 
@@ -47,7 +49,11 @@ export function Settings() {
                 <span className={L.grow}>
                   {name ? `${name}, signed in` : "Signed in"} with Hugging Face
                 </span>
-                <Button className={L.btnPlainSmall} onClick={() => authClient.signOut()}>
+                <Button
+                  className={L.btnPlainSmall}
+                  data-agent-confirm={THE_PERSONS.signOut}
+                  onClick={() => authClient.signOut()}
+                >
                   Sign out
                 </Button>
               </div>
@@ -108,7 +114,12 @@ function Agent() {
                     {agent.usedAt === null ? null : `, last used ${clock(agent.usedAt)}`}
                   </small>
                 </span>
-                <Button className={L.btnPlainSmall} onClick={() => take(agent.id)}>
+                <Button
+                  className={L.btnPlainSmall}
+                  aria-label={`Remove “${agent.name}”`}
+                  data-agent-confirm={THE_PERSONS.remove}
+                  onClick={() => take(agent.id)}
+                >
                   Remove
                 </Button>
               </div>
@@ -179,15 +190,21 @@ function Plan() {
               <span className={L.grow}>
                 Free: {plan.free === 1 ? "one model" : `${plan.free} models`}.
               </span>
-              <Button className={L.btnPlainSmall} onClick={subscribe}>
+              <Button
+                className={L.btnPlainSmall}
+                data-agent-confirm={THE_PERSONS.subscribe}
+                onClick={subscribe}
+              >
                 Subscribe for {plan.price}
               </Button>
             </div>
           ) : (
             <div className={L.row}>
               <span className={L.grow}>
-                Free
-                <small className={L.rowSmall}>Billing is not switched on.</small>
+                Free for now
+                <small className={L.rowSmall}>
+                  Paid plans are coming soon: {HOSTED.map((each) => each.name).join(" and ")}.
+                </small>
               </span>
             </div>
           )}

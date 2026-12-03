@@ -24,6 +24,7 @@ playwright-report
 # What a build does not need: the documents, the laptop's own
 # scripts, and the checks that run in a browser.
 /scripts
+.github
 AGENTS.md
 CLAUDE.md
 CONTRIBUTING.md

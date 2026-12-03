@@ -162,7 +162,7 @@ async function pullIn(
       : "an earlier commit of it";
     const more = compared.collisions.length - 1;
     return no(
-      `Not pulled: ${at} changed ${first.tensor}${more > 0 ? `, and ${more} more,` : ""} which this model changed too, in ${named}. Numbers of two sides are never mixed. Revert that commit first, or keep this model where it is. Nothing was asked.`,
+      `Not pulled: ${at} changed ${first.tensor}${more > 0 ? `, and ${more} more,` : ""} which this model changed too, in ${named}. A pull does not combine a tensor both sides changed, as a merge does. Revert that commit first, or keep this model where it is. Nothing was asked.`,
     );
   }
   if (compared.coming.length === 0) {

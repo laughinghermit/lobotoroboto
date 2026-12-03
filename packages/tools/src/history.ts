@@ -2,7 +2,15 @@ import { forgetting, refusingLess } from "@lobotoroboto/convex/knows";
 import { dollarsOf } from "@lobotoroboto/convex/shown";
 import { z } from "zod";
 import manifest from "../package.json" with { type: "json" };
-import type { Audit, Caller, CommitKind, Doctor, ModelRecord, TestRecord } from "./doctor";
+import type {
+  Audit,
+  Caller,
+  CommitKind,
+  Doctor,
+  ModelRecord,
+  TestRecord,
+  ThreeStates,
+} from "./doctor";
 import { calledOf, tool } from "./doctor";
 import { modelName } from "./examine";
 import { sentenceOf } from "./facts";
@@ -121,6 +129,12 @@ function silenced(change: Change | undefined) {
   const method = change?.method;
   if (method?.settings.kind !== "shrink" || method.made.kind !== "shrink") return {};
   return { silenced: { layers: method.made.layers, of: method.settings.of } };
+}
+
+/** The three states a merge combined a tensor from, as one line of the sheet. */
+function threeStates(states: ThreeStates): string {
+  const said = (state: string | null) => state ?? "the model's own file";
+  return `${said(states.shared)}, ${said(states.ours)}, ${said(states.theirs)}`;
 }
 
 /** How a commit was done, as one line of the sheet. */
@@ -756,17 +770,33 @@ function methodLines(change: Change, card = false): string[] {
     ];
   }
   if (settings.kind === "merge") {
+    const combined = settings.combined ?? [];
     return [
       // A card travels with the model: it names no model by the name the person gave.
       `- Merged from: ${card ? "another branch of this model" : quoted(settings.called)}, at its commit ${settings.hash ?? "made before commits had a hash"}. ` +
         (settings.base === null
           ? "The two shared no commit: what came is all it committed on the model from the Hub."
           : `The two last shared the commit ${settings.baseHash ?? settings.base}.`),
-      `- Came in: ${settings.came.length} ${settings.came.length === 1 ? "commit" : "commits"}, its tensors laid over whole:`,
+      combined.length === 0
+        ? `- Came in: ${settings.came.length} ${settings.came.length === 1 ? "commit" : "commits"}, its tensors laid over whole:`
+        : `- Came in: ${settings.came.length} ${settings.came.length === 1 ? "commit" : "commits"}: ${settings.tensors.length} ${settings.tensors.length === 1 ? "tensor" : "tensors"} laid over whole, and ${combined.length} both branches changed combined, each side's change added onto what the two last shared (shared + (ours - shared) + (theirs - shared), in 64 bits, rounded to the format the model keeps it in); every test of both branches decided:`,
       ...settings.came.map(
         (each) =>
           `  - ${each.kind === "copy" ? "branch" : kindWord(each.kind as CommitKind)}: ${quoted(each.goal)}${each.hash ? ` (${shortHash(each.hash)})` : ""}`,
       ),
+      // Each combined tensor by the three states it was made from, so that anyone can make
+      // it again ("the model's own file" where a state is as the model's files have it).
+      ...(combined.length === 0
+        ? []
+        : [
+            "- Combined, each from three states (shared, ours, theirs):",
+            ...combined.flatMap((each) => [
+              `  - ${each.name}: ${threeStates(each)}`,
+              ...(each.scales
+                ? [`    - its scales ${each.scales.name}: ${threeStates(each.scales)}`]
+                : []),
+            ]),
+          ]),
     ];
   }
   if (settings.kind === "pull") {

@@ -95,6 +95,8 @@ function keep(name: string, make: () => string): string {
 }
 const betterAuthSecret = keep("BETTER_AUTH_SECRET", () => randomBytes(32).toString("base64url"));
 const engineKey = keep("ENGINE_KEY", () => randomBytes(32).toString("base64url"));
+// The key the door signs the state of a form with (apps/web/lib/server/form-state.ts).
+const formStateKey = keep("FORM_STATE_KEY", () => randomBytes(32).toString("base64url"));
 if (!keys.get("SERVER_SIGNING_KEY") || !keys.get("SERVER_JWKS")) {
   // The key the server's side signs its tokens with. Convex is given only its public half.
   const pair = generateKeyPairSync("ec", { namedCurve: "P-256" });
@@ -119,6 +121,7 @@ web.set("SERVER_AUDIENCE", SERVER_AUDIENCE);
 web.set("SERVER_SIGNING_KEY", keys.get("SERVER_SIGNING_KEY") ?? "");
 web.set("ENGINE_URL", `http://127.0.0.1:${ENGINE_PORT}`);
 web.set("ENGINE_KEY", engineKey);
+web.set("FORM_STATE_KEY", formStateKey);
 // The jobs' own state, kept out of the build's folder, which a new build empties. The
 // jobs' library puts it into that folder unless it is told both things: that it runs on
 // this computer, and where.

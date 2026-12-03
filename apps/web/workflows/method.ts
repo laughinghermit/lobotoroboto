@@ -23,6 +23,7 @@ import {
   type FileRecord,
   measuresOfMerge,
   measuresOfPull,
+  mergeCombined,
   pullCompared,
 } from "@lobotoroboto/tools";
 import { ConvexError } from "convex/values";
@@ -50,11 +51,13 @@ type Work = {
   };
   method: {
     id: string;
-    // A merge: the other model's tensors to lay over, whole, as the records settled them.
+    // A merge: the other model's tensors to lay over, whole, as the records settled them,
+    // and each tensor both sides changed, by its three states, for the engine to combine.
     settings:
       | {
           kind: "merge";
           tensors: { name: string; after: string; dtype: string; shape: number[] }[];
+          combined?: Combining[];
         }
       // A pull of others' changes: the newer revision and its files, and what comes in as
       // the engine compared it before the yes.
@@ -67,6 +70,11 @@ type Work = {
         };
   };
 };
+
+/** Three states of a tensor, each a sha256, or none: as the model's own files have it. */
+type States = { shared: string | null; ours: string | null; theirs: string | null };
+/** One tensor a merge combines, with its scales where it is stored as fp8. */
+type Combining = States & { name: string; scales?: States & { name: string } };
 
 /** The same tensors, by name and what each becomes, whatever the order. */
 function same(
@@ -202,16 +210,43 @@ async function make(
         checked: checkedOfMethod(),
       });
     if (settings.kind === "merge") {
-      // Nothing is computed: the tensors are the other model's, whole, and the engine's
-      // store holds them already. What is handed back is what the records handed, and they
-      // hold it to that (table.ts, `stage`). The full check-up decides.
+      // What only the other side changed is laid over whole: the tensors are the other
+      // model's, and the engine's store holds them already. What both changed, the engine
+      // combines from its three states, and answers each that differs from this model's;
+      // the same three states always give the same fingerprints, so a retry stages the same.
+      // The records hold what is staged to the plan (table.ts, `stage`). The full check-up,
+      // with the tests of both branches, decides.
+      const combining = settings.combined ?? [];
+      let made: { name: string; after: string; dtype: string; shape: number[] }[] = [];
+      if (combining.length > 0) {
+        // It reads only the store and the model's own files: no token goes with it.
+        const answered = await callEngineOrStarting(
+          { person: job.person, model: job.model },
+          "/merge/combine",
+          { model: work.model, tensors: combining },
+          mergeCombined,
+          options,
+        );
+        if (isStarting(answered)) return answered;
+        made = answered.combined;
+      }
+      const tensors = [...settings.tensors, ...made];
+      if (tensors.length === 0) {
+        throw new FatalError(
+          "Added together, the changes both branches made leave this model as it is: there is nothing to merge.",
+        );
+      }
       await convex.mutation(api.methods.made, {
         person: job.person,
         method,
         run,
-        made: { kind: "merge", tensors: settings.tensors.length },
+        made: {
+          kind: "merge",
+          tensors: settings.tensors.length,
+          ...(combining.length > 0 ? { combined: combining.length } : {}),
+        },
       });
-      return await stage(settings.tensors, measuresOfMerge(settings.tensors.length));
+      return await stage(tensors, measuresOfMerge(tensors.length, made.length));
     }
     if (settings.kind === "pull") {
       // The engine compares the newer revision again, here where the change is made: what

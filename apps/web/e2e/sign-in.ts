@@ -243,11 +243,13 @@ try {
         (each) => each.textContent?.trim() === "Allow",
       );
       if (!button) return;
+      // Disabled and still reachable (the UI SDK's focusableWhenDisabled): `aria-disabled`.
+      const off = button.disabled || button.getAttribute("aria-disabled") === "true";
       if (window.__seen.first === null) {
-        window.__seen.first = button.disabled;
+        window.__seen.first = off;
         window.__seen.at = performance.now();
       }
-      if (!button.disabled && window.__seen.armedAt === null) {
+      if (!off && window.__seen.armedAt === null) {
         window.__seen.armedAt = performance.now();
       }
     };
@@ -293,7 +295,8 @@ try {
   await tab.waitForFunction(
     () =>
       [...document.querySelectorAll("button")].some(
-        (b) => b.textContent === "Allow" && !b.disabled,
+        (b) =>
+          b.textContent === "Allow" && !b.disabled && b.getAttribute("aria-disabled") !== "true",
       ),
     null,
     { timeout: 5000 },
@@ -373,7 +376,7 @@ try {
     "'Your agents' has one row for the agent that stayed let in, and when it was let in",
   );
   await shot(page, "2-settings");
-  await press(row.getByRole("button", { name: "Remove", exact: true }));
+  await press(row.getByRole("button", { name: "Remove “Test agent”", exact: true }));
   await row.waitFor({ state: "detached", timeout: 30_000 });
   hold(
     (await your.getByText("None yet.").count()) === 1,

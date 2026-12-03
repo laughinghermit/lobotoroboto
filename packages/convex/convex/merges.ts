@@ -3,11 +3,14 @@
 //
 // Two models can be merged where they are made from the same model on the Hub at the same
 // revision: a branch into its source, the source into a branch, or two branches. What comes
-// in is what the other model committed since the point the two last shared. A merge lays the
-// other's changed tensors over this model, whole: no tensor's numbers are ever mixed or
-// averaged. So it is possible only where no tensor was changed on both sides since that
-// point; where one was, it is refused before anything is asked, in a sentence that names the
-// two changes by their goals.
+// in is what the other model committed since the point the two last shared. Each tensor is
+// settled from its three states: at that point, here, and on the other model. One only the
+// other changed is laid over this model whole, as the other has it. One both changed is
+// combined (the owner's word, 2026-12-02): each side's change added onto what the two last
+// shared, `shared + (ours - shared) + (theirs - shared)`, by the engine, the plain sum of two
+// changes, as adding two LoRA adapters is in PEFT. One both made the same stays so. A weight
+// stored as fp8 goes with its scales, as one. A combined model is not promised to keep both
+// behaviours: the tests of both branches decide.
 //
 // A merge changes weights, so it is a change like any other: planned here (a plan changes
 // nothing), asked, answered with the person's yes, made on a working copy, checked with the
@@ -25,6 +28,7 @@ import type { QueryCtx } from "./_generated/server";
 import { serverMutation } from "./callers";
 import { type Audit, auditOf, beganWith, MOST_CHANGES } from "./cases";
 import { recipeOfModel } from "./checkups";
+import { overlayAt } from "./commits";
 import { refuseLeaving } from "./leaving";
 import { keepPlan, refusesLessBy } from "./methods";
 import { calledOf, theirModel } from "./models";
@@ -52,9 +56,83 @@ export const MERGE = {
   tooMany: `A merge lays at most ${MOST_TENSORS} tensors over. Nothing was planned.`,
   backToFile: (from: string, goal: string) =>
     `${from} gave a tensor back the model's own file since the two last shared a commit ("${goal}"). A merge only lays changed tensors over, so it cannot bring that. Nothing was planned.`,
-  collide: (one: string, into: string, other: string, from: string, tensor: string, more: number) =>
-    `Not merged: "${one}" on ${into} and "${other}" on ${from} both changed the same part of the model since the two last shared a commit (${tensor}${more > 0 ? `, and ${more} more` : ""}). Revert one of them first, or keep the two apart.`,
+  unlike: (tensor: string) =>
+    `${tensor} has a different shape or number format on the two sides, so the two changes to it cannot be added. Nothing was planned.`,
+  unshared:
+    "The commit the two last shared can no longer be rebuilt, so what both changed cannot be combined. Nothing was planned.",
 } as const;
+
+// A weight stored as fp8 keeps its scales beside it under this name (table.ts, quantized.py).
+const SCALES = "_scale_inv";
+
+/** One tensor as a state of a model holds it: its sha256, number format and shape. */
+type Held = { after: string; dtype: string; shape: number[] };
+type CombinedTensor = NonNullable<
+  Extract<Doc<"methods">["settings"], { kind: "merge" }>["combined"]
+>[number];
+
+/**
+ * Every tensor a model's log has laid over its files now, each with its number format and
+ * shape as the commit that last changed it wrote them.
+ */
+async function nowOf(ctx: QueryCtx, model: Doc<"models">): Promise<Map<string, Held>> {
+  const commits = new Map<string, Doc<"commits"> | null>();
+  const found = new Map<string, Held>();
+  for (const tensor of model.tensors ?? []) {
+    if (tensor.sha256 === null) continue;
+    if (!commits.has(tensor.by)) commits.set(tensor.by, await ctx.db.get(tensor.by));
+    const made = commits
+      .get(tensor.by)
+      ?.changes.find((each) => each.name === tensor.name && each.after === tensor.sha256);
+    if (!made) throw new ConvexError(MERGE.unread);
+    found.set(tensor.name, { after: tensor.sha256, dtype: made.dtype, shape: made.shape });
+  }
+  return found;
+}
+
+/**
+ * Every tensor laid over the model's files at the point two models last shared: rebuilt on
+ * the model whose commit it is (either of the two, or the one both are branches of), or,
+ * where that is gone, from the beginning of a branch that began there, which holds it all.
+ * None: the model on the Hub, as its files have it.
+ */
+async function sharedAt(
+  ctx: QueryCtx,
+  base: string | null,
+  commit: Doc<"commits"> | null,
+  models: Doc<"models">[],
+): Promise<Map<string, Held>> {
+  const found = new Map<string, Held>();
+  if (base === null) return found;
+  let laid: { name: string; after: string | null; dtype: string; shape: number[] }[] | null = null;
+  if (commit) {
+    try {
+      laid = await overlayAt(ctx, { _id: commit.model }, commit._id);
+    } catch {
+      laid = null;
+    }
+  }
+  if (laid === null) {
+    for (const model of models) {
+      const [beginning] = await ctx.db
+        .query("commits")
+        .withIndex("by_model", (q) => q.eq("model", model._id))
+        .order("asc")
+        .take(1);
+      if (beginning?.copy?.at === base) {
+        laid = beginning.changes;
+        break;
+      }
+    }
+  }
+  if (laid === null) throw new ConvexError(MERGE.unshared);
+  for (const each of laid) {
+    if (each.after !== null) {
+      found.set(each.name, { after: each.after, dtype: each.dtype, shape: each.shape });
+    }
+  }
+  return found;
+}
 
 type Change = Audit["changes"][number];
 
@@ -107,22 +185,6 @@ async function lineOf(ctx: QueryCtx, model: Doc<"models">, audit: Audit): Promis
   return line;
 }
 
-/**
- * The tensors a side changed since the point the two last shared, each by the newest of its
- * commits that changed it: its commits that the other does not hold. A merge commit that
- * only brought what the other holds already changed nothing of its own.
- */
-function touchedBy(changes: Change[], others: Set<string>): Map<string, Change> {
-  const touched = new Map<string, Change>();
-  for (const change of changes) {
-    if (others.has(change.commit)) continue;
-    const settings = change.method?.settings;
-    if (settings?.kind === "merge" && settings.brought.every((each) => others.has(each))) continue;
-    for (const tensor of change.tensors) touched.set(tensor.name, change);
-  }
-  return touched;
-}
-
 /** Whether a change made the model refuse less: made to, or a merge that brought one. */
 function refusingLess(change: Change): boolean {
   const settings = change.method?.settings;
@@ -160,51 +222,106 @@ export async function mergeOf(
   const [mine, theirs] = await Promise.all([auditOf(ctx, into), auditOf(ctx, from)]);
   const [held, others] = await Promise.all([ancestorsOf(ctx, into), ancestorsOf(ctx, from)]);
 
-  // The point the two last shared: the newest of this model's line that the other holds
-  // too. None: the two never shared a commit, and the point is the model on the Hub.
-  const base = (await lineOf(ctx, into, mine)).find((each) => others.has(each)) ?? null;
-  const baseCommit = base ? await ctx.db.get(base as Id<"commits">) : null;
+  // The point the two last shared: the newest commit both logs hold. Where one merged the
+  // other before, that is the other's HEAD as it was merged then, which neither line walks
+  // through; else the newest of this model's line that the other holds too. None: the two
+  // never shared a commit, and the point is the model on the Hub.
+  const lineBase = (await lineOf(ctx, into, mine)).find((each) => others.has(each)) ?? null;
+  const candidates = new Set<string>();
+  const theirLine = (await lineOf(ctx, from, theirs)).find((each) => held.has(each));
+  if (theirLine) candidates.add(theirLine);
+  for (const [log, holds] of [
+    [mine, others],
+    [theirs, held],
+  ] as const) {
+    for (const change of log.changes) {
+      const settings = change.method?.settings;
+      if (settings?.kind === "merge" && holds.has(settings.head)) candidates.add(settings.head);
+    }
+  }
+  let base = lineBase;
+  let baseCommit = base ? await ctx.db.get(base as Id<"commits">) : null;
+  for (const each of candidates) {
+    if (each === base) continue;
+    const found = await ctx.db.get(each as Id<"commits">);
+    if (found && (!baseCommit || found._creationTime > baseCommit._creationTime)) {
+      base = each;
+      baseCommit = found;
+    }
+  }
 
-  // What each side changed since then. Where one tensor was changed on both, nothing is
-  // merged: no tensor's numbers are ever mixed.
-  const ours = touchedBy(mine.changes, others);
+  // What came: the other's commits that this log does not hold.
   const came = theirs.changes.filter((change) => !held.has(change.commit));
-  const touched = touchedBy(came, held);
-  const both = [...touched.keys()].filter((name) => ours.has(name)).sort();
-  const [first] = both;
-  if (first !== undefined) {
-    throw new ConvexError(
-      MERGE.collide(
-        ours.get(first)?.goal ?? "",
-        calledOf(into),
-        touched.get(first)?.goal ?? "",
-        calledOf(from),
-        first,
-        both.length - 1,
-      ),
-    );
-  }
 
-  // What is laid over: each tensor the other changed, as it has it now, whole, where it is
-  // not so here already.
-  const now = new Map((into.tensors ?? []).map((each) => [each.name, each.sha256]));
-  const commits = new Map<string, Doc<"commits"> | null>();
-  const tensors = [];
-  for (const [name, change] of [...touched].sort(([one], [other]) => (one < other ? -1 : 1))) {
-    const theirsNow = (from.tensors ?? []).find((each) => each.name === name);
-    const after = theirsNow?.sha256 ?? null;
-    if (after === (now.get(name) ?? null)) continue;
-    if (after === null || !theirsNow)
-      throw new ConvexError(MERGE.backToFile(calledOf(from), change.goal));
-    if (!commits.has(theirsNow.by)) commits.set(theirsNow.by, await ctx.db.get(theirsNow.by));
-    const made = commits
-      .get(theirsNow.by)
-      ?.changes.find((each) => each.name === name && each.after === after);
-    if (!made) throw new ConvexError(MERGE.unread);
-    tensors.push({ name, after, dtype: made.dtype, shape: made.shape });
+  // Each tensor in its three states: at the point the two last shared, here, and on the
+  // other model. A weight stored as fp8 and its scales are one, settled together.
+  const shared = await sharedAt(ctx, base, baseCommit, [into, from]);
+  const ours = await nowOf(ctx, into);
+  const other = await nowOf(ctx, from);
+  const units = new Set<string>();
+  for (const name of [...shared.keys(), ...ours.keys(), ...other.keys()]) {
+    units.add(name.endsWith(SCALES) ? name.slice(0, -SCALES.length) : name);
   }
-  if (tensors.length === 0) throw new ConvexError(MERGE.nothing(calledOf(from)));
-  if (tensors.length > MOST_TENSORS) throw new ConvexError(MERGE.tooMany);
+  const tensors: { name: string; after: string; dtype: string; shape: number[] }[] = [];
+  const combined: CombinedTensor[] = [];
+  for (const unit of [...units].sort()) {
+    const parts = [unit, unit + SCALES];
+    const at = (state: Map<string, Held>) =>
+      parts.map((name) => state.get(name)?.after ?? "-").join(" ");
+    const [was, here, there] = [at(shared), at(ours), at(other)];
+    // Both the same, or changed here only: this model keeps it as it has it.
+    if (here === there || there === was) continue;
+    if (here === was) {
+      // Changed on the other side only: laid over, whole, as the other has it.
+      for (const name of parts) {
+        const theirsNow = other.get(name);
+        if ((theirsNow?.after ?? null) === (ours.get(name)?.after ?? null)) continue;
+        if (!theirsNow) {
+          const by = came.findLast((change) => change.tensors.some((each) => each.name === name));
+          throw new ConvexError(MERGE.backToFile(calledOf(from), by?.goal ?? ""));
+        }
+        tensors.push({ name, ...theirsNow });
+      }
+      continue;
+    }
+    // Changed on both sides: combined by the engine, from its three states.
+    const records = [shared.get(unit), ours.get(unit), other.get(unit)].filter(
+      (each): each is Held => each !== undefined,
+    );
+    const [first] = records;
+    if (!first) throw new ConvexError(MERGE.unread);
+    const alike = (each: Held) =>
+      each.dtype === first.dtype &&
+      each.shape.length === first.shape.length &&
+      each.shape.every((side, index) => side === first.shape[index]);
+    if (!records.every(alike)) throw new ConvexError(MERGE.unlike(unit));
+    const scales = unit + SCALES;
+    const scaled = [shared, ours, other].some((state) => state.has(scales));
+    combined.push({
+      name: unit,
+      shared: shared.get(unit)?.after ?? null,
+      ours: ours.get(unit)?.after ?? null,
+      theirs: other.get(unit)?.after ?? null,
+      dtype: first.dtype,
+      shape: first.shape,
+      ...(scaled
+        ? {
+            scales: {
+              name: scales,
+              shared: shared.get(scales)?.after ?? null,
+              ours: ours.get(scales)?.after ?? null,
+              theirs: other.get(scales)?.after ?? null,
+            },
+          }
+        : {}),
+    });
+  }
+  if (tensors.length === 0 && combined.length === 0) {
+    throw new ConvexError(MERGE.nothing(calledOf(from)));
+  }
+  // The most it may stage: each tensor laid over, and each combined with its scales.
+  const most = tensors.length + combined.reduce((sum, each) => sum + (each.scales ? 2 : 1), 0);
+  if (most > MOST_TENSORS) throw new ConvexError(MERGE.tooMany);
 
   // A change made to refuse less that comes, and that the other did not undo, is said
   // wherever the merge is told of, and the merge is committed only by the person's press.
@@ -242,6 +359,7 @@ export async function mergeOf(
     tensors,
     brought,
     refusesLess: came.some((change) => refusingLess(change) && !undone.has(change.commit)),
+    ...(combined.length > 0 ? { combined } : {}),
   };
 }
 
@@ -289,6 +407,7 @@ export const planFor = serverMutation({
       shared: settings.base !== null,
       came: settings.came.map((each) => ({ kind: each.kind, goal: each.goal, hash: each.hash })),
       tensors: settings.tensors.length,
+      combined: settings.combined?.length ?? 0,
       refusesLess: settings.refusesLess,
       beside: trainings.filter((each) => each.state === "trained" && !each.merge).length,
     };

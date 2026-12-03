@@ -227,22 +227,25 @@ export const guideBody = "grid grid-cols-12 gap-x-8";
 const CELL_AT =
   "grid min-w-0 content-start gap-4 border-t border-t-line py-8 col-span-12 snug:not-narrow:col-span-6 not-snug:col-span-4";
 /**
- * Where each part stands, so that the cells of a row end together: Prove, the longest, holds
- * the first column through two rows; beside it Work as a team over Undo, then Change over
- * Start (thirds), or Change and Start in a third row (halves, on a laptop). One column keeps
- * the guide's own order. A part not named here takes the next free cell.
+ * Where each part stands, so that the cells of a row end together (measured in the real
+ * window, 2026-12-02). Thirds: Prove holds the first column through two rows; beside it Work as
+ * a team over Undo, and Change over Start, so that the second row's two cells hold two lines
+ * each. Halves, on a laptop: Prove beside Work as a team, then Change through two rows beside
+ * Undo over Start. One column keeps the guide's own order. A part not named here takes the
+ * next free cell.
  */
 export const guideCell: Record<string, string> = {
-  Prove: `${CELL_AT} snug:not-narrow:col-start-1 snug:not-narrow:row-span-2 snug:not-narrow:row-start-1 not-snug:col-start-1 not-snug:row-span-2 not-snug:row-start-1`,
+  Prove: `${CELL_AT} snug:not-narrow:col-start-1 snug:not-narrow:row-start-1 not-snug:col-start-1 not-snug:row-span-2 not-snug:row-start-1`,
   "Work as a team": `${CELL_AT} snug:not-narrow:col-start-7 snug:not-narrow:row-start-1 not-snug:col-start-5 not-snug:row-start-1`,
   Undo: `${CELL_AT} snug:not-narrow:col-start-7 snug:not-narrow:row-start-2 not-snug:col-start-5 not-snug:row-start-2`,
-  Change: `${CELL_AT} snug:not-narrow:col-start-1 snug:not-narrow:row-start-3 not-snug:col-start-9 not-snug:row-start-1`,
+  Change: `${CELL_AT} snug:not-narrow:col-start-1 snug:not-narrow:row-span-2 snug:not-narrow:row-start-2 not-snug:col-start-9 not-snug:row-start-1`,
   Start: `${CELL_AT} snug:not-narrow:col-start-7 snug:not-narrow:row-start-3 not-snug:col-start-9 not-snug:row-start-2`,
 };
 /** Under the guide's grid, parted by a fine rule: which AI it works for, as a part is told. */
 export const guideWhich = `${grid12} gap-y-4 border-t border-t-line py-8`;
-export const guideWhichHead = `${HALF} grid content-start gap-2`;
-export const guideWhichBody = `${HALF_SECOND} grid content-start gap-4`;
+/** Its heading in the first third and its list across the other two: the cells' own edges. */
+export const guideWhichHead = `${HALF} wide:not-snug:col-span-4 grid content-start gap-2`;
+export const guideWhichBody = `${HALF_SECOND} wide:not-snug:col-span-8 wide:not-snug:col-start-5 grid content-start gap-4`;
 export const guideCellAny = CELL_AT;
 /** A part's lines, one under another: its verb, what to say, and what then happens. */
 export const guideLines = "grid content-start gap-4";
@@ -455,6 +458,9 @@ export const modelRefFrom = "text-small text-note";
 
 export const landing = `landing ${grid12} items-start gap-y-16 pb-8`;
 export const landingSay = `${HALF} grid content-start justify-items-start gap-8`;
+/** The headline with its small line over it: the north, said once. */
+export const northWith = "grid gap-2";
+export const kicker = "text-small font-strong text-quiet";
 export const north = "text-hero font-strong tracking-hero text-ink";
 export const lede = "max-w-read text-lead text-quiet";
 export const claims = "grid gap-2";
@@ -474,20 +480,33 @@ export const signInPage = `${grid12} min-h-view content-center items-start gap-y
 export const signInHead = HALF;
 export const signInWay = `${HALF_SECOND} grid justify-items-start gap-4`;
 /**
- * A part of the landing page that shows the real window: its words on the narrow side, a
- * screenshot on the wide side. The history's picture takes seven columns from 1,400 wide and
- * stands under the words below that, near its own size; the report, one column to read, stands
- * at the left in seven columns from 1,100 wide, its words beside it.
+ * The landing page's close-ups of the real window: one row of four from 1,400 wide (three
+ * columns of twelve each), two by two below that, one above the other in a narrow window; each
+ * a picture with its caption beneath.
  */
-export const showing = `showing ${grid12} gap-y-8 border-t border-t-line py-8`;
-export const showingText =
-  "min-w-0 grid content-start gap-4 wide:snug:col-span-12 not-snug:col-span-5";
-export const showingPicture =
-  "m-0 min-w-0 grid content-start gap-2 wide:snug:col-span-12 not-snug:col-span-7 not-snug:col-start-6";
-export const showingTextSecond =
-  "min-w-0 grid content-start gap-4 wide:col-span-5 wide:col-start-8 wide:row-start-1";
-export const showingPictureFirst =
-  "m-0 min-w-0 grid content-start gap-2 wide:col-span-7 wide:col-start-1 wide:row-start-1";
+export const glance =
+  "glance grid grid-cols-2 gap-8 border-t border-t-line py-8 narrow:grid-cols-1 not-snug:grid-cols-4";
+export const glanceItem = "m-0 grid min-w-0 content-start gap-2";
+export const glanceCaption = "grid gap-1 text-ink";
+export const glanceMore = "text-small";
+/** Three short parts side by side from 1,100 wide, each a heading and a line or two. */
+export const thirds = `thirds ${grid12} gap-y-8 border-t border-t-line py-8`;
+export const third = "grid min-w-0 content-start gap-2 wide:col-span-4";
+/**
+ * The three tiers, in thirds on the one grid, parted by room as the short parts above are: no
+ * box, no badge. Team reads as the fullest by what it lists.
+ */
+export const pricing = `pricing ${grid12} gap-y-8 border-t border-t-line py-8`;
+export const pricingTitle = "col-span-full text-body font-strong text-ink";
+export const tier = "tier grid min-w-0 content-start gap-2 wide:col-span-4";
+/** Its name, and beside it on the same line whether it is coming soon: the columns stay level. */
+export const tierHead = "flex items-baseline gap-3";
+export const tierPrice = "text-lead text-ink";
+export const tierGives = "grid gap-1 text-small text-quiet";
+export const pricingAfter = "col-span-full max-w-read text-small text-note";
+/** The page's last word: a larger heading, and the way to sign in under it. */
+export const closing = "closing grid justify-items-start gap-4 border-t border-t-line py-16";
+export const closingTitle = "text-lead font-strong text-ink";
 /** A screenshot of the window: its own width, and a fine edge so its white keeps to itself. */
 export const shot = "shot block h-auto w-full border border-line";
 /** A thing handed over: what it is, and the sentence that asks for it. */

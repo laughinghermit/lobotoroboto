@@ -6,12 +6,13 @@
 // A made-up person's agent commits a teaching, tags it, and starts two branches with
 // `examine` and `branch`. Each branch commits a teaching of its own. The first branch is merged
 // into the source: planned, asked once, its tests run and judged, committed with two parents.
-// The second is then refused before anything is asked, in a sentence that names the two
-// commits that changed the same tensors. A branch begun at the tag holds what the model held
-// then. The sheet's hash chain is made again here from its own "Hashed from" texts, and the
-// merge is reverted. The window is only looked at.
+// The second changed the same tensors: they are combined, each side's change added onto what
+// the two last shared, its tests run and judged, and it is committed with two parents. A
+// branch begun at the tag holds what the model held then. The sheet's hash chain is made again
+// here from its own "Hashed from" texts, and the combined merge is reverted. The window is
+// only looked at.
 //
-// It takes about ten minutes on a laptop: three short trainings of SmolLM2-360M and a merge.
+// It takes about ten minutes on a laptop: three short trainings of SmolLM2-360M and two merges.
 
 import { createHash } from "node:crypto";
 import type { Door, Reply } from "./window.ts";
@@ -158,21 +159,25 @@ try {
   const merged = await commitsOf(door, MODEL, 2);
   must(merged[0]?.kind === "merge", "the newest commit of the source is the merge");
 
-  say("A second merge that collides is refused before anything is asked, naming both commits");
-  const waitingBefore = ((await call(door, "models", {})).waiting ?? []).length;
+  say("A second merge, of a branch that changed the same tensors: combined, tested, committed");
   const clash = await call(door, "plan", {
     model: MODEL,
     from: CLASH,
     goal: "Bring in what clash committed",
   });
+  must(clash.planned === true, `the merge is planned: ${clash.why ?? clash.refused ?? ""}`);
   must(
-    clash.planned !== true && /commit|tensor/i.test(clash.why ?? clash.refused ?? ""),
-    `refused in a sentence: ${clash.why ?? clash.refused}`,
+    /combined/.test(String(clash.would_change)) &&
+      /the tests decide/.test(String(clash.would_change)),
+    `the plan says what is combined and that the tests decide: ${clash.would_change}`,
   );
-  must(
-    ((await call(door, "models", {})).waiting ?? []).length === waitingBefore,
-    "nothing was asked of the person",
-  );
+  const askedAgain = await call(door, "operate", { model: MODEL });
+  must(typeof askedAgain.request === "string", "operate asks the person's yes to it");
+  yeses++;
+  await call(door, "answer", { request: askedAgain.request, approve: true, words: "I approve" });
+  must((await judged(door, MODEL)).committed === true, "the combined merge is committed");
+  const combined = await commitsOf(door, MODEL, 3);
+  must(combined[0]?.kind === "merge", "the newest commit of the source is the combined merge");
 
   say("examine with branch and at: a branch begun at the tag holds what the model held then");
   const then = await call(door, "examine", { model: MODEL, branch: THEN, at: "first-teaching" });
@@ -190,11 +195,14 @@ try {
     return made === one.hash ? [] : [`commit ${at + 1}`];
   });
   must(
-    chain.length === 2 && bad.length === 0,
+    chain.length === 3 && bad.length === 0,
     `sha256 of each "Hashed from" text is its commit's hash (${chain.length} commits)`,
   );
   const parents = (JSON.parse(chain[1]?.hashed ?? "{}") as { parents?: unknown[] }).parents ?? [];
   must(parents.length === 2, "the merge's hash names both its parents");
+  const combinedParents =
+    (JSON.parse(chain[2]?.hashed ?? "{}") as { parents?: unknown[] }).parents ?? [];
+  must(combinedParents.length === 2, "the combined merge's hash names both its parents too");
   must(chain[0]?.hash.startsWith(first.hash ?? "") === true, "the first commit is the teaching");
 
   say("The window: the merge as a node of the chain, and nothing to press");
@@ -203,16 +211,16 @@ try {
   await onlyButtons(page, "the model's page", []);
   await picture(page, "model-merged");
 
-  say("revert: the merge is reverted as one commit, under the person's yes");
+  say("revert: the combined merge is reverted as one commit, under the person's yes");
   const reverting = await call(door, "revert", { model: MODEL });
   must(typeof reverting.request === "string", "the revert asks the person");
   yeses++;
   await call(door, "answer", { request: reverting.request, approve: true, words: "Revert it" });
-  const after = await commitsOf(door, MODEL, 3);
+  const after = await commitsOf(door, MODEL, 4);
   must(after[0]?.kind === "revert", "the revert stands as a commit of its own");
 
-  say(`${yeses} yeses: one for each teaching, the merge and the revert, and no more.`);
-  must(yeses === 5, "one yes for each change");
+  say(`${yeses} yeses: one for each teaching, each merge and the revert, and no more.`);
+  must(yeses === 6, "one yes for each change");
 } finally {
   await browser.close();
 }

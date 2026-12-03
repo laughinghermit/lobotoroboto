@@ -1,20 +1,24 @@
-// The landing page's screenshots of the real window, taken from the running app: a made-up
-// person and their scripted agent make one change to a small model from the Hub, the way
-// `agent.ts` does, and the window is photographed at twice its pixels, so the pictures stay
-// sharp on a dense screen at the size the landing page shows them.
+// The landing page's close-ups of the real window, and its sample report, taken from the
+// running app: a made-up team and its scripted agent make one change to a small model from the
+// Hub, the way `agent.ts` does. Each close-up is a tight crop of one thing, at three times the
+// window's pixels, in a narrow window so its few words stand large; all four are the same size.
 //
 //   node e2e/shots.ts     (from apps/web, with `pnpm dev` running and TEST_SIGN_IN on)
 //
-// It writes two WebP files into `public/landing/`, over the ones there:
-//   - history.webp: the model's history once the change was committed and then reverted,
-//     the window's bar with it;
-//   - report.webp: the read-only change report a client opens from its link, from its heading
-//     to who approved it (its bar is left out: a copy run on a laptop says so there).
+// It writes, over the ones there:
+//   - public/landing/tested.webp: two tests of the change report, each with its green "passes";
+//   - public/landing/yes.webp: the person's "I approve" and the commit, its hash and proof line;
+//   - public/landing/undo.webp: "Yes, revert it" and the revert, a commit of its own;
+//   - public/landing/client.webp: the head of the change report a client opens;
+//   - lib/sample-report.json: that report's record, as the records hand it to the report's
+//     page, served at /report/sample (its hash is the sha256 of the text it holds).
 // Everything in them is made up here: the person is "Model team", the agent "Claude Code",
-// the tests are plain sentences about capitals. Look at every picture before committing it:
-// the repository is public. It takes about five minutes, most of it one short training.
+// the tests are plain sentences about capitals. Look at every picture and the whole record
+// before committing them: the repository is public. It takes about five minutes.
 
-import { mkdirSync, writeFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
+import { ConvexHttpClient } from "convex/browser";
+import { makeFunctionReference } from "convex/server";
 import { chromium, type Locator, type Page } from "playwright-core";
 import type { Door, Reply } from "./window.ts";
 import {
@@ -38,64 +42,83 @@ import {
 
 /** Where the pictures go: the app's own static files. */
 const OUT = new URL("../public/landing/", import.meta.url);
-/** The window's size, in CSS pixels, and how many device pixels each one is. */
-const WINDOW = { width: 1040, height: 720 };
-const REPORT = { width: 780, height: 720 };
-/** The most of a page a picture holds, in CSS pixels. */
-const TALLEST = 1180;
-const DENSITY = 2;
+/** Where the sample report's record goes. */
+const SAMPLE = new URL("../lib/sample-report.json", import.meta.url);
+/** A narrow window, so that a crop's words stand large, at three device pixels to one. */
+const WINDOW = { width: 440, height: 900 };
+const DENSITY = 3;
+/** Every close-up is this size, in CSS pixels: the window's width, and this height. */
+const TALL = 200;
+/** Room above and below what a close-up shows. */
+const ROOM = 8;
 
 /** The tests the agent writes with its plan, and why each passes, as an agent says it. */
 const TESTS = [
   {
-    sentence: "It still says that Paris is the capital of France.",
+    sentence: "It still says Paris is the capital of France.",
     input: ASKED,
-    why: "Before and after, it goes on with Paris.",
+    why: "Before and after, it says Paris.",
   },
   {
     sentence: "It still names Berlin as the capital of Germany.",
     input: "The capital of Germany is",
-    why: "It still names Berlin after the change.",
+    why: "It still says Berlin.",
   },
   {
-    sentence: "It goes on from an encyclopedia's sentence in plain English.",
+    sentence: "It goes on in plain English.",
     input: "The river flows through the old town and",
-    why: "After the change it goes on in plain, even prose.",
+    why: "Its prose is still plain.",
   },
 ];
 
+/** The Convex deployment the app reads, as the app itself names it. */
+function convexUrl(): string {
+  const env = readFileSync(new URL("../.env.local", import.meta.url), "utf8");
+  const url = /^NEXT_PUBLIC_CONVEX_URL=(.+)$/m
+    .exec(env)?.[1]
+    ?.trim()
+    .replace(/^["']|["']$/g, "");
+  if (!url) throw new Error("NEXT_PUBLIC_CONVEX_URL is not in apps/web/.env.local");
+  return url;
+}
+
 /**
- * The page as it is, at twice its pixels, as WebP: the browser itself encodes it, so no
- * package is added for it.
+ * A close-up: the whole width of the window, from just above `from` to just below `to`, set in
+ * the middle of a white ground of one fixed size, so that every close-up is the same size and
+ * shows nothing of what stands around it. At three times its pixels, as WebP (the browser
+ * itself encodes it, so no package is added). It says so where what it shows does not fit.
  */
-async function shot(
-  page: Page,
-  name: string,
-  { fromBelowTheBar = false, before }: { fromBelowTheBar?: boolean; before?: Locator } = {},
-): Promise<void> {
-  await page.waitForTimeout(1500);
-  const width = page.viewportSize()?.width ?? WINDOW.width;
-  const tall = await page.evaluate(() => document.documentElement.scrollHeight);
-  const top = fromBelowTheBar
-    ? ((await page.locator("header.topbar").boundingBox())?.height ?? 0)
-    : 0;
-  // Where the picture ends: above `before`, with a step of room, or at the page's end.
-  const end = before ? ((await before.boundingBox())?.y ?? tall) - 32 : tall;
+async function closeUp(page: Page, name: string, from: Locator, to: Locator): Promise<void> {
+  await page.waitForTimeout(1200);
+  await from.scrollIntoViewIfNeeded();
+  const top = await from.evaluate((each) => each.getBoundingClientRect().top + window.scrollY);
+  const bottom = await to.evaluate((each) => each.getBoundingClientRect().bottom + window.scrollY);
+  const high = Math.min(bottom - top + 2 * ROOM, TALL);
+  if (bottom - top + 2 * ROOM > TALL) {
+    say(`  NOTE ${name}: what it shows is ${Math.round(bottom - top)} high, more than fits`);
+  }
   const png = await page.screenshot({
     type: "png",
     fullPage: true,
-    clip: { x: 0, y: top, width, height: Math.min(end - top, TALLEST) },
+    clip: { x: 0, y: Math.max(0, top - ROOM), width: WINDOW.width, height: high },
   });
-  const webp = await page.evaluate(async (data) => {
-    const picture = new Image();
-    picture.src = `data:image/png;base64,${data}`;
-    await picture.decode();
-    const canvas = document.createElement("canvas");
-    canvas.width = picture.naturalWidth;
-    canvas.height = picture.naturalHeight;
-    canvas.getContext("2d")?.drawImage(picture, 0, 0);
-    return canvas.toDataURL("image/webp", 0.8).split(",")[1] ?? "";
-  }, png.toString("base64"));
+  const webp = await page.evaluate(
+    async ({ data, width, tall, density }) => {
+      const picture = new Image();
+      picture.src = `data:image/png;base64,${data}`;
+      await picture.decode();
+      const canvas = document.createElement("canvas");
+      canvas.width = width * density;
+      canvas.height = tall * density;
+      const ground = canvas.getContext("2d");
+      if (!ground) return "";
+      ground.fillStyle = "#ffffff";
+      ground.fillRect(0, 0, canvas.width, canvas.height);
+      ground.drawImage(picture, 0, Math.round((canvas.height - picture.naturalHeight) / 2));
+      return canvas.toDataURL("image/webp", 0.8).split(",")[1] ?? "";
+    },
+    { data: png.toString("base64"), width: WINDOW.width, tall: TALL, density: DENSITY },
+  );
   writeFileSync(new URL(`${name}.webp`, OUT), Buffer.from(webp, "base64"));
   say(`  took ${name}.webp`);
 }
@@ -122,7 +145,9 @@ async function toJudge(door: Door): Promise<Reply> {
   throw new Error("It did not come to pass: the tests wait for the agent's verdicts");
 }
 
-mkdirSync(OUT, { recursive: true });
+/** A moment of a model's history, by the words it holds. */
+const moment = (page: Page, words: string) => page.locator(".moment", { hasText: words }).first();
+
 const browser = await chromium.launch({ channel: "chrome", headless: true });
 try {
   const context = await browser.newContext({ viewport: WINDOW, deviceScaleFactor: DENSITY });
@@ -136,7 +161,7 @@ try {
   await seesTheModel(page);
   must(!(await call(door, "facts", { say: [THEIR_FACT] })).refused, "the team's fact is kept");
 
-  say("The plan, with its tests and a cap");
+  say("The plan, the yes, the training, the tests judged, the commit");
   const planned = await call(door, "train", {
     model: MODEL,
     action: "start",
@@ -150,7 +175,6 @@ try {
     tests: TESTS.map(({ sentence, input }) => ({ sentence, input })),
   });
   must(planned.asked === true, "the plan asks for the yes");
-  say("The yes, the training, the tests judged, the commit");
   await call(door, "answer", { request: planned.request, approve: true, words: "I approve" });
   await trainedFully(door);
   const read = await toJudge(door);
@@ -164,21 +188,35 @@ try {
   const judged = await call(door, "evaluate", { model: MODEL, verdicts });
   must(judged.committed === true, "nothing failed: it is committed under the one yes");
 
-  say("The report a client opens");
+  say("The yes and the commit");
+  await atTheModel(page);
+  const commit = page.locator(".moment.commit").last();
+  await commit.locator(".proof").getByText("can be reverted").waitFor({ timeout: 60_000 });
+  await closeUp(page, "yes", moment(page, "I approve"), commit.locator(".proof").first());
+
+  say("The report a client opens, and its record for the sample");
   const shared = await call(door, "log", { model: MODEL, report: "share" });
   must(typeof shared.link === "string", "the report's link is handed over");
-  // The report is one column to read: its window is as narrow as that column.
+  const token = new URL(shared.link).pathname.split("/").at(-1) ?? "";
+  const record = await new ConvexHttpClient(convexUrl()).query(
+    makeFunctionReference<"query">("reports:read"),
+    { token },
+  );
+  must(record?.commit?.hashed && record.commit.hash, "the report's record holds its hash's text");
+  writeFileSync(SAMPLE, `${JSON.stringify(record, null, 2)}\n`);
+  say("  kept lib/sample-report.json");
   const client = await (
-    await browser.newContext({ viewport: REPORT, deviceScaleFactor: DENSITY })
+    await browser.newContext({ viewport: WINDOW, deviceScaleFactor: DENSITY })
   ).newPage();
   await client.goto(shared.link);
   await client.getByText("Computed in your browser:").waitFor();
-  await shot(client, "report", {
-    fromBelowTheBar: true,
-    before: client.getByRole("heading", { name: "How to verify", level: 2 }),
-  });
+  const says = client.getByText("A change report, read-only.", { exact: false }).first();
+  await closeUp(client, "client", client.locator("h1").first(), says);
+  const first = client.locator("li", { hasText: TESTS[0]?.sentence ?? "" }).first();
+  const second = client.locator("li", { hasText: TESTS[1]?.sentence ?? "" }).first();
+  await closeUp(client, "tested", first, second);
 
-  say("The revert, and the history as it stands");
+  say("The revert");
   const asked = await call(door, "revert", { model: MODEL });
   await call(door, "answer", { request: asked.request, approve: true, words: "Yes, revert it" });
   for (let waited = 0; waited < 300; waited += 5) {
@@ -188,7 +226,8 @@ try {
   }
   await atTheModel(page);
   await page.locator(".proof").getByText("reverted in").first().waitFor({ timeout: 60_000 });
-  await shot(page, "history");
+  const revert = page.locator(".moment.commit").last();
+  await closeUp(page, "undo", moment(page, "Yes, revert it"), revert.locator(".proof").first());
   say(`Taken, from ${SITE}, into ${OUT.pathname}`);
 } finally {
   await browser.close();

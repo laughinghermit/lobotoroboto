@@ -14,11 +14,13 @@
 //
 // It takes about five minutes on a laptop, most of it a short training of SmolLM2-360M.
 
-import type { Door, Reply } from "./window.ts";
+import type { Door, Reply, Seen } from "./window.ts";
 import {
   ASKED,
   aChrome,
   atTheModel,
+  bridgeActs,
+  bridgeSees,
   call,
   DATA,
   gotThroughTheDoor,
@@ -150,6 +152,33 @@ try {
   );
   const [kept] = await commitsCome(door, 1);
   must(kept?.kind === "fine-tune", "it is committed, under the person's second yes");
+
+  say("An agent in the browser reads the model's page by the UI SDK's bridge, and moves");
+  await atTheModel(page);
+  const short = String(kept?.hash ?? "").slice(0, 7);
+  let history: Seen | undefined;
+  for (
+    let tries = 0;
+    tries < 20 && !history?.text?.some((each) => each.startsWith(short));
+    tries++
+  ) {
+    await later(0.5);
+    history = (await bridgeSees(page)).find(
+      (each) => each.component === "timeline" && each.label === "What was asked of this model",
+    );
+  }
+  must(
+    history?.text?.some((each) => each.startsWith(`${short} Fine-tuned on`)) === true,
+    `the bridge reads the model's history with its commit, by its hash: ${short}`,
+  );
+  must(
+    history?.text?.some((each) => /\btests? pass|of \d+ tests pass/.test(each)) === true,
+    "and how the commit's tests went, as counts",
+  );
+  const moved = await bridgeActs(page, [{ ref: "Pages", action: "setValue", args: ["guide"] }]);
+  await page.waitForURL(/\/guide$/);
+  must(moved.ok, `it moves to the guide by the bar's tabs: ${moved.error?.message ?? ""}`);
+  await atTheModel(page);
 
   say("revert: the person says no, and the agent cannot ask again without their words");
   const asked = await call(door, "revert", { model: MODEL });

@@ -1,1 +1,1 @@
-LobotoRoboto: change control for AI models.
+LobotoRoboto: work on AI models like a repo. Every change tested, approved and undoable. A record anyone can audit.

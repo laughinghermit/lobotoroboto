@@ -46,6 +46,14 @@ models, data and GPUs at Hugging Face.
   as six lines to paste into the records' settings in Convex's dashboard. It reads no
   secret. The records take them in when they are next deployed, so they are set first.
   `GET /api/alive` then says whether the records take the app for their own side.
+- **The key for forms.** Where the person's app shows forms, the door sends each form with
+  a state that comes back with the answer, and signs it so that a state it did not make, an
+  old one or one for another request is refused. The key is the one secret the app holds on
+  Vercel: `FORM_STATE_KEY`, 32 random bytes in base64url, a sensitive setting of the
+  project's production. `pnpm run cloud:values` ends with the line that makes it and hands
+  it to Vercel in one pipe, so that it is never shown. Without it the door asks in no form:
+  it takes every app for one that shows none, so the person types their answer in their
+  agent, and what is theirs alone to answer waits until the key is set.
 - **Two rate limits** per source, in Vercel's firewall and set by the owner of the project:
   `/oauth/authorize` and `/api/mcp`. Neither asks who calls before it asks the records.
 - **Clean-up.** What a removed model or a deleted account owes Hugging Face (cancelling
@@ -53,8 +61,14 @@ models, data and GPUs at Hugging Face.
   sign-in is no longer kept; where Hugging Face does not answer in time, a bucket named
   `lobotoroboto` may stay in the person's account, and the window says where to delete it.
   Old sign-in rows of agents are pruned once a day by a Convex cron.
-- **Deploy by hand, to production only, from a clean copy** of what is committed, never
-  from the working folder, which holds one computer's keys and records:
+- **A push to `main` is the deploy.** The Vercel project is connected to the GitHub
+  repository (the owner's word, 2026-12-02), with `apps/web` as its root directory, and
+  Vercel builds what is committed on `main`, to production, once development is finished and
+  checked and the owner says so. No other branch and no pull request deploys:
+  `apps/web/vercel.json` turns off every branch but `main` (`git.deploymentEnabled`).
+  GitHub's runners run the checks on every push and pull request (`docs/checks.md`).
+- **The fallback: a deploy by hand, to production only, from a clean copy** of what is
+  committed, never from the working folder, which holds one computer's keys and records:
 
   ```
   git worktree add --detach ../clean HEAD
@@ -63,8 +77,8 @@ models, data and GPUs at Hugging Face.
   git worktree remove --force ../clean
   ```
 
-  Afterwards, read the list of the deployment's files (`AGENTS.md` says how, and why).
-  There are no previews: a preview's address is no site address, and its door and
+  After any deploy, by a push or by hand, read the list of the deployment's files
+  (`AGENTS.md` says how, and why). There are no previews: a preview's address is no site address, and its door and
   sign-in answer 404.
 - **Connecting an agent to the cloud's address.** Add the MCP server at your copy's own
   address ([connecting-your-agent.md](connecting-your-agent.md)):

@@ -301,6 +301,20 @@ export type ShownSettings =
       came: { kind: string; goal: string; hash: string | null }[];
       tensors: { name: string; after: string }[];
       refuses_less: boolean;
+      // Each tensor both changed, combined, by its three states (none: its own file). Left
+      // out where none is.
+      combined?: {
+        name: string;
+        shared: string | null;
+        ours: string | null;
+        theirs: string | null;
+        scales?: {
+          name: string;
+          shared: string | null;
+          ours: string | null;
+          theirs: string | null;
+        };
+      }[];
     }
   | {
       kind: "pull";

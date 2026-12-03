@@ -39,6 +39,15 @@ export function Report({ address }: { address: string }) {
   );
 }
 
+/**
+ * A sample report (/report/sample): the same page, fed a real record of a made-up team that
+ * `e2e/shots.ts` captured (lib/sample-report.json), with one line that says it is a sample.
+ * It asks the records nothing.
+ */
+export function SampleReport({ view }: { view: View }) {
+  return <Told view={view} off={null} sample />;
+}
+
 function ByLink({ token }: { token: string }) {
   const view = useQuery(api.reports.read, { token });
   if (view === undefined) return <Waiting />;
@@ -90,7 +99,15 @@ function didOf(view: View): ReactNode {
 
 const VERDICT = { passes: "passes", fails: "fails", changed: "changed" } as const;
 
-function Told({ view, off }: { view: View | null; off: number | null }) {
+function Told({
+  view,
+  off,
+  sample = false,
+}: {
+  view: View | null;
+  off: number | null;
+  sample?: boolean;
+}) {
   const [computed, setComputed] = useState<string | null>(null);
   const hashed = view?.commit.hashed ?? null;
   useEffect(() => {
@@ -142,9 +159,12 @@ function Told({ view, off }: { view: View | null; off: number | null }) {
   const name = view.model.name ?? view.model.repo;
   return (
     <Page>
-      <title>{`Change report: ${name}${short ? ` ${short}` : ""} · LobotoRoboto`}</title>
+      <title>{`${sample ? "Sample change report" : "Change report"}: ${name}${short ? ` ${short}` : ""} · LobotoRoboto`}</title>
       <Head title={name} mono>
         <p className={L.headSays}>{SAYS}</p>
+        {sample ? (
+          <p className={L.fine}>A sample report. Yours shows your own model's records.</p>
+        ) : null}
       </Head>
       <div className={L.readsBody}>
         <section className={L.sectionPage}>

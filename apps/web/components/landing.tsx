@@ -2,19 +2,21 @@
 
 // The landing page: `/` for whoever is not signed in (the owner's word, 2026-12-02:
 // "Lobotoroboto needs a landing page"). One page that scrolls as one under the bar, in the
-// window's own look. Its top is the first screen: the north, what it means in one line, the
-// one main button with a word for whoever moves off OpenAI beside it, and beside them one
-// change as its history tells it. Beneath, what it proves beside a screenshot of a model's
-// history, how it works in four lines, what you hand over beside a screenshot of the report a
-// client opens, who it is for, which AI in your own account, where the name comes from, and the
-// same button again. The screenshots are of the real window, taken by `e2e/shots.ts` with a
-// made-up team (the owner's word, 2026-12-02: "Pictures of the product, not illustrations").
-// Its words are few and plain, for whoever signs a change off. Nothing here is pressed but the
-// button that signs in; no price beyond the bar's one line, and nothing that is not true today.
+// window's own look. Its top is the first screen and the page's one telling of a change: its
+// three values in the owner's order (2026-12-02: work on a model together like a repo, change
+// control, auditability), the one main button with a word for whoever moves off OpenAI beside
+// it, and beside them one change as its history tells it. Beneath, nothing says it
+// again (the owner's word, 2026-12-02: "a lot of redundancy ... not easy to understand at a
+// glance"): one row of four close-ups of the real window, each one thing large enough to read at
+// once, with a caption, the last leading to a sample report; then who it is for, which AI, and
+// that it is yours and open, side by side; the three tiers (lib/tiers.ts), the hosted two coming
+// soon; where the name comes from; and the same button again. The close-ups are taken by
+// `e2e/shots.ts` with a made-up team. Nothing here is pressed but the button that signs in, and
+// nothing is said as done that is not true today.
 
 import { KINDS_BRIEF } from "@lobotoroboto/tools/kinds";
 import { Timeline } from "@ui-sdk/react/timeline";
-import Image from "next/image";
+import Image, { type StaticImageData } from "next/image";
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { CommitNode } from "@/components/chain";
@@ -23,47 +25,34 @@ import { Beat, InHistory } from "@/components/history";
 import * as L from "@/components/looks";
 import { Change } from "@/components/sheets";
 import { Title } from "@/components/shell";
-import historyShot from "@/public/landing/history.webp";
-import reportShot from "@/public/landing/report.webp";
+import { TIERS, UNTIL_THEN } from "@/lib/tiers";
+import clientShot from "@/public/landing/client.webp";
+import testedShot from "@/public/landing/tested.webp";
+import undoShot from "@/public/landing/undo.webp";
+import yesShot from "@/public/landing/yes.webp";
 
-/** What it proves: each a few words, then one sentence. */
-const PROVES: [string, string][] = [
-  [
-    "Tests in plain words.",
-    "Each is one sentence of what must hold, run before and after the change.",
-  ],
-  ["Nothing changes without your yes.", "Your agent shows the plan and its tests, then waits."],
-  [
-    "A log no one can quietly edit.",
-    "Each commit is sealed with a fingerprint (sha256) of the change, its tests, your yes and the commit before. Anyone can check the chain.",
-  ],
-  ["A way back.", "A revert puts the model back exactly as it was. History only grows."],
-];
-
-/** How it works, one line a step. */
-const STEPS = [
-  "Add LobotoRoboto, one MCP server, to your agent.",
-  "Say what to change. Your agent plans it, with its tests.",
-  "Say yes. It trains, and runs every test again.",
-  "Hand over the record.",
-];
-
-/** The three things handed over: what each is, and the sentence that asks the agent for it. */
-const HANDED: { name: string; say: string; is: string }[] = [
+/** The four close-ups, in the order a change goes: each a picture, its caption, its words. */
+const GLANCE: { shot: StaticImageData; caption: string; alt: string; more?: ReactNode }[] = [
   {
-    name: "The log",
-    say: "Give me the log as a file.",
-    is: "Every commit with its tests and your yes, and how to check it.",
+    shot: yesShot,
+    caption: "Nothing changes without your yes.",
+    alt: "A model's history: You, “I approve”, then the commit it made, with 3 tests pass, approved by you, and can be reverted.",
   },
   {
-    name: "A report of one change",
-    say: "Share a report of this change with my client.",
-    is: "A read-only page at a link only you hand out.",
+    shot: testedShot,
+    caption: "Tested before and after.",
+    alt: "Two tests of a change report, each marked passes: “It still says Paris is the capital of France.” and “It still names Berlin as the capital of Germany.”",
   },
   {
-    name: "The model's card",
-    say: "Push it to my Hugging Face account.",
-    is: "The model in a private repository of yours, its card listing each change and its tests.",
+    shot: undoShot,
+    caption: "Any change can be undone.",
+    alt: "A model's history: You, “Yes, revert it”, then the revert as a commit of its own, which restored all 32 layers, approved by you.",
+  },
+  {
+    shot: clientShot,
+    caption: "A report your client can open.",
+    alt: "The head of a change report: the model's name, and “A change report, read-only. It shows LobotoRoboto's records as they stand now.”",
+    more: <Link href="/report/sample">Open a sample report</Link>,
   },
 ];
 
@@ -78,11 +67,16 @@ export function Landing() {
       <Title where={null} />
       <div className={L.landing}>
         <section className={L.landingSay} aria-labelledby="north">
-          <h1 id="north" className={L.north}>
-            Change control for AI models.
-          </h1>
+          <div className={L.northWith}>
+            <p className={L.kicker}>Change control for AI models.</p>
+            <h1 id="north" className={L.north}>
+              Work on AI models like a repo.
+            </h1>
+          </div>
           <p className={L.lede}>
-            Your agent changes the model. LobotoRoboto proves the change is safe.
+            Your team fine-tunes a model's weights the way it works on code: branch, commit, review,
+            merge, revert. Every change is tested, approved by you, and can be undone, and leaves a
+            record anyone can audit.
           </p>
           <div className={L.cta}>
             <SignInButton />
@@ -94,98 +88,43 @@ export function Landing() {
         <Shown />
       </div>
 
-      <div className={L.settings}>
-        <section className={L.showing} aria-labelledby="proves">
-          <div className={L.showingText}>
-            <h2 id="proves" className={L.setTitle}>
-              What it proves
-            </h2>
-            <div className={L.group}>
-              {PROVES.map(([title, says]) => (
-                <div key={title} className={L.row}>
-                  <span className={L.grow}>
-                    {title}
-                    <small className={L.rowSmall}>{says}</small>
-                  </span>
-                </div>
-              ))}
-            </div>
-          </div>
-          <figure className={L.showingPicture}>
+      <section className={L.glance} aria-label="What it proves">
+        {GLANCE.map((each) => (
+          <figure key={each.caption} className={L.glanceItem}>
             <Image
-              src={historyShot}
-              alt="A model's history in LobotoRoboto: cloned from Hugging Face, the person's yes, a commit fine-tuned on a data set with 3 tests passing, a change report shared, and the commit reverted under a second yes."
-              sizes="(min-width: 1400px) 58vw, 100vw"
+              src={each.shot}
+              alt={each.alt}
+              sizes="(min-width: 1400px) 22vw, (min-width: 721px) 46vw, 100vw"
               className={L.shot}
             />
-            <figcaption className={L.landingLabel}>A change committed, then reverted.</figcaption>
+            <figcaption className={L.glanceCaption}>
+              {each.caption}
+              {each.more ? <span className={L.glanceMore}>{each.more}</span> : null}
+            </figcaption>
           </figure>
-        </section>
+        ))}
+      </section>
 
-        <Part
-          id="how"
-          title="How it works"
-          why="In your agent, in git's words: clone, commit, revert, log, branch, merge, push."
-        >
-          <ol className={L.group}>
-            {STEPS.map((line, at) => (
-              <li key={line} className={L.row}>
-                <span className={L.stepMark} aria-hidden="true">
-                  {at + 1}
-                </span>
-                <span className={L.grow}>{line}</span>
-              </li>
-            ))}
-          </ol>
-        </Part>
-
-        <section className={L.showing} aria-labelledby="handed">
-          <div className={L.showingTextSecond}>
-            <h2 id="handed" className={L.setTitle}>
-              What you hand over
-            </h2>
-            <div className={L.group}>
-              {HANDED.map((each) => (
-                <div key={each.name} className={L.row}>
-                  <span className={L.handed}>
-                    <span>
-                      {each.name}
-                      <small className={L.rowSmall}>{each.is}</small>
-                    </span>
-                    <q className={L.handedSay}>{each.say}</q>
-                  </span>
-                </div>
-              ))}
-            </div>
-          </div>
-          <figure className={L.showingPictureFirst}>
-            <Image
-              src={reportShot}
-              alt="A change report as a client reads it: the model, the commit with 3 tests passing, approved by the owner and revertible, what changed, and each test in plain words with its verdict."
-              sizes="(min-width: 1100px) 58vw, 100vw"
-              className={L.shot}
-            />
-            <figcaption className={L.landingLabel}>The report a client opens.</figcaption>
-          </figure>
-        </section>
-
-        <Part id="for" title="Who it is for">
+      <section className={L.thirds} aria-label="Who, which AI, and whose">
+        <div className={L.third}>
+          <h2 className={L.setTitle}>Who it is for</h2>
           <p className={L.say}>
-            A team that answers to someone else for its model: a client who asks what changed, a
-            manager who signs it off, a reviewer who must see the tests.
+            A team that answers for its model. Each member fine-tunes on a branch, side by side; the
+            team reviews by pull request on Hugging Face and merges, and a client, a manager or a
+            reviewer sees every test.
           </p>
-          <p className={L.fine}>
-            A team is an organization on Hugging Face: each person branches, sends a pull request
-            with the log, and the team reviews and merges there.
+        </div>
+        <div className={L.third}>
+          <h2 className={L.setTitle}>Any AI</h2>
+          <p className={L.say}>
+            {KINDS_BRIEF} The <Link href="/guide#which">guide</Link> names each kind.
           </p>
-        </Part>
-
-        <Part id="which" title="Any AI, in your own account">
-          <p className={L.say}>{KINDS_BRIEF}</p>
-          <p className={L.fine}>
+        </div>
+        <div className={L.third}>
+          <h2 className={L.setTitle}>Yours, and open</h2>
+          <p className={L.say}>
             It works in your own Hugging Face account and keeps the records, never a model's files.
-            The <Link href="/guide#which">guide</Link> names each kind. Open source, under
-            Apache-2.0
+            Open source, under Apache-2.0
             {REPOSITORY ? (
               <>
                 , on <a href={REPOSITORY}>GitHub</a>
@@ -193,8 +132,37 @@ export function Landing() {
             ) : null}
             .
           </p>
-        </Part>
+        </div>
+      </section>
 
+      <section className={L.pricing} aria-labelledby="pricing">
+        <h2 id="pricing" className={L.pricingTitle}>
+          Pricing
+        </h2>
+        {TIERS.map((tier) => (
+          <div key={tier.name} className={L.tier}>
+            <div className={L.tierHead}>
+              <h3 className={L.setTitle}>{tier.name}</h3>
+              {tier.soon ? <p className={L.fine}>Coming soon</p> : null}
+            </div>
+            <p className={L.tierPrice}>{tier.price}</p>
+            <p className={L.say}>{tier.for}</p>
+            <ul className={L.tierGives}>
+              {tier.gives.map((each) => (
+                <li key={each}>{each}</li>
+              ))}
+            </ul>
+            {!tier.soon && REPOSITORY ? (
+              <p className={L.fine}>
+                <a href={`${REPOSITORY}#use-it`}>Run it yourself</a>
+              </p>
+            ) : null}
+          </div>
+        ))}
+        <p className={L.pricingAfter}>{UNTIL_THEN}</p>
+      </section>
+
+      <div className={L.settings}>
         <Part id="name" title="The name">
           <p className={L.say}>Loboto, from lobotomy. Roboto, from robot.</p>
           <p className={L.fine}>
@@ -203,14 +171,17 @@ export function Landing() {
             waits for your yes, and can be put back exactly as it was.
           </p>
         </Part>
-
-        <Part id="start" title="Prove your next change">
-          <div className={L.signIn}>
-            <SignInButton />
-            <RulesFirst />
-          </div>
-        </Part>
       </div>
+
+      <section className={L.closing} aria-labelledby="start">
+        <h2 id="start" className={L.closingTitle}>
+          Prove your next change
+        </h2>
+        <div className={L.signIn}>
+          <SignInButton />
+          <RulesFirst />
+        </div>
+      </section>
     </div>
   );
 }
@@ -251,7 +222,7 @@ function Shown() {
         One change, as its history tells it
       </p>
       <InHistory.Provider value>
-        <Timeline className={L.history} feed aria-labelledby="one-change">
+        <Timeline className={L.history} aria-labelledby="one-change">
           <Beat
             kind="you"
             begins

@@ -941,3 +941,51 @@ export async function seesTheModel(page: Page): Promise<void> {
   await heading(page).waitFor({ timeout: 60_000 });
   await page.locator(".list a.model", { hasText: SHORT }).first().waitFor({ timeout: 60_000 });
 }
+
+/** One part of the window as the UI SDK's bridge tells it to an agent in the browser. */
+export type Seen = {
+  ref: string;
+  component: string;
+  label?: string;
+  text?: string[];
+  confirm?: string;
+  actions: string[];
+  [field: string]: unknown;
+};
+
+/** What an agent in the person's browser reads of the window, by the bridge (`window.agent`). */
+export function bridgeSees(page: Page): Promise<Seen[]> {
+  return page.evaluate(() =>
+    (window as unknown as { agent: { snapshot(): Seen[] } }).agent.snapshot(),
+  );
+}
+
+/** One call of the bridge's `act`, as an agent in the browser makes it. */
+export function bridgeActs(
+  page: Page,
+  steps: { ref: string; action: string; args?: unknown[] }[],
+): Promise<{ ok: boolean; error?: { step: number; message: string } }> {
+  return page.evaluate(
+    (asked) =>
+      (
+        window as unknown as {
+          agent: {
+            act(call: unknown): Promise<{ ok: boolean; error?: { step: number; message: string } }>;
+          };
+        }
+      ).agent.act({ steps: asked }),
+    steps,
+  );
+}
+
+/** What the bridge's `query` finds, looking behind what is closed too. */
+export function bridgeFinds(page: Page, text: string): Promise<unknown> {
+  return page.evaluate(
+    (words) =>
+      (window as unknown as { agent: { query(asked: unknown): Promise<unknown> } }).agent.query({
+        text: words,
+        closed: true,
+      }),
+    text,
+  );
+}

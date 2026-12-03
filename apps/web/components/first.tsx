@@ -14,6 +14,7 @@ import { Head } from "@/components/page";
 import { Title } from "@/components/shell";
 import { onThisComputer } from "@/lib/agent";
 import { authClient } from "@/lib/auth-client";
+import { THE_PERSONS } from "@/lib/bridge";
 import { engineIsAJob } from "@/lib/engine-on";
 
 /**
@@ -35,7 +36,7 @@ export function SignInButton({ back = "/" }: { back?: `/${string}` }) {
 
   return (
     <>
-      <Button className={L.btnBlue} onClick={signIn}>
+      <Button className={L.btnBlue} data-agent-confirm={THE_PERSONS.signIn} onClick={signIn}>
         Sign in with Hugging Face
       </Button>
       {trouble ? (
@@ -66,8 +67,8 @@ export function SignIn({ back = "/" }: { back?: `/${string}` }) {
       <div className={L.signInHead}>
         <Head title="Sign in">
           <p className={L.headSays}>
-            LobotoRoboto signs you in with your Hugging Face account, and keeps no password of its
-            own.
+            Sign in with your Hugging Face account to work on AI models like a repo, every change
+            tested, approved by you and undoable, with a record anyone can audit.
           </p>
         </Head>
       </div>

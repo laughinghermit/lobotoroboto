@@ -32,9 +32,12 @@ begins with the tool `models`.
 ## What the server serves besides its tools
 
 The server speaks MCP's revision 2026-07-28, and the revisions before it to an app that
-still speaks those. Where your agent's app takes them, it also serves:
+still speaks those. The earlier revisions are served statelessly, through 2025-11-25, and
+forms and Tasks exist only on 2026-07-28: from an app on an earlier one, what is yours alone
+to answer (deleting your account, committing a change that refuses less) cannot be answered.
+Where your agent's app takes them, it also serves:
 
-- **Its skills** (MCP's Skills extension): the five folders of [`skills/`](../skills), byte
+- **Its skills** (MCP's Skills extension): the four folders of [`skills/`](../skills), byte
   for byte. In Claude Code they are `lobotoroboto:examine`, `lobotoroboto:train` and so on.
 - **Long work as a task** (MCP's Tasks extension): a teaching, a change of a kind, a push
   and a full check-up, once your yes starts them, and a GPU that is coming up. The call

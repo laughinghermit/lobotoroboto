@@ -38,50 +38,56 @@ export function ModelsList({ children }: { children: ReactNode }) {
     <div className={L.modelsPage}>
       {models && models.length > 0 ? (
         <NavigationMenu orientation="vertical" aria-label="Your models" className={L.list}>
-          <NavigationMenuList render={<div />} className={L.listColumns}>
-            {groups.map((group) => (
+          <div className={L.listColumns}>
+            {groups.map((group, at) => (
               <div key={group.owner} className={L.listGroup}>
-                {/* A group's name, only where there is more than one. */}
-                {groups.length > 1 ? <p className={L.listOwner}>{group.owner}</p> : null}
-                {group.models.map((each) => {
-                  const { mark, says } = markOf(each.stands);
-                  return (
-                    <NavigationMenuItem key={each.id} render={<div />} className={L.holds}>
-                      <NavigationMenuLink
-                        render={<Link href={`/models/${each.id}`} />}
-                        className={L.model}
-                        title={each.name ?? each.repo}
-                        current={each.id === picked}
-                      >
-                        <StateMark mark={mark} />
-                        <span className={L.modelName}>{listedAs(each)}</span>
-                        <span className={L.modelFrom}>
-                          {each.name !== null
-                            ? `a ${GIT.branch} of ${short(each.repo)}`
-                            : groups.length > 1
-                              ? null
-                              : ownerOf(each.repo)}
-                        </span>
-                        {says ? (
-                          <span
-                            className={
-                              mark === "waits"
-                                ? L.modelSaysYou
-                                : mark === "warn"
-                                  ? L.modelSaysLook
-                                  : L.modelSays
-                            }
-                          >
-                            {says}
+                {/* A group's name, only where there is more than one: it names its list. */}
+                {groups.length > 1 ? (
+                  <p id={`owner-${at}`} className={L.listOwner}>
+                    {group.owner}
+                  </p>
+                ) : null}
+                <NavigationMenuList aria-labelledby={groups.length > 1 ? `owner-${at}` : undefined}>
+                  {group.models.map((each) => {
+                    const { mark, says } = markOf(each.stands);
+                    return (
+                      <NavigationMenuItem key={each.id} className={L.holds}>
+                        <NavigationMenuLink
+                          render={<Link href={`/models/${each.id}`} />}
+                          className={L.model}
+                          title={each.name ?? each.repo}
+                          current={each.id === picked}
+                        >
+                          <StateMark mark={mark} />
+                          <span className={L.modelName}>{listedAs(each)}</span>
+                          <span className={L.modelFrom}>
+                            {each.name !== null
+                              ? `a ${GIT.branch} of ${short(each.repo)}`
+                              : groups.length > 1
+                                ? null
+                                : ownerOf(each.repo)}
                           </span>
-                        ) : null}
-                      </NavigationMenuLink>
-                    </NavigationMenuItem>
-                  );
-                })}
+                          {says ? (
+                            <span
+                              className={
+                                mark === "waits"
+                                  ? L.modelSaysYou
+                                  : mark === "warn"
+                                    ? L.modelSaysLook
+                                    : L.modelSays
+                              }
+                            >
+                              {says}
+                            </span>
+                          ) : null}
+                        </NavigationMenuLink>
+                      </NavigationMenuItem>
+                    );
+                  })}
+                </NavigationMenuList>
               </div>
             ))}
-          </NavigationMenuList>
+          </div>
         </NavigationMenu>
       ) : null}
       {children}

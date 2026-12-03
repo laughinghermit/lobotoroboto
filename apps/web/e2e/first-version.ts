@@ -61,7 +61,7 @@ try {
   must(
     (await page
       .locator("main header.head")
-      .getByText("Your agent changes the model. LobotoRoboto proves the change is safe.")
+      .getByText(/^Work on a model like a repo: your agent changes it/)
       .count()) === 1,
     "it says the north in one line: the person's own agent does the work",
   );
@@ -220,7 +220,7 @@ try {
   );
   must(await nothingOnTop(bare), "nothing opens on top of the rules");
   await bare.getByRole("link", { name: "LobotoRoboto" }).click();
-  await bare.getByRole("heading", { name: "Change control for AI models.", level: 1 }).waitFor();
+  await bare.getByRole("heading", { name: "Work on AI models like a repo.", level: 1 }).waitFor();
   must(
     (await bare.getByRole("button", { name: "Sign in with Hugging Face" }).count()) === 2,
     "the way back leads to the landing page, with its way to sign in at its top and its end",

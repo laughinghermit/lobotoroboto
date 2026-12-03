@@ -2,8 +2,8 @@
 // hand: the browser's icons at 32 and 48, transparent outside the face's rounded outline; the
 // home screen's at 180, on white, the face to its edge (iOS fills what is transparent and
 // rounds the corners itself); and the picture a shared link shows, 1200 by 630: the lockup
-// (the mark and the name together, as the window's bar has them), the north and the address,
-// in the window's own face, Geist Sans. The mark is never redrawn
+// (the mark and the name together, as the window's bar has them), the headline, the two other values and the
+// address, in the window's own face, Geist Sans. The mark is never redrawn
 // (memory: the final drawing of 2026-11-29); every image is cropped to its own outline.
 //
 //   node scripts/draw-marks.ts      (from apps/web; it needs a Chrome, as the browser checks do)
@@ -67,8 +67,8 @@ try {
     </style>
     <div style="width:1200px;height:630px;background:#fff;box-sizing:border-box;padding:96px;display:flex;flex-direction:column;justify-content:center;gap:44px;color:#0f1524">
       <div style="display:flex;align-items:center;gap:28px;font-size:60px;line-height:64px;font-weight:600;letter-spacing:-0.02em">${sized(small, 96)}LobotoRoboto</div>
-      <div style="font-size:76px;line-height:80px;font-weight:600;letter-spacing:-0.035em">Change control for AI models.</div>
-      <div style="font-size:32px;line-height:40px;color:#454c5e">lobotoroboto.com</div>
+      <div style="font-size:76px;line-height:80px;font-weight:600;letter-spacing:-0.035em">Work on AI models like a repo.</div>
+      <div style="font-size:32px;line-height:44px;color:#454c5e">Every change tested, approved and undoable.<br>A record anyone can audit. · lobotoroboto.com</div>
     </div>`;
   await draw(card, 1200, 630, "opengraph-image.png", false);
   await draw(card, 1200, 630, "twitter-image.png", false);

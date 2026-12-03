@@ -17,8 +17,8 @@ How to run the project's tests, from the quick ones to the long ones by hand.
   teaching planned with its tests and a cap, the one yes, its tests judged, committed); the
   sign-in of an agent; a first model; the person's facts; removing a model and deleting an
   account; a change whose test the agent judged as failed; git's words on a model (a tag,
-  branches, a merge committed with two parents, one refused for a collision, the sheet's hash
-  chain made again, the merge reverted); and the other kinds of fine-tuning (refusing less,
+  branches, a merge committed with two parents, a second one combined where both changed a
+  tensor, the sheet's hash chain made again, the combined merge reverted); and the other kinds of fine-tuning (refusing less,
   forgetting, a teaching kept beside the weights). Every change is decided by its tests, so
   the longest take about ten minutes each on a laptop, and the first run fetches a small
   model. Since the window only shows, the checks do everything as a person's
@@ -33,12 +33,20 @@ How to run the project's tests, from the quick ones to the long ones by hand.
   `node e2e/<name>.ts`. `e2e:kinds` prints counts and never what a model answered to a
   harmful request.
 - `node e2e/shots.ts`, from `apps/web` with the programs running and `TEST_SIGN_IN` on,
-  retakes the landing page's screenshots of the real window (`apps/web/public/landing/`): a
-  made-up team ("Model team") lets its agent ("Claude Code") in, which makes one change to the
-  checks' small model with plain tests, shares its report and reverts it; the model's history
-  and the report a client opens are photographed at twice the window's pixels and kept as
-  WebP. It takes about five minutes. Retake them whenever the window changes, and look at
-  every picture before committing it: the repository is public.
+  retakes the landing page's four close-ups of the real window (`apps/web/public/landing/`:
+  `yes`, `tested`, `undo` and `client`) and the sample report's record
+  (`apps/web/lib/sample-report.json`, served at `/report/sample`): a made-up team ("Model
+  team") lets its agent ("Claude Code") in, which makes one change to the checks' small model
+  with plain tests, shares its report and reverts it. Each close-up is a crop of one thing in a
+  narrow window at three times its pixels, kept as WebP. It takes about five minutes. Retake
+  them whenever the window changes, and look at every picture and the whole record before
+  committing them: the repository is public.
+- GitHub's runners run them too (`.github/workflows/checks.yml`), on every push to `main` and
+  `next` and every pull request: `pnpm check` in one job, and the nine browser checks side by
+  side, each in a job of its own that starts the three programs as above, with
+  `TEST_SIGN_IN` on. Nothing there needs a secret. Where a check fails, its pictures and the
+  programs' log are kept with the run. To start a run by hand: `gh workflow run checks.yml
+  --ref <branch>`.
 - `uv run pytest -m real`, in `engine/`, opens real models (each a few hundred megabytes
   to 1 GB, fetched on the first run). It takes minutes and warms a laptop: run it on
   demand, and not while the browser checks use the engine.

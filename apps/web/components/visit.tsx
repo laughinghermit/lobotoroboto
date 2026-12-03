@@ -120,6 +120,9 @@ export function Visit({ listed }: { listed: Listed }) {
       (training?.state === "planned" && training.current) ||
       (method?.state === "planned" && method.current));
   const ready = listed.stands.is !== "getting" && listed.stands.is !== "failed";
+  // While its history arrives from the records, the feed says it is busy (the timeline's own
+  // `busy`), so a screen reader waits for it before reading on.
+  const arriving = brief === undefined || past === undefined || commits === undefined;
 
   // What a check-up found stands in the conversation where it happened, for as long as it
   // is of the model as it is, and of what lies on its table.
@@ -323,6 +326,7 @@ export function Visit({ listed }: { listed: Listed }) {
                   <Timeline
                     className={L.history}
                     feed
+                    busy={arriving}
                     aria-label="What was asked of this model"
                     loop={false}
                   >

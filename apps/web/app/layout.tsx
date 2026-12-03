@@ -19,7 +19,7 @@ const faces = [GeistSans, GeistMono];
 export const metadata: Metadata = {
   metadataBase: new URL(process.env.NEXT_PUBLIC_SITE_URL ?? "https://lobotoroboto.com"),
   description:
-    "Change control for AI models: your agent changes the model, LobotoRoboto proves the change is safe.",
+    "Work on AI models like a repo: your team fine-tunes a model's weights the way it works on code, and every change is tested, approved and revertible, with a record anyone can audit.",
 };
 
 export default function RootLayout({ children }: { children: ReactNode }) {

@@ -1,0 +1,177 @@
+# The project's checks, on GitHub's own runners (docs/checks.md).
+#
+# `check` runs `pnpm check`: Biome, TypeScript, every package's tests and the build, and for
+# the engine ruff, pyright and pytest on both of its Pythons. `e2e` runs the nine browser
+# checks, each in a job of its own against the three programs started on that runner as on a
+# laptop (`pnpm dev`, with `TEST_SIGN_IN` on in the local Convex deployment). Each check signs
+# up a made-up person of its own and needs nothing another left, so they run side by side.
+#
+# Nothing here needs a secret: the people are made up, Convex runs locally with no account,
+# and the one model and data set the browser checks fetch are public and fetched with no token.
+# The tools are the project's own: pnpm at `packageManager`, which fetches the Node of
+# `devEngines.runtime` itself, and uv, which brings the Pythons and PyTorch's CPU build at the
+# lockfile's versions.
+
+name: checks
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, next]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  # The engine's checks run on the latest Python, and on the job's (3.12) by the engine's own
+  # `test:py312`, which names it.
+  UV_VERSION: "0.13.12"
+  PYTHON_VERSION: "3.14"
+
+jobs:
+  check:
+    name: pnpm check
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          cache: true
+      - uses: astral-sh/setup-uv@2a39bcff78b189a5800d31cfcf0205c7a3e8381e # v10.4.1
+        with:
+          version: ${{ env.UV_VERSION }}
+          python-version: ${{ env.PYTHON_VERSION }}
+          enable-cache: true
+          cache-dependency-glob: engine/uv.lock
+          cache-python: true
+      - name: Install the packages
+        run: |
+          pnpm install --frozen-lockfile
+          # The Node that pnpm fetched for `devEngines.runtime`, first on the path.
+          echo "$GITHUB_WORKSPACE/node_modules/.bin" >> "$GITHUB_PATH"
+      - name: Run every check
+        run: pnpm check
+
+  e2e:
+    name: e2e (${{ matrix.check }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        check:
+          - screens
+          - agent
+          - sign-in
+          - first-version
+          - facts
+          - removal
+          - a-finding
+          - branches
+          - kinds
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          cache: true
+      - uses: astral-sh/setup-uv@2a39bcff78b189a5800d31cfcf0205c7a3e8381e # v10.4.1
+        with:
+          version: ${{ env.UV_VERSION }}
+          python-version: ${{ env.PYTHON_VERSION }}
+          enable-cache: true
+          cache-dependency-glob: engine/uv.lock
+          cache-python: true
+      - name: Install the packages
+        run: |
+          pnpm install --frozen-lockfile
+          echo "$GITHUB_WORKSPACE/node_modules/.bin" >> "$GITHUB_PATH"
+          (cd engine && uv sync --frozen)
+          # Where the checks leave their pictures, and the programs their log.
+          echo "PICTURES=$RUNNER_TEMP/pictures" >> "$GITHUB_ENV"
+          echo "DEV_LOG=$RUNNER_TEMP/dev.log" >> "$GITHUB_ENV"
+      # Convex's local backend, which its command fetches on the first start.
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/convex
+          key: convex-backend-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
+      # The checks' small model and data set, as the engine keeps them once fetched. Restored
+      # here, and saved below only by a job that fetched them, so that a check that reads no
+      # model never saves an empty folder under the key.
+      - name: Restore the model and the data set
+        id: hub
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.local/share/lobotoroboto/store/originals
+            ~/.local/share/lobotoroboto/store/datasets
+          key: hub-SmolLM2-360M-Instruct-wikitext-2-v1
+      - name: Set up this runner as a laptop is
+        run: pnpm run setup:local
+      - name: Start the three programs and wait for them
+        run: |
+          mkdir -p "$PICTURES"
+          nohup pnpm dev > "$DEV_LOG" 2>&1 &
+          dev=$!
+          # Each answers once it is up: Convex at its version, the engine with any answer
+          # (it asks for its key), the window once the records take it for their own side.
+          code() { curl -s -o /dev/null -m 120 -w '%{http_code}' "$1" || true; }
+          for _ in $(seq 1 120); do
+            if ! kill -0 "$dev" 2>/dev/null; then
+              echo "pnpm dev stopped before the programs answered."
+              tail -n 80 "$DEV_LOG"
+              exit 1
+            fi
+            convex=$(code http://127.0.0.1:3210/version)
+            engine=$(code http://127.0.0.1:8787/alive)
+            window=$(code http://localhost:3000/api/alive)
+            echo "Convex $convex, the engine $engine, the window $window"
+            if [ "$convex" = 200 ] && [ "$engine" != 000 ] && [ "$window" = 200 ]; then
+              exit 0
+            fi
+            sleep 5
+          done
+          echo "The three programs did not all answer within ten minutes."
+          tail -n 80 "$DEV_LOG"
+          exit 1
+      # For the made-up person, in the local deployment only. The runner is thrown away
+      # afterwards, so it is not taken off again.
+      - name: Turn on the made-up person's sign-in
+        working-directory: packages/convex
+        env:
+          CONVEX_AGENT_MODE: anonymous
+          CONVEX_TMPDIR: .convex/tmp
+        run: pnpm exec convex env set TEST_SIGN_IN on
+      - name: Run the check
+        working-directory: apps/web
+        run: node e2e/${{ matrix.check }}.ts
+      - name: Is the model fetched here
+        id: fetched
+        if: success() && steps.hub.outputs.cache-hit != 'true'
+        run: |
+          if [ -d ~/.local/share/lobotoroboto/store/originals/HuggingFaceTB ]; then
+            echo "save=true" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Save the model and the data set
+        if: steps.fetched.outputs.save == 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.local/share/lobotoroboto/store/originals
+            ~/.local/share/lobotoroboto/store/datasets
+          key: hub-SmolLM2-360M-Instruct-wikitext-2-v1
+      - name: Keep the pictures and the programs' log
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: e2e-${{ matrix.check }}
+          path: |
+            ${{ runner.temp }}/pictures
+            ${{ runner.temp }}/dev.log
+          if-no-files-found: ignore
+          retention-days: 7

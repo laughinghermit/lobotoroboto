@@ -16,9 +16,9 @@ describe("the gauge's line", () => {
     const html = renderToStaticMarkup(<Reading drawn={drawn} />);
     expect(html).toContain("Edited directly");
     expect(html).toContain("layer 10 of 32");
-    // The strip is a picture, told to a screen reader as the words are.
-    expect(html).toContain('role="img"');
-    expect(html).toContain('aria-label="Layer 10 of 32"');
+    // The strip draws what the words beside it say: a screen reader reads the words once.
+    expect(html).toContain('class="strip" aria-hidden="true"');
+    expect(html).not.toContain('role="img"');
     expect(html.match(/class="cell /g)).toHaveLength(32);
     expect(html.match(/cell edited/g)).toHaveLength(1);
     // Nothing is pressed and nothing opens.

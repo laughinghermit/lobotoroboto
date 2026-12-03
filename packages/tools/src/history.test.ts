@@ -114,6 +114,56 @@ const sheet = (more: Partial<Audit> = {}): Audit => ({
   ...more,
 });
 
+describe("a merge that combined what both branches changed, in the sheet", () => {
+  it("says how many were laid over and combined, and each one's three states", () => {
+    const merged: Audit = {
+      model: { repo: REPO, revision: "a".repeat(40) },
+      facts: [],
+      changes: [
+        {
+          ...change,
+          kind: "merge",
+          edit: null,
+          tensors: [{ name: TENSOR, before: "4".repeat(64), after: "9".repeat(64) }],
+          method: {
+            settings: {
+              kind: "merge",
+              from: "model-2",
+              called: "side",
+              head: "commit-2",
+              hash: "b".repeat(64),
+              base: null,
+              baseHash: null,
+              came: [
+                { commit: "c", kind: "train", goal: "Teach it Kenya", hash: null, edit: null },
+              ],
+              tensors: [],
+              brought: ["c"],
+              refusesLess: false,
+              combined: [
+                {
+                  name: TENSOR,
+                  shared: null,
+                  ours: "4".repeat(64),
+                  theirs: "3".repeat(64),
+                  dtype: "BF16",
+                  shape: [4, 4],
+                },
+              ],
+            },
+            made: { kind: "merge", tensors: 0, combined: 1 },
+          },
+        } as unknown as Audit["changes"][number],
+      ],
+    };
+    const text = historyText(merged);
+    expect(text).toContain("0 tensors laid over whole, and 1 both branches changed combined");
+    expect(text).toContain(
+      `  - ${TENSOR}: the model's own file, ${"4".repeat(64)}, ${"3".repeat(64)}`,
+    );
+  });
+});
+
 describe("text from outside in a model's history", () => {
   it("is escaped so that it makes no link, no picture and no markup", () => {
     const goal = "![x](http://example.com/p.png) <img src=x> `code` a\\b";

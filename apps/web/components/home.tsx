@@ -189,7 +189,8 @@ function Connect() {
     <Page>
       <Head title="Connect your agent">
         <p className={L.headSays}>
-          Your agent changes the model. LobotoRoboto proves the change is safe.
+          Work on a model like a repo: your agent changes it, every change is tested, waits for your
+          yes and can be undone, and the record is yours to audit.
         </p>
       </Head>
       <Start />

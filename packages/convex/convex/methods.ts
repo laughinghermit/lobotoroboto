@@ -154,7 +154,10 @@ export const made = serverMutation({
       (what.kind === "merge" || what.kind === "pull") &&
       (settings.kind === "merge" || settings.kind === "pull") &&
       settings.kind === what.kind &&
-      what.tensors === settings.tensors.length;
+      what.tensors === settings.tensors.length &&
+      (what.kind !== "merge" ||
+        settings.kind !== "merge" ||
+        (what.combined ?? 0) === (settings.combined?.length ?? 0));
     if (!fits) throw new ConvexError("This is not what a change of this kind makes.");
     await ctx.db.patch(method._id, { state: "made", made: what });
     return true;
@@ -191,7 +194,15 @@ export function mayChange(method: Doc<"methods">, name: string): boolean {
     // files name them, whatever the family: and table.ts holds each to its sha256 too.
     // A pull, the tensors the newer revision of the repository changed, as the engine
     // compared them before anything was asked: held to their sha256 the same way.
+    // A merge, also each tensor it combines and that one's scales, held to what the engine
+    // made of them.
     case "merge":
+      return (
+        settings.tensors.some((tensor) => tensor.name === name) ||
+        (settings.combined ?? []).some(
+          (tensor) => tensor.name === name || tensor.scales?.name === name,
+        )
+      );
     case "pull":
       return settings.tensors.some((tensor) => tensor.name === name);
     case "refuse_less":

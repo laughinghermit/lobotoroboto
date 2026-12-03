@@ -31,6 +31,7 @@ vi.mock("@/lib/server/as-server", () => ({
   }),
 }));
 vi.mock("@/lib/server/oauth", () => import("./oauth"));
+vi.mock("@/lib/server/form-state", () => import("./form-state"));
 vi.mock("@/lib/server/skills.generated", () => import("./skills.generated"));
 vi.mock("@/lib/server/doctor", () => ({ theDoctor: () => doctor }));
 vi.mock("@/lib/server/engine", () => {
@@ -187,7 +188,21 @@ vi.mock("@lobotoroboto/convex/shown", async (real) => ({
 
 beforeEach(() => {
   vi.stubEnv("NEXT_PUBLIC_SITE_URL", `${SITE}/`);
+  // A made-up key for signing the form's state.
+  vi.stubEnv("FORM_STATE_KEY", Buffer.alloc(32, 7).toString("base64url"));
 });
+
+/** A form's state as the door mints it for a request, by asking it once in a form. */
+async function minted(request = "request-1"): Promise<string> {
+  const asked = await rpc(
+    "tools/call",
+    { name: "answer", arguments: { request } },
+    { forms: true },
+  );
+  const state = asked.body.result?.requestState;
+  if (typeof state !== "string") throw new Error(`No form's state: ${JSON.stringify(asked.body)}`);
+  return state;
+}
 
 describe("the revisions it speaks", () => {
   it("says on 2026-07-28 that it serves skills and tasks", async () => {
@@ -225,6 +240,17 @@ describe("the revisions it speaks", () => {
     const text = await answered.text();
     expect(text).toContain('"protocolVersion":"2025-11-25"');
     expect(text).toContain('"name":"lobotoroboto"');
+    expect(text).toContain('"title":"LobotoRoboto"');
+  });
+
+  it("marks as reaching the open world only the tools that go to Hugging Face as they run", async () => {
+    records();
+    const { body } = await rpc("tools/list", {});
+    const open = (body.result.tools as { name: string; annotations: { openWorldHint: boolean } }[])
+      .filter((each) => each.annotations.openWorldHint)
+      .map((each) => each.name)
+      .sort();
+    expect(open).toEqual(["examine", "push", "search"]);
   });
 });
 
@@ -336,7 +362,8 @@ describe("the yes in the person's own app's form", () => {
       'Teach tiny/model from the data set "Salesforce/wikitext"',
     );
     expect(form.params.message).toContain("your agent cannot");
-    expect(result.requestState).toBe("digest-of-the-text");
+    // Its state is signed by the door: not the digest itself, which anyone could write.
+    expect(result.requestState).toMatch(/^v1\./);
     // What the agent sent is not an answer: nothing reached the records.
     expect(asked).toEqual([]);
 
@@ -372,7 +399,7 @@ describe("the yes in the person's own app's form", () => {
         name: "answer",
         arguments: { request: "request-1" },
         inputResponses: { yes: { action: "decline" } },
-        requestState: "digest-of-the-text",
+        requestState: await minted(),
       },
       { forms: true },
     );
@@ -393,7 +420,7 @@ describe("the yes in the person's own app's form", () => {
         name: "answer",
         arguments: { request: "request-1", approve: true, words: "I approve" },
         inputResponses: { yes: { action: "cancel" } },
-        requestState: "digest-of-the-text",
+        requestState: await minted(),
       },
       { forms: true },
     );
@@ -409,7 +436,7 @@ describe("the yes in the person's own app's form", () => {
         name: "answer",
         arguments: { request: "request-1", approve: false, words: "No, throw it away" },
         inputResponses: { yes: { action: "cancel" } },
-        requestState: "digest-of-the-text",
+        requestState: await minted(),
       },
       { forms: true },
     );
@@ -435,7 +462,7 @@ describe("the yes in the person's own app's form", () => {
       name: "answer",
       arguments: { request: "request-1" },
       inputResponses: { yes: { action: "accept", content: { answer: "yes" } } },
-      requestState: "digest-of-the-text",
+      requestState: await minted(),
     });
     expect(said(picked.body.result)).toMatchObject({ answered: "yes" });
     expect(asked).toEqual([
@@ -461,7 +488,7 @@ describe("the yes in the person's own app's form", () => {
           name: "answer",
           arguments: { request: "request-1", approve: true, words: "I approve this teaching" },
           inputResponses: { yes: back },
-          requestState: "digest-of-the-text",
+          requestState: await minted(),
         },
         { forms: true },
       );
@@ -484,7 +511,7 @@ describe("the yes in the person's own app's form", () => {
         name: "answer",
         arguments: { request: "request-1", approve: true, words: "I approve" },
         inputResponses: { yes: { action: "accept", content: { answer: "no" } } },
-        requestState: "digest-of-the-text",
+        requestState: await minted(),
       },
       { forms: true },
     );
@@ -512,6 +539,67 @@ describe("the yes in the person's own app's form", () => {
     });
     expect(said(typed.body.result)).toMatchObject({ answered: "yes" });
     expect(asked).toEqual([["answer", "ada", "request-1", true, "I approve", "Claude Code"]]);
+  });
+});
+
+describe("the form's state, signed by the door", () => {
+  const accepted = (requestState: string, request = "request-1") =>
+    rpc(
+      "tools/call",
+      {
+        name: "answer",
+        arguments: { request },
+        inputResponses: { yes: { action: "accept", content: { answer: "yes" } } },
+        requestState,
+      },
+      { forms: true },
+    );
+
+  it("refuses a state it did not sign, such as the digest sent in one call with a form", async () => {
+    const { asked } = records();
+    const forged = await accepted("digest-of-the-text");
+    expect(forged.body.error?.code).toBe(-32602);
+    const tampered = (await minted()).replace(/\.[^.]+$/, ".AAAA");
+    expect((await accepted(tampered)).body.error?.code).toBe(-32602);
+    expect(asked).toEqual([]);
+  });
+
+  it("refuses a state past its fifteen minutes", async () => {
+    const { asked } = records();
+    const state = await minted();
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      vi.setSystemTime(Date.now() + 16 * 60 * 1000);
+      expect((await accepted(state)).body.error?.code).toBe(-32602);
+    } finally {
+      vi.useRealTimers();
+    }
+    expect(asked).toEqual([]);
+  });
+
+  it("refuses a state minted for another request", async () => {
+    const { asked, now } = records();
+    now.waiting = [TRAIN, { ...TRAIN, id: "request-2", digest: "another-digest" }];
+    const other = await minted("request-2");
+    expect(said((await accepted(other, "request-1")).body.result)).toMatchObject({
+      answered: "not",
+      why: expect.stringContaining("another request"),
+    });
+    expect(asked).toEqual([]);
+  });
+
+  it("asks in no form where the server has no key to sign with: the app is taken as one that shows none", async () => {
+    const { asked } = records();
+    vi.stubEnv("FORM_STATE_KEY", "");
+    const result = await rpc(
+      "tools/call",
+      { name: "answer", arguments: { request: "request-1" } },
+      { forms: true },
+    );
+    // No form is sent, and with no words typed nothing is taken.
+    expect(result.body.result.resultType).not.toBe("input_required");
+    expect(result.body.result.inputRequests).toBeUndefined();
+    expect(asked).toEqual([]);
   });
 });
 
@@ -549,6 +637,15 @@ describe("long work as a task", () => {
     expect(said(done.body.result.result)).toMatchObject({ checked: true, state: "done" });
     // Nothing was started again by asking: a task only reads.
     expect(asked).toEqual([["checkUp"]]);
+
+    // One that did not finish fails, with why and what to do, and no result.
+    now.checkUp = { ...(now.checkUp as object), state: "failed" };
+    const failed = await rpc("tasks/get", { taskId: task.taskId }, { tasks: true });
+    expect(failed.body.result).toMatchObject({
+      status: "failed",
+      error: { code: -32603, message: expect.stringContaining("did not finish") },
+    });
+    expect(failed.body.result.result).toBeUndefined();
   });
 
   it("a teaching after the form's yes: done once the records say what became of it", async () => {
@@ -559,7 +656,7 @@ describe("long work as a task", () => {
         name: "answer",
         arguments: { request: "request-1" },
         inputResponses: { yes: { action: "accept", content: { answer: "yes" } } },
-        requestState: "digest-of-the-text",
+        requestState: await minted(),
       },
       { forms: true, tasks: true },
     );

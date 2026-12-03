@@ -59,6 +59,7 @@ def client(tiny: Tiny) -> TestClient:
         "/train/steps",
         "/train/finish",
         "/pull/compare",
+        "/merge/combine",
     ],
 )
 @pytest.mark.parametrize("headers", [{}, {"x-engine-key": "x" * 40}, {"x-engine-key": ""}])

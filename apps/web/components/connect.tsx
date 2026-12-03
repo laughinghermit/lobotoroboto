@@ -12,11 +12,12 @@ import { api } from "@lobotoroboto/convex/api";
 import { BY_ITSELF_UP_TO, priceOf } from "@lobotoroboto/convex/shown";
 import { Button } from "@ui-sdk/react/button";
 import { useMutation } from "convex/react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import * as L from "@/components/looks";
 import { Head, Page } from "@/components/page";
 import { Trouble } from "@/components/sheets";
 import { armWhenSeen } from "@/lib/arming";
+import { THE_PERSONS } from "@/lib/bridge";
 import { engineIsAJob } from "@/lib/engine-on";
 import { useQuery } from "@/lib/live";
 import { NOT_BEFORE } from "@/lib/one-yes";
@@ -28,6 +29,7 @@ export function Connect({ handle }: { handle: string }) {
   const [going, setGoing] = useState(false);
   const [over, setOver] = useState(false);
   const [trouble, setTrouble] = useState<string | null>(null);
+  const only = useId();
   // "Allow" counts only once the page has stood visible and focused for a while: a page
   // opened under someone's double-click elsewhere is not pressed by its second click.
   const [armed, setArmed] = useState(false);
@@ -50,8 +52,10 @@ export function Connect({ handle }: { handle: string }) {
         return;
       }
       // Back to the agent's program, which takes it from there. `going` stays true, so the
-      // request, now answered, is not shown as one that ran out while the browser leaves.
+      // request, now answered, is not shown as one that ran out while the browser leaves, and
+      // the button stays pending (the UI SDK's own way: its Promise never settles) till then.
       window.location.assign(answered.to);
+      await new Promise<never>(() => {});
     } catch (error) {
       setTrouble(sentence(error, "That did not go through."));
       setGoing(false);
@@ -69,7 +73,9 @@ export function Connect({ handle }: { handle: string }) {
       ) : (
         <Page reads>
           <Head title="Let this agent work for you?">
-            <p className={L.headSays}>Only you can answer this. Your agent cannot.</p>
+            <p id={only} className={L.headSays}>
+              Only you can answer this. Your agent cannot.
+            </p>
           </Head>
           <section className={L.matter}>
             <div className={L.lines}>
@@ -92,10 +98,23 @@ export function Connect({ handle }: { handle: string }) {
               <p>You can remove it in Settings at any time.</p>
             </div>
             <div className={L.acts}>
-              <Button className={L.btnBlue} disabled={going || !armed} onClick={() => say(true)}>
+              {/* Pending while the answer goes, by the UI SDK's own way (`say` returns its
+                  Promise); reachable while it waits to count, and saying whose it is. */}
+              <Button
+                className={L.btnBlue}
+                disabled={!armed}
+                focusableWhenDisabled
+                aria-describedby={only}
+                data-agent-confirm={THE_PERSONS.allow}
+                onClick={() => say(true)}
+              >
                 Allow
               </Button>
-              <Button className={L.btnPlain} disabled={going} onClick={() => say(false)}>
+              <Button
+                className={L.btnPlain}
+                data-agent-confirm={THE_PERSONS.refuse}
+                onClick={() => say(false)}
+              >
                 Do not allow
               </Button>
             </div>

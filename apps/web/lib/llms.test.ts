@@ -21,6 +21,9 @@ describe("llms.txt", () => {
     );
     expect(text).toContain("https://github.com/owner/lobotoroboto/tree/main/skills");
     expect(text).not.toContain("plugin");
+    // The window's bridge, said once and truly: it reads and moves, and changes nothing.
+    expect(text).toContain("`window.agent`");
+    expect(text).toContain("changes nothing");
     expect(text).toContain("Hugging Face account");
   });
 

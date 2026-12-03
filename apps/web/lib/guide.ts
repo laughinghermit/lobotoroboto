@@ -32,6 +32,11 @@ const SECTIONS: Section[] = [
         does: "Keeps your fact in your words, as a test of every change.",
       },
       {
+        verb: "ask",
+        say: "What does it say the capital of Tanzania is?",
+        does: "Asks it by its recipe, on your GPU, and shows what it gives.",
+      },
+      {
         verb: "check-up",
         say: "Run the check-up.",
         does: "Runs every test that stands, before against after; your agent judges each.",
@@ -54,7 +59,7 @@ const SECTIONS: Section[] = [
       {
         verb: "verify",
         say: "How do I check the log?",
-        does: "Hash each commit's text with sha256: it must be its hash, chained to its parent.",
+        does: "Hash each commit's text with sha256: it is its hash, chained to its parent.",
       },
     ],
   },
@@ -82,19 +87,9 @@ const SECTIONS: Section[] = [
         does: "Starts a model of its own with the commits up to there.",
       },
       {
-        verb: "tag",
-        say: "Tag this commit wiki-one.",
-        does: "Names a point of the log. A tag never moves.",
-      },
-      {
         verb: "merge",
         say: "Merge try-two into this one.",
-        does: "Lays its commits over this one; refused if both changed a tensor.",
-      },
-      {
-        verb: "push",
-        say: "Push it to my Hugging Face account.",
-        does: "Posts the model to a private repository of yours, its card with it.",
+        does: "Lays its commits over this one; where both changed a part, adds both, and tests decide.",
       },
       {
         verb: "pull request",
@@ -106,6 +101,16 @@ const SECTIONS: Section[] = [
         say: "Pull what my team merged.",
         does: "Brings their changes in whole; your commits stay on top.",
       },
+      {
+        verb: "push",
+        say: "Push it to my Hugging Face account.",
+        does: "Posts the model to a private repository of yours, its card with it.",
+      },
+      {
+        verb: "tag",
+        say: "Tag this commit wiki-one.",
+        does: "Names a point of the log. A tag never moves.",
+      },
     ],
   },
   {
@@ -114,7 +119,7 @@ const SECTIONS: Section[] = [
       {
         verb: "teach",
         say: "Teach it to write like Wikipedia, from Salesforce/wikitext.",
-        does: "Writes its recipe from Hugging Face's own material; plans it with tests and a cap.",
+        does: "Writes its recipe from Hugging Face's own material, with tests and a cap.",
       },
       {
         verb: "commit",
@@ -150,11 +155,6 @@ const SECTIONS: Section[] = [
         verb: "search",
         say: "Find a small model for cooking.",
         does: "Searches Hugging Face for models.",
-      },
-      {
-        verb: "ask",
-        say: "What does it say the capital of Tanzania is?",
-        does: "Asks it by its recipe, on your GPU, and shows what it gives.",
       },
     ],
   },

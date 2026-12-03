@@ -480,6 +480,24 @@ export const pullCompared = z.strictObject({
 export type PullCompared = z.infer<typeof pullCompared>;
 
 /**
+ * What the engine answers once it combined what both sides of a merge changed (combining.py):
+ * each tensor that differs from this model's, by its new fingerprint, format and shape.
+ */
+export const mergeCombined = z.strictObject({
+  combined: z
+    .array(
+      z.strictObject({
+        name: z.string().min(1).max(200),
+        after: z.string().regex(/^[0-9a-f]{64}$/),
+        dtype: z.string().min(1).max(16),
+        shape: z.array(z.number().int().nonnegative()).max(8),
+      }),
+    )
+    .max(2048),
+});
+export type MergeCombined = z.infer<typeof mergeCombined>;
+
+/**
  * What the engine answers once it forgot what a removed model left in its store: how many
  * of each it took away. What was not there any more counts as forgotten.
  */

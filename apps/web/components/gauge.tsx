@@ -4,7 +4,7 @@
 // strip is told to a screen reader as the words are.
 
 import { type CSSProperties, createContext, useContext } from "react";
-import { type Gauge as Drawn, gaugeOf, type Kind, laidBack, said } from "../lib/gauge";
+import { type Gauge as Drawn, gaugeOf, type Kind, laidBack } from "../lib/gauge";
 import * as L from "./looks";
 
 /** How many layers the model whose page it is has, where the records say. */
@@ -83,8 +83,8 @@ export function Reading({ drawn }: { drawn: Drawn }) {
       {cells && breadth ? (
         <span
           className="strip"
-          role="img"
-          aria-label={said(breadth)}
+          // The words beside it say what it draws: a screen reader reads them, not the strip.
+          aria-hidden="true"
           style={{ "--n": cells.length } as CSSProperties}
         >
           {cells.map((state, layer) => (

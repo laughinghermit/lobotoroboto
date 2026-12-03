@@ -47,7 +47,7 @@ export const plan = tool({
 
 /**
  * A plan of a merge: what another of the person's models committed since the point the two
- * last shared comes in, its tensors laid over whole. What comes in, and whether it can, is
+ * last shared comes in: what only it changed laid over whole, what both changed combined. What comes in, and whether it can, is
  * the records' to settle from both logs: they refuse a collision in a sentence that names
  * the two changes. Nothing changes.
  */
@@ -97,9 +97,12 @@ async function aMerge(
       goal: each.goal,
       ...(each.hash ? { hash: shortHash(each.hash) } : {}),
     })),
-    would_change: `${count(merge.came.length, "commit", "commits")} of ${merge.of} would come in: ${count(merge.tensors, "tensor", "tensors")} laid over, each whole, as ${merge.of} has it. No numbers are mixed.`,
+    would_change:
+      merge.combined > 0
+        ? `${count(merge.came.length, "commit", "commits")} of ${merge.of} would come in: ${count(merge.tensors, "tensor", "tensors")} laid over, each whole, as ${merge.of} has it, and ${count(merge.combined, "tensor", "tensors")} both changed combined, each side's change added onto what the two last shared. A combined model may not keep both behaviours: the tests decide.`
+        : `${count(merge.came.length, "commit", "commits")} of ${merge.of} would come in: ${count(merge.tensors, "tensor", "tensors")} laid over, each whole, as ${merge.of} has it.`,
     checked_on:
-      "Every test of this model's commits that stand, run before and after and judged by you, and how far each tensor that comes moved.",
+      "Every test of this model's commits that stand and of those that come, run before and after and judged by you, and how far each tensor that comes moved.",
     kept: merge.refusesLess
       ? "Never by itself: a commit that comes made the model refuse less. Only the person commits it, in the form their app shows them."
       : "If none of the tests fails or changed, in your judgment. It can be reverted as one commit.",

@@ -265,6 +265,7 @@ function world(model: ModelRecord | null, looked: Look = seen, has: Has = {}) {
             { kind: "edit_fact", goal: "Make it say Dodoma", hash: "abcdef1".padEnd(64, "0") },
           ],
           tensors: 1,
+          combined: goal === "combined" ? 2 : 0,
           refusesLess: goal === "loose",
           beside: goal === "beside" ? 1 : 0,
         };
@@ -4100,8 +4101,18 @@ describe("plan, to merge another model's commits in", () => {
       since: "c0ffee1",
       came: [{ kind: "fact", goal: "Make it say Dodoma", hash: "abcdef1" }],
       would_change:
-        "1 commit of legal would come in: 1 tensor laid over, each whole, as legal has it. No numbers are mixed.",
+        "1 commit of legal would come in: 1 tensor laid over, each whole, as legal has it.",
       changed: "Nothing. A plan changes nothing.",
+    });
+    // Where both changed a tensor, it says how many are combined, and that the tests decide.
+    const combined = await plan.run(world(ready()).doctor, ada, {
+      model: SMOL,
+      goal: "combined",
+      from: "legal",
+    });
+    expect(combined).toMatchObject({
+      would_change:
+        "1 commit of legal would come in: 1 tensor laid over, each whole, as legal has it, and 2 tensors both changed combined, each side's change added onto what the two last shared. A combined model may not keep both behaviours: the tests decide.",
     });
     expect(result).not.toHaveProperty("not_brought");
     expect(asked).toContain("records.planMerge ada model-1 model-1 Bring legal in");
@@ -4671,7 +4682,7 @@ describe("examine with pull", () => {
     expect(said.why).toContain(
       `changed ${NAMES[1]} which this model changed too, in its commit 2222222`,
     );
-    expect(said.why).toContain("Numbers of two sides are never mixed.");
+    expect(said.why).toContain("A pull does not combine a tensor both sides changed");
     expect(both.asked.some((line) => line.startsWith("records.askPull"))).toBe(false);
     expect(both.asked.some((line) => line.startsWith("jobs."))).toBe(false);
     // Nothing that comes in: not offered yet.

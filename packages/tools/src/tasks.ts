@@ -86,10 +86,14 @@ export function taskOfId(id: string): { watched: Watched; at: number } | null {
   }
 }
 
-/** How a task stands now: still working, with how it goes, or done, with its answer. */
+/**
+ * How a task stands now: still working, with how it goes; done, with its answer; or failed,
+ * where the work did not finish, with why and what to do.
+ */
 export type TaskNow =
   | { status: "working"; line: string }
-  | { status: "completed"; line: string; result: unknown };
+  | { status: "completed"; line: string; result: unknown }
+  | { status: "failed"; line: string; error: string };
 
 /** How the work a task watches stands, read from the records. Looks, and changes nothing. */
 export async function taskNow(
@@ -140,9 +144,16 @@ export async function taskNow(
     if (!found || found.startedAt < at - CLOCKS_DIFFER_MS || found.state === "running") {
       return { status: "working", line: lineFromOne(model.work?.line ?? model.line) };
     }
+    if (found.state === "failed") {
+      return {
+        status: "failed",
+        line: "The check-up did not finish.",
+        error: `The full check-up of ${called} did not finish. \`evaluate\` says what was measured before it stopped; call it to start the check-up again.`,
+      };
+    }
     return {
       status: "completed",
-      line: found.state === "done" ? "The full check-up is done." : "The check-up did not finish.",
+      line: "The full check-up is done.",
       result: checkUpStanding(called, found),
     };
   }
@@ -168,6 +179,16 @@ export async function taskNow(
       status: "working",
       line: lineFromOne(posting?.line ?? table?.line ?? model.line),
     };
+  }
+  if (watched.action === "publish") {
+    const posted = await doctor.records.publication(caller.person, model.id);
+    if (posted?.state === "failed") {
+      return {
+        status: "failed",
+        line: "The push did not go through.",
+        error: `${posted.line} \`push\` with \`model\` and \`watch\` says how it stands; \`push\` again asks to push it again.`,
+      };
+    }
   }
   const result =
     watched.action === "publish"

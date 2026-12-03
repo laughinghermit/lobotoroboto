@@ -23,7 +23,7 @@ export const RULES_VERSION = "2026-11-30";
  * The sha256 of the rules' words, in hex, as they stood when `RULES_VERSION` was last
  * decided. Set by hand: see the test's message.
  */
-export const RULES_FINGERPRINT = "debb32ff131f0c79aa7c2929189025a58664ae80dc0a61696fa04835c4193a7f";
+export const RULES_FINGERPRINT = "118c5d54234d708521ba9e833b8631c0b0a48910cabbffaab88906683f1876e7";
 
 export const RULES: { title: string; parts: RulesPart[] } = {
   title: "Rules of use",
@@ -89,7 +89,7 @@ export const RULES: { title: string; parts: RulesPart[] } = {
         "A GPU runs in your own Hugging Face account, and Hugging Face bills you for it by the minute. LobotoRoboto never pays for it and never bills you for it.",
         "Each change states the GPU it would run on, its price, and a cap: the most it may spend on GPUs. Your one yes to it allows that GPU at whatever price it costs then, and every retry of the change, within the cap. Nothing more is started under it once the cap is spent.",
         "Other work starts a GPU by itself only up to $1 an hour, and says its price. A dearer one waits for your yes to it with a cap, given in your agent. At most two run at once for you, and one with no work for five minutes stops.",
-        "One model is free. More models are to cost $15 a month. Paying is not open yet, so for now nobody is limited.",
+        "The hosted service is free for now. Two plans are coming soon, each with 14 days free: Individual, $29 a month, and Team, $39 a seat a month. A copy you run yourself stays free. Paying is not open yet, so for now nobody is limited.",
       ],
     },
     {

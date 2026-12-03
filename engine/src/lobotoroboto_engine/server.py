@@ -26,7 +26,7 @@ from fastapi import Depends, FastAPI, Header, HTTPException
 from pydantic import BaseModel, Field, model_validator
 from starlette.responses import StreamingResponse
 
-from lobotoroboto_engine import __version__, answers, hub, posting, pulling
+from lobotoroboto_engine import __version__, answers, combining, hub, posting, pulling
 from lobotoroboto_engine import recipe as recipes
 from lobotoroboto_engine import staged as staging
 from lobotoroboto_engine.idle import Idleness
@@ -362,6 +362,35 @@ class PullCompareIn(BaseModel):
         return tuple(pulling.Listed(e.path, e.size, e.sha256, e.blob) for e in self.files)
 
 
+class CombiningStatesIn(BaseModel):
+    """Three states of one tensor, each a sha256, or nothing: as the model's own files have
+    it."""
+
+    shared: str | None = Field(default=None, pattern=_SHA256)
+    ours: str | None = Field(default=None, pattern=_SHA256)
+    theirs: str | None = Field(default=None, pattern=_SHA256)
+
+    def states(self) -> combining.States:
+        return combining.States(self.shared, self.ours, self.theirs)
+
+
+class CombiningScalesIn(CombiningStatesIn):
+    name: str = Field(pattern=r"^[A-Za-z0-9_.-]{1,200}$")
+
+
+class CombiningIn(CombiningStatesIn):
+    """One tensor a merge combines, by its three states; a weight stored as fp8 with its
+    scales' three states too."""
+
+    name: str = Field(pattern=r"^[A-Za-z0-9_.-]{1,200}$")
+    scales: CombiningScalesIn | None = None
+
+
+class CombineIn(BaseModel):
+    model: ModelIn
+    tensors: list[CombiningIn] = Field(min_length=1, max_length=MOST_STAGED)
+
+
 class OriginalIn(BaseModel):
     repo: str
     revision: str
@@ -546,6 +575,7 @@ def create_app(
     _fetching(app, desk)
     _showing(app, desk)
     _differing(app, desk)
+    _combining(app, desk)
     _training(app, desk)
     _posting(app, desk)
     _pulling(app, desk)
@@ -667,6 +697,33 @@ def _differing(app: FastAPI, desk: _Desk) -> None:
                     )
                 )
             return {"tensors": found}
+
+        return desk.answer(work)
+
+
+def _combining(app: FastAPI, desk: _Desk) -> None:
+    """The address that combines the tensors both sides of a merge changed."""
+
+    @app.post("/merge/combine", dependencies=desk.keyed)
+    async def combine(ask: CombineIn) -> StreamingResponse:
+        """Makes each tensor from its three states, `shared + (ours - shared) + (theirs -
+        shared)`, rounded to the format the model keeps it in, and keeps it in the store.
+        Answers with each tensor that differs from `ours`, by its new sha256, format and
+        shape. It changes no model."""
+
+        def work(telling: Telling) -> object:
+            folder = desk.store.originals(ask.model.repo, ask.model.revision)
+            wanted = [
+                combining.Combining(
+                    each.name,
+                    each.states(),
+                    None if each.scales is None else (each.scales.name, each.scales.states()),
+                )
+                for each in ask.tensors
+            ]
+            telling.say(f"Combining {len(wanted)} tensors both sides changed")
+            made = combining.combined(desk.store, folder, ask.model.records(), wanted, telling)
+            return {"combined": made}
 
         return desk.answer(work)
 

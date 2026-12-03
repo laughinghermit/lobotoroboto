@@ -83,7 +83,10 @@ export function Moment({
       value={value}
       data-who={who}
       className={`moment ${kind} ${L.moment}${begins ? ` ${L.momentBegins}` : ""}`}
-      status={kind === "waits" || kind === "runs" ? "current" : "complete"}
+      // Only what waits for the person is the history's current step (the timeline's own
+      // `aria-current="step"`, where Tab lands first): one question waits at a time. Work that
+      // runs is told, not asked.
+      status={kind === "waits" ? "current" : "complete"}
     >
       {who ? <By who={who} /> : null}
       <TimelineMarker className={`${L.pin[kind]} ${kind}`} data-tone={tone}>

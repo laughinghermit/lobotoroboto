@@ -39,7 +39,7 @@ reads this file through `CLAUDE.md`.
   - `tokenizers` follows the one range `transformers` allows, and `peft` follows
     `transformers`.
   - `@ui-sdk/core` and `@ui-sdk/react` are pinned at the beta that npm's `latest` tag
-    names (0.1.0-beta.17); newer betas sit on the `beta` tag only.
+    names (0.1.0-beta.23, which the `beta` tag names too).
   - Node is the project's own, at the newest long-term version (26.13.1), pinned exactly in
     the root `package.json`'s `devEngines.runtime` and provided by the package manager
     (`pnpm install` fetches it; nothing is installed on the system). `@types/node` follows
@@ -62,6 +62,9 @@ reads this file through `CLAUDE.md`.
 - `pnpm check` runs every check: Biome, TypeScript, the tests and the build, and for the
   engine ruff, pyright and pytest on tiny models. Run it before any commit that touches
   code.
+- GitHub's runners run the same checks, the browser checks among them, on every push to
+  `main` and `next` and every pull request (`.github/workflows/checks.yml`;
+  `docs/checks.md` says how to start a run by hand). Heavy runs go there, not to the laptop.
 - `uv run pytest -m real`, in `engine/`, opens a real model. Run it on demand only, and say
   so before a run that takes several minutes.
 
@@ -123,10 +126,12 @@ reads this file through `CLAUDE.md`.
   of `skills/`, the one copy, which the server serves byte for byte and a person may copy by
   hand into an agent that does not load skills from a server. They follow the Agent Skills
   specification (agentskills.io); a change to a skill's head is checked against it. The
-  server speaks MCP's newest revision (2026-07-28) and the one before it. What the agent
-  needs to know is a skill; what is done and enforced is a tool of the server; nothing is in
-  both (the owner's word, 2026-12-02: "Whatever should be a skill ... should be a skill.
-  Whatever needs to be part of the MCP should be part of the MCP").
+  server speaks MCP's newest revision (2026-07-28) and the one before it. The earlier
+  revisions are served statelessly, through 2025-11-25, and forms and Tasks exist only on
+  2026-07-28: from an app on an earlier one, what is the person's alone cannot be answered.
+  What the agent needs to know is a skill; what is done and enforced is a tool of the
+  server; nothing is in both (the owner's word, 2026-12-02: "Whatever should be a skill ...
+  should be a skill. Whatever needs to be part of the MCP should be part of the MCP").
 - It is well integrated with Hugging Face: a person works on any model their own Hugging
   Face account can use, within the rules below, and the changed model is posted to a
   repository of their own there. A finished model leaves only that way.
@@ -193,9 +198,16 @@ reads this file through `CLAUDE.md`.
 - A model that refuses less is never kept by itself: only the person's own answer in the
   form their agent's app shows keeps it, never a typed yes, and it is labelled as such in
   its history, its sheet and its card.
-- What is charged for is a monthly subscription to the hosted service: one model free,
-  then $15 a month. It sits behind a switch that is off (`PLAN_LIMIT`), with no Stripe
-  code. Stripe is the owner's to add (`docs/adding-stripe.md`).
+- What is charged for is a monthly subscription to the hosted service, in three tiers (the
+  owner's word, 2026-12-02): Your own copy, free, everything on the person's own computer or
+  server; Individual, hosted, $29 a month; and Team, hosted, $39 a seat a month for a Hugging
+  Face organization of the team's own (LobotoRoboto provides none and only reads who is in
+  it), its GPU billed by Hugging Face to the organization, the fullest tier. Each hosted tier
+  has 14 days free, after which models and the log stay readable and exportable but no new
+  change is made without a plan. There is no hosted free tier, but until the paid tiers open
+  (they say "Coming soon") the hosted service is free. The GPU is always paid to Hugging Face
+  (by the person, or a team's organization), never to us. It sits behind a switch that is off
+  (`PLAN_LIMIT`), with no Stripe code. Stripe is the owner's to add (`docs/adding-stripe.md`).
 - It is used mostly inside the person's agent, then in a desktop browser. Nothing is
   designed for a phone.
   What the agent is told, in the tools' answers and the skills, is the first thing a
@@ -206,7 +218,10 @@ reads this file through `CLAUDE.md`.
 - On Vercel: the window, the door and the jobs, and never a model's files. In Convex:
   every record and every rule, and never a model's files. On Hugging Face: signing in, the
   models, the data, the GPU the engine runs on, a model's working copies, and the
-  repository a finished model is posted to. On GitHub: the code. `docs/design.md`, "The parts, and why
+  repository a finished model is posted to. On GitHub: the code, its checks (run on
+  GitHub's runners) and its security: Dependabot alerts and security updates, secret
+  scanning with push protection, private vulnerability reporting and CodeQL are on for the
+  repository. `docs/design.md`, "The parts, and why
   each lives where it does", has the map.
 - One Vercel project, in TypeScript: the window (Next.js, built with the UI SDK), the door
   for the person's agent (the MCP server) and the jobs (Vercel Workflows). No rule lives in
@@ -335,6 +350,14 @@ reads this file through `CLAUDE.md`.
   refuses less or after which a test that must refuse moved, and deleting the account, have
   none either: they are the person's answers in the form their agent's app shows (the
   owner's word, 2026-11-30). A new button is a change to the design.
+- An agent in the person's browser may read the window and move through it by the UI SDK's
+  bridge (`createAgent`, and WebMCP's three tools where the browser has them; the owner's
+  word, 2026-12-02: "use UI SDK to its fullest agentic potential"). It changes nothing there:
+  it may move between tabs and models and open what opens in place, and every press, tick and
+  word is refused. What these rules keep with the person is marked for them
+  (`data-agent-confirm`, a plain sentence each) and is never answered for them; what a model
+  gave to a test that must refuse is left out of what it reads (`data-agent-hidden`). The MCP
+  server stays the one way to do anything, and its tools are never offered in the browser.
 - Simple and minimal: a person good with AI and not technical understands each screen at
   a glance. Each screen is drawn and approved by the owner before it is built, and judged
   in the real window on the owner's screen (1,920 wide); a picture is only a first
@@ -417,14 +440,16 @@ reads this file through `CLAUDE.md`.
   this computer, and never use the records' deploy key from here. What the cloud's records
   need set is no secret: `pnpm run cloud:values` prints it, and the owner pastes it into
   Convex's dashboard.
-- **Vercel is sent what is committed, and nothing else.** Deploy by hand, to production
-  only, from a clean copy of the repository (`git worktree add`, as in `docs/your-own-copy-in-the-cloud.md`), and
-  only once development is finished and the owner says so. Never deploy from the working
-  folder: it holds one computer's keys and records, and once there is a `.vercelignore`,
-  Vercel's tool no longer reads `.gitignore` (`.vercelignore` names those files too, as a
-  second lock). Never make a preview deployment. The Vercel project stays unconnected to
-  GitHub. After a deploy, read its list of files (`vercel api
-  /v6/deployments/<id>/files`).
+- **Vercel is sent what is committed, and nothing else.** The Vercel project is connected to
+  the GitHub repository (the owner's word, 2026-12-02): a push to `main` is the deploy, to
+  production, made only once development is finished and checked and the owner says so. No
+  other branch and no pull request deploys, and there is never a preview deployment:
+  `apps/web/vercel.json` holds it. Never deploy from the working folder: it holds one
+  computer's keys and records, and once there is a `.vercelignore`, Vercel's tool no longer
+  reads `.gitignore` (`.vercelignore` names those files too, as a second lock). A deploy by
+  hand, to production only, from a clean copy of the repository (`git worktree add`, as in
+  `docs/your-own-copy-in-the-cloud.md`), remains the fallback. After a deploy, read its list
+  of files (`vercel api /v6/deployments/<id>/files`).
 - **Tests are sized for a laptop** with no NVIDIA GPU. The engine's GPU is rented and costs
   money by the minute: ask the owner for a budget before any run that spends it.
 - **The tool `answer` carries a person's yes.** Use it only for a made-up person in a

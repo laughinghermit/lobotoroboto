@@ -109,7 +109,7 @@ export async function commitNamed(
  */
 export async function overlayAt(
   ctx: QueryCtx,
-  model: Doc<"models">,
+  model: Pick<Doc<"models">, "_id">,
   commit: Id<"commits">,
 ): Promise<{ name: string; before: null; after: string; dtype: string; shape: number[] }[]> {
   const state = new Map<string, Doc<"commits">["changes"][number]>();

@@ -15,9 +15,10 @@ skill.
 
 1. `models`: what waits already. Answer that first.
 2. `plan` with a `goal` and `from` (another model of theirs from the same Hub model). It
-   brings what `from` committed since the two last shared a commit, each tensor whole.
-   Where both changed a tensor it is refused, and the answer names the two changes: tell
-   the person, and plan nothing. Where a GPU is rented the answer names it and its price:
+   brings what `from` committed since the two last shared a commit. A tensor only `from`
+   changed is laid over whole; one both changed is combined, both changes added onto what
+   they last shared. A combined model may not keep both behaviours: say how many tensors are
+   combined, and that the tests of both branches decide. Where a GPU is rented the answer names it and its price:
    give `cap`, the most the merge may spend on GPUs; the one yes covers it.
 3. `operate`. Read the person the question: what would change, what it is checked on, and
    what it may spend.

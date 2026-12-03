@@ -1984,8 +1984,19 @@ export const useForMethod = serverMutation({
         id: method._id,
         settings:
           settings.kind === "merge"
-            ? // What a merge lays over, whole: nothing else of its plan goes to the job.
-              { kind: settings.kind, tensors: settings.tensors }
+            ? // What a merge lays over, whole, and what it combines from three states:
+              // nothing else of its plan goes to the job.
+              {
+                kind: settings.kind,
+                tensors: settings.tensors,
+                combined: (settings.combined ?? []).map((each) => ({
+                  name: each.name,
+                  shared: each.shared,
+                  ours: each.ours,
+                  theirs: each.theirs,
+                  ...(each.scales ? { scales: each.scales } : {}),
+                })),
+              }
             : // What a pull brings, as it was compared: the job has the engine compare it
               // again, and stages it only where it is the same.
               {

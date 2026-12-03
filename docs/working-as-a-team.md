@@ -33,4 +33,6 @@ What a repository's log tells of commits that came in is read strictly and quote
 followed, and is marked where its hashes cannot be computed again. A revision with no such
 log is pulled all the same, and the commit says so. The same words work between two models
 of one person: a merge (`plan` with `from`) lays another branch's
-commits over this one, whole, where no tensor was changed on both sides.
+commits over this one, and where both changed a tensor it adds both changes onto what the two
+last shared; the tests of both branches decide. A pull does not combine a tensor so, for now:
+one both sides changed is refused.

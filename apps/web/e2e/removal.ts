@@ -200,7 +200,7 @@ try {
   say("The agent asks to delete the account: the window shows the question, with no button");
   await page.goto(`${SITE}/settings`);
   await page.getByRole("heading", { name: "Settings", level: 1 }).waitFor();
-  const others = await onlyButtons(page, "settings", [/^Remove$/, /^Sign out$/]);
+  const others = await onlyButtons(page, "settings", [/^Remove “.+”$/, /^Sign out$/]);
   must(
     !others.includes("Delete"),
     "Settings has no button to delete the account: it says to ask the agent",

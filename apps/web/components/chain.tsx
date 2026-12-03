@@ -9,10 +9,10 @@
 // on its change report.
 
 import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "@ui-sdk/react/collapsible";
-import { TimelineTime, TimelineTitle } from "@ui-sdk/react/timeline";
-import type { ReactNode } from "react";
+import { TimelineDescription, TimelineTime, TimelineTitle } from "@ui-sdk/react/timeline";
+import { type ReactNode, useContext } from "react";
 import { clock } from "../lib/words";
-import { Moment } from "./history";
+import { InHistory, Moment } from "./history";
 import { Back, Bang, Check, Chevron } from "./icons";
 import * as L from "./looks";
 
@@ -91,11 +91,23 @@ export function CommitNode({
         {clock(at)}
       </TimelineTime>
     );
+  // The hash and what it did are two words to whoever reads the text (a screen reader, an
+  // agent in the browser), though room alone parts them on the screen.
   const line = (
     <>
       {hash ? <span className={L.hash}>{hash}</span> : null}
+      {hash ? <span className="sr-only"> </span> : null}
       <span className={L.did}>{did}</span>
     </>
+  );
+  // How its tests went is the event's description, where it stands in a history: read with it.
+  const inside = useContext(InHistory);
+  const told = inside ? (
+    <TimelineDescription render={<div />}>
+      <ProofLine items={proof} />
+    </TimelineDescription>
+  ) : (
+    <ProofLine items={proof} />
   );
   return (
     <Moment kind="commit" who="agent" tone={drawn}>
@@ -111,7 +123,7 @@ export function CommitNode({
             {when}
           </div>
           <div className={L.nodeBody}>
-            <ProofLine items={proof} />
+            {told}
             <CollapsiblePanel className={L.inside}>{children}</CollapsiblePanel>
           </div>
         </Collapsible>
@@ -122,7 +134,7 @@ export function CommitNode({
             {when}
           </div>
           <div className={L.nodeBody}>
-            <ProofLine items={proof} />
+            {told}
             {children ? <div className={L.nodeMore}>{children}</div> : null}
           </div>
         </>

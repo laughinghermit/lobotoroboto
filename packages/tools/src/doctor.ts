@@ -245,6 +245,20 @@ export type MergeSettings = {
   tensors: { name: string; after: string; dtype: string; shape: number[] }[];
   brought: string[];
   refusesLess: boolean;
+  // Every tensor both changed, combined from its three states (none: its own file); a
+  // weight stored as fp8 with its scales' too. Left out where none is, and before 2026-12-02.
+  combined?: CombinedTensor[];
+};
+
+/** The three states one tensor a merge combines is made from, each a sha256 or none. */
+export type ThreeStates = { shared: string | null; ours: string | null; theirs: string | null };
+
+/** One tensor a merge combines: `shared + (ours - shared) + (theirs - shared)`, by the engine. */
+export type CombinedTensor = ThreeStates & {
+  name: string;
+  dtype: string;
+  shape: number[];
+  scales?: ThreeStates & { name: string };
 };
 
 /** What the engine made of a change of a kind, as the records keep it. */
@@ -258,7 +272,7 @@ export type MethodMade =
       drift: number | null;
     }
   | { kind: "shrink"; layers: number[]; before: number; after: number; smallerBy: number }
-  | { kind: "merge"; tensors: number }
+  | { kind: "merge"; tensors: number; combined?: number }
   | { kind: "pull"; tensors: number };
 
 /** A change of a kind, as the records have it. A plan changes nothing. */
@@ -939,6 +953,8 @@ export interface Records {
     shared: boolean;
     came: { kind: string; goal: string; hash: string | null }[];
     tensors: number;
+    // How many tensors both changed, combined.
+    combined: number;
     refusesLess: boolean;
     beside: number;
   }>;

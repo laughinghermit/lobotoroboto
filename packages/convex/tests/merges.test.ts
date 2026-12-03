@@ -1,6 +1,6 @@
 // Merging one model's commits into another, as git merges a branch: asked, answered with
-// the person's one yes, made, checked with the full check-up and committed like any change,
-// and refused before anything is asked where a tensor was changed on both sides.
+// the person's one yes, made, checked with the full check-up and committed like any change;
+// a tensor changed on both sides is combined from its three states (2026-12-02).
 
 import { describe, expect, it } from "vitest";
 import { api } from "../convex/_generated/api";
@@ -55,8 +55,24 @@ async function commitOn(
   });
 }
 
-/** The person's yes to a planned merge, used by its job, staged as the job hands it back. */
-async function mergedOnTheTable(deployment: World, model: Id<"models">, method: Id<"methods">) {
+type Combined = {
+  name: string;
+  shared: string | null;
+  ours: string | null;
+  theirs: string | null;
+  scales?: { name: string; shared: string | null; ours: string | null; theirs: string | null };
+};
+
+/**
+ * The person's yes to a planned merge, used by its job, staged as the job hands it back: what
+ * it lays over, and each tensor it combines as the engine would answer it (`made`, by name).
+ */
+async function mergedOnTheTable(
+  deployment: World,
+  model: Id<"models">,
+  method: Id<"methods">,
+  made: { name: string; after: string; dtype: string; shape: number[] }[] = [],
+) {
   const ada = asPerson(deployment);
   const server = asServer(deployment);
   const request = await server.mutation(api.requests.askMethodFor, { person: "ada", method });
@@ -69,18 +85,23 @@ async function mergedOnTheTable(deployment: World, model: Id<"models">, method: 
   const settings = used.method.settings as {
     kind: "merge";
     tensors: { name: string; after: string; dtype: string; shape: number[] }[];
+    combined: Combined[];
   };
   await server.mutation(api.methods.made, {
     person: "ada",
     method,
     run,
-    made: { kind: "merge", tensors: settings.tensors.length },
+    made: {
+      kind: "merge",
+      tensors: settings.tensors.length,
+      ...(settings.combined.length > 0 ? { combined: settings.combined.length } : {}),
+    },
   });
   const staged = await server.mutation(api.table.stage, {
     person: "ada",
     model,
     run,
-    tensors: settings.tensors,
+    tensors: [...settings.tensors, ...made],
     measures: '{"kind":"merge","tensors_changed":1,"v":1}',
     checked: '{"findings":[],"kind":"quick","v":1}',
   });
@@ -173,15 +194,160 @@ describe("a merge", () => {
     expect(back.overlays.map((each: { name: string }) => each.name)).toEqual([GPT2]);
   });
 
-  it("is refused before anything is asked where both sides changed a tensor, naming the two changes", async () => {
+  it("combines a tensor both sides changed, from its three states, and reverts it byte for byte", async () => {
+    const { deployment, ada, server, source, side, fact } = await aSourceAndABranch();
+    const kenya = await commitOn(deployment, side, fact, LLAMA, "3", "Teach it Kenya");
+    await commitOn(deployment, side, fact, NEOX, "5", "Teach it Ghana");
+    await commitOn(deployment, source, fact, LLAMA, "4", "Teach it Uganda");
+    const planned = await plan(server, source, side);
+    expect(planned).toMatchObject({ tensors: 1, combined: 1 });
+    // The engine's sum, as the job hands it back: anything else is not staged.
+    const sum = { ...aChange(LLAMA, sha("9")) };
+    const { staged, settings, request } = await mergedOnTheTable(deployment, source, planned.plan, [
+      sum,
+    ]);
+    // The yes read the three states the combined tensor is made from.
+    const shown = await deployment.run(async (ctx) => (await ctx.db.get(request))?.shown);
+    expect(shown).toContain(sha("4"));
+    expect(shown).toContain(sha("3"));
+    // What the job is handed: the three states, and nothing else of the plan.
+    expect(settings.combined).toEqual([
+      { name: LLAMA, shared: null, ours: sha("4"), theirs: sha("3") },
+    ]);
+    expect(staged).toBe("waits");
+    expect((await fullyCheckedUp(deployment, source, "check-sum")).ended).toMatchObject({
+      kept: true,
+    });
+    const log = await ada.query(api.commits.mine, { model: source });
+    expect(log[0]).toMatchObject({ kind: "merge", canUndo: true });
+    expect([...(log[0]?.tensors ?? [])].sort()).toEqual([LLAMA, NEOX].sort());
+    // The commit keeps the three states it was made from, and has two parents.
+    const commit = await deployment.run(
+      async (ctx) => await ctx.db.get((log[0]?.id ?? "") as Id<"commits">),
+    );
+    const kept = commit?.method?.settings;
+    expect(kept?.kind === "merge" ? kept.combined : null).toEqual([
+      { name: LLAMA, shared: null, ours: sha("4"), theirs: sha("3"), dtype: "BF16", shape: [4, 4] },
+    ]);
+    expect(commit?.sealed?.parents).toHaveLength(2);
+    const sideHead = await deployment.run(async (ctx) => (await ctx.db.get(side))?.head);
+    expect(kept?.kind === "merge" ? kept.head : null).toBe(sideHead);
+    expect(kenya).toBeTruthy();
+    const now = await server.query(api.models.oneFor, { person: "ada", model: source });
+    expect(
+      now.overlays.find((each: { name: string; sha256: string }) => each.name === LLAMA)?.sha256,
+    ).toBe(sha("9"));
+    // Reverted as one change: each tensor back as this model had it.
+    const back = await server.mutation(api.requests.askUndoFor, {
+      person: "ada",
+      commit: log[0]?.id ?? "",
+      model: source,
+    });
+    expect((await yes(ada, back)).approved).toBe(true);
+    const after = await server.query(api.models.oneFor, { person: "ada", model: source });
+    expect(
+      after.overlays
+        .map((each: { name: string; sha256: string }) => `${each.name} ${each.sha256}`)
+        .sort(),
+    ).toEqual([`${GPT2} ${sha("2")}`, `${LLAMA} ${sha("4")}`].sort());
+  });
+
+  it("combines a weight stored as fp8 with its scales, as one", async () => {
+    const { deployment, ada, server, source, side, fact } = await aSourceAndABranch();
+    const fp8 = (after: string) => ({ ...aChange(LLAMA, after), dtype: "F8_E4M3" });
+    const scales = (after: string) => ({
+      name: `${LLAMA}_scale_inv`,
+      after,
+      dtype: "BF16",
+      shape: [4, 1],
+    });
+    await kept(deployment, ada, side, fact, { run: "run-f8-1", change: fp8(sha("3")) });
+    await kept(deployment, ada, side, fact, { run: "run-f8-2", change: scales(sha("5")) });
+    await kept(deployment, ada, source, fact, { run: "run-f8-3", change: fp8(sha("4")) });
+    const planned = await plan(server, source, side);
+    expect(planned).toMatchObject({ tensors: 0, combined: 1 });
+    const { staged, settings } = await mergedOnTheTable(deployment, source, planned.plan, [
+      fp8(sha("9")),
+      scales(sha("8")),
+    ]);
+    expect(settings.combined).toEqual([
+      {
+        name: LLAMA,
+        shared: null,
+        ours: sha("4"),
+        theirs: sha("3"),
+        scales: { name: `${LLAMA}_scale_inv`, shared: null, ours: null, theirs: sha("5") },
+      },
+    ]);
+    expect(staged).toBe("waits");
+  });
+
+  it("stages only what the engine made of a combined tensor, in its planned format", async () => {
     const { deployment, server, source, side, fact } = await aSourceAndABranch();
     await commitOn(deployment, side, fact, LLAMA, "3", "Teach it Kenya");
     await commitOn(deployment, source, fact, LLAMA, "4", "Teach it Uganda");
-    await expect(plan(server, source, side)).rejects.toThrow(
-      MERGE.collide("Teach it Uganda", "tiny/model", "Teach it Kenya", "side", LLAMA, 0),
-    );
-    // Nothing was planned, and nothing asked.
+    const planned = await plan(server, source, side);
+    await expect(
+      mergedOnTheTable(deployment, source, planned.plan, [
+        { ...aChange(LLAMA, sha("9")), dtype: "F16" },
+      ]),
+    ).rejects.toThrow("A merge lays over exactly");
+  });
+
+  it("is refused where the two sides keep a tensor in different formats or shapes", async () => {
+    const { deployment, ada, server, source, side, fact } = await aSourceAndABranch();
+    await commitOn(deployment, side, fact, LLAMA, "3", "Teach it Kenya");
+    await kept(deployment, ada, source, fact, {
+      run: "run-wide",
+      change: { ...aChange(LLAMA, sha("4")), shape: [8, 4] },
+      goal: "Teach it Uganda",
+    });
+    await expect(plan(server, source, side)).rejects.toThrow(MERGE.unlike(LLAMA));
     expect(await server.query(api.requests.waitingFor, { person: "ada" })).toEqual([]);
+  });
+
+  it("after a combined merge, a later one in either direction brings only what is new", async () => {
+    const { deployment, server, source, side, fact } = await aSourceAndABranch();
+    await commitOn(deployment, side, fact, LLAMA, "3", "Teach it Kenya");
+    await commitOn(deployment, source, fact, LLAMA, "4", "Teach it Uganda");
+    const first = await plan(server, source, side);
+    await mergedOnTheTable(deployment, source, first.plan, [aChange(LLAMA, sha("9"))]);
+    await fullyCheckedUp(deployment, source, "check-sum-1");
+    // The branch changes another tensor only: it is laid over, and the combined one stays.
+    await commitOn(deployment, side, fact, NEOX, "5", "Teach it Ghana");
+    const second = await plan(server, source, side);
+    expect(second).toMatchObject({ tensors: 1, combined: 0 });
+    expect(second.came.map((each: { goal: string }) => each.goal)).toEqual(["Teach it Ghana"]);
+    // The branch changes the combined tensor again: combined from what was merged last.
+    await commitOn(deployment, side, fact, LLAMA, "6", "Teach it Rwanda");
+    const third = await plan(server, source, side);
+    expect(third).toMatchObject({ tensors: 1, combined: 1 });
+    const method = await deployment.run(async (ctx) => await ctx.db.get(third.plan));
+    expect(method?.settings.kind === "merge" ? method.settings.combined : null).toEqual([
+      {
+        name: LLAMA,
+        shared: sha("3"),
+        ours: sha("9"),
+        theirs: sha("6"),
+        dtype: "BF16",
+        shape: [4, 4],
+      },
+    ]);
+  });
+
+  it("merged back the other way, lays the combined tensor over whole", async () => {
+    const { deployment, server, source, side, fact } = await aSourceAndABranch();
+    await commitOn(deployment, side, fact, LLAMA, "3", "Teach it Kenya");
+    await commitOn(deployment, source, fact, LLAMA, "4", "Teach it Uganda");
+    const first = await plan(server, source, side);
+    await mergedOnTheTable(deployment, source, first.plan, [aChange(LLAMA, sha("9"))]);
+    await fullyCheckedUp(deployment, source, "check-sum-2");
+    const back = await plan(server, side, source);
+    expect(back).toMatchObject({ tensors: 1, combined: 0 });
+    const method = await deployment.run(async (ctx) => await ctx.db.get(back.plan));
+    expect(method?.settings.kind === "merge" ? method.settings.tensors : null).toEqual([
+      aChange(LLAMA, sha("9")),
+    ]);
   });
 
   it("brings the source into a branch, and a second merge brings only what is new", async () => {

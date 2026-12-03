@@ -45,6 +45,7 @@ import {
 } from "@lobotoroboto/tools";
 import {
   type CallToolResult,
+  type Implementation,
   inputRequired,
   inputResponse,
   ProtocolError,
@@ -52,11 +53,17 @@ import {
 } from "@modelcontextprotocol/server";
 import { memorySkillFiles, SkillsExtension } from "@modelcontextprotocol/server/ext/skills";
 import { ConvexError } from "convex/values";
-import { createMcpHandler, withMcpAuth } from "mcp-handler";
+import { createMcpHandler, experimental_setToolOutcome, withMcpAuth } from "mcp-handler";
 import { z } from "zod";
 import { convexAsServer } from "@/lib/server/as-server";
 import { theDoctor } from "@/lib/server/doctor";
 import { EngineFailed, EngineRefused, EngineStarting, EngineStopped } from "@/lib/server/engine";
+import {
+  type FormState,
+  formStateCodec,
+  NO_FORM_KEY,
+  verifyFormState,
+} from "@/lib/server/form-state";
 import {
   ACCESS,
   elsewhere,
@@ -68,10 +75,23 @@ import {
 import { SKILL_FILES } from "@/lib/server/skills.generated";
 
 /** What went wrong, as a sentence the doctor can pass on. Never the inside of a fault. */
-function plainly(error: unknown, tool: string): string {
-  if (error instanceof EngineRefused) return error.reason;
-  if (error instanceof EngineStopped || error instanceof EngineFailed) return error.message;
-  if (error instanceof ConvexError && typeof error.data === "string") return error.data;
+function plainly(
+  error: unknown,
+  tool: string,
+  ctx: Parameters<typeof experimental_setToolOutcome>[0],
+): string {
+  // Why it failed, on the call's trace where the app records one: what was asked could not be
+  // done, the engine or its GPU failed, or the door itself broke.
+  const said = (why: "request_error" | "api_error", sentence: string): string => {
+    experimental_setToolOutcome(ctx, { outcome: why });
+    return sentence;
+  };
+  if (error instanceof EngineRefused) return said("request_error", error.reason);
+  if (error instanceof EngineStopped || error instanceof EngineFailed)
+    return said("api_error", error.message);
+  if (error instanceof ConvexError && typeof error.data === "string")
+    return said("request_error", error.data);
+  experimental_setToolOutcome(ctx, { outcome: "execution_failure" });
   console.error("A tool failed", error);
   // What failed, why, and what to do (2026-11-30): an agent is never left with a dead end.
   return `\`${tool}\` failed on LobotoRoboto's side, not because of what you sent. Nothing was changed. Call it again once, as it was; if it fails again, tell the person LobotoRoboto could not do it now, and \`job\` says how the model stands.`;
@@ -124,8 +144,11 @@ function appTakes(ctx: Context): { tasks: boolean; forms: boolean } {
   const elicitation = can.elicitation as Record<string, unknown> | undefined;
   return {
     tasks: typeof extensions === "object" && extensions !== null && TASKS_EXTENSION in extensions,
-    // A bare `elicitation: {}` is form mode, as the protocol reads it.
+    // A bare `elicitation: {}` is form mode, as the protocol reads it. Where the door has no
+    // key to sign a form's state with, it asks in none: the app is taken as one that shows
+    // no form, so typed answers are taken and what is the person's alone waits.
     forms:
+      formStateCodec() !== null &&
       typeof elicitation === "object" &&
       elicitation !== null &&
       (Object.keys(elicitation).length === 0 || "form" in elicitation),
@@ -171,15 +194,16 @@ const FORM = "yes";
  * typed no still is. Where the yes starts work of some minutes and the app takes tasks, the
  * answer is a task.
  *
- * The form's text travels back from the app with its answer (`requestState`): the digest of
- * what it showed, which the records hold against the request as it reads now. It opens
- * nothing that the agent's own sign-in does not: whoever could change it could call
- * `answer` with their own words.
+ * The form travels back from the app with its answer (`requestState`): the request it asked
+ * and the digest of the text it showed, signed by the door, bound to this agent, for fifteen
+ * minutes (form-state.ts). The SDK refuses one that does not verify before this runs; one for
+ * another request is refused here. The records hold the digest against the request as it
+ * reads now. A form is only as trustworthy as the person's own app that shows it.
  */
 async function answerInForm(
   input: { request: string; approve?: boolean; words?: string },
   caller: Caller,
-  ctx: Context & { mcpReq: { requestState: () => string | undefined } },
+  ctx: Context & { mcpReq: { requestState: () => FormState | undefined } },
   takes: { tasks: boolean },
 ) {
   const doctor = theDoctor(caller.person);
@@ -191,14 +215,27 @@ async function answerInForm(
       why: "No request of the person's waits under that name. `models` lists what waits, each with its `request`.",
     });
   }
+  const codec = formStateCodec();
+  if (!codec) return text({ answered: "not", why: NO_FORM_KEY });
   const response = inputResponse(ctx.mcpReq.inputResponses, FORM);
-  const shown = ctx.mcpReq.requestState();
-  if (response.kind === "missing" || shown === undefined) {
-    return inputRequired({
-      inputRequests: { [FORM]: inputRequired.elicit(await formOf(asked)) },
-      requestState: asked.digest,
+  const state = ctx.mcpReq.requestState();
+  if (state !== undefined && state.request !== asked.id) {
+    return text({
+      answered: "not",
+      why: "The form that came back was asked for another request. Nothing was taken, and the request still waits.",
+      next: "Call `answer` with this `request` alone again, and the person's app asks them.",
     });
   }
+  if (response.kind === "missing" || state === undefined) {
+    return inputRequired({
+      inputRequests: { [FORM]: inputRequired.elicit(await formOf(asked)) },
+      requestState: await codec.mint(
+        { request: asked.id, digest: asked.digest },
+        ctx as unknown as Parameters<typeof codec.mint>[1],
+      ),
+    });
+  }
+  const shown = state.digest;
   const picked = response.kind === "elicit" ? pickedIn(response) : null;
   if (!picked) {
     // The form came back closed or cancelled, or the app could not show it. What is the
@@ -253,8 +290,34 @@ function longWorkOf(asked: { id: string; action: string; model: string | null })
   return { kind: "work", model: asked.model, request: asked.id, action: asked.action as LongWork };
 }
 
+/** The tools that read from or write to Hugging Face as they run (`openWorldHint`). */
+const OPEN_WORLD = ["search", "examine", "push"] as const;
+
 // Every skill of the repository's `skills/` folder, as the build packed it: the same bytes.
 const skills = SkillsExtension.load(memorySkillFiles(SKILL_FILES), { strict: true });
+
+// Who the server is, to the agents' apps. Typed as the SDK's own `Implementation`, which
+// has a title and icons; mcp-handler's narrower type names only the name and version, and
+// hands the whole on.
+const SERVER_INFO: Implementation = {
+  name: "lobotoroboto",
+  // The name as a person reads it, in the agents' apps that show one.
+  title: "LobotoRoboto",
+  version: VERSION,
+  // The mark, served by the site (app/icon.svg), for the agents' apps that show a
+  // server's icon: the same drawing as the window's.
+  ...(process.env.NEXT_PUBLIC_SITE_URL
+    ? {
+        icons: [
+          {
+            src: new URL("/icon.svg", process.env.NEXT_PUBLIC_SITE_URL).toString(),
+            mimeType: "image/svg+xml",
+            sizes: ["any"],
+          },
+        ],
+      }
+    : {}),
+};
 
 const handler = createMcpHandler(
   async (server) => {
@@ -273,7 +336,9 @@ const handler = createMcpHandler(
             idempotentHint: each.onlyLooks,
             // The one tool that carries a yes is the one an agent's app should ask about.
             destructiveHint: each.name === "answer",
-            openWorldHint: false,
+            // The tools that reach the Hub themselves as they run, and bring its text back or
+            // write to it; the rest answer from the records.
+            openWorldHint: (OPEN_WORLD as readonly string[]).includes(each.name),
           },
           // The one tool an agent has whole from the start: `models`. The rest it finds by
           // searching their descriptions.
@@ -282,7 +347,7 @@ const handler = createMcpHandler(
         async (given, sdk) => {
           const input = given as Record<string, unknown>;
           const ctx = sdk as unknown as Context & {
-            mcpReq: { requestState: () => string | undefined };
+            mcpReq: { requestState: () => FormState | undefined };
           };
           const refused = notAgreed(ctx);
           if (refused !== null && !mayBeforeAgreeing(each.name, input))
@@ -336,7 +401,10 @@ const handler = createMcpHandler(
               }
               return text(whileItStarts(error.line));
             }
-            return { isError: true, content: [{ type: "text", text: plainly(error, each.name) }] };
+            return {
+              isError: true,
+              content: [{ type: "text", text: plainly(error, each.name, sdk) }],
+            };
           }
         },
       );
@@ -368,6 +436,8 @@ const handler = createMcpHandler(
           ttlMs: null,
           pollIntervalMs: POLL_MS,
           ...(now.status === "completed" ? { result: contentOf(now.result) } : {}),
+          // Where the work did not finish: why, and what to do, as an error of its own.
+          ...(now.status === "failed" ? { error: { code: -32603, message: now.error } } : {}),
         };
       },
     );
@@ -385,24 +455,11 @@ const handler = createMcpHandler(
     }
   },
   {
-    serverInfo: {
-      name: "lobotoroboto",
-      version: VERSION,
-      // The mark, served by the site (app/icon.svg), for the agents' apps that show a
-      // server's icon: the same drawing as the window's.
-      ...(process.env.NEXT_PUBLIC_SITE_URL
-        ? {
-            icons: [
-              {
-                src: new URL("/icon.svg", process.env.NEXT_PUBLIC_SITE_URL).toString(),
-                mimeType: "image/svg+xml",
-                sizes: ["any"],
-              },
-            ],
-          }
-        : {}),
-    },
+    serverInfo: SERVER_INFO,
     instructions: INSTRUCTIONS,
+    // A form's state that comes back is checked before any tool runs: signed by this door,
+    // for this agent, in the last fifteen minutes (form-state.ts).
+    requestState: { verify: verifyFormState },
   },
 );
 
