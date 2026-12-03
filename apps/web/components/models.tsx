@@ -27,6 +27,7 @@ import * as L from "@/components/looks";
 import { Head, Page } from "@/components/page";
 import { Title, useWindow, Waiting } from "@/components/shell";
 import { askedOnItsPage, Commits } from "@/components/visit";
+import { countsLine } from "@/lib/commits";
 import { useQuery } from "@/lib/live";
 import { some } from "@/lib/signed";
 import { testsLine } from "@/lib/tests";
@@ -119,9 +120,12 @@ export function Repositories() {
                         </span>
                       ) : null}
                       <span className={L.repoSays}>
-                        {[some(each.commits, "commit", "commits"), tests ?? "no tests yet"].join(
-                          " · ",
-                        )}
+                        {[
+                          each.commits === 0
+                            ? "no commits yet"
+                            : some(each.commits, "commit", "commits"),
+                          tests ?? "no tests yet",
+                        ].join(" · ")}
                       </span>
                       <When at={each.at} />
                     </NavigationMenuLink>
@@ -223,14 +227,7 @@ function RepoHead({ listed }: { listed: Listed }) {
   const tests = proof ? testsWords(proof) : null;
   // One line of counts, in words: nothing is said as "0".
   const counts = proof
-    ? [
-        some(proof.commits, "commit", "commits"),
-        branches === undefined || branches.length === 0
-          ? `no ${GIT.branch}es`
-          : some(branches.length, GIT.branch, `${GIT.branch}es`),
-        ...(tags > 0 ? [some(tags, "tag", "tags")] : []),
-        tests ?? "no tests stand yet",
-      ].join(" · ")
+    ? countsLine({ commits: proof.commits, branches: branches?.length ?? 0, tags, tests })
     : null;
   const kind = one ? kindOfModel(one.classes, one.family) : null;
   const map = useQuery(api.graphs.map, { model });

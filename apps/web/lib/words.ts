@@ -289,3 +289,9 @@ export function aSentenceRow(rows: readonly string[]): string | null {
     null,
   );
 }
+
+/** The first words of a text, at most `most`, cut between words with an ellipsis where it is longer. */
+export function firstWords(text: string, most = 20): string {
+  const words = text.trim().split(/\s+/);
+  return words.length <= most ? words.join(" ") : `${words.slice(0, most).join(" ")}…`;
+}

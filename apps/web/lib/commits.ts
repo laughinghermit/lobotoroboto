@@ -68,3 +68,21 @@ export function mergeWords(
 ): string {
   return `Brought in ${some(came, "commit", "commits")} from ${called}: ${some(replaced, "part", "parts")} replaced whole${combined > 0 ? `, ${some(combined, "part", "parts")} combined from both branches` : ""}`;
 }
+
+/**
+ * A model's counts, in one line of words: nothing is said as "0" ("no commits yet · no
+ * branches · no tests stand yet"); a tag only where there is one.
+ */
+export function countsLine(counts: {
+  commits: number;
+  branches: number;
+  tags: number;
+  tests: string | null;
+}): string {
+  return [
+    counts.commits === 0 ? "no commits yet" : some(counts.commits, "commit", "commits"),
+    counts.branches === 0 ? "no branches" : some(counts.branches, "branch", "branches"),
+    ...(counts.tags > 0 ? [some(counts.tags, "tag", "tags")] : []),
+    counts.tests ?? "no tests stand yet",
+  ].join(" · ");
+}

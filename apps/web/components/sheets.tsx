@@ -51,6 +51,7 @@ import { type Count, countOf, testsPassedWords } from "@/lib/tests";
 import {
   aSentenceRow,
   DOING,
+  firstWords,
   fromEngine,
   percent,
   short,
@@ -381,6 +382,8 @@ export function Asking({
       case "train": {
         const { data } = shown.training;
         const forget = shown.training.aim === "forget";
+        // One row of the data set, shown short; the whole of it under "Details".
+        const row = aSentenceRow(data.sample);
         return (
           <Collapsible render={<section />} className={L.matter}>
             <Heading>{forget ? "Make it forget this text?" : "Teach it from this text?"}</Heading>
@@ -389,9 +392,9 @@ export function Asking({
                 <q>{data.repo}</q>, on Hugging Face. {data.rows.toLocaleString("en")}{" "}
                 {data.rows === 1 ? "row" : "rows"}.
               </Pair>
-              {aSentenceRow(data.sample) ? (
+              {row ? (
                 <Pair name="A row">
-                  <q className={L.saysOld}>{aSentenceRow(data.sample)}</q>
+                  <q className={L.saysOld}>{firstWords(row, 12)}</q>
                 </Pair>
               ) : null}
             </dl>
@@ -421,6 +424,11 @@ export function Asking({
                     <q>{data.file}</q>, its column <q>{data.column}</q>. License:{" "}
                     {data.license ? <q>{data.license}</q> : "none is named"}.
                   </Pair>
+                  {row && firstWords(row, 12) !== row ? (
+                    <Pair name="The row, whole">
+                      <q className={L.saysOld}>{row}</q>
+                    </Pair>
+                  ) : null}
                   <Pair name="How">
                     {some(shown.training.steps, "step", "steps")}, rank {shown.training.rank},
                     learning rate {shown.training.learning_rate}

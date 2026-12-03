@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   aSentenceRow,
   clock,
+  firstWords,
   fromEngine,
   groupsOf,
   happening,
@@ -271,5 +272,15 @@ describe("the row of a data set shown to a person", () => {
     expect(aSentenceRow(["= A =", "Two words"])).toBe("Two words");
     expect(aSentenceRow(["", "  "])).toBeNull();
     expect(aSentenceRow([])).toBeNull();
+  });
+});
+
+describe("a long text shown short", () => {
+  it("keeps at most twenty words, cut between words with an ellipsis", () => {
+    const long = Array.from({ length: 30 }, (_, at) => `word${at}`).join(" ");
+    expect(firstWords(long)).toBe(
+      `${Array.from({ length: 20 }, (_, at) => `word${at}`).join(" ")}…`,
+    );
+    expect(firstWords("  A short row of five words. ")).toBe("A short row of five words.");
   });
 });

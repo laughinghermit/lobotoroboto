@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { mergeWords, openedBy, revertedWords, statusOf, toneOf } from "./commits";
+import { countsLine, mergeWords, openedBy, revertedWords, statusOf, toneOf } from "./commits";
 
 // A model's commits as rows, with records of every age: one made before commits had a hash,
 // with no tests, and a revert of it. Each row says what that commit did and how its tests
@@ -68,5 +68,16 @@ describe("a merge, in one sentence", () => {
     );
     expect(mergeWords(2, "try", 3, 4)).toMatch(merge);
     expect(mergeWords(1, "try", 3, 0)).toBe("Brought in 1 commit from try: 3 parts replaced whole");
+  });
+});
+
+describe("a model's counts", () => {
+  it("never says 0, and names a tag only where there is one", () => {
+    expect(countsLine({ commits: 0, branches: 0, tags: 0, tests: null })).toBe(
+      "no commits yet · no branches · no tests stand yet",
+    );
+    expect(countsLine({ commits: 4, branches: 1, tags: 1, tests: "6 tests pass" })).toBe(
+      "4 commits · 1 branch · 1 tag · 6 tests pass",
+    );
   });
 });
