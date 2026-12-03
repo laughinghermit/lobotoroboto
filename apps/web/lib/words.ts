@@ -177,13 +177,20 @@ export function day(at: number): string {
 }
 
 /** A size in bytes, as a person reads it. */
+/** The configuration families of language models that generate text, by their model_type. */
+const LANGUAGE_FAMILIES =
+  /^(llama\d*|mistral\d*|mixtral|qwen\d*(_moe)?|qwen\d+_\d+|gemma\d*(_text)?|phi\d*|gpt2|gpt_neox|gptj|gpt_oss|falcon|olmo\d*|smollm\d*|granite\w*|deepseek\w*|stablelm|starcoder\d*|opt|bloom|mpt|cohere\d*|internlm\d*|glm\d*|exaone\w*|ernie\w*|hunyuan\w*|minicpm\w*)$/i;
+
 /**
  * What kind of AI a model is, in Hugging Face's category words, from the library classes it
  * names itself, as Hugging Face's own class names say it ("…ForCausalLM" is a language model).
  * Nothing where its classes say nothing sure.
  */
-export function kindOfModel(classes: readonly string[]): string | null {
+export function kindOfModel(classes: readonly string[], family = ""): string | null {
   const all = classes.join(" ");
+  // A model brought in before its classes were kept: its family, where it names a language
+  // model's own (the configuration's model_type).
+  if (all === "" && LANGUAGE_FAMILIES.test(family)) return "Text · language model";
   if (/Pipeline\b/.test(all)) {
     return /Video/.test(all) ? "Vision · makes video" : "Vision · makes pictures";
   }

@@ -14,14 +14,14 @@ import { dollarsOf } from "@lobotoroboto/convex/shown";
 import { type CommitKind, GIT, kindWord, shortHash } from "@lobotoroboto/tools/git";
 import { toldLine } from "@lobotoroboto/tools/told";
 import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "@ui-sdk/react/collapsible";
-import { Timeline } from "@ui-sdk/react/timeline";
+import { Timeline, TimelineTime, TimelineTitle } from "@ui-sdk/react/timeline";
 import type { FunctionReturnType } from "convex/server";
 import Link from "next/link";
 import { createContext, Fragment, type ReactNode, useContext, useState } from "react";
 import { CommitNode } from "@/components/chain";
 import { BesideEvent, CopiedEvent, Failed, Getting, PostedEvent } from "@/components/events";
 import { GaugeLine, LaidBack, LayersOfModel } from "@/components/gauge";
-import { Beat, FoldWords, InHistory } from "@/components/history";
+import { Beat, FoldWords, InHistory, Moment } from "@/components/history";
 import { Chevron } from "@/components/icons";
 import { KnowsMap } from "@/components/knows";
 import * as L from "@/components/looks";
@@ -40,7 +40,7 @@ import {
   Working,
 } from "@/components/sheets";
 import { fromOf } from "@/lib/access";
-import { openedBy, revertedWords, statusOf, toneOf } from "@/lib/commits";
+import { mergeWords, openedBy, revertedWords, statusOf, toneOf } from "@/lib/commits";
 import { useQuery } from "@/lib/live";
 import { checkedOf, parsed, some } from "@/lib/signed";
 import { countOf } from "@/lib/tests";
@@ -190,7 +190,7 @@ export function Commits({ listed, open }: { listed: Listed; open?: string | unde
             ) : null}
           </Timeline>
           {ready && !table && asked.length === 0 ? (
-            <p className={L.hint}>
+            <p className={L.nextStep}>
               To change this model, tell your agent what to teach it, from a data set on the Hub.
             </p>
           ) : null}
@@ -239,7 +239,7 @@ function Pending({ items }: { items: Item[] }) {
                   <Beat key={said.key} title={<Said who="agent">{said.text}</Said>} at={item.at} />
                 ))}
                 {asks.length > 0 ? (
-                  <Beat
+                  <PendingFold
                     title={
                       <Said who="agent">{`Asked the model ${some(asks.length, "thing", "things")}`}</Said>
                     }
@@ -250,7 +250,7 @@ function Pending({ items }: { items: Item[] }) {
                         <Answer key={said.key} said={said} />
                       ))}
                     </div>
-                  </Beat>
+                  </PendingFold>
                 ) : null}
               </Fragment>
             );
@@ -294,6 +294,51 @@ function Pending({ items }: { items: Item[] }) {
         }
       })}
     </>
+  );
+}
+
+/**
+ * What a check found, in one line, for a commit kept after it: its first finding as written
+ * down, and how many more. A finding names a test, never what a model gave to one that must
+ * refuse.
+ */
+function foundWords(found: string[] | null): string {
+  const first = found?.[0]?.trim();
+  if (!first || !found) return "A check found something, and you committed it anyway.";
+  return `${first.replace(/[.\s]*$/, ".")}${found.length > 1 ? ` And ${found.length - 1} more.` : ""} You committed it anyway.`;
+}
+
+/** A line of the work under way that opens, told as a commit's row is: the mark at its end. */
+function PendingFold({
+  title,
+  at,
+  children,
+}: {
+  title: ReactNode;
+  at: number;
+  children: ReactNode;
+}) {
+  return (
+    <Moment>
+      <Collapsible>
+        <TimelineTitle className={L.rowTitle}>
+          <CollapsibleTrigger className={L.rowTrigger}>
+            <span className={L.rowSentence}>
+              <span className={`${L.did} ${L.rowDid}`}>{title}</span>
+              <Chevron className={L.turnsAfter} />
+            </span>
+            <TimelineTime
+              className={L.when}
+              dateTime={new Date(at).toISOString()}
+              title={whole(at)}
+            >
+              {clock(at)}
+            </TimelineTime>
+          </CollapsibleTrigger>
+        </TimelineTitle>
+        <CollapsiblePanel className={L.rowOpen}>{children}</CollapsiblePanel>
+      </Collapsible>
+    </Moment>
   );
 }
 
@@ -450,6 +495,8 @@ function Opened({
   const report = (reports ?? []).find((each) => each.hash === commit.hash && each.off === null);
   const parent = commits.find((each) => each.hash !== null && each.hash === commit.parentHash);
   const taught = kept?.taught;
+  // A merge is said by what came in: it has no answer of its own before and after.
+  const merged = kept?.method?.settings.kind === "merge" ? kept : undefined;
   return (
     <>
       <dl className={L.pair}>
@@ -463,9 +510,15 @@ function Opened({
         ) : null}
         <dt className={L.pairName}>Done</dt>
         <dd className={L.pairValue}>
-          {kept ? didLine(kept) : sentenceOf({ ...commit, goal: "" }, item, commits)}
+          {merged ? (
+            <Measured item={merged} commit={commit} brief />
+          ) : kept ? (
+            didLine(kept)
+          ) : (
+            sentenceOf({ ...commit, goal: "" }, item, commits)
+          )}
         </dd>
-        {kept ? (
+        {kept && !merged ? (
           <>
             <dt className={L.pairName}>Before → after</dt>
             <dd className={L.pairValue}>
@@ -483,6 +536,12 @@ function Opened({
               ? "None: a revert gives back what was."
               : "None written down."}
         </dd>
+        {view?.approved.anyway ? (
+          <>
+            <dt className={L.pairName}>Found</dt>
+            <dd className={L.pairValue}>{foundWords(view.approved.found)}</dd>
+          </>
+        ) : null}
         <dt className={L.pairName}>Approved</dt>
         <dd className={L.pairValue}>{view ? approvedWords(view.approved) : "By you."}</dd>
         <dt className={L.pairName}>Way back</dt>
@@ -879,11 +938,7 @@ function Measured({
     return (
       <Collapsible>
         <FoldWords>
-          Brought in {some(came.length, "commit", "commits")} from <q>{short(called)}</q>:{" "}
-          {some(tensors.length, "part", "parts")} replaced whole
-          {combined.length > 0
-            ? `, ${some(combined.length, "part", "parts")} combined from both branches`
-            : ""}
+          {mergeWords(came.length, short(called), tensors.length, combined.length)}
         </FoldWords>
         <CollapsiblePanel className={L.more}>
           <div className={L.lines}>

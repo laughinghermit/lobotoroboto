@@ -130,6 +130,21 @@ export function CommitNode({
     <ProofLine items={proof} />
   );
   if (row) {
+    // One line, every row the same height: the sentence ends in an ellipsis where it is
+    // longer than the room, and is read whole by a screen reader and an agent.
+    const rowLine = (
+      <>
+        {hash ? <span className={L.hash}>{hash}</span> : null}
+        {hash ? <span className="sr-only"> </span> : null}
+        <span className={`${L.did} ${L.rowDid}`}>{did}</span>
+        {(tags ?? []).map((tag) => (
+          <span key={tag} className={L.tag}>
+            <span className="sr-only">, tagged </span>
+            {tag}
+          </span>
+        ))}
+      </>
+    );
     // A repository's row: the whole line is what opens it (one target, its full width): what
     // it did, its status and its time; opened, what more there is stands under it.
     const status = (
@@ -154,8 +169,8 @@ export function CommitNode({
           <Collapsible open={open} onOpenChange={onOpenChange}>
             <TimelineTitle className={L.rowTitle}>
               <CollapsibleTrigger className={L.rowTrigger}>
-                <span className={L.nodeTitle}>
-                  {line}
+                <span className={L.rowSentence}>
+                  {rowLine}
                   <Chevron className={L.turnsAfter} />
                 </span>
                 {status}
@@ -167,7 +182,7 @@ export function CommitNode({
         ) : (
           <TimelineTitle className={L.rowTitle}>
             <span className={L.rowLine}>
-              <span className={L.nodeTitle}>{line}</span>
+              <span className={L.rowSentence}>{rowLine}</span>
               {status}
               {time}
             </span>

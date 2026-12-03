@@ -249,6 +249,7 @@ const HOOKS = [
   "foot",
   "signed",
   "step",
+  "steps",
   "story",
   "tab",
   "tabpanel",
@@ -260,6 +261,7 @@ const HOOKS = [
   "trouble",
   "tuned",
   "val",
+  "values",
   "waiting",
   "waits",
   "warn",
@@ -506,7 +508,6 @@ describe("the window's letters", () => {
         "headTitlePart",
         "repoTitle",
         "repoModel",
-        "landingModel",
         "modelName",
         "modelRefName",
         "reportTitle",
@@ -1412,19 +1413,14 @@ describe("the window only shows", () => {
       expect.arrayContaining(["border-t", "border-t-line", "justify-between", "py-8"]),
     );
     expect(L.footLinks).toContain("text-note");
-    // Right under the first screen, the two reasons: halves of the one grid.
-    expect(L.reasons).toContain(L.grid12);
-    expect(L.reason).toContain("wide:col-span-6");
-    expect(L.reasonSecond).toContain("wide:col-start-7");
+    // Right under the first screen, the three steps and the three values: thirds of the one grid.
+    expect(L.steps).toContain(L.grid12);
+    expect(L.values).toContain(L.grid12);
+    expect(L.landingStep).toContain("wide:col-span-4");
   });
 
-  it("shows the real window on the landing page at a glance: four close-ups, a fine edge each", () => {
-    // Four across from 1,400 wide (three columns of twelve each, at the grid's gap), two by two
-    // below that, one above the other in a narrow window.
-    for (const token of ["grid-cols-2", "gap-8", "narrow:grid-cols-1", "not-snug:grid-cols-4"]) {
-      expect(L.glance).toContain(token);
-    }
-    expect(L.glanceItem).toContain("m-0");
+  it("shows the real window on the landing page: one picture of a model's page, a fine edge", () => {
+    expect(L.hero).toContain("wide:col-span-7");
     // Its own shape, the whole width it is given, and a fine edge: no corner, ground or shadow.
     expect(L.shot.split(" ").sort()).toEqual(
       ["shot", "block", "h-auto", "w-full", "rounded-lg", "border", "border-line"].sort(),
@@ -1445,7 +1441,10 @@ describe("the window only shows", () => {
       );
     }
     // Halves: the first six columns, and the last six.
-    for (const name of ["landingSay", "setHead", "signInHead"]) {
+    // The landing page: the north on five columns, the picture of a model's page on seven.
+    expect(classesOf("landingSay")).toContain("wide:col-span-5");
+    expect(classesOf("hero")).toContain("wide:col-span-7");
+    for (const name of ["setHead", "signInHead"]) {
       expect(classesOf(name), name).toContain("wide:col-span-6");
     }
     // Home: what waits on five columns, the latest changes on the other seven.
@@ -1453,7 +1452,7 @@ describe("the window only shows", () => {
     expect(classesOf("homeLatest")).toEqual(
       expect.arrayContaining(["wide:col-span-7", "wide:col-start-6"]),
     );
-    for (const name of ["landingShow", "setBody", "signInWay"]) {
+    for (const name of ["setBody", "signInWay"]) {
       expect(classesOf(name), name).toEqual(
         expect.arrayContaining(["wide:col-span-6", "wide:col-start-7"]),
       );
@@ -1472,7 +1471,6 @@ describe("the window only shows", () => {
       "head",
       "landing",
       "landingSay",
-      "landingShow",
       "cta",
       "set",
       "setHead",

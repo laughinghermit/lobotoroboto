@@ -140,7 +140,7 @@ try {
     "the model is in the window's list of the person's models",
   );
   await seesTheModel(page);
-  const fold = page.getByRole("button", { name: /^(Agent )?Asked the model 1 thing$/ });
+  const fold = page.getByRole("button", { name: /^(Agent )?Asked the model 1 thing\b/ });
   await fold.waitFor();
   await fold.click();
   const shownAnswer = page.locator("p", { hasText: `Asked ${PROMPT}` }).first();

@@ -119,9 +119,6 @@ export const grid12 = "grid gap-x-8 wide:grid-cols-12";
 /** The first half of the grid, and the second. */
 const HALF = "min-w-0 wide:col-span-6";
 const HALF_SECOND = "min-w-0 wide:col-span-6 wide:col-start-7";
-/** A rule between two columns, in the middle of their gap. */
-const RULE_IN_GAP =
-  "wide:relative wide:before:absolute wide:before:inset-y-0 wide:before:-left-4 wide:before:border-l wide:before:border-l-line";
 
 export const page = "page grid content-start gap-8";
 /** A page of words, held to the reading measure. */
@@ -375,7 +372,7 @@ export const wayMark = "size-3";
 export const history = "history grid";
 /** A history without its first column, where it stands beside other parts (Home). */
 export const historyBare =
-  "history bare grid [&>.moment]:pl-8 [&>.moment>.by]:hidden [&>.moment>.pin]:left-0 [&>.moment>.thread]:left-3";
+  "history bare grid [&>.moment]:pl-8 [&>.moment>.by]:hidden [&>.moment>.pin]:top-2 [&>.moment>.pin]:left-0 [&>.moment>.thread]:left-3";
 /** One event: its line, then 20 to the next. A line that begins a request has 12 more over it. */
 export const moment =
   "group/moment relative rounded-sm pb-4 pl-moment last:pb-0 focus-visible:outline-offset-near";
@@ -417,12 +414,19 @@ export const nodeBody = "grid gap-3 pt-1";
 export const nodeMore = "grid gap-4";
 /** A model's commits, ruled as a repository's list: a fine rule under each row, no thread. */
 export const commitList =
-  "history bare commit-list grid border-t border-t-line [&>.moment]:border-b [&>.moment]:border-b-line [&>.moment]:pt-2 [&>.moment]:pb-2 [&>.moment]:pl-8 [&>.moment>.by]:hidden [&>.moment>.pin]:top-2 [&>.moment>.pin]:left-0 [&>.moment>.thread]:hidden";
+  "history bare commit-list grid border-t border-t-line [&>.moment]:flex [&>.moment]:min-h-10 [&>.moment]:flex-col [&>.moment]:justify-center [&>.moment]:border-b [&>.moment]:border-b-line [&>.moment]:pt-0 [&>.moment]:pb-0 [&>.moment]:pl-8 [&>.moment>.by]:hidden [&>.moment>.pin]:top-2 [&>.moment>.pin]:left-0 [&>.moment>.thread]:hidden";
+/** The line under a list that says what to do next: the scale's room above it. */
+export const nextStep = "hint mt-6 text-quiet";
+/** The same, kept to one line. */
+export const nextStepLine = "hint mt-6 truncate text-quiet";
 /** A commit row's status, between what it did and its time: how its tests went, and more. */
 export const rowStatus = "flex flex-none items-center gap-4 text-small text-quiet tabular-nums";
 /** A commit row's line: one target, its full width, at least 32 high. */
 export const rowTitle = "block min-w-0";
-const ROW_LINE = "flex w-full min-h-8 min-w-0 items-baseline gap-4 text-left";
+const ROW_LINE = "flex h-10 w-full min-w-0 items-center gap-4 text-left";
+/** A row's sentence: hash, words, tags and the turning mark on one line, the words cut short. */
+export const rowSentence = "flex min-w-0 flex-1 items-center";
+export const rowDid = "min-w-0 truncate";
 export const rowLine = ROW_LINE;
 export const rowTrigger = `fold group/fold ${ROW_LINE} rounded-sm font-inherit text-inherit transition-colors hover:text-ink active:text-ink [&:hover_.did]:underline`;
 /** A commit's whole hash, and a recipe's: the mono, broken anywhere. */
@@ -536,7 +540,14 @@ export const modelRefFrom = "text-small text-note";
 // The sign-in: the north, and beside it a change as the window tells it.
 
 export const landing = `landing ${grid12} items-start gap-y-16 pb-12`;
-export const landingSay = `${HALF} grid content-start justify-items-start gap-8`;
+export const landingSay =
+  "min-w-0 wide:col-span-5 grid content-start justify-items-start gap-8 wide:pt-8";
+/** The picture of a model's page, beside the north: the other seven columns. */
+export const hero = "m-0 min-w-0 wide:col-span-7";
+/** The three steps, and the three values: three columns each, under a fine rule. */
+export const steps = `steps ${grid12} gap-y-8 border-t border-t-line py-12`;
+export const values = `values ${grid12} gap-y-8 border-t border-t-line py-12`;
+export const landingStep = "grid min-w-0 content-start gap-2 wide:col-span-4";
 /** The headline with its small line over it: the north, said once. */
 export const northWith = "grid gap-2";
 export const kicker = "text-small font-strong text-quiet";
@@ -544,16 +555,9 @@ export const north = "text-hero font-strong tracking-hero text-ink";
 export const lede = "max-w-read text-lead text-quiet";
 /** The lead in two short paragraphs: the pain, then the outcome. */
 export const ledeWith = "grid gap-4";
-/** The model the hero's change is made to, as a machine names it. */
-export const landingModel = "font-mono";
-export const claims = "grid gap-2";
-export const claim = "flex items-center gap-3";
-export const claimMark = "text-mark";
 export const cta = "grid justify-items-start gap-4";
 export const ctaSays = "max-w-read text-small text-note";
-export const kinds = "kinds max-w-read border-t border-t-line pt-4 text-small text-note";
-export const landingShow = `${HALF_SECOND} ${RULE_IN_GAP} grid content-start gap-4`;
-export const landingLabel = "text-small text-note";
+export const kinds = "kinds col-span-full max-w-read text-small text-note";
 /** The landing page: the first screen, then its parts under it, parted by room and a rule. */
 export const landingPage = "grid";
 /** A way to sign in: the button, and what is said under it. */
@@ -562,20 +566,6 @@ export const signIn = "grid justify-items-start gap-4";
 export const signInPage = `${grid12} min-h-view content-center items-start gap-y-8`;
 export const signInHead = HALF;
 export const signInWay = `${HALF_SECOND} grid justify-items-start gap-4`;
-/**
- * The landing page's close-ups of the real window: one row of four from 1,400 wide (three
- * columns of twelve each), two by two below that, one above the other in a narrow window; each
- * a picture with its caption beneath.
- */
-export const glance =
-  "glance grid grid-cols-2 gap-8 border-t border-t-line py-12 narrow:grid-cols-1 not-snug:grid-cols-4";
-export const glanceItem = "m-0 grid min-w-0 content-start gap-2";
-export const glanceCaption = "grid gap-1 text-ink";
-export const glanceMore = "text-small";
-/** The two reasons right under the first screen: halves of the one grid. */
-export const reasons = `reasons ${grid12} gap-y-8 border-t border-t-line py-12`;
-export const reason = `${HALF} grid content-start gap-2`;
-export const reasonSecond = `${HALF_SECOND} grid content-start gap-2`;
 /**
  * The offer: its heading and that it is yours, then the three tiers as three panels, the
  * page's one place with cards, because a tier is picked (the owner's word, 2026-12-02): four

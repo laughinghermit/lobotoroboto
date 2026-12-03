@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { openedBy, revertedWords, statusOf, toneOf } from "./commits";
+import { mergeWords, openedBy, revertedWords, statusOf, toneOf } from "./commits";
 
 // A model's commits as rows, with records of every age: one made before commits had a hash,
 // with no tests, and a revert of it. Each row says what that commit did and how its tests
@@ -45,5 +45,17 @@ describe("a model's commits, of every age", () => {
     expect(toneOf(changed, false)).toBe("warn");
     expect(toneOf(old, false)).toBeUndefined();
     expect(toneOf(old, true)).toBe("warn");
+  });
+});
+
+describe("a merge, in one sentence", () => {
+  it("says what came in, what was replaced whole and what was combined from both", () => {
+    const merge =
+      /^Brought in \d+ commits? from .+: \d+ parts? replaced whole, \d+ parts? combined from both branches$/;
+    expect(mergeWords(1, "wiki-style", 1, 1)).toBe(
+      "Brought in 1 commit from wiki-style: 1 part replaced whole, 1 part combined from both branches",
+    );
+    expect(mergeWords(2, "try", 3, 4)).toMatch(merge);
+    expect(mergeWords(1, "try", 3, 0)).toBe("Brought in 1 commit from try: 3 parts replaced whole");
   });
 });

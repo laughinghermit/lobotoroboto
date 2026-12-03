@@ -138,7 +138,7 @@ try {
   say("The person says no, and the agent passes it on: the model is kept");
   const no = await passedOn(door, asked.request, false, "No, keep it.");
   must(no.answered === "no", "the person's no is passed on");
-  await page.getByText("No to removing this model. Nothing changed.", { exact: true }).waitFor();
+  await page.getByText(/^(Agent )?No to removing this model\. Nothing changed\.$/).waitFor();
   must(
     (await youSaid(page, "No, keep it.").count()) === 1,
     "the window says it in two lines: the person's own words, and “No to removing this model. Nothing changed.”",

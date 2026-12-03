@@ -112,6 +112,9 @@ export const one = personQuery({
       // The library classes it names itself (its configuration's architectures, a pipeline's
       // own class), from which the window says what kind of AI it is. None where not read.
       classes: classesNamed(model.about),
+      // Its family as its configuration names it ("llama"), for what kind of AI it is where
+      // its classes were not kept.
+      family: model.family,
       // A job that is looking at the model right now, and how that goes.
       work: model.work ? { kind: model.work.kind, line: model.work.line } : null,
       looks: looks.reverse().map((look) => ({

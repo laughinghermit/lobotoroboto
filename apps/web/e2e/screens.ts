@@ -59,31 +59,26 @@ try {
   );
   await onlyButtons(page, "the sign-in", ["Sign in with Hugging Face"]);
   must(await nothingOnTop(page), "nothing lies on top of it");
-  // The change it shows is the window's own history, with a commit's proof.
+  // The landing page beneath the first screen says nothing twice, in the owner's order: the
+  // three steps, the three values, the offer, and the close beside the name.
   must(
-    (await page.locator(".landing .moment.commit .proof").getByText("12 tests pass").count()) === 1,
-    "beside the north, one change as its history tells it, with its proof line",
-  );
-  // The landing page beneath the first screen says nothing twice, in the owner's order: two
-  // reasons, four close-ups of the real window, the offer, and the close beside the name.
-  must(
-    (await page.locator(".landing ~ section h2").allInnerTexts()).join() ===
-      "You just say it to your agent,It works with any kind of AI,Start free. Leave with everything.,Prove your next change.,The name",
+    (await page.locator(".landing ~ section h2").allTextContents()).join() ===
+      "How a change goes,What you get,Start free. Leave with everything.,Prove your next change.,The name",
     "beneath the first screen, the landing page's parts, in their order",
   );
   must(
-    (await page.locator(".glance figcaption").allInnerTexts())
-      .map((each) => each.split("\n")[0])
-      .join() ===
-      "Nothing changes without your yes.,Tested before and after, in plain words.,Undo any change, byte for byte.,Hand your client the proof.",
-    "four close-ups, each with its caption, in the order a change goes",
+    (await page.locator("section.steps h3").allTextContents()).join() ===
+      "Say it.,Approve it.,It's committed." &&
+      (await page.locator("section.values h3").allTextContents()).join() ===
+        "Together like a repo,Change control,Auditability",
+    "three steps, then the three values in the owner's order",
   );
   must(
     (await page.getByRole("link", { name: "Open a sample report" }).getAttribute("href")) ===
       "/report/sample",
-    "the close-up of a report leads to a sample report",
+    "the value of auditability leads to a sample report",
   );
-  // The close-ups are of the real window, sharp on a dense screen, held to their own shape
+  // The picture is of the real window, sharp on a dense screen, held to their own shape
   // while they load, never opened on top, and light enough to send. Each loads once it comes
   // near the view, as a person scrolls to it.
   for (const each of await page.locator("figure img").all()) {
@@ -101,19 +96,19 @@ try {
     })),
   );
   must(
-    shots.length === 4 && shots.every((each) => each.alt.length > 40 && each.sized),
-    "four close-ups of the window, each with words that say what it shows and its own shape",
+    shots.length === 1 && shots.every((each) => each.alt.length > 40 && each.sized),
+    "one picture of a model's page, with words that say what it shows and its own shape",
   );
   must(
     shots.every((each) => each.edge === "1px"),
-    "each close-up has a fine edge, so its white keeps to itself",
+    "the picture has a fine edge, so its white keeps to itself",
   );
   for (const each of shots) {
     const sent = await page.request.get(each.src);
     const size = (await sent.body()).length;
     must(
       size < 150_000 && each.natural >= each.shown,
-      `a close-up is sent at ${Math.round(size / 1000)} kB, ${each.natural} pixels wide for ${Math.round(each.shown)} shown`,
+      `the picture is sent at ${Math.round(size / 1000)} kB, ${each.natural} pixels wide for ${Math.round(each.shown)} shown`,
     );
   }
   const words = (await page.locator("main").textContent()) ?? "";
@@ -123,17 +118,19 @@ try {
     "a builder's word stands at most once, and no tensor is named",
   );
   must(
-    (await page
-      .getByText("Now your team branches, commits, reviews, merges and reverts", { exact: false })
-      .count()) === 1,
-    "it says once that a team works on a model's weights as on code",
+    (await page.getByText("A repo for your model's weights.", { exact: false }).count()) === 1,
+    "it says once what it is: a repo for a model's weights",
   );
-  must(
-    (await page
-      .locator(".landing .moment", { hasText: "Shared a change report of commit a1b2c3d." })
-      .count()) === 1 && (await page.locator(".landing .moment a").count()) === 0,
-    "its sample history ends with the report handed over, as a history tells it, with no link",
+  // About 150 words above the pricing: the first screen, the steps and the values.
+  const above = await page.evaluate(
+    () =>
+      [".landing", "section.steps", "section.values"]
+        .map((each) => document.querySelector(each)?.textContent ?? "")
+        .join(" ")
+        .split(/\s+/)
+        .filter(Boolean).length,
   );
+  must(above <= 175, `the page says it in about 150 words above the pricing (${above})`);
   // The three tiers, side by side: the hosted two coming soon, no button among them, and
   // prices said nowhere else on the page.
   const pricing = page.locator("section.pricing");

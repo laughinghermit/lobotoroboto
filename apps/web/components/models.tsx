@@ -136,7 +136,7 @@ export function Repositories() {
           </div>
         ))}
       </NavigationMenu>
-      <p className={L.hint}>
+      <p className={L.nextStepLine}>
         To add a model, tell your agent:{" "}
         <q>Clone HuggingFaceTB/SmolLM2-360M-Instruct from Hugging Face.</q>
       </p>
@@ -237,7 +237,7 @@ function RepoHead({ listed }: { listed: Listed }) {
         tests ?? "no tests stand yet",
       ].join(" · ")
     : null;
-  const kind = one ? kindOfModel(one.classes) : null;
+  const kind = one ? kindOfModel(one.classes, one.family) : null;
   // What it is, in one line: its kind, its size, its license.
   const about = [
     ...(kind ? [kind] : []),
@@ -374,16 +374,17 @@ function holdsWords(holds: { holds: boolean; hashed: number; before: number } | 
   if (!holds.holds) {
     return "The record does not check: a commit's hash does not match what it holds. Ask your agent for the log, and read where it breaks.";
   }
-  const before =
-    holds.before > 0
-      ? `${some(holds.before, "commit was", "commits were")} made before commits were hashed`
-      : "";
+  const these = (count: number) =>
+    count === 1 ? "This commit was" : `These ${count} commits were`;
   if (holds.hashed === 0) {
-    return before
-      ? `${before.replace(/^./, (first) => first.toUpperCase())}: there is no hash to check.`
+    return holds.before > 0
+      ? `${these(holds.before)} made before LobotoRoboto hashed commits, so there is nothing to check yet. Every new commit is hashed and chained.`
       : "No commits yet: the record begins at the model as it was cloned.";
   }
-  return `The record is unaltered: the hashes of ${holds.before > 0 ? "the" : "all"} ${some(holds.hashed, "commit", "commits")} ${holds.before > 0 ? "made since " : ""}check out, here in your browser.${before ? ` ${before.replace(/^./, (first) => first.toUpperCase())}.` : ""}`;
+  const all = `The record is unaltered: the hashes of ${holds.before > 0 ? "the" : "all"} ${some(holds.hashed, "commit", "commits")} check out, here in your browser.`;
+  return holds.before > 0
+    ? `${all} ${some(holds.before, "earlier commit was", "earlier commits were")} made before LobotoRoboto hashed commits.`
+    : all;
 }
 
 /** A model's audit: whether its record is unaltered, the reports shared, and the log as a file. */

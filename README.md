@@ -10,9 +10,8 @@
 <h3 align="center">Work on AI models like a repo.</h3>
 
 <p align="center">
-  Change control for AI models. Your team branches, commits, reviews, merges and reverts a
-  model's weights like code. Every change is tested before and after, waits for your yes and
-  can be undone. Every commit is hashed into a log anyone can check.
+  Change control for AI models. A repo for your model's weights: branch, commit, merge,
+  revert. Every change tested, approved and on record. If you know Git, you know how this works.
 </p>
 
 <p align="center">
@@ -22,16 +21,15 @@
   <a href="docs/README.md">Docs</a>
 </p>
 
-<table>
-  <tr>
-    <td><img src="apps/web/public/landing/yes.webp" width="420" alt="A model's history: You, “I approve”, then the commit it made, with 3 tests pass, approved by you, and can be reverted."><br>Nothing changes without your yes.</td>
-    <td><img src="apps/web/public/landing/tested.webp" width="420" alt="Two tests of a change report, each marked passes: “It still says Paris is the capital of France.” and “It still names Berlin as the capital of Germany.”"><br>Tested before and after, in plain words.</td>
-  </tr>
-  <tr>
-    <td><img src="apps/web/public/landing/undo.webp" width="420" alt="A model's history: You, “Yes, revert it”, then the revert as a commit of its own, which restored all 32 layers, approved by you."><br>Undo any change, byte for byte.</td>
-    <td><img src="apps/web/public/landing/client.webp" width="420" alt="The head of a change report: the model's name, and “A change report, read-only. It shows LobotoRoboto's records as they stand now.”"><br>Hand your client the proof: <a href="https://lobotoroboto.com/report/sample">open a sample report</a>.</td>
-  </tr>
-</table>
+<p align="center">
+  <img src="apps/web/public/landing/hero.webp" width="860" alt="A model's page as a repository: Qwen3-0.6B, a text language model, with its counts, the tabs Commits, Branches and Audit, and its newest commit opened: what was done, before and after, its tests passing, approved by you, and how to revert it.">
+</p>
+
+1. **Say it.** Tell your agent what to teach the model and what must stay. Your agent writes
+   the recipe and its tests.
+2. **Approve it.** It trains, then runs its tests before and after. Nothing is committed
+   without your yes.
+3. **It's committed.** Hashed, logged and revertible, byte for byte.
 
 ## What it is
 

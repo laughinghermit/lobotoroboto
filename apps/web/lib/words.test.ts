@@ -244,6 +244,9 @@ describe("what kind of AI a model is", () => {
     expect(kindOfModel(["StableDiffusionPipeline"])).toBe("Vision · makes pictures");
     expect(kindOfModel(["BertForSequenceClassification"])).toBe("Text · classifier");
     expect(kindOfModel([])).toBeNull();
+    expect(kindOfModel([], "llama")).toBe("Text · language model");
+    expect(kindOfModel([], "qwen3")).toBe("Text · language model");
+    expect(kindOfModel([], "bert")).toBeNull();
     expect(licenseName("apache-2.0")).toBe("Apache-2.0");
     expect(licenseName("other")).toBe("other");
   });

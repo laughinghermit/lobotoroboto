@@ -34,6 +34,7 @@ import {
   picture,
   pressesSoFar,
   SHORT,
+  SITE,
   say,
   seesTheModel,
   signedIn,
@@ -135,8 +136,8 @@ try {
   must(found.table?.waits_for === "the person", "the change waits for the person to decide");
 
   say("The window says it once, in amber, and has no button to answer");
-  await atTheModel(page);
-  const row = page.getByRole("link", { name: new RegExp(SHORT) }).first();
+  await page.goto(`${SITE}/models`);
+  const row = page.locator("a.repo", { hasText: SHORT }).first();
   await row.getByText("1 finding").waitFor({ timeout: 60_000 });
   must(true, "the list of models says “1 finding” beside the model");
   await onlyButtons(page, "a finding", []);
@@ -172,7 +173,8 @@ try {
     `the bridge reads the model's commits, each by its hash: ${short}`,
   );
   must(
-    history?.text?.some((each) => /\btests? pass|of \d+ tests pass/.test(each)) === true,
+    history?.text?.some((each) => /\btests? pass(es)?\b|\b\d+ of \d+ changed\b/.test(each)) ===
+      true,
     "and how the commit's tests went, as counts",
   );
   const moved = await bridgeActs(page, [{ ref: "Pages", action: "setValue", args: ["guide"] }]);
