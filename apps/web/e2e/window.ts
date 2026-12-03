@@ -1024,8 +1024,17 @@ export type Seen = {
   [field: string]: unknown;
 };
 
+/**
+ * The bridge starts once the window's script has run, after the page has loaded: every call
+ * waits for `window.agent` first, as an agent in the browser would find it there.
+ */
+async function bridgeReady(page: Page): Promise<void> {
+  await page.waitForFunction(() => "agent" in window, undefined, { timeout: 30_000 });
+}
+
 /** What an agent in the person's browser reads of the window, by the bridge (`window.agent`). */
-export function bridgeSees(page: Page): Promise<Seen[]> {
+export async function bridgeSees(page: Page): Promise<Seen[]> {
+  await bridgeReady(page);
   return page.evaluate(() =>
     (window as unknown as { agent: { snapshot(): Seen[] } }).agent.snapshot(),
   );
@@ -1064,10 +1073,11 @@ export async function bridgeCommits(page: Page, at_least = 1): Promise<Seen[]> {
 }
 
 /** One call of the bridge's `act`, as an agent in the browser makes it. */
-export function bridgeActs(
+export async function bridgeActs(
   page: Page,
   steps: { ref: string; action: string; args?: unknown[] }[],
 ): Promise<{ ok: boolean; error?: { step: number; message: string } }> {
+  await bridgeReady(page);
   return page.evaluate(
     (asked) =>
       (
@@ -1082,7 +1092,8 @@ export function bridgeActs(
 }
 
 /** What the bridge's `query` finds, looking behind what is closed too. */
-export function bridgeFinds(page: Page, text: string): Promise<unknown> {
+export async function bridgeFinds(page: Page, text: string): Promise<unknown> {
+  await bridgeReady(page);
   return page.evaluate(
     (words) =>
       (window as unknown as { agent: { query(asked: unknown): Promise<unknown> } }).agent.query({

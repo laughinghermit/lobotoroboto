@@ -201,15 +201,18 @@ try {
     (await node.getByText(/^Can be reverted\./).count()) === 1,
     "opened at its own address: what was done, before and after, its tests, the yes and the way back",
   );
+  // A regex is read against an element's whole text, unnormalized: the head's count follows its
+  // mark and a space. Waited for, as the list fills in from the records.
+  const counted = page.locator(".panel-head").getByText(/^\s*1 commit\s*$/);
+  await counted
+    .first()
+    .waitFor({ timeout: 30_000 })
+    .catch(() => undefined);
   must(
     (await page
       .locator("section.repo-head")
-      .getByText(/\b1 commit\b/)
-      .count()) === 0 &&
-      (await page
-        .locator(".panel-head")
-        .getByText(/^1 commit$/)
-        .count()) === 1,
+      .getByText(/\b\d+ commits?\b/)
+      .count()) === 0 && (await counted.count()) === 1,
     "its commits are counted once in words, in the list's head, and beside the tab as a mark",
   );
   await node.getByRole("button", { name: "Details" }).click();
