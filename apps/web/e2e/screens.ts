@@ -461,6 +461,19 @@ try {
     "the guide's tab is the one selected",
   );
   await picture(page, "guide");
+  // An agent in the browser that looks behind the other tabs moves nothing of the person's.
+  const was = await page.evaluate(() => [location.href, history.length]);
+  await page.evaluate(() =>
+    (window as unknown as { agent: { query(asked: unknown): Promise<unknown> } }).agent.query({
+      closed: true,
+    }),
+  );
+  await page.waitForTimeout(1000);
+  const now = await page.evaluate(() => [location.href, history.length]);
+  must(
+    now[0] === was[0] && now[1] === was[1],
+    `a look behind the other tabs, by the bridge, leaves the address and the history as they were: ${now.join(", ")}`,
+  );
   await page.getByRole("tab", { name: "Models", exact: true }).click();
   await page.getByRole("heading", { name: "No models yet", level: 1 }).waitFor();
   must(await stays(), "moving to Models swaps the page in place");

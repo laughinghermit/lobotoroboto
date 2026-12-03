@@ -91,6 +91,7 @@ export function Change({
   to,
   brief,
   measured,
+  tone,
 }: {
   asked: string;
   from?: { says: string; when: string };
@@ -101,6 +102,8 @@ export function Change({
    * error) and not somebody's words: then it stands without quotation marks.
    */
   measured?: boolean;
+  /** How its test was judged: after on pale green where it passes, pale amber otherwise. */
+  tone?: "ok" | "warn" | undefined;
 }) {
   // Somebody's words are quoted. A measure is the window's own, and is not.
   const said = (says: string, fresh: boolean) =>
@@ -109,18 +112,21 @@ export function Change({
     ) : (
       <q className={fresh ? L.saysComes : L.saysGoes}>{says}</q>
     );
+  // As a code host shows a diff: one box, before on a plain ground, after under it.
   return (
     <div className={brief ? L.diffBrief : L.diff}>
       <p className={L.ask}>{asked}</p>
-      {from ? (
-        <div className={L.diffGoes}>
-          {said(from.says, false)}
-          <small className={L.diffSmall}>{from.when}</small>
+      <div className={L.diffBox}>
+        {from ? (
+          <div className={L.diffBefore}>
+            <small className={L.diffLabel}>{from.when}</small>
+            {said(from.says, false)}
+          </div>
+        ) : null}
+        <div className={L.diffAfter[tone ?? "plain"]}>
+          <small className={L.diffLabel}>{to.when}</small>
+          {said(to.says, true)}
         </div>
-      ) : null}
-      <div className={L.diffComes}>
-        {said(to.says, true)}
-        <small className={L.diffSmall}>{to.when}</small>
       </div>
     </div>
   );

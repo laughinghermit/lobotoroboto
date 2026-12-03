@@ -37,6 +37,7 @@ import * as L from "@/components/looks";
 import { startBridge } from "@/lib/bridge";
 import { engineIsAJob } from "@/lib/engine-on";
 import { useQuery } from "@/lib/live";
+import { useAgentTabs } from "@/lib/moves";
 import { type Listed, tabTitle } from "@/lib/words";
 
 /**
@@ -110,12 +111,19 @@ export function Shell({ children }: { children: ReactNode }) {
     void startBridge();
   }, []);
 
-  if (standing === "loading") return <Loading />;
-
-  const name = standing === "out" ? null : (me?.name ?? null);
   const tabs = standing === "in" ? TABS : standing === "out" ? TABS.slice(1, 2) : [];
   const current = tabOf(path);
   const shown = current !== null && tabs.some((each) => each.value === current) ? current : null;
+  // A person moves by the tab's link; an agent in the browser moves by the bridge, and the
+  // address follows it, as it would a press, once its move holds (lib/moves.ts).
+  const tabs_ = useAgentTabs(shown, (value) => {
+    const to = TABS.find((each) => each.value === value)?.href;
+    if (to) router.push(to);
+  });
+
+  if (standing === "loading") return <Loading />;
+
+  const name = standing === "out" ? null : (me?.name ?? null);
   const waits = (models ?? []).some((each) => each.stands.needsYou);
   // The page comes in with a short fade; the bar stays as it is.
   const page = <ViewTransition name="page">{leaving ? null : children}</ViewTransition>;
@@ -123,13 +131,10 @@ export function Shell({ children }: { children: ReactNode }) {
   return (
     <Shared.Provider value={{ standing, name, models }}>
       <Tabs
-        value={shown}
+        value={tabs_.value}
         // A person moves by the tab's link; an agent in the browser moves by the bridge, and
         // the address follows it here, as it would a press.
-        onValueChange={(value, details) => {
-          const to = TABS.find((each) => each.value === value)?.href;
-          if (details.source === "agent" && to) router.push(to);
-        }}
+        onValueChange={tabs_.onValueChange}
         render={<div className={L.shell} />}
       >
         <header className={L.topbar}>

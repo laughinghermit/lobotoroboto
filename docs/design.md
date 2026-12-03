@@ -339,9 +339,15 @@ from the Hub by name, never as a file sent to LobotoRoboto.
 The window only shows; the agent does. It is a premium, minimal single-page app in a desktop
 browser (the owner's word, 2026-12-01: "LobotoRoboto should look more like a SPA minimalist ui
 thats premium, use logo+name when possible", "3 tabs at most", "add Home but basically Home can
-be the logo+name"; they chose a full redesign over the earlier terminal look). One white
-surface in the logo's navy ink, fine rules and much room, and one bar across the top of every
-screen: the logo and the name together at its left, which is Home, then at most three tabs
+be the logo+name"; they chose a full redesign over the earlier terminal look), and it has a
+code host's look (the owner's word, 2026-12-03: "I like the layout ... but it feels too
+minimalistic ... it looks too like a white paper ... for developers and AI engineers to really
+say, oh wow, this is really nice ... kind of like a pseudo GitLab, pseudo GitHub"): a faintly
+tinted ground under white panels with a soft edge and a corner of 8, in the logo's navy ink,
+and no shadows; a list, and what belongs together, sits in a panel with a header row; a status
+is a pill in its colour's meaning; a hash and a machine's name are chips; icons stand beside
+labels; dark follows the computer's setting, with no switch. The layout, the words and every
+rule below stay as they are. One bar runs across the top of every screen: the logo and the name together at its left, which is Home, then at most three tabs
 (Models, Guide, Settings, fewer where the person cannot use them yet), and the person's name
 at its right. Moving between pages never reloads the page and never redraws the bar. Nothing
 opens on top: no pop-up, nothing dims it, no side pane and no panes to resize. Small details
@@ -351,8 +357,10 @@ An agent in the person's browser may read the window and move through it, by the
 bridge (the owner's word, 2026-12-02: "use UI SDK to its fullest agentic potential"): the shell
 makes it once (`apps/web/lib/bridge.ts`), as `window.agent`, and registers its three tools
 (`snapshot`, `query`, `act`) through WebMCP where the browser offers it. One rule answers both:
-a step may move between the bar's tabs, press a model's link in the list, open or close what
-opens in place, or look at what a part holds; any other step is refused, and so is every step
+a step may move between the bar's tabs and a model's tabs, follow a link of the window (each
+drawn through the UI SDK's Button, as its docs say, so that the bridge can press it: a model, a
+branch, a commit, a report), open or close what opens in place and a tree's branches, or look at
+what a part holds; every other press, tick and word is refused, and so is every step
 on a part marked for the person: signing in and out, the rules' checkbox and button, letting an
 agent in or not, removing one, and picking a plan, each marked with a plain sentence that the
 agent is handed. What a model gave to a test that must refuse is left out of what it reads,

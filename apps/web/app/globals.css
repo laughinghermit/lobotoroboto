@@ -80,8 +80,9 @@
    - No colour is written outside the theme below.
 
    The UI SDK brings behaviour and no look. The little CSS it needs lives in its own
-   layer, which is named first so that everything here is stronger. */
-@layer ui-sdk;
+   layer, which its own file declares first so that everything here is stronger, with what
+   the page needs before it hydrates. */
+@import "@ui-sdk/core/layer.css";
 @layer theme, base, components, utilities;
 
 /* Tailwind's theme and its utilities, and not its preflight: the few element rules the
@@ -131,6 +132,8 @@
   --radius-lg: 0.75rem;
   --radius-face: 32%;
   --radius-full: 50%;
+  /* A pill's ends: round whatever its length. */
+  --radius-pill: 62.5rem;
 
   /* Room and sizes, in quarters of the unit: a key is a number of quarters. Then the fine
      line (px) and the 2 that seats a mark on its line (hair), and the measures the window
@@ -187,91 +190,88 @@
   --default-transition-timing-function: cubic-bezier(0.2, 0, 0, 1);
   --ease-out: cubic-bezier(0.2, 0, 0, 1);
 
-  /* The colours, and what each means. Ink is the logo's navy, for the words; quiet is the
-     second ink, for what was done before; note is the third, for what is said beside; mark
-     is for marks, never for words (it is 3 to 1 against the ground, not 4.5); a line and an
-     edge are structure, and are 3 to 1 too.
-     Wash is the one soft ground. */
-  --color-ground: #ffffff;
-  --color-wash: #f4f5f8;
-  --color-ink: #0f1524;
-  --color-quiet: #454c5e;
-  --color-note: #5d6475;
-  --color-mark: #868d9d;
-  --color-line: #858c9b;
-  --color-edge: #868d9d;
+  /* The colours, and what each means, each as light-dark(the light's, the dark's): the page
+     follows the computer's own setting (`color-scheme: light dark` below), with no switch.
+     Values from Radix Colors' twelve steps (slate, green, amber, indigo), copied as data and
+     tuned to the logo's navy: grounds are steps 1 to 3, the grounds of parts 3 to 5, soft
+     edges 6, firm ones 8, words 11 and 12.
+     Ink is the logo's navy, for the words; quiet is the second ink, for what was done before;
+     note is the third, for what is said beside; mark is for marks, never for words (3 to 1,
+     not 4.5); a line and an edge are structure that is pressed or holds focus, 3 to 1 too. */
+  /* The page's tinted ground, under the panels. */
+  --color-canvas: light-dark(#f6f7f9, #0d1016);
+  /* A panel's ground, and the ground of whatever is not on the canvas. */
+  --color-ground: light-dark(#ffffff, #151921);
+  /* The one soft ground inside a panel: its header row, an inset, a chip. */
+  --color-wash: light-dark(#f3f5f8, #1b2029);
+  /* Under the pointer, and what is picked or opened. */
+  --color-hover: light-dark(#f3f5f8, #1c212b);
+  --color-picked: light-dark(#edf0f6, #222836);
+  --color-ink: light-dark(#0f1524, #eceef4);
+  --color-quiet: light-dark(#454c5e, #c3c8d4);
+  --color-note: light-dark(#5d6475, #a3abbb);
+  --color-mark: light-dark(#868d9d, #6b7385);
+  --color-line: light-dark(#858c9b, #6b7385);
+  --color-edge: light-dark(#868d9d, #707a8c);
+  /* The soft edge: a panel's, and a row's divider. Decorative, so under 3 to 1; whatever is
+     pressed or holds focus keeps the edge above. */
+  --color-edge-soft: light-dark(#dadee6, #2a303c);
   /* Blue: yours to press, or it waits for you. */
-  --color-tap: #2346d8;
+  --color-tap: light-dark(#2346d8, #93a4ff);
   /* Blue as the ground of a button. In the dark it is deeper than blue words are. */
-  --color-tap-ground: #2346d8;
-  --color-tap-ink: #ffffff;
+  --color-tap-ground: light-dark(#2346d8, #3f58e6);
+  --color-tap-ink: light-dark(#ffffff, #ffffff);
+  /* Blue's pale ground, under a pill of what waits for you. */
+  --color-tap-pale: light-dark(#edf2fe, #182449);
   /* What lies over a button with a ground while it is pointed at, and while it is
      pressed. It moves the ground away from the words, never the words toward the ground. */
   --color-tap-over: rgba(0, 0, 0, 0.12);
   --color-tap-press: rgba(0, 0, 0, 0.24);
-  /* Green: done, and as it should be. */
-  --color-ok: #11744a;
-  /* Amber: a check found something. */
-  --color-warn: #965400;
+  /* Green: done, and as it should be; and its pale ground, under a pill or an answer. */
+  --color-ok: light-dark(#11744a, #4cc38a);
+  --color-ok-pale: light-dark(#e6f6eb, #132d21);
+  /* Amber: a check found something; and its pale ground. */
+  --color-warn: light-dark(#965400, #f0b35a);
+  --color-warn-pale: light-dark(#fff4d5, #302008);
   /* Amber as a mark, never as words: a dot, a square or a fine line. */
-  --color-warn-mark: #b46a08;
+  --color-warn-mark: light-dark(#b46a08, #f0b35a);
+  /* A plain state's ground (reverted, merged, as it was), and a chip's. */
+  --color-plain-pale: light-dark(#eceff4, #232833);
   /* Red: it cannot be taken back. */
-  --color-cannot-undo: #b3261e;
+  --color-cannot-undo: light-dark(#b3261e, #ff6b61);
   /* The mark's own colours. They are the light's, and stay so in the dark: a mark is
      the same wherever it is seen. */
   --color-logo-ink: #0f1524;
   --color-logo-face: #ffffff;
   /* What you marked with the pointer. */
-  --color-marked: rgba(35, 70, 216, 0.18);
+  --color-marked: light-dark(rgba(35, 70, 216, 0.18), rgba(147, 164, 255, 0.3));
 }
 
-/* The window is light, whatever the computer prefers: light is how it is meant to be
-   seen. The dark stands ready under one name on the page (`data-theme="dark"`), which
-   nothing sets yet. The same names, other values; so too for someone who asked their
-   computer for more contrast. */
+/* Light, or dark where the computer asks for it, with form controls and scrollbars following
+   and no flash: the browser knows before the first paint. `data-theme` is a hook for a
+   choice of the person's own, which nothing sets. */
 :root {
+  color-scheme: light dark;
+}
+
+:root[data-theme="light"] {
   color-scheme: light;
 }
 
 :root[data-theme="dark"] {
   color-scheme: dark;
-  --color-ground: #12151c;
-  --color-wash: #1c2029;
-  --color-ink: #eceef4;
-  --color-quiet: #c3c8d4;
-  --color-note: #a3abbb;
-  --color-mark: #6b7385;
-  --color-line: #6b7385;
-  --color-edge: #6f7789;
-  --color-tap: #93a4ff;
-  --color-tap-ground: #3f58e6;
-  --color-tap-ink: #ffffff;
-  --color-marked: rgba(147, 164, 255, 0.3);
-  --color-ok: #4cc38a;
-  --color-warn: #f0b35a;
-  --color-warn-mark: #f0b35a;
-  --color-cannot-undo: #ff6b61;
 }
 
 /* For someone who asked their computer for more contrast: grey words turn nearly to ink,
-   and every line and edge grows firmer. */
+   and every line and edge grows firmer, soft ones too. */
 @media (prefers-contrast: more) {
   :root {
-    --color-quiet: #2b3140;
-    --color-note: #333a4a;
-    --color-mark: #5a6274;
-    --color-line: #5a6274;
-    --color-edge: #4d5466;
-  }
-}
-
-@media (prefers-contrast: more) {
-  :root[data-theme="dark"] {
-    --color-quiet: #e3e6ee;
-    --color-note: #d5d9e3;
-    --color-mark: #a3abbb;
-    --color-line: #a3abbb;
-    --color-edge: #b3bac8;
+    --color-quiet: light-dark(#2b3140, #e3e6ee);
+    --color-note: light-dark(#333a4a, #d5d9e3);
+    --color-mark: light-dark(#5a6274, #a3abbb);
+    --color-line: light-dark(#5a6274, #a3abbb);
+    --color-edge: light-dark(#4d5466, #b3bac8);
+    --color-edge-soft: light-dark(#868d9d, #707a8c);
   }
 }
 
@@ -357,7 +357,7 @@
   body {
     margin: 0;
     min-height: 100dvh;
-    background: var(--color-ground);
+    background: var(--color-canvas);
     color: var(--color-ink);
     font: 400 1rem / 1.625rem var(--font-sans);
     /* No weight and no slant is ever made up: a face that has none is shown as it is. */
@@ -600,6 +600,12 @@
 
   .indicator[data-activation-direction="none"] {
     transition: none;
+  }
+
+  /* Until it has measured its tab (a page drawn on the server, before its script runs), its
+     place is unset: it is hidden, as the UI SDK's tabs page says. */
+  .indicator:not([data-visible]) {
+    visibility: hidden;
   }
 
   /* The only motion nobody asked for: the dot of what waits for the person, and of a GPU

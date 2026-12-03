@@ -21,6 +21,8 @@ import {
   ASKED,
   aChrome,
   atTheModel,
+  bridgeCommits,
+  bridgeFollows,
   call,
   DATA,
   gotThroughTheDoor,
@@ -224,7 +226,7 @@ try {
     "Home: from the top, what waits at the left, the latest changes at the right with their tests",
   );
   await atHome(page, "Nothing waits for you.");
-  const latest = page.locator(".home li");
+  const latest = page.getByRole("region", { name: "Latest changes" }).getByRole("listitem");
   must((await latest.count()) >= 3, `Home tells the latest changes (${await latest.count()})`);
   must(
     (await page
@@ -263,14 +265,13 @@ try {
 
   say("The window: the merge as a commit of the list, and nothing to press");
   await atTheModel(page);
-  await page.locator(".moment.commit").nth(1).waitFor({ timeout: 60_000 });
+  must((await bridgeCommits(page, 2)).length >= 2, "the bridge reads the model's commits by hash");
   await onlyButtons(page, "the model's page", []);
   // The combined merge, by its own hash: opened, it says what came in. Its words come once the
   // opened commit's record is read, so they are waited for.
-  const mergeRow = page
-    .locator(".moment.commit")
-    .filter({ hasText: String(combined[0]?.hash ?? "") })
-    .first();
+  const mergeRow = page.getByRole("group", {
+    name: new RegExp(`^${String(combined[0]?.hash ?? "").slice(0, 7)} `),
+  });
   await mergeRow.getByRole("button").first().click();
   const truthful = page.getByText(
     /^Brought in \d+ commits? from .+: \d+ parts? replaced whole, \d+ parts? combined from both branches$/,
@@ -285,6 +286,17 @@ try {
     "the history says the merge truthfully: what was replaced whole, and what was combined from both",
   );
   await picture(page, "model-merged");
+
+  say("An agent in the browser moves to a branch from the Branches tab, by the UI SDK's bridge");
+  await page.getByRole("tab", { name: "Branches" }).click();
+  await page.waitForURL(/\/branches$/);
+  const source = page.url();
+  const followed = await bridgeFollows(page, (each) => (each.label ?? "").startsWith(SIDE));
+  await page.waitForURL((url) => !url.href.endsWith("/branches")).catch(() => undefined);
+  must(
+    followed.ok && page.url() !== source,
+    `it follows the branch's link to its page: ${followed.error?.message ?? page.url()}`,
+  );
 
   say("revert: the combined merge is reverted as one commit, under the person's yes");
   const reverting = await call(door, "revert", { model: MODEL });

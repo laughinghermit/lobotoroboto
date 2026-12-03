@@ -1031,6 +1031,38 @@ export function bridgeSees(page: Page): Promise<Seen[]> {
   );
 }
 
+/**
+ * An agent in the browser follows a link of the window by the bridge: it finds the link among
+ * what it reads (a Button drawn as a link; a plain link is not there), and presses it.
+ */
+export async function bridgeFollows(
+  page: Page,
+  link: (seen: Seen) => boolean,
+): Promise<{ ok: boolean; error?: { step: number; message: string } }> {
+  let found: Seen | undefined;
+  for (let tries = 0; tries < 20 && !found; tries++) {
+    found = (await bridgeSees(page)).find((each) => each.component === "button" && link(each));
+    if (!found) await page.waitForTimeout(500);
+  }
+  if (!found) return { ok: false, error: { step: 0, message: "no such link" } };
+  return bridgeActs(page, [{ ref: found.ref, action: "press" }]);
+}
+
+/**
+ * The commits of a model's page as an agent in the browser reads them by the bridge: each row's
+ * fold, named by its short hash and its sentence, newest first.
+ */
+export async function bridgeCommits(page: Page, at_least = 1): Promise<Seen[]> {
+  let rows: Seen[] = [];
+  for (let tries = 0; tries < 60 && rows.length < at_least; tries++) {
+    rows = (await bridgeSees(page)).filter(
+      (each) => each.component === "collapsible" && /^[0-9a-f]{7} /.test(each.label ?? ""),
+    );
+    if (rows.length < at_least) await page.waitForTimeout(500);
+  }
+  return rows;
+}
+
 /** One call of the bridge's `act`, as an agent in the browser makes it. */
 export function bridgeActs(
   page: Page,

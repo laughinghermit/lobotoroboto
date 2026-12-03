@@ -37,15 +37,26 @@ const SIZES = [
   [1280, 800],
 ] as const;
 
-/** The whole page at both sizes, once it has come to rest, as `<name>-<width>.png`. */
+/** With LOOK=1, each picture is taken in dark too: the window follows the computer's setting. */
+const SCHEMES = process.env.LOOK === "1" ? (["light", "dark"] as const) : (["light"] as const);
+
+/**
+ * The whole page at both sizes, once it has come to rest, as `<name>-<width>.png`, and with
+ * LOOK=1 also as `<name>-<width>-dark.png`.
+ */
 export async function pictured(page: Page, name: string): Promise<void> {
   if (!GALLERY) return;
   const was = page.viewportSize();
   await page.mouse.move(0, 0);
   for (const [width, height] of SIZES) {
     await page.setViewportSize({ width, height });
-    await page.waitForTimeout(700);
-    await page.screenshot({ path: `${GALLERY}/${name}-${width}.png`, fullPage: true });
+    for (const scheme of SCHEMES) {
+      await page.emulateMedia({ colorScheme: scheme });
+      await page.waitForTimeout(700);
+      const end = scheme === "dark" ? "-dark" : "";
+      await page.screenshot({ path: `${GALLERY}/${name}-${width}${end}.png`, fullPage: true });
+    }
+    await page.emulateMedia({ colorScheme: "light" });
     // Where a page has a heading, it should start at the bar's lockup: said where it does not.
     const edges = await page.evaluate(() => {
       const lockup = document.querySelector("header.topbar a.home")?.getBoundingClientRect();

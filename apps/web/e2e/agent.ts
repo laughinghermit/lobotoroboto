@@ -23,6 +23,8 @@ import {
   ASKED,
   aChrome,
   atTheModel,
+  bridgeActs,
+  bridgeCommits,
   call,
   DATA,
   gotThroughTheDoor,
@@ -178,16 +180,19 @@ try {
 
   say("The window: the commit as a row of the model's commits, and opened, its proof");
   await atTheModel(page);
-  const node = page.locator(".moment.commit").first();
-  await node.waitFor();
-  const hash = (await node.locator(".hash").textContent())?.trim() ?? "";
+  // Read as an agent in the browser reads it, by the bridge: each row named by hash and sentence.
+  const [row] = await bridgeCommits(page);
+  const hash = (row?.label ?? "").slice(0, 7);
   must(/^[0-9a-f]{7}$/.test(hash), `the commit stands with its short hash, ${hash}`);
+  const node = page.getByRole("group", { name: new RegExp(`^${hash} `) });
   // The row's status fills in as the records come.
   const passes = node.getByText(/^\d+ tests? pass(es)?$/);
   await passes.first().waitFor({ timeout: 30_000 });
   must((await passes.count()) === 1, "its row says how its tests went, once");
   await screenWords(page, node, 60, "the end");
-  await node.getByRole("button").first().click();
+  // Opened by the bridge, as an agent moves; the address follows it once it holds.
+  const opened = await bridgeActs(page, [{ ref: row?.ref ?? "", action: "setOpen", args: [true] }]);
+  must(opened.ok, `the bridge opens the commit in place: ${opened.error?.message ?? ""}`);
   await page.waitForURL(new RegExp(`/commits/${hash}`));
   for (const words of ["Approved", "Way back"]) {
     await node.getByText(words, { exact: true }).first().waitFor({ timeout: 30_000 });
@@ -199,9 +204,13 @@ try {
   must(
     (await page
       .locator("section.repo-head")
-      .getByText(/^1 commit · /)
-      .count()) === 1,
-    "the model's head says its counts once",
+      .getByText(/\b1 commit\b/)
+      .count()) === 0 &&
+      (await page
+        .locator(".panel-head")
+        .getByText(/^1 commit$/)
+        .count()) === 1,
+    "its commits are counted once in words, in the list's head, and beside the tab as a mark",
   );
   await node.getByRole("button", { name: "Details" }).click();
   await onlyButtons(page, "the model's page", []);

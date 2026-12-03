@@ -13,6 +13,7 @@
 import { api } from "@lobotoroboto/convex/api";
 import type { Id } from "@lobotoroboto/convex/dataModel";
 import Link from "next/link";
+import { Goes } from "@/components/goes";
 import { Landing } from "@/components/landing";
 import * as L from "@/components/looks";
 import { Head } from "@/components/page";
@@ -103,9 +104,9 @@ function Now() {
         {working.map((listed) => (
           <p key={listed.id} className={L.homeWorking}>
             <span className={L.gpuDot} aria-hidden="true" />
-            <Link href={`/models/${listed.id}`} className={L.modelRefName}>
+            <Goes href={`/models/${listed.id}`} className={L.modelRefName}>
               {listedAs(listed)}
-            </Link>
+            </Goes>
             <span>
               {listed.stands.is === "staged" ? "is staged: its tests run." : "is at work."}
             </span>
@@ -121,9 +122,9 @@ function Now() {
 function ModelRef({ listed, me }: { listed: Listed; me: string | null }) {
   return (
     <p className={L.modelRef}>
-      <Link href={`/models/${listed.id}`} className={L.modelRefName}>
+      <Goes href={`/models/${listed.id}`} className={L.modelRefName}>
         {listedAs(listed)}
-      </Link>
+      </Goes>
       <span className={L.modelRefFrom}>{whose(listed, me)}</span>
     </p>
   );
@@ -157,9 +158,9 @@ function Latest({ models, me }: { models: Listed[]; me: string | null }) {
             return (
               <li key={each.commit} className={L.homeChange}>
                 <p className={L.modelRef}>
-                  <Link href={`/models/${listed.id}`} className={L.modelRefName}>
+                  <Goes href={`/models/${listed.id}`} className={L.modelRefName}>
                     {listedAs(listed)}
-                  </Link>
+                  </Goes>
                   <span className={L.modelRefFrom}>{whose(listed, me)}</span>
                   <time
                     className={L.partWhen}

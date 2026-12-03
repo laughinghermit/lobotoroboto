@@ -70,18 +70,12 @@ export function mergeWords(
 }
 
 /**
- * A model's counts, in one line of words: nothing is said as "0" ("no commits yet · no
- * branches · no tests stand yet"); a tag only where there is one.
+ * A model's counts, in one line of words: nothing is said as "0" ("no tests stand yet"); a tag
+ * only where there is one.
  */
-export function countsLine(counts: {
-  commits: number;
-  branches: number;
-  tags: number;
-  tests: string | null;
-}): string {
+export function countsLine(counts: { tags: number; tests: string | null }): string {
+  // Its commits and branches are counted once, beside their tabs' names and in the list's head.
   return [
-    counts.commits === 0 ? "no commits yet" : some(counts.commits, "commit", "commits"),
-    counts.branches === 0 ? "no branches" : some(counts.branches, "branch", "branches"),
     ...(counts.tags > 0 ? [some(counts.tags, "tag", "tags")] : []),
     counts.tests ?? "no tests stand yet",
   ].join(" · ");

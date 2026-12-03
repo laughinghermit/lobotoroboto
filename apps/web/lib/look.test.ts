@@ -81,22 +81,32 @@ const tokens = (text: string): Record<string, string> =>
     ]),
   );
 
-const theme = tokens(block(css, "@theme static"));
-const rootOf = (media: string) => tokens(block(block(css, media), ":root"));
-// The dark stands under one name on the page, and is not the computer's to choose.
-const DARK = ':root[data-theme="dark"]';
-const dark = tokens(block(css, DARK));
-const contrast = rootOf("@media (prefers-contrast: more) {");
-const darkContrast = tokens(
-  block(
-    block(
-      css,
-      "@media (prefers-contrast: more) {",
-      css.lastIndexOf("@media (prefers-contrast: more) {"),
-    ),
-    DARK,
-  ),
-);
+/** One side of each `light-dark(light, dark)`: 0 the light's, 1 the dark's. A plain value is both. */
+const side = (from: Record<string, string>, at: 0 | 1): Record<string, string> =>
+  Object.fromEntries(
+    Object.entries(from).map(([name, value]) => {
+      const both = /^light-dark\((.+)\)$/.exec(value)?.[1];
+      if (!both) return [name, value];
+      // The comma between the two sides, outside any rgba( ).
+      let depth = 0;
+      for (let at_ = 0; at_ < both.length; at_++) {
+        if (both[at_] === "(") depth++;
+        if (both[at_] === ")") depth--;
+        if (both[at_] === "," && depth === 0) {
+          return [name, (at === 0 ? both.slice(0, at_) : both.slice(at_ + 1)).trim()];
+        }
+      }
+      return [name, value];
+    }),
+  );
+const themeBoth = tokens(block(css, "@theme static"));
+// The light's values, by which every other test reads the theme.
+const theme = side(themeBoth, 0);
+// The dark follows the computer's setting: the second side of each colour.
+const dark = side(themeBoth, 1);
+const contrastBoth = tokens(block(block(css, "@media (prefers-contrast: more) {"), ":root"));
+const contrast = side(contrastBoth, 0);
+const darkContrast = side(contrastBoth, 1);
 
 /** The tokens under one namespace, by their short names: `--text-body` is `body` of `--text-`. */
 const under = (prefix: string) =>
@@ -157,6 +167,20 @@ function split(token: string): { variants: string[]; utility: string } {
  * have one, because what they say depends on what stands beside a part.
  */
 const HOOKS = [
+  // A code host's devices (2026-12-03), named for the checks and the agent's bridge.
+  "panel",
+  "panel-head",
+  "panel-row",
+  "panel-inset",
+  "panel-foot",
+  "pill",
+  "tag-pill",
+  "chip",
+  "counter",
+  "diff-box",
+  "glyph",
+  "fact",
+  "holds-head",
   "repos",
   "repo",
   "repo-name",
@@ -499,10 +523,12 @@ describe("the window's letters", () => {
     );
     expect(MONO.sort()).toEqual(
       [
+        "chip",
         "code",
         "codeRecipe",
         "codeSigned",
         "did",
+        "diffLabel",
         "fullHash",
         "hash",
         "headTitleMono",
@@ -510,6 +536,7 @@ describe("the window's letters", () => {
         "named",
         "repoTitle",
         "repoModel",
+        "rowHash",
         "modelName",
         "modelRefName",
         "reportTitle",
@@ -527,13 +554,14 @@ describe("the window's letters", () => {
 });
 
 describe("the window's room and shapes", () => {
-  it("has three corners, and round for dots", () => {
+  it("has three corners, and round for dots and pills", () => {
     expect(under("--radius-")).toEqual({
       sm: "0.25rem",
       md: "0.5rem",
       lg: "0.75rem",
       face: "32%",
       full: "50%",
+      pill: "62.5rem",
     });
     expect(
       [
@@ -542,7 +570,7 @@ describe("the window's room and shapes", () => {
       ]
         .filter(
           (each) =>
-            !["0.25rem", "0.5rem", "0.75rem", "32%", "50%", "0", "2px"].includes(
+            !["0.25rem", "0.5rem", "0.75rem", "32%", "50%", "62.5rem", "0", "2px"].includes(
               resolved(each.value),
             ),
         )
@@ -620,7 +648,14 @@ describe("the window's room and shapes", () => {
 
   it("has one bar across the top of every screen: the lockup, at most three tabs, and the person", () => {
     expect(theme["--spacing-bar"]).toBe("3.75rem");
-    for (const token of ["sticky", "top-0", "h-bar", "border-b", "border-b-line", "bg-ground"]) {
+    for (const token of [
+      "sticky",
+      "top-0",
+      "h-bar",
+      "border-b",
+      "border-b-edge-soft",
+      "bg-ground",
+    ]) {
       expect(has("topbar", token), token).toBe(true);
     }
     const shell = readFileSync(`${root}components/shell.tsx`, "utf8");
@@ -683,9 +718,12 @@ describe("the window's colours", () => {
     ).toEqual([]);
     expect(Object.keys(under("--color-")).sort()).toEqual(
       [
+        "canvas",
         "cannot-undo",
         "edge",
+        "edge-soft",
         "ground",
+        "hover",
         "ink",
         "line",
         // The mark's own two, which stay the light's in the dark.
@@ -695,14 +733,19 @@ describe("the window's colours", () => {
         "marked",
         "note",
         "ok",
+        "ok-pale",
+        "picked",
+        "plain-pale",
         "quiet",
         "tap",
         "tap-ground",
         "tap-ink",
         "tap-over",
+        "tap-pale",
         "tap-press",
         "warn",
         "warn-mark",
+        "warn-pale",
         "wash",
       ].sort(),
     );
@@ -731,7 +774,18 @@ describe("the window's colours", () => {
       classesOf(name).some((each) => /(^|:)(text|bg|border|before:border|after:bg)-ok$/.test(each)),
     );
     expect(GREEN.sort()).toEqual(
-      ["foldInk", "heading", "pin", "proofMark", "tests", "valGood"].sort(),
+      // And a green pill.
+      [
+        "foldInk",
+        "heading",
+        "holdsBannerMark",
+        "holdsBannerTitle",
+        "pill",
+        "pin",
+        "proofMark",
+        "tests",
+        "valGood",
+      ].sort(),
     );
     // The commit's square is green where its tests pass, amber where a check found something.
     expect(L.pin.commit).toContain("data-[tone=ok]:before:border-ok");
@@ -747,6 +801,7 @@ describe("the window's colours", () => {
         "foldInk",
         "foundWord",
         "modelSaysLook",
+        "pill",
         "pin",
         "proofMark",
         "testsWarn",
@@ -783,6 +838,8 @@ describe("the window's colours", () => {
         "repoWaits",
         // A way that leads somewhere, as a link does.
         "way",
+        // A blue pill: what waits for the person, in their list.
+        "pill",
       ].sort(),
     );
     // The tabs, the lockup and the list are never blue.
@@ -834,15 +891,32 @@ describe("the window's colours", () => {
         ["ok", "ground"],
         ["warn", "ground"],
         ["cannot-undo", "ground"],
+        // The canvas under the panels, and the soft grounds inside them.
+        ["ink", "canvas"],
+        ["quiet", "canvas"],
+        ["note", "canvas"],
+        ["tap", "canvas"],
+        ["ink", "hover"],
+        ["note", "hover"],
+        ["ink", "picked"],
+        ["note", "picked"],
+        // A pill: its word in its colour on that colour's pale ground; a chip on its ground.
+        ["ok", "ok-pale"],
+        ["warn", "warn-pale"],
+        ["tap", "tap-pale"],
+        ["quiet", "plain-pale"],
+        ["ink", "plain-pale"],
+        ["ink", "ok-pale"],
+        ["ink", "warn-pale"],
       ] as const) {
         expect(on(fore, back), `${name}: ${fore} on ${back}`).toBeGreaterThanOrEqual(4.5);
       }
-      for (const back of ["ground", "wash"] as const) {
+      for (const back of ["ground", "wash", "canvas", "hover"] as const) {
         for (const mark of ["mark", "line", "edge", "warn-mark", "ok", "tap"] as const) {
           expect(on(mark, back), `${name}: ${mark} on ${back}`).toBeGreaterThanOrEqual(3);
         }
       }
-      const veils = { ...theme, ...(name === "dark" ? dark : {}) };
+      const veils = name === "dark" ? dark : theme;
       const under_ = (ground: string, veil: string) => {
         const [r, g, b, a] = (/rgba\(([^)]+)\)/.exec(veils[`--color-${veil}`] ?? "")?.[1] ?? "")
           .split(",")
@@ -873,8 +947,8 @@ describe("the window's colours", () => {
 
   it("answers a person who asked for more contrast, or whose system forces its colours", () => {
     expect(css).toContain("@media (prefers-contrast: more) {");
-    expect(css).not.toContain("prefers-color-scheme");
-    expect(css).toContain("color-scheme: light;");
+    // Dark follows the computer, by `color-scheme`, with no media query to wait for.
+    expect(css).toContain("color-scheme: light dark;");
     expect(Object.keys(contrast).length).toBeGreaterThan(3);
     expect(Object.keys(darkContrast).length).toBeGreaterThan(3);
     expect(has("btnBlue", "forced-colors:border")).toBe(true);
@@ -1026,8 +1100,31 @@ describe("the window's surface and motion", () => {
     const SHOTS = ["shot"];
     // The guide is one ruled grid: its edge is fine rules meeting, not a card (no ground).
     const RULED = ["guideBox"];
-    // The tiers are the page's one place with cards: a fine edge, no ground and no shadow.
+    // The tiers are three panels with a fine edge, no ground and no shadow.
     const PANELS = ["tier", "tierFullest"];
+    // A code host's devices (2026-12-03): a panel and its parts, a status as a pill, a tag, a
+    // chip, a counter, and the box of before and after. Each by name, and no shadow.
+    const HOST = [
+      "panel",
+      "panelHead",
+      "panelInset",
+      "panelRow",
+      "pill",
+      "tagPill",
+      "chip",
+      "counter",
+      "diffBox",
+      "diffBefore",
+      "diffAfter",
+      "commitList",
+      "rowOpen",
+      "fact",
+      "holdsHead",
+      "auditRow",
+      "rowHash",
+      "rowTag",
+      "panelList",
+    ];
     const allowed = new Set([
       ...BAR,
       ...PRESSED,
@@ -1037,6 +1134,7 @@ describe("the window's surface and motion", () => {
       ...SHOTS,
       ...RULED,
       ...PANELS,
+      ...HOST,
     ]);
     const strangers = names
       .filter((name) => boxes(name).length > 0 && !allowed.has(name))
@@ -1207,9 +1305,15 @@ describe("the classes of the window", () => {
 // until it is named here, with its reason.
 
 /** Every `<Button` of the window's own sources, by file, with the words inside it. */
+/**
+ * The window's links an agent may follow are drawn by the UI SDK's Button as links, in one place
+ * (components/goes.tsx): they are no button, and are held apart below.
+ */
+const LINKS = "components/goes.tsx";
+
 function buttons(): string[] {
   const found: string[] = [];
-  for (const file of sourcesOf()) {
+  for (const file of sourcesOf().filter((each) => each !== LINKS)) {
     const source = readFileSync(`${root}${file}`, "utf8");
     for (const at of source.matchAll(/<Button\b/g)) {
       let depth = 0;
@@ -1260,7 +1364,7 @@ describe("the window only shows", () => {
   it("marks every press that is the person's alone for an agent in the browser, and hides what a model gave to a test that must refuse", () => {
     // Each of the window's buttons and its one checkbox carries the person's sentence, so the
     // UI SDK's bridge refuses an agent that tries it (lib/bridge.ts).
-    for (const file of sourcesOf()) {
+    for (const file of sourcesOf().filter((each) => each !== LINKS)) {
       const text = readFileSync(`${root}${file}`, "utf8");
       for (const found of text.matchAll(/<(Button|Checkbox)\b(?!Indicator)[^>]*>/gs)) {
         expect(found[0], `${file}: ${found[0].slice(0, 60)}`).toMatch(
@@ -1275,6 +1379,12 @@ describe("the window only shows", () => {
     );
     expect(fold).toContain("<Collapsible className={L.lines} data-agent-hidden>");
     expect(fold).not.toContain("keepMounted");
+  });
+
+  it("draws a link an agent may follow by the UI SDK's Button only as a link, never as a button", () => {
+    const goes = readFileSync(`${root}${LINKS}`, "utf8");
+    expect([...goes.matchAll(/<Button\b/g)]).toHaveLength(1);
+    expect(goes).toContain("render={inPage ? <a href={href} /> : <Link href={href} />}");
   });
 
   it("has one checkbox, for agreeing to the rules of use, with its words beside it", () => {

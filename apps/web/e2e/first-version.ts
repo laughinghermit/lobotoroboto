@@ -135,11 +135,9 @@ try {
 
   say("The person sees it");
   await page.goto(`${SITE}/models`);
-  await page.locator("a.repo").first().waitFor({ timeout: 60_000 });
-  must(
-    (await page.locator("a.repo").count()) === 1,
-    "the model is in the window's list of the person's models",
-  );
+  const theirs = page.getByRole("navigation", { name: "Your models" }).getByRole("link");
+  await theirs.first().waitFor({ timeout: 60_000 });
+  must((await theirs.count()) === 1, "the model is in the window's list of the person's models");
   await seesTheModel(page);
   const fold = page.getByRole("button", { name: /^(Agent )?Asked the model 1 thing\b/ });
   await fold.waitFor();

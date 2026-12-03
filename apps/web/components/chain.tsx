@@ -10,7 +10,7 @@
 
 import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "@ui-sdk/react/collapsible";
 import { TimelineDescription, TimelineTime, TimelineTitle } from "@ui-sdk/react/timeline";
-import { type ReactNode, useContext } from "react";
+import { type ReactNode, useContext, useId } from "react";
 import { clock, whole } from "../lib/words";
 import { InHistory, Moment } from "./history";
 import { Back, Bang, Check, Chevron } from "./icons";
@@ -25,6 +25,9 @@ function Mark({ mark }: { mark: NonNullable<Proof["mark"]> }) {
   const Drawn = mark === "ok" ? Check : mark === "warn" ? Bang : Back;
   return <Drawn className={L.proofMark[mark]} />;
 }
+
+/** The pill each mark of proof stands in. */
+const PILL_OF = { ok: "ok", warn: "warn", waits: "tap", back: "plain", none: "plain" } as const;
 
 /** A model's state in the list, as the same marks say it; a ring while work runs on it. */
 export function StateMark({ mark }: { mark: "ok" | "warn" | "waits" | "runs" | null }) {
@@ -87,7 +90,7 @@ export function CommitNode({
   row?: boolean;
   /** Whether it stands open: the commit an address names. */
   open?: boolean;
-  onOpenChange?: (open: boolean) => void;
+  onOpenChange?: (open: boolean, details?: { source?: string }) => void;
   /** The names given to it, as git's tags: a small word after what it did. */
   tags?: string[];
   children?: ReactNode;
@@ -122,6 +125,7 @@ export function CommitNode({
   );
   // How its tests went is the event's description, where it stands in a history: read with it.
   const inside = useContext(InHistory);
+  const named = useId();
   const told = inside ? (
     <TimelineDescription render={<div />}>
       <ProofLine items={proof} />
@@ -134,11 +138,11 @@ export function CommitNode({
     // longer than the room, and is read whole by a screen reader and an agent.
     const rowLine = (
       <>
-        {hash ? <span className={L.hash}>{hash}</span> : null}
+        {hash ? <span className={L.rowHash}>{hash}</span> : null}
         {hash ? <span className="sr-only"> </span> : null}
         <span className={`${L.did} ${L.rowDid}`}>{did}</span>
         {(tags ?? []).map((tag) => (
-          <span key={tag} className={L.tag}>
+          <span key={tag} className={L.rowTag}>
             <span className="sr-only">, tagged </span>
             {tag}
           </span>
@@ -147,10 +151,12 @@ export function CommitNode({
     );
     // A repository's row: the whole line is what opens it (one target, its full width): what
     // it did, its status and its time; opened, what more there is stands under it.
+    // Each status a pill in its colour's meaning: green as it should be, amber found,
+    // blue waits for the person, grey a plain state (reverted, as it was).
     const status = (
       <span className={L.rowStatus}>
         {proof.map((each) => (
-          <span key={each.words} className={L.proofItem}>
+          <span key={each.words} className={L.pill[PILL_OF[each.mark ?? "none"]]}>
             {each.mark ? <Mark mark={each.mark} /> : null}
             {each.words}
           </span>
@@ -166,10 +172,12 @@ export function CommitNode({
     return (
       <Moment kind="commit" tone={drawn}>
         {children ? (
-          <Collapsible open={open} onOpenChange={onOpenChange}>
+          // The row's fold is named by its hash and sentence alone, so that what reads it (the
+          // bridge's snapshot among them) has a short name for it, without its status and time.
+          <Collapsible open={open} onOpenChange={onOpenChange} role="group" aria-labelledby={named}>
             <TimelineTitle className={L.rowTitle}>
               <CollapsibleTrigger className={L.rowTrigger}>
-                <span className={L.rowSentence}>
+                <span id={named} className={L.rowSentence}>
                   {rowLine}
                   <Chevron className={L.turnsAfter} />
                 </span>

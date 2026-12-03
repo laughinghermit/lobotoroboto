@@ -27,6 +27,10 @@ on:
         description: "Also take the gallery of every page and state"
         type: boolean
         default: true
+      look:
+        description: "Also take each picture of the gallery in dark"
+        type: boolean
+        default: true
   # Before the workflow is on the default branch, GitHub starts no `workflow_dispatch` of it:
   # a push to the one branch `pictures` starts it then, with the gallery (docs/checks.md).
   push:
@@ -75,6 +79,10 @@ jobs:
           # On a push there are no inputs: the gallery is taken then too.
           if [ "${{ inputs.gallery || github.event_name == 'push' }}" = "true" ]; then
             echo "GALLERY=$RUNNER_TEMP/gallery" >> "$GITHUB_ENV"
+          fi
+          # The window follows the computer's light or dark: each picture in both (LOOK=1).
+          if [ "${{ inputs.look || github.event_name == 'push' }}" = "true" ]; then
+            echo "LOOK=1" >> "$GITHUB_ENV"
           fi
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:

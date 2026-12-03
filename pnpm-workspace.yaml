@@ -9,3 +9,21 @@ allowBuilds:
   sharp: false # Next's image optimizer, which the window does not use
   '@swc/core': false # its program arrives as a package of its own, as esbuild's does
   cbor-extract: false # a faster reader the jobs library can do without
+
+# The UI SDK is taken at the beta npm's `latest` names, on the owner's word ("use latest ui
+# sdk", 2026-12-03), even inside the release-age gate's day.
+minimumReleaseAgeExclude:
+  - '@ui-sdk/core@0.1.0-beta.24'
+  - '@ui-sdk/react@0.1.0-beta.24'
+
+# Patched versions of what a dependency pins exactly, for Dependabot's alerts of 2026-12-03.
+# Each can go once its parent's own newest release takes a patched version.
+overrides:
+  # convex 1.51 pins ws 8.21.0 (high: >= 8.0.0, < 8.23.0).
+  'convex>ws': 8.23.1
+  # @workflow/cli 5.x pins @vercel/cli-auth 0.0.1, which pins zod 4.1.11 (high: < 4.6.6).
+  '@vercel/cli-auth>zod': 4.6.7
+  # workflow 5.x brings minimatch ^10, through @oclif/core 4.11.4 (its cli) and @vercel/queue
+  # 0.11 (medium, twice: 7.0.0 to 11.0.7). No 10.x is patched; 11 keeps the same `minimatch`
+  # function both call, and @oclif/core 5 takes ^11.0.8 itself.
+  'minimatch@>=10.0.0 <11.0.8': 11.0.10

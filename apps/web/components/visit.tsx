@@ -21,8 +21,9 @@ import { createContext, Fragment, type ReactNode, useContext, useState } from "r
 import { CommitNode } from "@/components/chain";
 import { BesideEvent, CopiedEvent, Failed, Getting, PostedEvent } from "@/components/events";
 import { GaugeLine, LaidBack, LayersOfModel } from "@/components/gauge";
+import { Goes } from "@/components/goes";
 import { Beat, FoldWords, InHistory, Moment } from "@/components/history";
-import { Chevron } from "@/components/icons";
+import { Chevron, Glyph } from "@/components/icons";
 import * as L from "@/components/looks";
 import {
   Answer,
@@ -41,6 +42,7 @@ import {
 import { fromOf } from "@/lib/access";
 import { mergeWords, openedBy, revertedWords, statusOf, toneOf } from "@/lib/commits";
 import { useQuery } from "@/lib/live";
+import { useHeldMove } from "@/lib/moves";
 import { checkedOf, parsed, some } from "@/lib/signed";
 import { countOf, testsLine } from "@/lib/tests";
 import { askedFor, type Item, storyOf, turnsOf } from "@/lib/visit";
@@ -50,10 +52,10 @@ type Commit = FunctionReturnType<typeof api.commits.mine>[number];
 
 /** The agent's verdict of the test an opened commit shows, as the line under it begins. */
 const VERDICT = {
-  passes: "Passes:",
-  fails: "Fails:",
-  changed: "Changed:",
-  none: "Its test:",
+  passes: "Passes",
+  fails: "Fails",
+  changed: "Changed",
+  none: "Its test",
 } as const;
 type Waiting = FunctionReturnType<typeof api.requests.waiting>[number];
 
@@ -139,6 +141,28 @@ export function Commits({ listed, open }: { listed: Listed; open?: string | unde
   // Every commit opens, one made before commits had a hash too; it then has no address.
   const [opened, setOpened] = useState<string | null>(null);
   const shown = opened ?? (commits ? openedBy(commits, open) : null);
+  const hold = useHeldMove();
+  // What an agent opened stands open at once beside what the address names, so that a look,
+  // which opens each closed fold and closes it again, puts it back by a change the window hears;
+  // the address follows only an opening or a closing that holds (lib/moves.ts).
+  const [peeked, setPeeked] = useState<ReadonlySet<string>>(new Set());
+  const peek = (commit: Commit, now: boolean) => {
+    const back = !now && peeked.has(commit.id);
+    setPeeked((was) => {
+      const next = new Set(was);
+      if (now) next.add(commit.id);
+      else next.delete(commit.id);
+      return next;
+    });
+    hold(
+      back
+        ? null
+        : () => {
+            setPeeked(new Set());
+            follow(commit, now);
+          },
+    );
+  };
   const follow = (commit: Commit, now: boolean) => {
     setOpened(now ? commit.id : "");
     window.history.replaceState(
@@ -152,50 +176,57 @@ export function Commits({ listed, open }: { listed: Listed; open?: string | unde
     <InHistory.Provider value>
       <LayersOfModel.Provider value={one?.layers ?? null}>
         <CommitsOfModel.Provider value={commits ?? []}>
-          <Timeline className={L.commitList} busy={arriving} aria-label="Commits" loop={false}>
-            {listed.stands.is === "getting" ? (
-              <Getting line={fromEngine(listed.stands.line)} />
-            ) : null}
-            {listed.stands.is === "failed" ? (
-              <Failed line={fromEngine(listed.stands.line)} />
-            ) : null}
-            {story ? <Pending items={afterLast(story)} /> : null}
-            {ready && one?.work ? <Looking work={one.work} /> : null}
-            {asked.map((each) => (
-              <Asking key={each.id} id={each.id} answers={answers} />
-            ))}
-            {asked.length === 0 && table?.state === "working" ? <Working table={table} /> : null}
-            {asked.length === 0 && table?.state === "staged" ? (
-              table.asks ? (
-                <Found model={model} table={table} />
-              ) : (
-                <Checking table={table} tests={<Tested record={table} />} />
-              )
-            ) : null}
-            {planned ? <Planned plan={plan} training={training} method={method} /> : null}
-            {found && !(asked.length === 0 && table?.state === "staged" && table.asks) ? (
-              <CheckUpCard checkup={found} />
-            ) : null}
-            {posted ? <PostedEvent posted={posted} /> : null}
-            {(beside ?? []).map((each) => (
-              <BesideEvent key={`beside-${each.id}`} each={each} />
-            ))}
-            {(commits ?? []).map((commit) => (
-              <CommitRow
-                key={commit.id}
-                model={model}
-                commit={commit}
-                turn={turnOf(commit)}
-                open={shown === commit.id}
-                onOpenChange={(now) => follow(commit, now)}
-              />
-            ))}
-            {one?.copy ? (
-              <CopiedEvent copy={one.copy} />
-            ) : ready ? (
-              <Cloned listed={listed} revision={one?.revision} />
-            ) : null}
-          </Timeline>
+          <div className={L.panel}>
+            <CommitsHead listed={listed} commits={commits} />
+            <Timeline className={L.commitList} busy={arriving} aria-label="Commits" loop={false}>
+              {listed.stands.is === "getting" ? (
+                <Getting line={fromEngine(listed.stands.line)} />
+              ) : null}
+              {listed.stands.is === "failed" ? (
+                <Failed line={fromEngine(listed.stands.line)} />
+              ) : null}
+              {story ? <Pending items={afterLast(story)} /> : null}
+              {ready && one?.work ? <Looking work={one.work} /> : null}
+              {asked.map((each) => (
+                <Asking key={each.id} id={each.id} answers={answers} />
+              ))}
+              {asked.length === 0 && table?.state === "working" ? <Working table={table} /> : null}
+              {asked.length === 0 && table?.state === "staged" ? (
+                table.asks ? (
+                  <Found model={model} table={table} />
+                ) : (
+                  <Checking table={table} tests={<Tested record={table} />} />
+                )
+              ) : null}
+              {planned ? <Planned plan={plan} training={training} method={method} /> : null}
+              {found && !(asked.length === 0 && table?.state === "staged" && table.asks) ? (
+                <CheckUpCard checkup={found} />
+              ) : null}
+              {posted ? <PostedEvent posted={posted} /> : null}
+              {(beside ?? []).map((each) => (
+                <BesideEvent key={`beside-${each.id}`} each={each} />
+              ))}
+              {(commits ?? []).map((commit) => (
+                <CommitRow
+                  key={commit.id}
+                  model={model}
+                  commit={commit}
+                  turn={turnOf(commit)}
+                  open={shown === commit.id || peeked.has(commit.id)}
+                  onOpenChange={(now, details) =>
+                    // A person's press opens it at once; an agent's only once it holds, since a
+                    // look behind closed folds opens each and puts it back.
+                    details?.source === "agent" ? peek(commit, now) : follow(commit, now)
+                  }
+                />
+              ))}
+              {one?.copy ? (
+                <CopiedEvent copy={one.copy} />
+              ) : ready ? (
+                <Cloned listed={listed} revision={one?.revision} />
+              ) : null}
+            </Timeline>
+          </div>
           {ready && !table && asked.length === 0 ? (
             <p className={L.nextStep}>
               To change this model, tell your agent what to teach it, from a data set on the Hub.
@@ -204,6 +235,26 @@ export function Commits({ listed, open }: { listed: Listed; open?: string | unde
         </CommitsOfModel.Provider>
       </LayersOfModel.Provider>
     </InHistory.Provider>
+  );
+}
+
+/**
+ * The commit list's header row, as a code host's: the branch, and how many commits (how its
+ * tests stand is said once, in the model's counts above).
+ */
+function CommitsHead({ listed, commits }: { listed: Listed; commits: Commit[] | undefined }) {
+  const made = (commits ?? []).filter((each) => each.kind !== "copy").length;
+  return (
+    <div className={L.panelHead}>
+      <span className={L.chip}>
+        <Glyph of="branch" />
+        {listed.name ?? "main"}
+      </span>
+      <span>
+        <Glyph of="commit" className={L.tabGlyph} />{" "}
+        {made === 0 ? "no commits yet" : some(made, "commit", "commits")}
+      </span>
+    </div>
   );
 }
 
@@ -408,7 +459,7 @@ function CommitRow({
   commit: Commit;
   turn: Item[];
   open: boolean;
-  onOpenChange: (open: boolean) => void;
+  onOpenChange: (open: boolean, details?: { source?: string }) => void;
 }) {
   const commits = useContext(CommitsOfModel);
   const item = turn.find(
@@ -538,11 +589,31 @@ function Opened({
                     asked={view.shown.asked}
                     from={{ says: view.shown.before, when: "before" }}
                     to={{ says: view.shown.after, when: "after" }}
+                    tone={
+                      view.shown.verdict === "passes"
+                        ? "ok"
+                        : view.shown.verdict
+                          ? "warn"
+                          : undefined
+                    }
                   />
                   {view.shown.sentence ? (
                     <p className={L.shownVerdict}>
-                      {VERDICT[view.shown.verdict ?? "none"]} <q>{view.shown.sentence}</q>
-                      {view.shown.why ? ` ${view.shown.why}` : ""}
+                      <span
+                        className={
+                          L.pill[
+                            view.shown.verdict === "passes"
+                              ? "ok"
+                              : view.shown.verdict
+                                ? "warn"
+                                : "plain"
+                          ]
+                        }
+                      >
+                        {VERDICT[view.shown.verdict ?? "none"]}
+                      </span>
+                      <q>{view.shown.sentence}</q>
+                      {view.shown.why ? <span>{view.shown.why}</span> : null}
                     </p>
                   ) : null}
                 </>
@@ -633,9 +704,9 @@ function Opened({
               <>
                 <dt className={L.pairName}>Report</dt>
                 <dd className={L.pairValue}>
-                  <Link className={L.way} href={`/report/${report.id}`}>
+                  <Goes className={L.way} href={`/report/${report.id}`}>
                     Open the change report
-                  </Link>
+                  </Goes>
                 </dd>
               </>
             ) : null}
@@ -1149,9 +1220,9 @@ export function LatestCommit({ listed, commit: id }: { listed: Listed; commit: s
             hash={shortHash(commit.hash)}
             did={
               commit.hash ? (
-                <Link className={L.rowLink} href={`/models/${model}/commits/${commit.hash}`}>
+                <Goes className={L.rowLink} href={`/models/${model}/commits/${commit.hash}`}>
                   {sentenceOf(commit, item, commits)}
-                </Link>
+                </Goes>
               ) : (
                 sentenceOf(commit, item, commits)
               )

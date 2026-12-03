@@ -39,7 +39,8 @@ How to run the project's tests, from the quick ones to the long ones by hand.
   hour). The artifact is kept even where the run fails late: `taken/` holds what was written
   before. Download it, look at every picture and the whole record, and commit them by
   hand: the repository is public. `GALLERY=<folder> node e2e/gallery.ts` takes the pages that
-  need no model on a laptop, and trains nothing.
+  need no model on a laptop, and trains nothing. With `LOOK=1` (the workflow's `look`, on by
+  default) every picture is taken in dark too, as `<name>-<width>-dark.png`.
   Before the workflow is on `main`, push the cleaned copy to a branch called `pictures` to start
   it (`git push public HEAD:pictures`), then delete that branch.
 - GitHub's runners run them too (`.github/workflows/checks.yml`), on every push to `main` and

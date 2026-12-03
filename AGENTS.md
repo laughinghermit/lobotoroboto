@@ -39,7 +39,7 @@ reads this file through `CLAUDE.md`.
   - `tokenizers` follows the one range `transformers` allows, and `peft` follows
     `transformers`.
   - `@ui-sdk/core` and `@ui-sdk/react` are pinned at the beta that npm's `latest` tag
-    names (0.1.0-beta.23, which the `beta` tag names too).
+    names (0.1.0-beta.24, which the `beta` tag names too).
   - Node is the project's own, at the newest long-term version (26.13.1), pinned exactly in
     the root `package.json`'s `devEngines.runtime` and provided by the package manager
     (`pnpm install` fetches it; nothing is installed on the system). `@types/node` follows
@@ -353,8 +353,9 @@ reads this file through `CLAUDE.md`.
 - An agent in the person's browser may read the window and move through it by the UI SDK's
   bridge (`createAgent`, and WebMCP's three tools where the browser has them; the owner's
   word, 2026-12-02: "use UI SDK to its fullest agentic potential"). It changes nothing there:
-  it may move between tabs and models and open what opens in place, and every press, tick and
-  word is refused. What these rules keep with the person is marked for them
+  it may move between tabs, follow a link of the window (each drawn through the UI SDK's
+  Button, so the bridge can press it), open what opens in place and expand a tree, and every
+  other press, tick and word is refused. What these rules keep with the person is marked for them
   (`data-agent-confirm`, a plain sentence each) and is never answered for them; what a model
   gave to a test that must refuse is left out of what it reads (`data-agent-hidden`). The MCP
   server stays the one way to do anything, and its tools are never offered in the browser.
@@ -364,12 +365,15 @@ reads this file through `CLAUDE.md`.
   question.
 - A premium, minimal single-page app (the owner's word, 2026-12-01: "LobotoRoboto should
   look more like a SPA minimalist ui thats premium, use logo+name when possible"; they
-  chose a full redesign over the earlier terminal look). One white surface in the logo's
-  navy ink, fine rules and much room. No cards: parts are told apart by room, a heading
-  and a fine rule, and only what is pressed or picked has a shape; the one exception is the
-  landing page's three pricing tiers, three panels with a fine edge, because a tier is picked
-  (the owner's word, 2026-12-02). Moving between its pages never
-  reloads the page and never redraws the bar.
+  chose a full redesign over the earlier terminal look), with a code host's look (the
+  owner's word, 2026-12-03: "it looks too like a white paper ... for developers and AI
+  engineers to really say, oh wow, this is really nice ... kind of like a pseudo GitLab,
+  pseudo GitHub"). A faintly tinted ground under white panels with a soft edge and a corner
+  of 8, in the logo's navy ink, and no shadows. A list, and what belongs together, sits in a
+  panel with a header row; a status is a pill in its colour's meaning; a hash and a
+  machine's name are chips; icons stand beside labels. Dark follows the computer's setting,
+  with no switch. `docs/the-window.md`, "Design system", holds the sources. Moving between
+  its pages never reloads the page and never redraws the bar.
 - One bar across the top of every screen: the logo and the name together at its left (one
   lockup, which is Home and leads to `/`), then at most three tabs (the owner: "3 tabs at
   most"; "add Home but basically Home can be the logo+name"): Models, Guide and Settings,

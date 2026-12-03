@@ -15,7 +15,7 @@ import type { Kind } from "@/components/history";
 export const shell = "shell flex min-h-dvh flex-col";
 /** The bar: the lockup, at most three tabs, and the person's name. It stays at the top. */
 export const topbar =
-  "topbar sticky top-0 z-10 flex h-bar flex-none items-center gap-12 border-b border-b-line bg-ground px-edge narrow:gap-6 print:hidden";
+  "topbar sticky top-0 z-10 flex h-bar flex-none items-center gap-12 border-b border-b-edge-soft bg-ground px-edge narrow:gap-6 print:hidden";
 /** The lockup in the bar is Home: a link, in the ink. */
 export const home =
   "home flex flex-none items-center rounded-sm text-ink hover:no-underline focus-visible:outline-offset-near";
@@ -182,8 +182,8 @@ export const foundWord = "text-warn";
 // A change, read as a diff: what was asked, then before and after, each on its own row with
 // its word first; the row of after on the one soft ground.
 
-export const diff = "diff grid max-w-read gap-1";
-export const diffBrief = "diff brief grid gap-1";
+export const diff = "diff grid max-w-read gap-2";
+export const diffBrief = "diff brief grid gap-2";
 export const ask = "ask mb-1 wrap-anywhere text-small text-quiet";
 const DIFF_LINE =
   "line grid grid-cols-[4rem_minmax(0,1fr)] items-baseline gap-x-3 rounded-md px-3 py-2 [&>small]:col-start-1 [&>small]:row-start-1";
@@ -286,7 +286,8 @@ export const pairValue = "min-w-0 wrap-anywhere";
 /** A value that takes the whole width under its name: a before and after. */
 export const pairWide = "col-span-full min-w-0 wrap-anywhere";
 /** Under a before and after: the test it is, and how it was judged. */
-export const shownVerdict = "mt-2 text-small text-quiet";
+export const shownVerdict =
+  "mt-3 flex flex-wrap items-baseline gap-x-2 gap-y-1 text-small text-quiet";
 export const pairSmall = "block text-small text-note";
 /** A code to type: in the mono, on the one soft ground. */
 export const code =
@@ -422,13 +423,13 @@ export const nodeBody = "grid gap-3 pt-1";
 export const nodeMore = "grid gap-4";
 /** A model's commits, ruled as a repository's list: a fine rule under each row, no thread. */
 export const commitList =
-  "history bare commit-list grid border-t border-t-line [&>.moment]:flex [&>.moment]:min-h-10 [&>.moment]:flex-col [&>.moment]:justify-center [&>.moment]:border-b [&>.moment]:border-b-line [&>.moment]:pt-0 [&>.moment]:pb-0 [&>.moment]:pl-8 [&>.moment>.by]:hidden [&>.moment>.pin]:top-2 [&>.moment>.pin]:left-0 [&>.moment>.thread]:hidden";
+  "history bare commit-list grid [&>.moment]:flex [&>.moment]:min-h-11 [&>.moment]:flex-col [&>.moment]:justify-center [&>.moment]:rounded-none [&>.moment]:border-b [&>.moment]:border-b-edge-soft [&>.moment]:pt-0 [&>.moment]:pr-4 [&>.moment]:pb-0 [&>.moment]:pl-12 [&>.moment]:transition-colors [&>.moment:hover]:bg-hover [&>.moment:last-child]:border-b-0 [&>.moment>.by]:hidden [&>.moment>.pin]:top-3 [&>.moment>.pin]:left-4 [&>.moment>.thread]:hidden";
 /** The line under a list that says what to do next: the scale's room above it. */
 export const nextStep = "hint mt-6 text-quiet";
 /** The same, kept to one line. */
 export const nextStepLine = "hint mt-6 truncate text-quiet";
 /** A commit row's status, between what it did and its time: how its tests went, and more. */
-export const rowStatus = "flex flex-none items-center gap-4 text-small text-quiet tabular-nums";
+export const rowStatus = "flex flex-none items-center gap-2 text-small text-quiet tabular-nums";
 /** A commit row's line: one target, its full width, at least 32 high. */
 export const rowTitle = "block min-w-0";
 const ROW_LINE = "flex h-10 w-full min-w-0 items-center gap-4 text-left";
@@ -448,7 +449,8 @@ export const lineWho = "font-medium text-ink";
 /** A tag on a commit's row: a small word after what it did. */
 export const tag = "ml-3 text-small font-medium text-quiet";
 /** A commit opened under its row: its five things, then one fold of details. */
-export const rowOpen = "grid max-w-read gap-4 pt-4 pb-4";
+export const rowOpen =
+  "grid gap-4 -mr-4 -ml-12 border-t border-t-edge-soft bg-wash py-4 pr-4 pl-12 [&>*]:max-w-read";
 export const proof =
   "proof flex flex-wrap items-center gap-x-6 gap-y-1 text-small text-quiet tabular-nums";
 export const proofSmall = `${proof} text-small`;
@@ -492,8 +494,11 @@ export const repoSays = "flex-none text-small text-quiet tabular-nums";
 /** A model's page: its header, then its tabs. */
 export const repoHead = "repo-head flex flex-col gap-2";
 export const repoTitle = "min-w-0 font-mono text-title font-strong wrap-anywhere text-ink";
-export const repoAbout = "text-ink";
-export const repoFromLine = "text-small text-quiet";
+export const repoAbout = "flex flex-wrap items-center gap-2 text-ink";
+/** One fact of the About: its icon and its words, in a soft outline. */
+export const fact =
+  "fact inline-flex items-center gap-2 rounded-pill border border-edge-soft bg-ground px-3 text-small text-quiet";
+export const repoFromLine = "flex flex-wrap items-center gap-x-1 text-small text-quiet";
 /** What it learned from, one small line of the head that opens in place. */
 export const learned = "learned grid gap-2";
 export const learnedLine = "text-small text-quiet";
@@ -502,9 +507,21 @@ export const repoCounts = "text-small text-quiet tabular-nums";
 export const repoModel = "min-w-0 truncate font-mono text-body";
 export const repoWaits = "flex items-center gap-2 text-tap";
 export const repoTabs = "repo-tabs grid gap-6 border-b-0";
+/** A model's tabs, on a soft rule across the content width, as a code host's are. */
+export const repoTabList = `${tabs} border-b border-b-edge-soft`;
 export const repoPart = "grid max-w-read gap-6";
 /** A tab of a model's page that is a list, across the content width as its commits are. */
 export const repoPartList = "grid gap-6";
+/** A panel's head: what stands at its right end. */
+export const panelHeadEnd = "ml-auto flex items-center gap-2";
+/** The audit's verdict over its record: green where every hash holds. */
+export const holdsHead =
+  "holds-head flex items-start gap-3 border-b border-b-edge-soft bg-ok-pale px-4 py-3 text-ink";
+/** The audit's rows: each report shared, or that none is, under the panel's head. */
+export const auditRows = "grid";
+export const auditRow = "panel-row border-b border-b-edge-soft px-4 py-3 text-ink";
+export const holdsBannerMark = "mt-1 flex-none text-ok";
+export const holdsBannerTitle = "font-medium text-ok";
 /** A tag's name where tags are listed. */
 export const tagName = "font-medium text-ink";
 export const listGroup = "mb-4 last:mb-0";
@@ -515,7 +532,6 @@ export const modelSaysYou = "you text-small font-medium text-tap";
 export const modelSaysLook = "look text-small font-medium text-warn";
 
 /** The picked model: its head, then its history and, beside it, what runs for it. */
-export const panel = "panel grid gap-8 border-t border-t-line pt-8";
 export const opened = `opened ${grid12} gap-y-8`;
 export const aside =
   "aside grid min-w-0 content-start gap-2 wide:sticky wide:top-scroll wide:col-span-4 wide:col-start-9";
@@ -628,3 +644,63 @@ export const handedSay = "text-ink";
 export const reportTitle = "text-lead font-strong text-ink [&_q]:font-mono";
 /** One test of a report: its verdict in a column, then its sentence and the reason. */
 export const reportTest = "grid grid-cols-[6rem_minmax(0,1fr)] items-baseline gap-x-4";
+
+// ---------------------------------------------------------------------------------------
+// A code host's devices (the owner's word, 2026-12-03): panels on the canvas, pills, chips,
+// counters, the box of before and after. No shadow anywhere: a panel is its ground and its
+// soft edge. Each colour keeps its one meaning.
+
+/** A panel: a list, or what belongs together. Its soft edge, a corner of 8, its own ground. */
+export const panel =
+  "panel grid min-w-0 overflow-hidden rounded-md border border-edge-soft bg-ground";
+/** A panel's first row, tinted: the list's name and counts, and how it stands at the right. */
+export const panelHead =
+  "panel-head flex min-h-11 min-w-0 flex-wrap items-center gap-x-3 gap-y-1 border-b border-b-edge-soft bg-wash px-4 py-2 text-small text-quiet";
+/** One row of a panel's list: a divider under it, a ground under the pointer. */
+export const panelRow =
+  "panel-row min-w-0 border-b border-b-edge-soft px-4 transition-colors last:border-b-0 hover:bg-hover";
+/** What opens in place inside a panel: a tinted inset under its row. */
+export const panelInset = "panel-inset border-b border-b-edge-soft bg-wash px-4 py-4";
+/** A panel's last row: what began it, said quietly. */
+export const panelFoot = "panel-foot flex min-h-11 items-center gap-3 px-4 text-small text-note";
+
+const PILL =
+  "pill inline-flex flex-none items-center gap-1 rounded-pill px-2 text-small font-medium tabular-nums whitespace-nowrap";
+/** A status: its word in its colour on that colour's pale ground. */
+export const pill: Record<"ok" | "warn" | "tap" | "plain", string> = {
+  ok: `${PILL} bg-ok-pale text-ok`,
+  warn: `${PILL} bg-warn-pale text-warn`,
+  tap: `${PILL} bg-tap-pale text-tap`,
+  plain: `${PILL} bg-plain-pale text-quiet`,
+};
+/** A tag (v1): a small outlined pill. */
+export const tagPill =
+  "tag-pill inline-flex flex-none items-center gap-1 rounded-pill border border-edge-soft px-2 text-small font-medium text-quiet";
+/** A hash, a revision, a machine's name: mono, on a plain ground, a corner of 4. */
+export const chip =
+  "chip inline-flex flex-none items-center gap-1 rounded-sm bg-plain-pale px-1 font-mono text-small text-ink";
+/** A count beside a tab or a list's name. */
+export const counter =
+  "counter inline-flex min-w-5 flex-none items-center justify-center rounded-pill bg-plain-pale px-2 text-small text-quiet tabular-nums";
+/** Before and after, as a code host shows a diff: one box, a row each. */
+export const diffBox = "diff-box grid min-w-0 overflow-hidden rounded-md border border-edge-soft";
+const DIFF_ROW = "line grid grid-cols-[4rem_minmax(0,1fr)] items-baseline gap-3 px-3 py-2";
+export const diffBefore = `${DIFF_ROW} goes border-b border-b-edge-soft bg-wash`;
+/** After: pale green where its test passes, pale amber where it changed or failed. */
+export const diffAfter: Record<"ok" | "warn" | "plain", string> = {
+  ok: `${DIFF_ROW} comes bg-ok-pale`,
+  warn: `${DIFF_ROW} comes bg-warn-pale`,
+  plain: `${DIFF_ROW} comes bg-ground`,
+};
+/** A row's label in the diff: what a machine names, so mono. */
+export const diffLabel = "font-mono text-small text-note";
+
+/** A commit row's hash: the chip, before what it did. */
+export const rowHash = `${chip} hash mr-3 font-medium`;
+/** A tab's icon and its count. */
+export const tabGlyph = "flex-none";
+/** A tag on a commit's row: the outlined pill. */
+export const rowTag = `${tagPill} ml-3`;
+/** A list of rows inside a panel: the soft divider, none under the last, a hover ground. */
+export const panelList =
+  "grid [&_.repo]:border-b-edge-soft [&_.repo]:px-4 [&_.repo:hover]:bg-hover [&>li:last-child_.repo]:border-b-0";

@@ -20,6 +20,7 @@ import {
   aChrome,
   atTheModel,
   bridgeActs,
+  bridgeFollows,
   bridgeSees,
   call,
   DATA,
@@ -192,6 +193,14 @@ try {
   const moved = await bridgeActs(page, [{ ref: "Pages", action: "setValue", args: ["guide"] }]);
   await page.waitForURL(/\/guide$/);
   must(moved.ok, `it moves to the guide by the bar's tabs: ${moved.error?.message ?? ""}`);
+  await page.goto(`${SITE}/`);
+  const home = page.url();
+  const reached = await bridgeFollows(page, (each) => each.label === SHORT);
+  await page.waitForURL(/\/models\/[^/]+$/).catch(() => undefined);
+  must(
+    reached.ok && page.url() !== home,
+    `it moves from Home to the model by its link: ${reached.error?.message ?? page.url()}`,
+  );
   await atTheModel(page);
 
   say("revert: the person says no, and the agent cannot ask again without their words");

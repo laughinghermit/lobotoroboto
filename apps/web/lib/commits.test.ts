@@ -73,11 +73,7 @@ describe("a merge, in one sentence", () => {
 
 describe("a model's counts", () => {
   it("never says 0, and names a tag only where there is one", () => {
-    expect(countsLine({ commits: 0, branches: 0, tags: 0, tests: null })).toBe(
-      "no commits yet · no branches · no tests stand yet",
-    );
-    expect(countsLine({ commits: 4, branches: 1, tags: 1, tests: "6 tests pass" })).toBe(
-      "4 commits · 1 branch · 1 tag · 6 tests pass",
-    );
+    expect(countsLine({ tags: 0, tests: null })).toBe("no tests stand yet");
+    expect(countsLine({ tags: 1, tests: "6 tests pass" })).toBe("1 tag · 6 tests pass");
   });
 });

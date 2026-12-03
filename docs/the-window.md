@@ -4,9 +4,9 @@ What the read-only web page shows, how it is made, and what may be pressed in it
 
 The window shows the proof of every change to your models (change control for AI models):
 your agent changes a model, and the window shows that the change was tested, approved and can
-be taken back. It is a premium, minimal single-page app, and nothing opens on top of it: one
-white surface in the logo's navy ink, fine rules and much room, and one bar across the top of
-every screen. At the bar's left the logo and the name stand together; they are Home, and lead
+be taken back. It is a premium single-page app with a code host's look, and nothing opens on
+top of it: a faintly tinted ground under white panels with a soft edge, in the logo's navy ink,
+and one bar across the top of every screen. At the bar's left the logo and the name stand together; they are Home, and lead
 to `/`. Then come at most three tabs, Models, Guide and Settings (fewer before you have signed
 in and agreed to the rules of use), and your name at the right. Moving between them never
 reloads the page and never redraws the bar. One unit sizes its letters, its room and its buttons alike: the person's own browser size (16 where
@@ -108,8 +108,8 @@ for them. Your agent turns it off.
 
 **An agent in your browser** may read the window and move through it, by the UI SDK's bridge:
 it sees the tabs, your models, a model's history with its commits and how their tests went,
-and what waits for you, and it may move between them and open what opens in place. It presses
-nothing: what is yours to press says so in a plain sentence it is handed ("Signs you out of
+and what waits for you, and it may move between them, follow the window's links and open what
+opens in place. It presses nothing else: what is yours to press says so in a plain sentence it is handed ("Signs you out of
 LobotoRoboto. Only you can sign out."), and what a model gave to a test that must refuse is
 not shown to it at all. Your agent does the work through the MCP server, never here.
 
@@ -161,7 +161,33 @@ top of `apps/web/app/globals.css` and `apps/web/lib/look.test.ts` holds them.
   page's top room under the bar 48; the landing's bands 96. One content width, at most 1,280,
   centred, with 40 at each side at 1,280 and at least 64 beyond; twelve columns with gaps of 32.
   Every page uses its columns: no right half left empty at 1,920, nothing centred down the page
-  (WCAG reflow). Corners 4 for marks, 8 for buttons and panels, 12 for pictures; lines 1.
+  (WCAG reflow). Corners 4 for marks and chips, 8 for buttons and panels, 12 for pictures, and
+  round for pills; lines 1.
+- **Surfaces** (the owner's word, 2026-12-03: "it looks too like a white paper ... kind of
+  like a pseudo GitLab, pseudo GitHub"). A faintly tinted canvas under white panels with a soft
+  edge of 1 and a corner of 8, and no shadow anywhere: the panel is told by its ground and its
+  edge alone (Primer's colour and size primitives: canvas, default and inset grounds, a muted
+  border, corners of 6 to 12). A list, and what belongs together, sits in a panel whose first
+  row is a tinted header (a list's name, its counts, how it stands at the right); its rows are
+  divided by the soft edge and take a ground when pointed at; what is opened in place is a
+  tinted inset. The soft edge is for what is decorative; what is pressed, and the focus ring,
+  keep the edge of 3 to 1 (WCAG 1.4.11). Flat pages with weak cues cost people time on dense
+  screens, and what looks better is judged as working better (Nielsen Norman Group, "Flat UI
+  elements attract less attention and cause uncertainty", and on the aesthetic-usability
+  effect).
+- **Pills, chips and counters.** A status is a pill: its word in its colour's ink on that
+  colour's pale ground, the meaning unchanged (green done, amber found, blue yours, grey a plain
+  state such as reverted or merged); a tag is a small outlined pill; a hash, a revision and a
+  machine's name are mono chips on a neutral ground; a tab's count is a counter (Primer's Label
+  and CounterLabel; Pajamas' badge rule, "match the variant to the meaning"). Icons stand
+  beside labels, in the line's own colour, hidden from a reader of the page, one family
+  (Lucide), never alone where a word is needed.
+- **Dark.** The window follows the computer's setting (`prefers-color-scheme`), with no switch:
+  light by default, dark where it is asked for, with no flash and with form controls and
+  scrollbars following (Nielsen Norman Group, "Dark mode vs. light mode"). Every colour has its
+  dark value, from Radix Colors' twelve steps (each step has one job: grounds 1 and 2, the
+  grounds of parts 3 to 5, edges 6 to 8, solid 9 and 10, words 11 and 12), copied as data and
+  tuned to the navy ink; the pairs below hold in both.
 - **Colour and contrast.** Words at least 4.5 to 1 on their ground, the note's ink included;
   large words 3 to 1; edges that carry structure and the focus ring 3 to 1; focus is a ring of 2
   set 2 off, on `:focus-visible` (WCAG 1.4.3, 1.4.11, 2.4.13). Whatever is pressed is at least

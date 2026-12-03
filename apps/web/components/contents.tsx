@@ -5,6 +5,7 @@
 // opens nothing; the mark follows the reading, never the other way round.
 
 import { useEffect, useState } from "react";
+import { Goes } from "@/components/goes";
 import * as L from "@/components/looks";
 
 export function Contents({ parts }: { parts: { id: string; heading: string }[] }) {
@@ -34,13 +35,13 @@ export function Contents({ parts }: { parts: { id: string; heading: string }[] }
       <ol className={L.rulesContentsList}>
         {parts.map((part) => (
           <li key={part.id}>
-            <a
+            <Goes
               href={`#${part.id}`}
               className={L.rulesContentsLink}
-              aria-current={part.id === current ? "location" : undefined}
+              current={part.id === current ? "location" : undefined}
             >
               {part.heading}
-            </a>
+            </Goes>
           </li>
         ))}
       </ol>
