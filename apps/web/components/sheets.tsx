@@ -1392,7 +1392,7 @@ export function TestsWords({ count }: { count: Count }) {
 
 /** What a person may ask first, each a sentence of their own to say to their agent. */
 const FIRST_ASKS = [
-  "Clone HuggingFaceTB/SmolLM2-360M-Instruct and teach it to write like Wikipedia, from Salesforce/wikitext.",
+  "Clone Qwen/Qwen3-0.6B and teach it to write like Wikipedia, from Salesforce/wikitext.",
   "Test it in plain words: it must still say Paris is the capital of France.",
   "We are moving off OpenAI fine-tuning: teach an open model from our data set, and prove it answers as our old one did.",
 ];

@@ -148,7 +148,7 @@ const SECTIONS: Section[] = [
     entries: [
       {
         verb: "clone",
-        say: "Clone HuggingFaceTB/SmolLM2-360M-Instruct.",
+        say: "Clone Qwen/Qwen3-0.6B.",
         does: "Fetches the model from Hugging Face and says what it is made of.",
       },
       {

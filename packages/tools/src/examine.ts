@@ -10,7 +10,7 @@ export const modelName = z
   .string()
   .regex(
     /^[A-Za-z0-9][A-Za-z0-9._-]*(\/[A-Za-z0-9][A-Za-z0-9._-]*)?$/,
-    "A model is named as on the Hugging Face Hub, such as HuggingFaceTB/SmolLM2-360M-Instruct, or a branch by its own name.",
+    "A model is named as on the Hugging Face Hub, such as Qwen/Qwen3-0.6B, or a branch by its own name.",
   );
 
 /**

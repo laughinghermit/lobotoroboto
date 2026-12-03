@@ -753,6 +753,18 @@ export async function barAndHead(page: Page, says?: string) {
   // A page's head, or a model's: its name and what it is, over its tabs.
   const head = page.locator("main :is(header.head, section.repo-head)").first();
   must((await head.locator("h1").count()) === 1, "the page begins with its one heading");
+  // Every page's first heading starts where the bar's lockup starts: one left edge.
+  const edges = await page.evaluate(() => {
+    const lockup = document.querySelector("header.topbar a.home")?.getBoundingClientRect();
+    const h1 = document
+      .querySelector("main :is(header.head, section.repo-head) h1")
+      ?.getBoundingClientRect();
+    return lockup && h1 ? { lockup: lockup.left, h1: h1.left } : null;
+  });
+  must(
+    edges !== null && Math.abs(edges.lockup - edges.h1) <= 1,
+    `the page's heading starts at the lockup's left edge (${JSON.stringify(edges)})`,
+  );
   if (says) {
     must(
       (await head.getByText(says, { exact: true }).count()) === 1,

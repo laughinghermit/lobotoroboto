@@ -25,8 +25,8 @@ const REPO = /^[A-Za-z0-9][A-Za-z0-9._-]*\/[A-Za-z0-9][A-Za-z0-9._-]*$/;
 
 // A few good first models, each with a word of the window's own about it.
 const SUGGESTED: { repo: string; says: string }[] = [
-  { repo: "HuggingFaceTB/SmolLM2-360M-Instruct", says: "Small and quick." },
-  { repo: "Qwen/Qwen2.5-0.5B-Instruct", says: "A little larger." },
+  { repo: "Qwen/Qwen3-0.6B", says: "Small and well known." },
+  { repo: "Qwen/Qwen2.5-0.5B-Instruct", says: "A little smaller." },
   { repo: "HuggingFaceTB/SmolLM2-135M-Instruct", says: "The smallest." },
 ];
 

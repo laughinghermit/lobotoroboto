@@ -22,7 +22,7 @@
 </p>
 
 <p align="center">
-  <img src="apps/web/public/landing/hero.webp" width="860" alt="A model's page as a repository: Qwen3-0.6B, a text language model, with its counts, the tabs Commits, Branches and Audit, and its newest commit opened: what was done, before and after, its tests passing, approved by you, and how to revert it.">
+  <img src="apps/web/public/landing/hero.webp" width="860" alt="A model's page as a repository: Qwen3-0.6B, a text language model, with its counts, the tabs Commits, Branches and Audit, and its log of four commits (two teachings, a merge from a branch and its revert) with the teaching tagged v1 opened: what was asked, what was done, a test's question before and after, its tests passing and who approved it.">
 </p>
 
 1. **Say it.** Tell your agent what to teach the model and what must stay. Your agent writes

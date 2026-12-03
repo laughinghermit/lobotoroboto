@@ -90,7 +90,7 @@ export const agreeBlock = "grid gap-4 border-t border-t-line pt-8";
  */
 export const rulesPage = "rules grid gap-x-8 wide:grid-cols-12 content-start gap-y-8";
 export const rulesSide =
-  "rules-side grid content-start gap-8 not-wide:contents wide:sticky wide:top-scroll wide:col-span-3 wide:col-start-2 wide:self-start";
+  "rules-side grid content-start gap-8 not-wide:contents wide:sticky wide:top-scroll wide:col-span-3 wide:col-start-1 wide:self-start";
 export const rulesJump = "text-small wide:hidden";
 export const rulesContents = "grid gap-2 not-wide:hidden";
 export const rulesContentsTitle = "text-small font-strong text-ink";
@@ -99,7 +99,7 @@ export const rulesContentsLink =
   "text-quiet no-underline hover:text-ink focus-visible:text-ink aria-[current=location]:font-medium aria-[current=location]:text-ink";
 export const rulesAgree = "not-wide:order-last";
 export const rulesText =
-  "rules-text grid max-w-read content-start gap-8 wide:col-span-7 wide:col-start-5 wide:justify-self-center";
+  "rules-text grid max-w-read content-start gap-8 wide:col-span-7 wide:col-start-5";
 export const rulesPart = "grid gap-4";
 export const rulesPartTitle = "text-lead font-strong tracking-head text-ink";
 export const rulesRule = "border-t border-t-line";
@@ -499,6 +499,8 @@ export const repoModel = "min-w-0 truncate font-mono text-body";
 export const repoWaits = "flex items-center gap-2 text-tap";
 export const repoTabs = "repo-tabs grid gap-6 border-b-0";
 export const repoPart = "grid max-w-read gap-6";
+/** A tab of a model's page that is a list, across the content width as its commits are. */
+export const repoPartList = "grid gap-6";
 /** A tag's name where tags are listed. */
 export const tagName = "font-medium text-ink";
 export const listGroup = "mb-4 last:mb-0";

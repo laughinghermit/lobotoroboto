@@ -12,7 +12,7 @@ The rules are in the server's instructions. This skill says how to do this one j
 
 1. `models`: what the person has, and what waits for them. Answer what waits first.
 2. To find a model: `search` with a name or a few words. Tell the person its size.
-3. `examine` with its name, such as HuggingFaceTB/SmolLM2-360M-Instruct. The first time it
+3. `examine` with its name, such as Qwen/Qwen3-0.6B. The first time it
    is cloned (fetched and checked): `job` with `wait` until it is ready.
 4. `case` with `complaint`: what the person wants of it, in their words.
 5. Read what `examine` says it is made of: its files, configuration, the classes it names, its

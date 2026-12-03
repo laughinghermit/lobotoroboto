@@ -68,7 +68,7 @@ What you can say to your agent is listed in the guide, at <https://lobotoroboto.
 As a developer has it with their agent (the words are only an illustration):
 
 ```
-you    > Clone HuggingFaceTB/SmolLM2-360M-Instruct and teach it to write like Wikipedia,
+you    > Clone Qwen/Qwen3-0.6B and teach it to write like Wikipedia,
          from Salesforce/wikitext, into its weights.
 agent  > Cloned. Salesforce/wikitext is licensed CC BY-SA 3.0 and GFDL. Planned: twenty
          steps of LoRA on its training text, merged into the weights, then the full

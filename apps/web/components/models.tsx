@@ -133,8 +133,7 @@ export function Repositories() {
         ))}
       </NavigationMenu>
       <p className={L.nextStepLine}>
-        To add a model, tell your agent:{" "}
-        <q>Clone HuggingFaceTB/SmolLM2-360M-Instruct from Hugging Face.</q>
+        To add a model, tell your agent: <q>Clone Qwen/Qwen3-0.6B from Hugging Face.</q>
       </p>
     </Page>
   );
@@ -285,7 +284,7 @@ export function RepoBranches({ model }: { model: Id<"models"> }) {
     each.tags.map((tag) => ({ tag, hash: shortHash(each.hash) })),
   );
   return (
-    <div className={L.repoPart}>
+    <div className={L.repoPartList}>
       {branches.length === 0 ? (
         <p className={L.hint}>
           No {GIT.branch}es yet. Ask your agent: <q>Start a branch of this model called try.</q>
