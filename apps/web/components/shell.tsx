@@ -240,15 +240,24 @@ export function Loading() {
   );
 }
 
-/** A moment inside a page in which nothing is known yet: a thin line, under the bar. */
+/**
+ * A part of a page that waits for the records: it holds the room its page will take, with the
+ * page's heading line kept empty and a fine rule where each of its first rows will stand, so
+ * that what arrives takes their place and nothing under the bar moves. It is still: the only
+ * mark that moves while the window waits is the loading screen's.
+ */
 export function Waiting() {
   return (
     <div className={L.waiting} aria-busy="true">
-      <Progress value={null} aria-label="Loading" className={L.loadingLine}>
-        <ProgressTrack className="bar">
-          <ProgressIndicator />
-        </ProgressTrack>
-      </Progress>
+      <span className="sr-only" role="status">
+        Loading
+      </span>
+      <span className={L.waitingHead} aria-hidden="true" />
+      <span className={L.waitingRows} aria-hidden="true">
+        <span className={L.waitingRow} />
+        <span className={L.waitingRow} />
+        <span className={L.waitingRow} />
+      </span>
     </div>
   );
 }

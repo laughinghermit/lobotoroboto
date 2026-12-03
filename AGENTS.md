@@ -366,7 +366,9 @@ reads this file through `CLAUDE.md`.
   look more like a SPA minimalist ui thats premium, use logo+name when possible"; they
   chose a full redesign over the earlier terminal look). One white surface in the logo's
   navy ink, fine rules and much room. No cards: parts are told apart by room, a heading
-  and a fine rule, and only what is pressed has a shape. Moving between its pages never
+  and a fine rule, and only what is pressed or picked has a shape; the one exception is the
+  landing page's three pricing tiers, three panels with a fine edge, because a tier is picked
+  (the owner's word, 2026-12-02). Moving between its pages never
   reloads the page and never redraws the bar.
 - One bar across the top of every screen: the logo and the name together at its left (one
   lockup, which is Home and leads to `/`), then at most three tabs (the owner: "3 tabs at
@@ -384,13 +386,16 @@ reads this file through `CLAUDE.md`.
 - Two faces, each with one role: Geist Sans for every word, and Geist Mono only for what a
   machine names or compares (a model's name, a hash, a data set's name, a diff, a measure
   before and after, a code to type).
-- One unit sizes everything (letters, room, marks, buttons): a hundredth of the window's
-  width, never under the person's browser size and never over twice it. Only a fine line
-  is written in pixels. The measures (the unit, room in quarters of it, two faces in five
-  sizes, three corners, button heights, colour contrast, words on a screen, what may have
-  a ground, a shadow or an edge, and motion) stand at the top of
-  `apps/web/app/globals.css` and are checked by `apps/web/lib/look.test.ts`. Changing one
-  is a change to the design.
+- One unit sizes everything (letters, room, marks, buttons): the person's browser size up to
+  1,280 wide, then growing gently to at most 17 at 1,920, never set by the window's width
+  alone, so zoom always works (the owner's word, 2026-12-02: "it's too big"; WCAG 1.4.4). Only
+  a fine line is written in pixels. One design system holds every page (the owner's word,
+  2026-12-02: "a good design system based on data online"): five sizes, one scale of room (4,
+  8, 12, 16, 24, 32, 48, 64, 96), one content width of at most 1,280 on twelve columns, three
+  corners, contrast, states and motion, each with its published source in
+  `docs/the-window.md`, "Design system". The measures stand at the top of
+  `apps/web/app/globals.css` and are checked by `apps/web/lib/look.test.ts`. Changing one is a
+  change to the design.
 - Motion is quiet and answers what the person did: a tab's underline slides to it, what
   opens in place grows, a page comes in with a short fade. Nothing moves by itself but the
   dot of what waits for the person and of a GPU at work, and the loading screen. Under

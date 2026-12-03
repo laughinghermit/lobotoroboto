@@ -11,7 +11,7 @@
 // rules they were not shown.
 
 import { api } from "@lobotoroboto/convex/api";
-import { RULES, RULES_VERSION } from "@lobotoroboto/convex/rulesOfUse";
+import { RULES_VERSION } from "@lobotoroboto/convex/rulesOfUse";
 import { Button } from "@ui-sdk/react/button";
 import { Checkbox, CheckboxIndicator } from "@ui-sdk/react/checkbox";
 import { Label } from "@ui-sdk/react/label";
@@ -19,10 +19,8 @@ import { Authenticated, useMutation } from "convex/react";
 import { useId, useState } from "react";
 import { Check } from "@/components/icons";
 import * as L from "@/components/looks";
-import { Head, Page } from "@/components/page";
-import { RulesWords, VERSION_LINE } from "@/components/rules";
+import { RulesDocument, VERSION_LINE } from "@/components/rules";
 import { Trouble } from "@/components/sheets";
-import { Title } from "@/components/shell";
 import { authClient } from "@/lib/auth-client";
 import { THE_PERSONS } from "@/lib/bridge";
 import { useQuery } from "@/lib/live";
@@ -66,14 +64,10 @@ export function Agree() {
   }
 
   return (
-    <Page reads>
-      <Title where={RULES.title} />
-      <Head title={RULES.title}>
-        <p className={L.headSays}>{VERSION_LINE} Read them, and agree to them to go on.</p>
-      </Head>
-      <div className={L.readsBody}>
-        <RulesWords />
-        <section className={L.agreeBlock}>
+    <RulesDocument
+      says={`${VERSION_LINE} Read them, and agree to them to go on.`}
+      agree={
+        <section className={L.agreeBlock} aria-label="Agree">
           {/* The UI SDK's checkbox, in its Label: the words beside it tick it too. */}
           <Label className={L.agreeLine}>
             <Checkbox
@@ -112,8 +106,8 @@ export function Agree() {
           </div>
           <Trouble>{trouble}</Trouble>
         </section>
-      </div>
-    </Page>
+      }
+    />
   );
 }
 

@@ -539,6 +539,49 @@ describe("a person's GPUs, as they see them", () => {
     expect(await ada.query(api.engines.mine, {})).toEqual([]);
   });
 
+  it("are never told of as running once their job could run no longer", async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-11-24T12:00:00Z"));
+    const deployment = world();
+    const server = asServer(deployment);
+    const ada = asPerson(deployment, "ada");
+    const model = await aModel(deployment);
+    const engine = await aRunningGpu(deployment, model);
+    const at = { person: "ada", model };
+
+    // Within its limit, and the time its job may wait for a machine, it may run: it is told of.
+    vi.setSystemTime(new Date("2026-11-24T18:29:00Z"));
+    expect((await ada.query(api.engines.mine, {})).map((each) => each.engine)).toEqual([engine]);
+    expect(await server.query(api.engines.shownFor, at)).toMatchObject({
+      engine,
+      state: "running",
+    });
+    expect(await server.query(api.engines.forModel, at)).toMatchObject({ id: engine });
+
+    // Its job stopped by itself and nobody asked anything of it since: past its limit, the
+    // records' "running" is not believed, in the window, to the agent or to the server's side.
+    vi.setSystemTime(new Date("2026-11-24T18:31:00Z"));
+    expect(await ada.query(api.engines.mine, {})).toEqual([]);
+    expect(await server.query(api.engines.shownFor, at)).toBeNull();
+    expect(await server.query(api.engines.forModel, at)).toBeNull();
+    expect(await server.query(api.engines.answeringFor, { person: "ada" })).toEqual([]);
+    vi.setSystemTime(new Date("2026-12-02T12:00:00Z"));
+    expect(await ada.query(api.engines.mine, {})).toEqual([]);
+
+    // The next to ask ends its record, with nothing to cancel and what it spent counted to its
+    // limit, and starts a new one.
+    const again = await server.mutation(api.engines.claim, { ...at, machines: MACHINES });
+    if (again.is !== "start") throw new Error("not told to start again");
+    expect(again.engine.id).not.toBe(engine);
+    expect(await server.query(api.engines.cancelsFor, { person: "ada" })).toEqual([]);
+    const ended = await deployment.run(async (ctx) => await ctx.db.get(engine));
+    expect(ended).toMatchObject({
+      state: "ended",
+      endedAt: (ended?.claimedAt ?? 0) + AT_MOST_FOR * 1000,
+      why: "Its job on Hugging Face reached its limit and ended by itself.",
+    });
+  });
+
   it("are the person's own: another person sees none of them, and the server's side and strangers none at all", async () => {
     const deployment = world();
     const model = await aModel(deployment);

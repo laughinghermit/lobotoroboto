@@ -208,6 +208,37 @@ export const mine = personQuery({
     await history(ctx, await theirModel(ctx, ctx.person.id, args.model)),
 });
 
+/** How many of the latest changes across a person's models Home tells. */
+export const LATEST = 5;
+
+/**
+ * The latest commits across the person's models, newest first: each by its model, its id and
+ * when it was made. Home tells them; each model's own history tells the rest. A model on its
+ * way out is left out, as the list of models leaves it out.
+ */
+export const latest = personQuery({
+  args: {},
+  handler: async (ctx) => {
+    const models = await ctx.db
+      .query("models")
+      .withIndex("by_person", (q) => q.eq("person", ctx.person.id))
+      .order("desc")
+      .take(100);
+    const found: { model: Id<"models">; commit: Id<"commits">; at: number }[] = [];
+    for (const model of models) {
+      if (model.going !== undefined) continue;
+      let at = model.head ?? null;
+      for (let steps = 0; at !== null && steps < LATEST; steps++) {
+        const commit: Doc<"commits"> | null = await ctx.db.get(at);
+        if (!commit) break;
+        found.push({ model: model._id, commit: commit._id, at: commit._creationTime });
+        at = commit.parent;
+      }
+    }
+    return found.sort((one, other) => other.at - one.at).slice(0, LATEST);
+  },
+});
+
 /** A model's history, for the doctor's tools. */
 export const listFor = serverQuery({
   args: { person: v.string(), model: v.id("models") },

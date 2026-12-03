@@ -56,7 +56,16 @@ import { useQuery } from "@/lib/live";
 import { checkedOf, parsed, some } from "@/lib/signed";
 import { countOf } from "@/lib/tests";
 import { askedFor, type Item, storyOf, turnsOf } from "@/lib/visit";
-import { clock, fromEngine, type Listed, listedAs, megabytes, short } from "@/lib/words";
+import {
+  clock,
+  fromEngine,
+  type Listed,
+  listedAs,
+  megabytes,
+  ownerOf,
+  short,
+  whole,
+} from "@/lib/words";
 
 type Commit = FunctionReturnType<typeof api.commits.mine>[number];
 type Waiting = FunctionReturnType<typeof api.requests.waiting>[number];
@@ -310,10 +319,16 @@ export function Visit({ listed }: { listed: Listed }) {
         title={listedAs(listed)}
         whole={listed.name ?? listed.repo}
         mono
+        part
         aside={
-          <div className={L.headProof}>
-            <ProofLine items={countsOf(proof, listed.stands.needsYou)} />
-          </div>
+          <>
+            <span className={L.headOwner}>
+              {listed.name !== null ? `a branch of ${short(listed.repo)}` : ownerOf(listed.repo)}
+            </span>
+            <div className={L.headProof}>
+              <ProofLine items={countsOf(proof, listed.stands.needsYou)} />
+            </div>
+          </>
         }
       />
       <div className={L.opened}>
@@ -551,12 +566,15 @@ function Measured({
   const method = item.method;
   if (method?.settings.kind === "merge") {
     // What came in: how many commits, and each by its goal, folded under the line.
+    // Each part both branches changed was combined from both, the rest replaced whole.
     const { called, came, tensors } = method.settings;
+    const combined = method.settings.combined ?? [];
     return (
       <Collapsible>
         <FoldWords>
-          Brought in {some(came.length, "commit", "commits")} from <q>{short(called)}</q>, replacing{" "}
-          {some(tensors.length, "tensor", "tensors")} whole
+          Brought in {some(came.length, "commit", "commits")} from <q>{short(called)}</q>:{" "}
+          {some(tensors.length, "part", "parts")} replaced whole
+          {combined.length > 0 ? `, ${combined.length} combined from both` : ""}
         </FoldWords>
         <CollapsiblePanel className={L.more}>
           <div className={L.lines}>
@@ -913,7 +931,11 @@ function ReportEvent({ report }: { report: Report }) {
             "Turned off since: its link opens nothing."
           )}
         </TimelineTitle>
-        <TimelineTime className={L.when} dateTime={new Date(report.at).toISOString()}>
+        <TimelineTime
+          className={L.when}
+          dateTime={new Date(report.at).toISOString()}
+          title={whole(report.at)}
+        >
           {clock(report.at)}
         </TimelineTime>
       </div>
@@ -1106,7 +1128,16 @@ export function Tested({ record }: { record: object | null | undefined }) {
  * and what it did, its line of proof, and one answer before and after where the records
  * have one (or its measure, for a kind that is measured).
  */
-export function LatestCommit({ listed, commit: id }: { listed: Listed; commit: string }) {
+export function LatestCommit({
+  listed,
+  commit: id,
+  short = false,
+}: {
+  listed: Listed;
+  commit: string;
+  /** Told in one line, with no answer before and after: an earlier one of Home's list. */
+  short?: boolean;
+}) {
   const model = listed.id;
   const past = useQuery(api.cases.past, { model });
   const brief = useQuery(api.cases.mine, { model });
@@ -1136,7 +1167,7 @@ export function LatestCommit({ listed, commit: id }: { listed: Listed; commit: s
                 item.is === "kept" ? revertedBy(commits, item.commit) : null,
               )}
             >
-              {item.is === "kept" && item.edit ? (
+              {short ? null : item.is === "kept" && item.edit ? (
                 <Change
                   brief
                   asked={item.edit.prompt}
@@ -1155,7 +1186,23 @@ export function LatestCommit({ listed, commit: id }: { listed: Listed; commit: s
               ) : null}
             </CommitNode>
           ) : (
-            <CommitNode hash={shortHash(commit.hash)} did={<q>{commit.goal}</q>} proof={[]} />
+            // Its history no longer tells it (an older record, or a branch's beginning): what
+            // the commit itself holds, and never an empty quotation.
+            <CommitNode
+              hash={shortHash(commit.hash)}
+              did={
+                commit.goal.trim() !== "" ? (
+                  <q>{commit.goal}</q>
+                ) : commit.copyOf ? (
+                  <>
+                    Began as a branch of <q>{commit.copyOf.split("/").pop()}</q>
+                  </>
+                ) : (
+                  kindWord(commit.kind as CommitKind)
+                )
+              }
+              proof={proofOf(commit, anyway, revertedBy(commits, commit.id))}
+            />
           )}
         </Timeline>
       </CommitsOfModel.Provider>

@@ -20,6 +20,7 @@ export function Head({
   mono,
   aside,
   children,
+  part,
 }: {
   title: string;
   /** The name in full, where the title is its short form. */
@@ -30,11 +31,13 @@ export function Head({
   aside?: ReactNode;
   /** What is said under the heading. */
   children?: ReactNode;
+  /** A model's head: its name at a part's size, with one rule beneath. */
+  part?: boolean;
 }) {
   return (
-    <header className={L.head}>
+    <header className={part ? L.headPart : L.head}>
       <div className={L.headLine}>
-        <h1 className={mono ? L.headTitleMono : L.headTitle} title={whole}>
+        <h1 className={part ? L.headTitlePart : mono ? L.headTitleMono : L.headTitle} title={whole}>
           {title}
         </h1>
         {aside}

@@ -15,6 +15,7 @@
 // It takes about ten minutes on a laptop: three short trainings of SmolLM2-360M and two merges.
 
 import { createHash } from "node:crypto";
+import type { Page } from "playwright-core";
 import type { Door, Reply } from "./window.ts";
 import {
   ASKED,
@@ -30,6 +31,7 @@ import {
   must,
   onlyButtons,
   picture,
+  SITE,
   say,
   seesTheModel,
   signedIn,
@@ -104,6 +106,31 @@ async function aTeaching(door: Door, model: string, name: string, steps: number)
   return newest as Reply;
 }
 
+/**
+ * Home, at the owner's width: its first words stand within a step of room under the bar, and
+ * both its halves hold something.
+ */
+async function atHome(page: Page, title: string) {
+  await page.goto(`${SITE}/`);
+  await page.getByRole("heading", { name: title, level: 1 }).waitFor({ timeout: 60_000 });
+  await page.getByRole("heading", { name: "Latest changes" }).waitFor();
+  await page.setViewportSize({ width: 1920, height: 1048 });
+  await page.waitForTimeout(400);
+  const placed = await page.evaluate(() => {
+    const bar = document.querySelector("header.topbar")?.getBoundingClientRect();
+    const title = document.querySelector(".home h1")?.getBoundingClientRect();
+    const halves = [...document.querySelectorAll(".home > section")].map(
+      (each) => each.getBoundingClientRect().height,
+    );
+    return { gap: (title?.top ?? 0) - (bar?.bottom ?? 0), halves };
+  });
+  must(
+    placed.gap <= 96 && placed.halves.length === 2 && placed.halves.every((each) => each > 40),
+    `Home starts at the top (${Math.round(placed.gap)} under the bar) and both halves hold something`,
+  );
+  await page.setViewportSize({ width: 1280, height: 800 });
+}
+
 /** One commit of a sheet, as the sheet tells it. */
 type SheetCommit = { hash: string; hashed: string };
 
@@ -175,6 +202,8 @@ try {
   );
   const askedAgain = await call(door, "operate", { model: MODEL });
   must(typeof askedAgain.request === "string", "operate asks the person's yes to it");
+  await atHome(page, "One question waits for you.");
+  await picture(page, "home-waiting");
   yeses++;
   await call(door, "answer", { request: askedAgain.request, approve: true, words: "I approve" });
   must((await judged(door, MODEL)).committed === true, "the combined merge is committed");
@@ -187,6 +216,21 @@ try {
     from >= 0 && new RegExp(`^- \\S+: ${STATE}, ${STATE}, ${STATE}$`).test(told[from + 1] ?? ""),
     "the sheet keeps the three fingerprints each combined tensor is made from",
   );
+
+  say(
+    "Home: from the top, what waits at the left, the latest changes at the right with their tests",
+  );
+  await atHome(page, "Nothing waits for you.");
+  const latest = page.locator(".home li");
+  must((await latest.count()) >= 3, `Home tells the latest changes (${await latest.count()})`);
+  must(
+    (await page
+      .locator(".home")
+      .getByText(/^\d+ tests? pass(es)?$/)
+      .count()) >= 1,
+    "the latest changes say how their tests went, as counts",
+  );
+  await picture(page, "home-changes");
 
   say("examine with branch and at: a branch begun at the tag holds what the model held then");
   const then = await call(door, "examine", { model: MODEL, branch: THEN, at: "first-teaching" });
@@ -218,6 +262,16 @@ try {
   await atTheModel(page);
   await page.locator(".moment.commit").nth(1).waitFor({ timeout: 60_000 });
   await onlyButtons(page, "the model's page", []);
+  // The newest merge is told in full; an earlier one briefly, so only the combined merge's
+  // line is read here.
+  must(
+    (await page
+      .getByText(
+        /^Brought in \d+ commits? from .+: \d+ parts? replaced whole, \d+ combined from both$/,
+      )
+      .count()) === 1,
+    "the history says the merge truthfully: what was replaced whole, and what was combined from both",
+  );
   await picture(page, "model-merged");
 
   say("revert: the combined merge is reverted as one commit, under the person's yes");

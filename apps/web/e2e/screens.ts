@@ -8,6 +8,7 @@
 //   node e2e/screens.ts     (from apps/web, with `pnpm dev` running and TEST_SIGN_IN on)
 
 import { randomBytes } from "node:crypto";
+import type { Page } from "playwright-core";
 import { THE_PERSONS } from "../lib/bridge.ts";
 import {
   AGREE_WORDS,
@@ -36,8 +37,9 @@ try {
   await page.getByRole("heading", { name: "Work on AI models like a repo.", level: 1 }).waitFor();
   await lockupHolds(page);
   must(
-    (await page.getByText("LobotoRoboto", { exact: true }).count()) === 1,
-    "the bar names the window once, in the lockup with its mark",
+    (await page.locator("header.topbar").getByText("LobotoRoboto", { exact: true }).count()) ===
+      1 && (await page.getByText("LobotoRoboto", { exact: true }).count()) === 2,
+    "the bar names the window once, in the lockup with its mark, and the page's last line again",
   );
   must(
     (await page
@@ -61,19 +63,18 @@ try {
     (await page.locator(".landing .moment.commit .proof").getByText("12 tests pass").count()) === 1,
     "beside the north, one change as its history tells it, with its proof line",
   );
-  // The landing page beneath the first screen says nothing twice: four close-ups of the real
-  // window, each with its caption, then three short parts, the name and the way in.
+  // The landing page beneath the first screen says nothing twice, in the owner's order: two
+  // reasons, four close-ups of the real window, the offer, and the close beside the name.
   must(
-    (
-      await page.locator(".landing ~ section h2, .landing ~ .settings h2").allInnerTexts()
-    ).join() === "Who it is for,Any AI,Yours, and open,Pricing,The name,Prove your next change",
+    (await page.locator(".landing ~ section h2").allInnerTexts()).join() ===
+      "You just say it to your agent,It works with any kind of AI,Start free. Leave with everything.,Prove your next change.,The name",
     "beneath the first screen, the landing page's parts, in their order",
   );
   must(
     (await page.locator(".glance figcaption").allInnerTexts())
       .map((each) => each.split("\n")[0])
       .join() ===
-      "Nothing changes without your yes.,Tested before and after.,Any change can be undone.,A report your client can open.",
+      "Nothing changes without your yes.,Tested before and after, in plain words.,Undo any change, byte for byte.,Hand your client the proof.",
     "four close-ups, each with its caption, in the order a change goes",
   );
   must(
@@ -122,9 +123,9 @@ try {
   );
   must(
     (await page
-      .getByText("Each member fine-tunes on a branch, side by side", { exact: false })
+      .getByText("Now your team branches, commits, reviews, merges and reverts", { exact: false })
       .count()) === 1,
-    "it says once that a team works on a model as on a repo, by branch, pull request and merge",
+    "it says once that a team works on a model's weights as on code",
   );
   must(
     (await page
@@ -155,13 +156,61 @@ try {
       (await pricing.getByText(/a month/).count()) === 2,
     "prices stand in Pricing and nowhere else",
   );
-  const columns = await pricing
-    .locator(".tier")
-    .evaluateAll((all) => all.map((each) => Math.round(each.getBoundingClientRect().top)));
-  must(
-    columns.length === 3 && new Set(columns).size === 1,
-    `the three tiers stand side by side, their tops level: ${columns.join(", ")}`,
-  );
+  for (const [width, height] of [
+    [1920, 1048],
+    [1280, 800],
+  ] as const) {
+    // Three panels side by side, the same height, a fine edge each, Team's in the ink; the end
+    // in two halves sharing a top line, neither empty; and the page's last line.
+    await page.setViewportSize({ width, height });
+    await page.waitForTimeout(300);
+    const laid = await page.evaluate(() => {
+      const box = (each: Element) => each.getBoundingClientRect();
+      const panels = [...document.querySelectorAll("section.pricing .tier")].map((each) => {
+        const look = getComputedStyle(each);
+        return {
+          top: box(each).top,
+          height: box(each).height,
+          edge: look.borderTopWidth,
+          ink: look.borderTopColor,
+          ground: look.backgroundColor,
+          buttons: each.querySelectorAll("button").length,
+        };
+      });
+      const halves = [...document.querySelectorAll(".closing > div")].map((each) => ({
+        top: box(each).top,
+        words: (each.textContent ?? "").trim().length,
+      }));
+      return {
+        panels,
+        halves,
+        foot: document.querySelectorAll(".foot a").length,
+      };
+    });
+    const [own, one, team] = laid.panels;
+    must(
+      laid.panels.length === 3 &&
+        Math.max(...laid.panels.map((each) => each.top)) -
+          Math.min(...laid.panels.map((each) => each.top)) <=
+          1 &&
+        Math.max(...laid.panels.map((each) => each.height)) -
+          Math.min(...laid.panels.map((each) => each.height)) <=
+          1 &&
+        laid.panels.every(
+          (each) => each.edge === "1px" && each.ground === "rgba(0, 0, 0, 0)" && each.buttons === 0,
+        ) &&
+        own?.ink === one?.ink &&
+        team?.ink !== one?.ink,
+      `at ${width}, the tiers are three panels side by side, the same height (${laid.panels.map((each) => Math.round(each.height)).join("/")}), a fine edge each and Team's in the ink`,
+    );
+    must(
+      laid.halves.length === 2 &&
+        Math.abs((laid.halves[0]?.top ?? 0) - (laid.halves[1]?.top ?? 0)) <= 1 &&
+        laid.halves.every((each) => each.words > 30) &&
+        laid.foot >= 2,
+      `at ${width}, the page ends in two halves sharing a top line, then its last line`,
+    );
+  }
   await picture(page, "landing");
 
   say("A sample report, opened by anyone from the landing page");
@@ -211,6 +260,29 @@ try {
   await page.goto(`${SITE}/rules`);
   await page.getByRole("heading", { name: "Rules of use", level: 1 }).waitFor();
   await barAndHead(page);
+  {
+    // A document on two columns at the owner's width: the sections as links at the left, the
+    // rules on the reading measure at the right, beginning on a column of their own and parted
+    // by the UI SDK's Separator.
+    await page.setViewportSize({ width: 1920, height: 1048 });
+    await page.waitForTimeout(300);
+    const laid = await page.evaluate(() => {
+      const left = (selector: string) =>
+        document.querySelector(selector)?.getBoundingClientRect().left ?? 0;
+      return {
+        title: left("main h1"),
+        text: left(".rules-text"),
+        links: document.querySelectorAll('nav[aria-labelledby="on-this-page"] a').length,
+        parts: document.querySelectorAll(".rules-text section").length,
+        rules: document.querySelectorAll('.rules-text [role="separator"]').length,
+      };
+    });
+    must(
+      laid.text - laid.title > 300 && laid.links === laid.parts && laid.rules === laid.parts - 1,
+      `the rules stand on their own column (${Math.round(laid.text - laid.title)} right of the title), with ${laid.links} links to their ${laid.parts} sections and a rule between each`,
+    );
+    await page.setViewportSize({ width: 1280, height: 800 });
+  }
   await picture(page, "rules");
   await page.goto(`${SITE}/guide`);
   await page.getByRole("heading", { name: "Guide", level: 1 }).waitFor();
@@ -220,87 +292,73 @@ try {
       `the guide has its part “${section}”, in the north's order`,
     );
   }
-  {
-    // A ruled grid, one cell for each part: two columns in a laptop's window, the cells of a
-    // row beginning together, each parted from the next by a fine rule and never boxed.
-    const cells = await page.locator("main section:not(:has(#which))").evaluateAll((all) =>
-      all.map((each) => {
-        const box = each.getBoundingClientRect();
-        const look = getComputedStyle(each);
+  // One ruled grid: at each width every row complete, its cells as tall as each other, lines on
+  // every side of every cell, the outer edge as wide as the page's content, and no cell empty.
+  for (const [width, height, columns] of [
+    [1280, 800, 2],
+    [1920, 1048, 3],
+  ] as const) {
+    await page.setViewportSize({ width, height });
+    await page.waitForTimeout(300);
+    const grid = await page.evaluate(() => {
+      const box = document.querySelector(".guide-grid");
+      const head = document.querySelector("main h1")?.getBoundingClientRect();
+      const bar = document.querySelector("header.topbar")?.getBoundingClientRect();
+      const outer = box?.getBoundingClientRect();
+      const look = box ? getComputedStyle(box) : null;
+      const cells = [...document.querySelectorAll(".guide-cell")].map((each) => {
+        const at = each.getBoundingClientRect();
+        const style = getComputedStyle(each);
         return {
           name: each.querySelector("h2")?.textContent ?? "",
-          left: Math.round(box.left),
-          top: Math.round(box.top),
-          bottom: Math.round(box.bottom),
-          ruled: look.borderTopWidth === "1px",
-          boxed:
-            look.borderBottomWidth !== "0px" ||
-            look.boxShadow !== "none" ||
-            look.backgroundColor !== "rgba(0, 0, 0, 0)",
+          left: Math.round(at.left),
+          top: Math.round(at.top),
+          height: at.height,
+          lines: style.borderRightWidth === "1px" && style.borderBottomWidth === "1px",
+          ground: style.backgroundColor !== "rgba(0, 0, 0, 0)" || style.boxShadow !== "none",
+          words: (each.textContent ?? "").trim().length,
         };
-      }),
-    );
-    const at = (name: string) => cells.find((each) => each.name === name);
+      });
+      return {
+        edge: look?.borderTopWidth === "1px" && look?.borderLeftWidth === "1px",
+        round: look?.borderTopLeftRadius !== "0px",
+        left: Math.round(outer?.left ?? 0),
+        right: Math.round(outer?.right ?? 0),
+        contentLeft: Math.round(head?.left ?? 0),
+        contentRight: Math.round((bar?.right ?? 0) - (head?.left ?? 0)),
+        cells,
+      };
+    });
+    const rows = new Map<number, number[]>();
+    for (const cell of grid.cells) rows.set(cell.top, [...(rows.get(cell.top) ?? []), cell.height]);
     must(
-      new Set(cells.map((each) => each.left)).size === 2,
-      "the guide's parts stand in two columns in a laptop's window",
+      new Set(grid.cells.map((each) => each.left)).size === columns &&
+        [...rows.values()].every(
+          (row) => row.length === columns && Math.max(...row) - Math.min(...row) <= 1,
+        ),
+      `at ${width}, the guide is ${columns} columns, every row complete and its cells as tall as each other (${[...rows.values()].map((row) => row.map(Math.round).join("/")).join(", ")})`,
     );
     must(
-      at("Prove")?.top === at("Work as a team")?.top &&
-        at("Change")?.top === at("Undo")?.top &&
-        at("Change")?.bottom === at("Start")?.bottom,
-      "the cells of a row of the guide begin together, and Change ends with Undo and Start beside it",
+      grid.edge && grid.round && grid.cells.every((each) => each.lines && !each.ground),
+      `at ${width}, fine lines on every side of every cell and the outer edge, with no ground`,
     );
     must(
-      cells.every((each) => each.ruled && !each.boxed),
-      "every cell of the guide is parted by a fine rule, with no box, ground or shadow",
+      grid.left === grid.contentLeft && Math.abs(grid.right - grid.contentRight) <= 1,
+      `at ${width}, the grid's edge is the page's content width (${grid.left}–${grid.right})`,
+    );
+    must(
+      grid.cells.every((each) => each.words > 40),
+      `at ${width}, no cell of the guide is empty`,
     );
   }
-  {
-    // On the owner's screen, 1,920 wide: thirds, Prove through two rows, and every row ending
-    // together; which AI under them on the grid's own edges.
-    await page.setViewportSize({ width: 1920, height: 1048 });
-    const boxes = await page.locator("main section").evaluateAll((all) =>
-      all.map((each) => {
-        const box = each.getBoundingClientRect();
-        return {
-          name: each.querySelector("h2")?.textContent ?? "",
-          left: Math.round(box.left),
-          right: Math.round(box.right),
-          top: Math.round(box.top),
-          bottom: Math.round(box.bottom),
-        };
-      }),
-    );
-    const at = (name: string) => boxes.find((each) => each.name === name);
-    const [prove, team, undo, change, start, which] = [
-      "Prove",
-      "Work as a team",
-      "Undo",
-      "Change",
-      "Start",
-      "Which AI",
-    ].map(at);
-    must(
-      new Set([prove, team, change].map((each) => each?.top)).size === 1 &&
-        team?.bottom === change?.bottom &&
-        undo?.top === start?.top &&
-        new Set([prove, undo, start].map((each) => each?.bottom)).size === 1,
-      `at 1,920 the guide's rows end together: Prove ${prove?.top}–${prove?.bottom}, Work as a team and Change to ${team?.bottom}/${change?.bottom}, Undo and Start to ${undo?.bottom}/${start?.bottom}`,
-    );
-    must(
-      which?.left === prove?.left && which?.right === start?.right,
-      "which AI shares the grid's edges",
-    );
-    await page.setViewportSize({ width: 1280, height: 800 });
-  }
+  await page.setViewportSize({ width: 1280, height: 800 });
   must(
     (await page.getByRole("heading", { name: "Which AI", level: 2 }).count()) === 1 &&
       (await page
         .locator("main dl dt")
         .filter({ hasText: /^Robots$/ })
         .count()) === 1,
-    "under the grid, parted by a fine rule, which AI it works for, one plain line each",
+    "the grid's last cell says which AI it works for, one plain line each",
   );
   must((await page.getByText(/example/i).count()) === 0, "the guide names no example recipe");
   must(
@@ -333,6 +391,26 @@ try {
     (await page.locator("header.topbar").getByRole("tab").count()) === 0,
     "before agreeing, the bar holds no tab",
   );
+  {
+    // At the owner's width the button is in the first screen, and stays in view to the end.
+    await page.setViewportSize({ width: 1920, height: 1048 });
+    await page.waitForTimeout(300);
+    const button = page.getByRole("button", { name: "Agree and continue", exact: true });
+    const first = await button.boundingBox();
+    await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+    await page.waitForTimeout(300);
+    const last = await button.boundingBox();
+    must(
+      first !== null &&
+        first.y + first.height <= 1048 &&
+        last !== null &&
+        last.y >= 0 &&
+        last.y + last.height <= 1048,
+      "before agreeing, the button is in the first screen and stays in view while the rules scroll",
+    );
+    await page.evaluate(() => window.scrollTo(0, 0));
+    await page.setViewportSize({ width: 1280, height: 800 });
+  }
   await picture(page, "agreeing");
   // An agent in the person's browser reads the rules' checkbox and button with the person's
   // sentence, and ticks and presses nothing of theirs (the UI SDK's bridge).
@@ -415,6 +493,13 @@ try {
   );
   await picture(page, "settings");
 
+  say("Signed in, a hard reload on a slow line: the same one mark, and the bar drawn once");
+  for (const path of ["/", "/models", "/guide", "/settings"]) {
+    const tab = await page.context().newPage();
+    await slowReload(tab, path, "signed in");
+    await tab.close();
+  }
+
   say("An agent asks to be let in: the question, in the window's frame");
   const registered = await registerClient("Photo agent");
   const started = await startAuthorization(registered.body.client_id);
@@ -464,7 +549,97 @@ try {
     new URL(page.url()).pathname === "/settings",
     "a signed-in page opened while signed out shows the sign-in in its place",
   );
+
+  say("A hard reload on a slow line and a slow processor: one loading mark, and nothing moves");
+  for (const path of ["/", "/sign-in", "/guide", "/settings", "/report/sample"]) {
+    const slow = await browser.newContext({ viewport: { width: 1920, height: 1048 } });
+    await slowReload(await slow.newPage(), path, "signed out");
+    await slow.close();
+  }
+  {
+    // For whoever asked for less motion, even the loading screen keeps still.
+    const still = await browser.newContext({ reducedMotion: "reduce" });
+    const tab = await still.newPage();
+    const cdp = await still.newCDPSession(tab);
+    await cdp.send("Emulation.setCPUThrottlingRate", { rate: 6 });
+    await tab.goto(SITE, { waitUntil: "commit" });
+    await tab
+      .locator("main.loading")
+      .waitFor({ timeout: 60_000 })
+      .catch(() => {});
+    const moving = await tab.evaluate(
+      () => document.getAnimations().filter((each) => each.playState === "running").length,
+    );
+    must(moving === 0, `under prefers-reduced-motion nothing moves while it loads (${moving})`);
+    await still.close();
+  }
   say("All screens hold.");
 } finally {
   await browser.close();
+}
+
+/**
+ * A hard reload of a page on a slow line and a slow processor, watched from the first byte:
+ * never two marks of waiting at once, nothing shifted, the bar drawn once where it stands,
+ * and nothing that moves by itself but the loading screen, the waiting dot and the GPU's.
+ */
+async function slowReload(tab: Page, path: string, who: string) {
+  const cdp = await tab.context().newCDPSession(tab);
+  await cdp.send("Network.enable");
+  await cdp.send("Network.setCacheDisabled", { cacheDisabled: true });
+  await cdp.send("Network.emulateNetworkConditions", {
+    offline: false,
+    latency: 300,
+    downloadThroughput: 200_000,
+    uploadThroughput: 100_000,
+  });
+  await cdp.send("Emulation.setCPUThrottlingRate", { rate: 4 });
+  await tab.addInitScript(() => {
+    const seen = { shift: 0, most: 0, bar: new Set<string>(), moved: new Set<string>() };
+    Object.assign(window, { __load: seen });
+    new PerformanceObserver((list) => {
+      for (const each of list.getEntries() as (PerformanceEntry & {
+        value: number;
+        hadRecentInput: boolean;
+      })[])
+        if (!each.hadRecentInput) seen.shift += each.value;
+    }).observe({ type: "layout-shift", buffered: true });
+    const look = () => {
+      // A mark of waiting: a progress line, or a part that holds its room.
+      const marks = [...document.querySelectorAll('[role="progressbar"], .waiting')].filter(
+        (each) => each.getBoundingClientRect().width > 0,
+      ).length;
+      seen.most = Math.max(seen.most, marks);
+      const bar = document.querySelector("header.topbar")?.getBoundingClientRect();
+      if (bar) seen.bar.add(`${Math.round(bar.top)}/${Math.round(bar.height)}`);
+      for (const each of document.getAnimations()) {
+        const target = (each.effect as KeyframeEffect | null)?.target;
+        if (!(target instanceof Element) || each.playState !== "running") continue;
+        // What may move by itself: the loading screen, and the dots that breathe.
+        if (target.closest("main.loading, .breathes, .beat")) continue;
+        if ((each.effect?.getTiming().iterations ?? 1) === Number.POSITIVE_INFINITY)
+          seen.moved.add(target.className.toString().slice(0, 40));
+      }
+    };
+    new MutationObserver(look).observe(document, {
+      subtree: true,
+      childList: true,
+      attributes: true,
+    });
+  });
+  await tab.goto(`${SITE}${path}`, { waitUntil: "networkidle", timeout: 180_000 });
+  await tab.waitForTimeout(1000);
+  const seen = await tab.evaluate(() => {
+    const load = (
+      window as unknown as {
+        __load: { shift: number; most: number; bar: Set<string>; moved: Set<string> };
+      }
+    ).__load;
+    return { shift: load.shift, most: load.most, bar: [...load.bar], moved: [...load.moved] };
+  });
+  must(
+    seen.most <= 1 && seen.shift < 0.01 && seen.bar.length <= 1 && seen.moved.length === 0,
+    `${path}, ${who}: at most one mark of waiting at once (${seen.most}), no shift (${seen.shift.toFixed(3)}), the bar where it stands (${seen.bar.join(", ")}), nothing else moves by itself (${seen.moved.join(", ") || "none"})`,
+  );
+  await cdp.detach();
 }

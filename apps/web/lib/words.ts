@@ -149,13 +149,26 @@ export function listedAs(model: { repo: string; name: string | null }): string {
   return model.name ?? short(model.repo);
 }
 
-/** A moment today as a time, and an earlier one as a day too. */
+/**
+ * When something happened, as a person reads it (the design system: NN/g, Primer): relative
+ * while it is recent ("just now", "5 minutes ago", "3 hours ago", "4 days ago"), and its date
+ * after 30 days. The whole moment is on the element, by `whole`.
+ */
 export function clock(at: number, now = Date.now()): string {
-  const then = new Date(at);
-  const time = then.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
-  const sameDay = new Date(now).toDateString() === then.toDateString();
-  if (sameDay) return time;
-  return `${then.toLocaleDateString([], { day: "numeric", month: "long" })}, ${time}`;
+  const ago = Math.max(0, now - at);
+  const minutes = Math.floor(ago / 60_000);
+  if (minutes < 1) return "just now";
+  if (minutes < 60) return minutes === 1 ? "a minute ago" : `${minutes} minutes ago`;
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) return hours === 1 ? "an hour ago" : `${hours} hours ago`;
+  const days = Math.floor(hours / 24);
+  if (days < 30) return days === 1 ? "yesterday" : `${days} days ago`;
+  return new Date(at).toLocaleDateString([], { day: "numeric", month: "long", year: "numeric" });
+}
+
+/** The whole moment, for the element's title: its date and time. */
+export function whole(at: number): string {
+  return new Date(at).toLocaleString([], { dateStyle: "long", timeStyle: "short" });
 }
 
 /** A day, as a person reads it: "Nov 24". */

@@ -19,7 +19,7 @@ import {
   TimelineTitle,
 } from "@ui-sdk/react/timeline";
 import { createContext, type ReactNode, useContext } from "react";
-import { clock } from "../lib/words";
+import { clock, whole } from "../lib/words";
 import { Check, Chevron } from "./icons";
 import * as L from "./looks";
 
@@ -159,7 +159,7 @@ export function Beat({
 }) {
   const when =
     at === undefined ? null : (
-      <TimelineTime className={L.when} dateTime={new Date(at).toISOString()}>
+      <TimelineTime className={L.when} dateTime={new Date(at).toISOString()} title={whole(at)}>
         {clock(at)}
       </TimelineTime>
     );
@@ -205,7 +205,11 @@ export function Heading({ at, children }: { at?: number; children: ReactNode }) 
         {children}
       </TimelineTitle>
       {at === undefined ? null : (
-        <TimelineTime className={L.whenMatter} dateTime={new Date(at).toISOString()}>
+        <TimelineTime
+          className={L.whenMatter}
+          dateTime={new Date(at).toISOString()}
+          title={whole(at)}
+        >
           {clock(at)}
         </TimelineTime>
       )}

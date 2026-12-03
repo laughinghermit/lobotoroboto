@@ -161,6 +161,9 @@ const SECTIONS: Section[] = [
 ];
 
 /** The whole guide. */
+/** The order a person works in: the guide's cells in one column, and the page's own order. */
+export const GUIDE_ORDER = ["Start", "Change", "Prove", "Undo", "Work as a team"];
+
 export function guide(): Section[] {
   return SECTIONS;
 }

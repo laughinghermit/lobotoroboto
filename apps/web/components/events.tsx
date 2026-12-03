@@ -8,14 +8,13 @@
 
 import type { api } from "@lobotoroboto/convex/api";
 import { GIT, shortHash } from "@lobotoroboto/tools/git";
-import { Progress, ProgressIndicator, ProgressTrack } from "@ui-sdk/react/progress";
 import { TimelineTime, TimelineTitle } from "@ui-sdk/react/timeline";
 import type { FunctionReturnType } from "convex/server";
 import { BesideLine } from "@/components/gauge";
 import { Beat, Heading, Moment } from "@/components/history";
 import * as L from "@/components/looks";
 import { some } from "@/lib/signed";
-import { clock, fromEngine, megabytes, short } from "@/lib/words";
+import { clock, fromEngine, megabytes, short, whole } from "@/lib/words";
 
 type Posted = NonNullable<FunctionReturnType<typeof api.publications.latest>>;
 type Beside = FunctionReturnType<typeof api.trainings.beside>[number];
@@ -84,7 +83,11 @@ export function PostedEvent({ posted }: { posted: Posted }) {
               ? " The model has new commits since: push it again to bring it up to date."
               : " The model has new commits since: open another pull request to bring them."}
         </TimelineTitle>
-        <time className={L.when} dateTime={new Date(posted.at).toISOString()}>
+        <time
+          className={L.when}
+          dateTime={new Date(posted.at).toISOString()}
+          title={whole(posted.at)}
+        >
           {clock(posted.at)}
         </time>
       </div>
@@ -104,7 +107,11 @@ export function BesideEvent({ each }: { each: Beside }) {
           <q>{each.name}</q>: {some(each.taken, "step", "steps")} on text from{" "}
           <q>{each.data.repo}</q>.
         </TimelineTitle>
-        <TimelineTime className={L.when} dateTime={new Date(each.plannedAt).toISOString()}>
+        <TimelineTime
+          className={L.when}
+          dateTime={new Date(each.plannedAt).toISOString()}
+          title={whole(each.plannedAt)}
+        >
           {clock(each.plannedAt)}
         </TimelineTime>
       </div>
@@ -113,17 +120,15 @@ export function BesideEvent({ each }: { each: Beside }) {
   );
 }
 
-/** The model on its way from Hugging Face: the first event of its page. */
+/**
+ * The model on its way from Hugging Face: the first event of its page. Its ring breathes, as
+ * all work that runs does; nothing else moves beside it.
+ */
 export function Getting({ line }: { line: string }) {
   return (
     <Moment kind="runs">
       <section className={L.matter}>
         <Heading>Getting the model</Heading>
-        <Progress value={null} aria-label="Getting the model">
-          <ProgressTrack className="bar">
-            <ProgressIndicator />
-          </ProgressTrack>
-        </Progress>
         <div className={L.lines}>
           <p>{line}. Every file is checked as it arrives.</p>
         </div>

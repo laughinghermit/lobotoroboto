@@ -2,17 +2,17 @@
 
 // The landing page: `/` for whoever is not signed in (the owner's word, 2026-12-02:
 // "Lobotoroboto needs a landing page"). One page that scrolls as one under the bar, in the
-// window's own look. Its top is the first screen and the page's one telling of a change: its
-// three values in the owner's order (2026-12-02: work on a model together like a repo, change
-// control, auditability), the one main button with a word for whoever moves off OpenAI beside
-// it, and beside them one change as its history tells it. Beneath, nothing says it
-// again (the owner's word, 2026-12-02: "a lot of redundancy ... not easy to understand at a
-// glance"): one row of four close-ups of the real window, each one thing large enough to read at
-// once, with a caption, the last leading to a sample report; then who it is for, which AI, and
-// that it is yours and open, side by side; the three tiers (lib/tiers.ts), the hosted two coming
-// soon; where the name comes from; and the same button again. The close-ups are taken by
-// `e2e/shots.ts` with a made-up team. Nothing here is pressed but the button that signs in, and
-// nothing is said as done that is not true today.
+// window's own look, in Alex Hormozi's manner (the owner's word, 2026-12-02): true, blunt,
+// spoken to "you", the pain and then the outcome. In the order the owner confirmed: the first
+// screen holds the three values (work on a model together like a repo, change control,
+// auditability), the one main button with a word for whoever moves off OpenAI beside it, and
+// beside them one change as its history tells it, the page's one telling of a change; right
+// beneath, the two reasons it is easy; then the proof, four close-ups of the real window (taken
+// by `e2e/shots.ts` with a made-up team), the last leading to a sample report; then the offer
+// with the risk taken away, that it is yours and the three tiers as three panels
+// (lib/tiers.ts), the hosted two coming soon; and the close, the same button beside where the
+// name comes from, over the page's last line. Nothing here is pressed but the button that signs
+// in, and nothing is said as done that is not true today.
 
 import { KINDS_BRIEF } from "@lobotoroboto/tools/kinds";
 import { Timeline } from "@ui-sdk/react/timeline";
@@ -22,6 +22,7 @@ import type { ReactNode } from "react";
 import { CommitNode } from "@/components/chain";
 import { RulesFirst, SignInButton } from "@/components/first";
 import { Beat, InHistory } from "@/components/history";
+import { Lockup } from "@/components/lockup";
 import * as L from "@/components/looks";
 import { Change } from "@/components/sheets";
 import { Title } from "@/components/shell";
@@ -40,17 +41,17 @@ const GLANCE: { shot: StaticImageData; caption: string; alt: string; more?: Reac
   },
   {
     shot: testedShot,
-    caption: "Tested before and after.",
+    caption: "Tested before and after, in plain words.",
     alt: "Two tests of a change report, each marked passes: “It still says Paris is the capital of France.” and “It still names Berlin as the capital of Germany.”",
   },
   {
     shot: undoShot,
-    caption: "Any change can be undone.",
+    caption: "Undo any change, byte for byte.",
     alt: "A model's history: You, “Yes, revert it”, then the revert as a commit of its own, which restored all 32 layers, approved by you.",
   },
   {
     shot: clientShot,
-    caption: "A report your client can open.",
+    caption: "Hand your client the proof.",
     alt: "The head of a change report: the model's name, and “A change report, read-only. It shows LobotoRoboto's records as they stand now.”",
     more: <Link href="/report/sample">Open a sample report</Link>,
   },
@@ -73,11 +74,17 @@ export function Landing() {
               Work on AI models like a repo.
             </h1>
           </div>
-          <p className={L.lede}>
-            Your team fine-tunes a model's weights the way it works on code: branch, commit, review,
-            merge, revert. Every change is tested, approved by you, and can be undone, and leaves a
-            record anyone can audit.
-          </p>
+          <div className={L.ledeWith}>
+            <p className={L.lede}>
+              You fine-tune a model and something else breaks. Nobody knows what changed. You can't
+              undo it, and you can't show your client what you did.
+            </p>
+            <p className={L.lede}>
+              Now your team branches, commits, reviews, merges and reverts a model's weights like
+              code. Every change is tested before and after, waits for your yes and can be undone.
+              Every commit is hashed into a log anyone can check.
+            </p>
+          </div>
           <div className={L.cta}>
             <SignInButton />
             <p className={L.ctaSays}>
@@ -87,6 +94,24 @@ export function Landing() {
         </section>
         <Shown />
       </div>
+
+      <section className={L.reasons} aria-label="Why it is easy">
+        <div className={L.reason}>
+          <h2 className={L.setTitle}>You just say it to your agent</h2>
+          <p className={L.say}>
+            Add one server to Claude Code or any agent and say the change in plain words: what to
+            teach, what must stay. No training scripts. No machine-learning setup. Your agent writes
+            the recipe from Hugging Face's own material; LobotoRoboto runs it, tests it and keeps
+            the record.
+          </p>
+        </div>
+        <div className={L.reasonSecond}>
+          <h2 className={L.setTitle}>It works with any kind of AI</h2>
+          <p className={L.say}>
+            {KINDS_BRIEF} The <Link href="/guide#which">guide</Link> names each kind.
+          </p>
+        </div>
+      </section>
 
       <section className={L.glance} aria-label="What it proves">
         {GLANCE.map((each) => (
@@ -105,48 +130,32 @@ export function Landing() {
         ))}
       </section>
 
-      <section className={L.thirds} aria-label="Who, which AI, and whose">
-        <div className={L.third}>
-          <h2 className={L.setTitle}>Who it is for</h2>
+      <section className={L.pricing} aria-labelledby="pricing">
+        <div className={L.pricingHead}>
+          <h2 id="pricing" className={L.pricingTitle}>
+            Start free. Leave with everything.
+          </h2>
           <p className={L.say}>
-            A team that answers for its model. Each member fine-tunes on a branch, side by side; the
-            team reviews by pull request on Hugging Face and merges, and a client, a manager or a
-            reviewer sees every test.
-          </p>
-        </div>
-        <div className={L.third}>
-          <h2 className={L.setTitle}>Any AI</h2>
-          <p className={L.say}>
-            {KINDS_BRIEF} The <Link href="/guide#which">guide</Link> names each kind.
-          </p>
-        </div>
-        <div className={L.third}>
-          <h2 className={L.setTitle}>Yours, and open</h2>
-          <p className={L.say}>
-            It works in your own Hugging Face account and keeps the records, never a model's files.
-            Open source, under Apache-2.0
+            It's yours: open source under Apache-2.0
             {REPOSITORY ? (
               <>
-                , on <a href={REPOSITORY}>GitHub</a>
+                {" "}
+                on <a href={REPOSITORY}>GitHub</a>
               </>
             ) : null}
-            .
+            , $0 on your own machine, in your own Hugging Face account. Your model and its log leave
+            with you any time.
           </p>
         </div>
-      </section>
-
-      <section className={L.pricing} aria-labelledby="pricing">
-        <h2 id="pricing" className={L.pricingTitle}>
-          Pricing
-        </h2>
         {TIERS.map((tier) => (
-          <div key={tier.name} className={L.tier}>
+          <div key={tier.name} className={tier.name === "Team" ? L.tierFullest : L.tier}>
             <div className={L.tierHead}>
               <h3 className={L.setTitle}>{tier.name}</h3>
               {tier.soon ? <p className={L.fine}>Coming soon</p> : null}
             </div>
             <p className={L.tierPrice}>{tier.price}</p>
             <p className={L.say}>{tier.for}</p>
+            {tier.lead ? <p className={L.tierLead}>{tier.lead}</p> : null}
             <ul className={L.tierGives}>
               {tier.gives.map((each) => (
                 <li key={each}>{each}</li>
@@ -162,52 +171,46 @@ export function Landing() {
         <p className={L.pricingAfter}>{UNTIL_THEN}</p>
       </section>
 
-      <div className={L.settings}>
-        <Part id="name" title="The name">
+      <section className={L.closing} aria-label="Start">
+        <div className={L.closingCall}>
+          <h2 id="start" className={L.closingTitle}>
+            Prove your next change.
+          </h2>
+          <div className={L.signIn}>
+            <SignInButton />
+            <RulesFirst />
+          </div>
+        </div>
+        <div className={L.closingName}>
+          <h2 id="name" className={L.setTitle}>
+            The name
+          </h2>
           <p className={L.say}>Loboto, from lobotomy. Roboto, from robot.</p>
           <p className={L.fine}>
             LobotoRoboto operates on what an AI knows and does: teach it, make it forget, make it
             refuse more, or less. Unlike the old kind, every cut here is tested before and after,
             waits for your yes, and can be put back exactly as it was.
           </p>
-        </Part>
-      </div>
-
-      <section className={L.closing} aria-labelledby="start">
-        <h2 id="start" className={L.closingTitle}>
-          Prove your next change
-        </h2>
-        <div className={L.signIn}>
-          <SignInButton />
-          <RulesFirst />
         </div>
       </section>
-    </div>
-  );
-}
 
-/** One part of the page: its heading at the left, with a line under it, and its lines. */
-function Part({
-  id,
-  title,
-  why,
-  children,
-}: {
-  id: string;
-  title: string;
-  why?: string;
-  children: ReactNode;
-}) {
-  return (
-    <section className={L.set} aria-labelledby={id}>
-      <div className={L.setHead}>
-        <h2 id={id} className={L.setTitle}>
-          {title}
-        </h2>
-        {why ? <p className={L.setWhy}>{why}</p> : null}
+      {/* The page's last line: part of the landing page, not a strip of the window. */}
+      <div className={L.foot}>
+        <Link href="/" className={L.footHome} aria-label="LobotoRoboto, home">
+          <Lockup />
+        </Link>
+        <nav aria-label="About" className={L.footLinks}>
+          {REPOSITORY ? <a href={REPOSITORY}>GitHub</a> : null}
+          <Link href="/guide">Guide</Link>
+          <Link href="/rules">Rules of use</Link>
+          {REPOSITORY ? (
+            <a href={`${REPOSITORY}/blob/main/LICENSE`}>Apache-2.0</a>
+          ) : (
+            <span>Apache-2.0</span>
+          )}
+        </nav>
       </div>
-      <div className={L.setBody}>{children}</div>
-    </section>
+    </div>
   );
 }
 
@@ -219,7 +222,8 @@ function Shown() {
   return (
     <div className={L.landingShow}>
       <p id="one-change" className={L.landingLabel}>
-        One change, as its history tells it
+        One change to <span className={L.landingModel}>Qwen/Qwen3-0.6B</span>, as its history tells
+        it
       </p>
       <InHistory.Provider value>
         <Timeline className={L.history} aria-labelledby="one-change">

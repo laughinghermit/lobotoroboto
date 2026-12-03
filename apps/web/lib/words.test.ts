@@ -10,6 +10,7 @@ import {
   short,
   sureInWords,
   tabTitle,
+  whole,
   wholeSentences,
 } from "./words";
 
@@ -113,11 +114,16 @@ describe("the window's own words", () => {
     expect(listedAs({ repo, name: "legal" })).toBe("legal");
   });
 
-  it("says a moment of today as a time, and an earlier one with its day", () => {
+  it("says a recent moment relatively, and one over 30 days old by its date", () => {
     const now = new Date(2026, 10, 23, 20, 7).getTime();
-    expect(clock(now, now)).not.toMatch(/November/);
-    expect(clock(now - 3 * 24 * 3600 * 1000, now)).toMatch(/20/);
-    expect(clock(now - 3 * 24 * 3600 * 1000, now)).toMatch(/,/);
+    const minute = 60_000;
+    expect(clock(now, now)).toBe("just now");
+    expect(clock(now - 5 * minute, now)).toBe("5 minutes ago");
+    expect(clock(now - 3 * 60 * minute, now)).toBe("3 hours ago");
+    expect(clock(now - 24 * 60 * minute, now)).toBe("yesterday");
+    expect(clock(now - 4 * 24 * 60 * minute, now)).toBe("4 days ago");
+    expect(clock(now - 40 * 24 * 60 * minute, now)).toMatch(/2026/);
+    expect(whole(now)).toMatch(/2026/);
   });
 });
 

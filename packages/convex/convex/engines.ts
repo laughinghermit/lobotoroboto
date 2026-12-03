@@ -54,6 +54,9 @@ export const AT_MOST_FOR = 6 * 60 * 60;
 // A claim that no job followed is taken to be gone after this long: whoever was told to
 // start it is no longer there.
 const A_CLAIM_LASTS = 2 * 60 * 1000;
+// How long a job may wait on Hugging Face for a machine before its own limit begins to count,
+// in milliseconds: past its limit and this, it is taken to be gone.
+const A_JOB_MAY_WAIT = 30 * 60 * 1000;
 /** How long a yes to a GPU for work that changes nothing holds, in milliseconds. */
 export const LOOKING_LASTS = 6 * 60 * 60 * 1000;
 /** For how long a GPU whose job failed is told of to the agent, with why, in milliseconds. */
@@ -318,6 +321,45 @@ function lapsed(engine: Doc<"engines">, now: number): boolean {
   return engine.state === "claimed" && now - engine.claimedAt > A_CLAIM_LASTS;
 }
 
+/**
+ * When a GPU's job could run no longer, in milliseconds: Hugging Face ends every job at its
+ * limit (`atMostFor`, which the app sets as the job's timeout), counted from its claim, and
+ * with room for the time a job may wait there for a machine before its limit begins to count.
+ */
+export function runsAtMostUntil(engine: Doc<"engines">): number {
+  return engine.claimedAt + (engine.atMostFor ?? AT_MOST_FOR) * 1000 + A_JOB_MAY_WAIT;
+}
+
+/**
+ * Whether a GPU the records still hold as starting or running could no longer be running:
+ * its job's limit has passed. An engine that stopped itself while nobody asked anything of
+ * it (after five idle minutes, or at its limit) is written down as ended only when the app
+ * next reaches for it and finds its job gone (lib/server/gpu.ts, `silent`); until then it is
+ * never told of as running past the time its job could run.
+ */
+function outlived(engine: Doc<"engines">, now: number): boolean {
+  return (
+    (engine.state === "starting" || engine.state === "running") && now > runsAtMostUntil(engine)
+  );
+}
+
+/** Whether a GPU of the records' may be running, or on its way, now. */
+function standing(engine: Doc<"engines">, now: number): boolean {
+  return !lapsed(engine, now) && !outlived(engine, now);
+}
+
+/** Why the record of a GPU whose job could run no longer is ended. */
+const OUTLIVED = "Its job on Hugging Face reached its limit and ended by itself.";
+
+/**
+ * Ends the record of a GPU whose job could run no longer: nothing is left to cancel, and what
+ * it spent is counted to its limit, never past it.
+ */
+async function endOutlived(ctx: MutationCtx, engine: Doc<"engines">): Promise<void> {
+  const limit = engine.claimedAt + (engine.atMostFor ?? AT_MOST_FOR) * 1000;
+  await end(ctx, engine, OUTLIVED, "cancelled", limit);
+}
+
 /** What the server's side is told of an engine: where it is, and the key that opens it. */
 function forTheServer(engine: Doc<"engines">) {
   return {
@@ -400,7 +442,7 @@ export const shownFor = serverQuery({
   handler: async (ctx, args) => {
     const model = await theirModel(ctx, args.person, args.model);
     const now = Date.now();
-    const engine = (await live(ctx, { model: args.model })).find((each) => !lapsed(each, now));
+    const engine = (await live(ctx, { model: args.model })).find((each) => standing(each, now));
     if (!engine) {
       // None runs: where the last one's job failed lately, why, for the agent to act on.
       const [last] = await ctx.db
@@ -440,7 +482,7 @@ export const mine = personQuery({
   handler: async (ctx) => {
     const now = Date.now();
     const engines = (await live(ctx, { person: ctx.person.id }))
-      .filter((each) => !lapsed(each, now))
+      .filter((each) => standing(each, now))
       .sort((a, b) => a.claimedAt - b.claimedAt)
       .slice(0, MOST_AT_ONCE);
     const found = [];
@@ -486,7 +528,7 @@ export const forModel = serverQuery({
   handler: async (ctx, args) => {
     await refuseWaiting(ctx, await theirModel(ctx, args.person, args.model));
     const now = Date.now();
-    const engine = (await live(ctx, { model: args.model })).find((each) => !lapsed(each, now));
+    const engine = (await live(ctx, { model: args.model })).find((each) => standing(each, now));
     if (!engine) return null;
     // One that does not run under the cap the model's work is under now is not handed out:
     // the claim that follows ends it, and starts one that does (`claim`).
@@ -567,7 +609,13 @@ export async function endGpusOf(
   why: string,
 ): Promise<Job[]> {
   const jobs: Job[] = [];
+  const now = Date.now();
   for (const engine of await live(ctx, of)) {
+    // One whose job could run no longer has nothing left to cancel.
+    if (outlived(engine, now)) {
+      await endOutlived(ctx, engine);
+      continue;
+    }
     const left = await end(ctx, engine, why, "may run");
     if (left) jobs.push(left);
   }
@@ -721,7 +769,9 @@ export const answeringFor = serverQueryBeforeAgreeing({
       .query("engines")
       .withIndex("by_person", (q) => q.eq("person", args.person).eq("state", "running"))
       .take(MOST_AT_ONCE * 2);
+    const now = Date.now();
     return running
+      .filter((each) => standing(each, now))
       .filter((each) => each.job !== undefined && each.namespace !== undefined)
       .map(forTheServer);
   },
@@ -750,9 +800,11 @@ export const claim = serverMutation({
     await refuseWaiting(ctx, model);
     const now = Date.now();
 
-    // A claim that nobody followed up is over. It had no job to cancel.
+    // A claim that nobody followed up is over. It had no job to cancel. Nor has a GPU whose
+    // job reached its limit: it ended by itself, and no longer counts toward the two at once.
     for (const each of await live(ctx, { person: args.person })) {
       if (lapsed(each, now)) await end(ctx, each, "It was never started.", "may run");
+      else if (outlived(each, now)) await endOutlived(ctx, each);
     }
     // The yes the model's work runs under, where it has a cap. Under it any price starts,
     // for as long as the rest of the cap buys at that price, and never once it is spent.

@@ -3,7 +3,7 @@ import { createRequire } from "node:module";
 import { compile } from "tailwindcss";
 import { describe, expect, it } from "vitest";
 import * as L from "../components/looks";
-import { guide } from "./guide";
+import { GUIDE_ORDER, guide } from "./guide";
 
 // The window's look is held to a few measures (the owner's word, 2026-12-01: a premium,
 // minimal single-page app). app/globals.css says them at its top, as the theme of Tailwind
@@ -158,6 +158,11 @@ function split(token: string): { variants: string[]; utility: string } {
  */
 const HOOKS = [
   "acts",
+  "rules",
+  "rules-side",
+  "rules-text",
+  "guide-grid",
+  "guide-cell",
   "entry",
   "gauge",
   "agree",
@@ -231,10 +236,11 @@ const HOOKS = [
   "shell",
   "shot",
   "glance",
-  "thirds",
+  "reasons",
   "pricing",
   "tier",
   "closing",
+  "foot",
   "signed",
   "step",
   "story",
@@ -265,6 +271,7 @@ const HOOKS = [
 /** The classes the stylesheet itself has a rule for, because they depend on their neighbours. */
 const COMPONENT_CSS = [
   "bar",
+  "font-mono",
   "beat",
   "blinks",
   "breathes",
@@ -323,18 +330,20 @@ const resolved = (value: string) =>
 // The five sizes of letters and the height of line of each, in pixels where a browser's own
 // size of letters is 16. The stylesheet writes them in rem, so that they follow the size a
 // person set: 16 to one.
-const SIZES = { small: rem(13), body: rem(16), lead: rem(20), title: rem(31), hero: rem(56) };
+// The design system's five (USWDS, Baymard, Vercel's Geist): 13 on 20, 16 on 26, 20 on 28,
+// 28 on 34, and 48 on 52 for the landing's headline only.
+const SIZES = { small: rem(13), body: rem(16), lead: rem(20), title: rem(28), hero: rem(48) };
 const LINE_OF: Record<string, string> = {
   [rem(13)]: rem(20),
-  [rem(16)]: rem(24),
+  [rem(16)]: rem(26),
   [rem(20)]: rem(28),
-  [rem(31)]: rem(36),
-  [rem(56)]: rem(60),
+  [rem(28)]: rem(34),
+  [rem(48)]: rem(52),
 };
 const SIZE_VALUES = Object.values(SIZES);
-// The unit all of them are measured in follows the window: a hundredth of its width,
-// never under the size a person set in their browser, never over twice it.
-const FOLLOWS = "clamp(100%, 1vw, 200%)";
+// The unit all of them are measured in: the size a person set in their browser up to 1,280
+// wide, then growing gently with the window to a sixteenth more at 1,920, and no further.
+const FOLLOWS = "clamp(100%, 87.5% + 0.15625vw, 106.25%)";
 const follows = (each: Said) => each.selector === "html" && each.value === FOLLOWS;
 
 /** The window's own sources: its components and its pages. */
@@ -349,7 +358,7 @@ function sourcesOf(): string[] {
 }
 
 describe("the window's letters", () => {
-  it("has five sizes of letters, a ratio of 1.25 between the first four, and no more", () => {
+  it("has five sizes of letters, each with one height of line, and no more", () => {
     const sizes = Object.fromEntries(
       Object.entries(under("--text-")).filter(([name]) => !name.endsWith("-height")),
     );
@@ -357,21 +366,21 @@ describe("the window's letters", () => {
     for (const [name, size] of Object.entries(sizes)) {
       expect(theme[`--text-${name}--line-height`], name).toBe(LINE_OF[size]);
     }
-    // A major third between note, body, lead and title, to the nearest sixteenth.
-    for (const [low, high] of [
-      [13, 16],
-      [16, 20],
-      [20, 31 / 1.25],
-    ] as const) {
-      expect(Math.abs(high / low - 1.25), `${low} to ${high}`).toBeLessThan(0.025);
-    }
+    // The mono, a step smaller than the words beside it, is the one size said in em.
+    expect(css).toMatch(/:where\(\.font-mono, code, kbd\) \{\s*font-size: 0\.9em;/);
     // Every size that is written, in the stylesheet and in what the classes make, is one of them.
     const others = [
       ...ofBuilt(/^font-size$/),
       ...ownStylesheet.filter((e) => e.property === "font-size"),
     ]
       .map((each) => ({ ...each, value: resolved(each.value) }))
-      .filter((each) => !SIZE_VALUES.includes(each.value) && each.value !== "0" && !follows(each));
+      .filter(
+        (each) =>
+          !SIZE_VALUES.includes(each.value) &&
+          each.value !== "0" &&
+          each.value !== "0.9em" &&
+          !follows(each),
+      );
     expect(others.map(where)).toEqual([]);
     for (const each of [
       ...ofBuilt(/^font$/),
@@ -395,7 +404,7 @@ describe("the window's letters", () => {
     // In the stylesheet a size is said with its line, but in the column of whom a line is
     // from, which is set level with the line beside it.
     for (const size of ownStylesheet.filter((e) => e.property === "font-size")) {
-      if (size.value === "0" || follows(size)) continue;
+      if (size.value === "0" || size.value === "0.9em" || follows(size)) continue;
       const height = ownStylesheet.find(
         (each) => each.rule === size.rule && each.property === "line-height",
       );
@@ -407,7 +416,7 @@ describe("the window's letters", () => {
   it("lets the letters follow the window, and never go under a person's own size", () => {
     // The owner, 2026-11-26: "It doesnt fit my laptop well it looks realmy little". One rule
     // sizes every letter of the window, in units a person's own setting moves: 16 at 1,280
-    // wide, 19.2 at 1,920, so nothing looks small on a 1,920 laptop.
+    // wide, 17 at 1,920 (the owner's word, 2026-12-02: "it's too big" at 19.2).
     expect(stylesheet.find((e) => e.selector === "html" && e.property === "font-size")?.value).toBe(
       FOLLOWS,
     );
@@ -416,7 +425,7 @@ describe("the window's letters", () => {
         .filter((each) => /v[wh]|px/.test(each.value) && !follows(each))
         .map(where),
     ).toEqual([]);
-    // The smallest letters are 13 in the unit: 15.6 at 1,920.
+    // The smallest letters are 13 in the unit: 13.8 at 1,920.
     expect(Math.min(...SIZE_VALUES.map((value) => Number.parseFloat(value) * 16))).toBe(13);
     // And nothing but a fine line is written in pixels: every other length is in the unit.
     expect(
@@ -468,7 +477,7 @@ describe("the window's letters", () => {
     expect(theme["--font-sans"]).toMatch(/^var\(--font-geist-sans\)/);
     expect(theme["--font-mono"]).toMatch(/^var\(--font-geist-mono\)/);
     const body = ownStylesheet.find((each) => each.selector === "body" && each.property === "font");
-    expect(body?.value).toBe("400 1rem / 1.5rem var(--font-sans)");
+    expect(body?.value).toBe("400 1rem / 1.625rem var(--font-sans)");
     const layout = readFileSync(`${root}app/layout.tsx`, "utf8");
     expect(layout).toContain("geist/font/sans");
     expect(layout).toContain("geist/font/mono");
@@ -487,6 +496,8 @@ describe("the window's letters", () => {
         "did",
         "hash",
         "headTitleMono",
+        "headTitlePart",
+        "landingModel",
         "modelFrom",
         "modelName",
         "modelRefName",
@@ -506,14 +517,23 @@ describe("the window's letters", () => {
 
 describe("the window's room and shapes", () => {
   it("has three corners, and round for dots", () => {
-    expect(under("--radius-")).toEqual({ sm: "0.25rem", md: "0.5rem", face: "32%", full: "50%" });
+    expect(under("--radius-")).toEqual({
+      sm: "0.25rem",
+      md: "0.5rem",
+      lg: "0.75rem",
+      face: "32%",
+      full: "50%",
+    });
     expect(
       [
         ...ofBuilt(/^border-(top-|bottom-)?(left-|right-)?radius$/),
         ...ownStylesheet.filter((e) => /radius/.test(e.property)),
       ]
         .filter(
-          (each) => !["0.25rem", "0.5rem", "32%", "50%", "0", "2px"].includes(resolved(each.value)),
+          (each) =>
+            !["0.25rem", "0.5rem", "0.75rem", "32%", "50%", "0", "2px"].includes(
+              resolved(each.value),
+            ),
         )
         .map(where),
     ).toEqual([]);
@@ -564,11 +584,11 @@ describe("the window's room and shapes", () => {
     expect(ownRoom.filter((each) => !pixels(resolved(each.value)).every(fits)).map(where)).toEqual(
       [],
     );
-    // A line of reading is at most about 75 letters, and a page begins at its gutter: 80 in
-    // the unit, 48 under 1,400 wide.
+    // A line of reading is at most about 75 letters, and a page begins at its gutter: 64 in
+    // the unit, 40 under 1,400 wide.
     expect(theme["--container-read"]).toBe("38rem");
-    expect(theme["--spacing-gutter"]).toBe("5rem");
-    expect(css).toMatch(/@media \(max-width: 1399px\) \{\s*:root \{\s*--spacing-gutter: 3rem;/);
+    expect(theme["--spacing-gutter"]).toBe("4rem");
+    expect(css).toMatch(/@media \(max-width: 1399px\) \{\s*:root \{\s*--spacing-gutter: 2\.5rem;/);
     expect(has("main", "px-edge") && has("topbar", "px-edge") && has("alone", "px-edge")).toBe(
       true,
     );
@@ -982,7 +1002,20 @@ describe("the window's surface and motion", () => {
     const LINES = ["thread"];
     // A screenshot of the window has a fine edge all around, so its white keeps to itself.
     const SHOTS = ["shot"];
-    const allowed = new Set([...BAR, ...PRESSED, ...MARKS, ...WASH, ...LINES, ...SHOTS]);
+    // The guide is one ruled grid: its edge is fine rules meeting, not a card (no ground).
+    const RULED = ["guideBox"];
+    // The tiers are the page's one place with cards: a fine edge, no ground and no shadow.
+    const PANELS = ["tier", "tierFullest"];
+    const allowed = new Set([
+      ...BAR,
+      ...PRESSED,
+      ...MARKS,
+      ...WASH,
+      ...LINES,
+      ...SHOTS,
+      ...RULED,
+      ...PANELS,
+    ]);
     const strangers = names
       .filter((name) => boxes(name).length > 0 && !allowed.has(name))
       .map((name) => `${name}: ${boxes(name).join(" ")}`);
@@ -1019,7 +1052,7 @@ describe("the window's surface and motion", () => {
       ["btnPlainSmall", ["hover:box-edge-strong", "active:bg-wash"]],
       // The tabs and the list answer in ink, never blue: moving around answers nothing.
       ["tab", ["hover:text-ink", "active:text-ink"]],
-      ["model", ["hover:bg-wash", "active:bg-line"]],
+      ["model", ["hover:underline", "active:text-ink"]],
       ["rowGo", ["hover:before:bg-wash", "active:before:bg-line"]],
       ["check", ["hover:bg-wash", "active:bg-line"]],
       ["foldOnPage", ["hover:text-ink", "active:underline"]],
@@ -1057,18 +1090,23 @@ describe("the window's surface and motion", () => {
   });
 
   it("moves quietly, only to answer what the person did, and not at all for whoever asked for less", () => {
-    // The tab's underline slides to the tab (220), what opens in place grows (220), a page
-    // comes in with a short fade (160). Nothing else moves but the dot of what waits, the dot
+    // What is pressed answers in 120, the tab's underline slides to the tab and what opens in
+    // place grows in 200, a page comes in with a fade of 300, all on one easing. Nothing else moves but the dot of what waits, the dot
     // of a GPU at work and the loading screen's eyes and line.
     const said = (selector: string, property: string) =>
       ownStylesheet.find((each) => each.selector === selector && each.property === property)?.value;
-    expect(said(".indicator", "transition-duration")).toBe("220ms");
+    expect(theme["--ease-out"]).toBe("cubic-bezier(0.2, 0, 0, 1)");
+    expect(theme["--default-transition-duration"]).toBe("120ms");
+    expect(said(".indicator", "transition-duration")).toBe("200ms");
     expect(said('[data-slot="collapsible-panel"]', "transition")).toBe(
-      "height 220ms var(--ease-out)",
+      "height 200ms var(--ease-out)",
     );
     expect(
       said("::view-transition-old(page), ::view-transition-new(page)", "animation-duration"),
-    ).toBe("160ms");
+    ).toBe("300ms");
+    // Never a transition of everything.
+    expect(css).not.toMatch(/transition:\s*all/);
+    expect(everyClass.filter((each) => split(each).utility === "transition-all")).toEqual([]);
     expect([...css.matchAll(/@keyframes ([a-z-]+)/g)].map((each) => each[1]).sort()).toEqual([
       "along",
       "blink",
@@ -1110,6 +1148,8 @@ describe("the classes of the window", () => {
       "grid-cols-[7rem_7rem_minmax(0,1fr)]",
       // A step's number, then its words.
       "grid-cols-[2.5rem_minmax(0,1fr)]",
+      // A model in the list: its mark, then its name with what is said of it under the name.
+      "grid-cols-[auto_minmax(0,1fr)]",
       "bg-[CanvasText]",
       "bg-[GrayText]",
       "outline-[GrayText]",
@@ -1235,39 +1275,54 @@ describe("the window only shows", () => {
     expect(agree).toContain("<Label className={L.agreeLine}>");
   });
 
-  it("sets the guide as a ruled grid on the one grid, one cell for each part, never boxed", () => {
-    // Twelve columns with the grid's gap: thirds on a wide screen, halves on a laptop's, one
-    // column in a narrow window.
-    expect(L.guideBody).toBe("grid grid-cols-12 gap-x-8");
+  it("sets the guide as one ruled grid: fine lines on every side, drawn once, no gaps and no ground", () => {
+    // The grid's own edge, with the medium corner, draws its outside; each cell its right and
+    // bottom, the last ones falling under the edge.
+    expect(L.guideBox.split(" ")).toEqual(
+      expect.arrayContaining(["overflow-hidden", "rounded-md", "border", "border-line"]),
+    );
+    expect(L.guideBody.split(" ")).toEqual(
+      expect.arrayContaining([
+        "-mr-px",
+        "-mb-px",
+        "grid-cols-1",
+        "snug:not-narrow:grid-cols-2",
+        "not-snug:grid-cols-3",
+      ]),
+    );
+    expect(L.guideBody).not.toMatch(/\bgap-/);
     expect(Object.keys(L.guideCell).sort()).toEqual(
       guide()
         .map((each) => each.name)
         .sort(),
     );
-    for (const [name, cell] of Object.entries(L.guideCell)) {
-      const classes = cell.split(" ");
-      for (const token of ["col-span-12", "snug:not-narrow:col-span-6", "not-snug:col-span-4"]) {
+    expect([...GUIDE_ORDER].sort()).toEqual(Object.keys(L.guideCell).sort());
+    for (const [name, cell] of [...Object.entries(L.guideCell), ["Which AI", L.guideWhich]]) {
+      const classes = (cell ?? "").split(" ");
+      // Its right and bottom line, the same room on every side, and nothing else of a box.
+      for (const token of ["border-r", "border-b", "border-line", "p-8"]) {
         expect(classes, name).toContain(token);
       }
-      // A fine rule along its top only: no box, ground, shadow or corner.
-      expect(classes, name).toContain("border-t");
       expect(
-        classes.some(
-          (each) =>
-            /(^|:)(border|border-[blr]|bg-|shadow|rounded)/.test(each) &&
-            each !== "border-t" &&
-            each !== "border-t-line",
-        ),
+        classes.some((each) => /(^|:)(border-[tl]\b|border$|bg-|shadow|rounded)/.test(each)),
         name,
       ).toBe(false);
     }
-    expect(L.guideCell.Prove).toContain("not-snug:col-start-1");
-    // Prove holds two rows in thirds; Change two in halves, beside Undo over Start.
-    expect(L.guideCell.Prove).toContain("not-snug:row-span-2");
-    expect(L.guideCell.Change).toContain("snug:not-narrow:row-span-2");
-    // Which AI shares the cells' edges: its heading in the first third, its list in the rest.
-    expect(L.guideWhichHead).toContain("wide:not-snug:col-span-4");
-    expect(L.guideWhichBody).toContain("wide:not-snug:col-start-5");
+    // Every row complete: thirds (Prove, Work as a team, Change; Start, Undo, which AI), and
+    // halves (Prove, Work as a team; Change, which AI; Start, Undo).
+    const at = (name: string, prefix: string) =>
+      ((name === "Which AI" ? L.guideWhich : L.guideCell[name]) ?? "")
+        .split(" ")
+        .find((each) => each.startsWith(prefix))
+        ?.slice(prefix.length);
+    const thirds = ["Prove", "Work as a team", "Change", "Start", "Undo", "Which AI"];
+    expect(
+      thirds.map((name) => at(name, "not-snug:order-") ?? at(name, "not-narrow:order-")),
+    ).toEqual(["1", "2", "3", "4", "5", "6"]);
+    const halves = ["Prove", "Work as a team", "Change", "Which AI", "Start", "Undo"];
+    expect(
+      halves.map((name) => at(name, "snug:not-narrow:order-") ?? at(name, "not-narrow:order-")),
+    ).toEqual(["1", "2", "3", "4", "5", "6"]);
     // A team works in the order it goes: branch, merge, pull request, pull, push, tag.
     expect(
       guide()
@@ -1276,13 +1331,82 @@ describe("the window only shows", () => {
     ).toEqual(["branch", "merge", "pull request", "pull", "push", "tag"]);
   });
 
-  it("sets the three tiers in thirds on the one grid, parted by room, with nothing boxed", () => {
+  it("waits in one way: the loading screen is the one mark that moves, and a part that waits holds its room, still", () => {
+    const shell = readFileSync(`${root}components/shell.tsx`, "utf8");
+    const loading = shell.slice(
+      shell.indexOf("export function Loading"),
+      shell.indexOf("export function Waiting"),
+    );
+    const waiting = shell.slice(shell.indexOf("export function Waiting"));
+    // The lockup and the UI SDK's progress line, while the window finds out who is there.
+    expect(loading).toContain("<Lockup large />");
+    expect(loading).toContain(
+      '<Progress value={null} aria-label="Loading" className={L.loadingLine}>',
+    );
+    // A part that waits: no progress, no motion; the heading's line and three fine rules.
+    expect(waiting).not.toContain("Progress");
+    expect(waiting).toContain('aria-busy="true"');
+    expect(L.waiting).toContain("min-h-view");
+    expect(L.waitingHead).toBe("block h-9");
+    expect(L.waitingRow).toBe("block border-t border-t-line");
+    for (const look of [L.waiting, L.waitingHead, L.waitingRows, L.waitingRow]) {
+      expect(look).not.toMatch(/animate|transition|bg-|shadow|rounded/);
+    }
+    // An indeterminate progress line stands on the loading screen alone.
+    for (const file of sourcesOf()) {
+      const text = readFileSync(`${root}${file}`, "utf8");
+      if (file !== "components/shell.tsx") expect(text, file).not.toContain("value={null}");
+      // No other mark of waiting: no spinner, no skeleton, no pulse of a framework's own.
+      expect(text, file).not.toMatch(/animate-(spin|pulse|ping|bounce)|[Ss]keleton|[Ss]pinner/);
+    }
+    // One timing and easing: what moves takes the theme's ease, and nothing moves for
+    // whoever asked for less motion.
+    const css = readFileSync(`${root}app/globals.css`, "utf8");
+    for (const each of css.matchAll(/animation:\s*([^;]+);/g)) {
+      const rule = each[1] ?? "";
+      if (rule.trim() === "none") continue;
+      expect(rule, rule).toMatch(/var\(--ease-out\)|ease-in-out/);
+    }
+    expect(css).toMatch(/@media \(prefers-reduced-motion: reduce\)[\s\S]*animation: none;/);
+  });
+
+  it("sets the three tiers as three panels, the page's one place with cards, built alike", () => {
     expect(L.pricing).toContain(L.grid12);
     expect(L.pricing).toContain("border-t");
-    expect(L.tier).toContain("wide:col-span-4");
-    for (const look of [L.pricing, L.tier, L.tierPrice, L.tierGives]) {
-      expect(look).not.toMatch(/\b(bg-|shadow|rounded|box-edge|border-[lrb]\b)/);
+    // Four columns each, a fine edge and the medium corner, the same room on every side, no
+    // ground and no shadow; Team's edge in the ink, the others' in the rule's colour.
+    for (const [look, edge] of [
+      [L.tier, "border-line"],
+      [L.tierFullest, "border-ink"],
+    ] as const) {
+      const classes = look.split(" ");
+      for (const token of ["wide:col-span-4", "rounded-md", "border", "p-8", edge]) {
+        expect(classes).toContain(token);
+      }
+      expect(look).not.toMatch(/\b(bg-|shadow|box-edge|rounded-(?!md))/);
     }
+    expect(L.tier.replace("border-line", "")).toBe(L.tierFullest.replace("border-ink", ""));
+    for (const look of [L.tierPrice, L.tierGives, L.tierLead, L.pricingHead, L.pricingAfter]) {
+      expect(look).not.toMatch(/\b(bg-|shadow|rounded|border)/);
+    }
+  });
+
+  it("ends the landing page in two halves sharing a top line, then the page's last line", () => {
+    expect(L.closing).toContain(L.grid12);
+    expect(L.closing).toContain("border-t");
+    expect(L.closing).toContain("items-start");
+    expect(L.closingCall).toContain("wide:col-span-6");
+    expect(L.closingName.split(" ")).toEqual(
+      expect.arrayContaining(["wide:col-span-6", "wide:col-start-7", "max-w-read"]),
+    );
+    expect(L.foot.split(" ")).toEqual(
+      expect.arrayContaining(["border-t", "border-t-line", "justify-between", "py-8"]),
+    );
+    expect(L.footLinks).toContain("text-note");
+    // Right under the first screen, the two reasons: halves of the one grid.
+    expect(L.reasons).toContain(L.grid12);
+    expect(L.reason).toContain("wide:col-span-6");
+    expect(L.reasonSecond).toContain("wide:col-start-7");
   });
 
   it("shows the real window on the landing page at a glance: four close-ups, a fine edge each", () => {
@@ -1292,41 +1416,35 @@ describe("the window only shows", () => {
       expect(L.glance).toContain(token);
     }
     expect(L.glanceItem).toContain("m-0");
-    // The short parts beneath: thirds from 1,100 wide, on the one grid.
-    expect(L.thirds).toContain(L.grid12);
-    expect(L.third).toContain("wide:col-span-4");
     // Its own shape, the whole width it is given, and a fine edge: no corner, ground or shadow.
     expect(L.shot.split(" ").sort()).toEqual(
-      ["shot", "block", "h-auto", "w-full", "border", "border-line"].sort(),
+      ["shot", "block", "h-auto", "w-full", "rounded-lg", "border", "border-line"].sort(),
     );
   });
 
-  it("lays every page on one content width, one grid of twelve columns and four steps of room", () => {
+  it("lays every page on one content width, one grid of twelve columns and one scale of room", () => {
     // One content width, the bar's and every page's.
-    expect(theme["--container-content"]).toBe("90rem");
+    expect(theme["--container-content"]).toBe("80rem");
     expect(theme["--spacing-edge"]).toBe(
       "max(var(--spacing-gutter), calc(50vw - var(--container-content) / 2))",
     );
     // One grid: twelve columns with a gap of 2 units, from 1,100 wide.
     expect(L.grid12).toBe("grid gap-x-8 wide:grid-cols-12");
-    for (const name of [
-      "landing",
-      "set",
-      "opened",
-      "homeColumns",
-      "guideWhich",
-      "signInPage",
-      "todo",
-    ]) {
+    for (const name of ["landing", "set", "opened", "homeView", "signInPage", "todo"]) {
       expect(classesOf(name), name).toEqual(
         expect.arrayContaining(["gap-x-8", "wide:grid-cols-12"]),
       );
     }
     // Halves: the first six columns, and the last six.
-    for (const name of ["landingSay", "setHead", "homePart", "guideWhichHead", "signInHead"]) {
+    for (const name of ["landingSay", "setHead", "signInHead"]) {
       expect(classesOf(name), name).toContain("wide:col-span-6");
     }
-    for (const name of ["landingShow", "setBody", "guideWhichBody", "signInWay"]) {
+    // Home: what waits on five columns, the latest changes on the other seven.
+    expect(classesOf("homeWaits")).toContain("wide:col-span-5");
+    expect(classesOf("homeLatest")).toEqual(
+      expect.arrayContaining(["wide:col-span-7", "wide:col-start-6"]),
+    );
+    for (const name of ["landingShow", "setBody", "signInWay"]) {
       expect(classesOf(name), name).toEqual(
         expect.arrayContaining(["wide:col-span-6", "wide:col-start-7"]),
       );
@@ -1336,9 +1454,16 @@ describe("the window only shows", () => {
     expect(classesOf("aside")).toEqual(
       expect.arrayContaining(["wide:col-span-4", "wide:col-start-9"]),
     );
-    // The list of models in two columns with the grid's gap, so they are its halves.
-    expect(classesOf("listColumns")).toEqual(expect.arrayContaining(["wide:columns-2", "gap-x-8"]));
-    // Four steps of room between the parts of a page: 2, 4, 8 and 16 quarters.
+    // The list of models in the first three columns, the picked model's history on the nine.
+    expect(classesOf("list")).toContain("wide:col-span-3");
+    expect(classesOf("modelsMain")).toEqual(
+      expect.arrayContaining(["wide:col-span-9", "wide:col-start-4"]),
+    );
+    // The picked one by its weight and a small mark, never a ground.
+    expect(classesOf("model")).toContain("aria-[current=page]:font-medium");
+    expect(classesOf("model").some((each) => /bg-/.test(each))).toBe(false);
+    // Room between the parts of a page from the one scale (Carbon's): 8, 12, 16, 24, 32, 48,
+    // 64 and 96, in quarters 2 to 24.
     const LAYOUT = [
       "main",
       "page",
@@ -1352,13 +1477,12 @@ describe("the window only shows", () => {
       "setHead",
       "setBody",
       "guideWhich",
-      "guideWhichHead",
-      "guideWhichBody",
       "guideLines",
       "homeView",
-      "homeColumns",
-      "homePart",
+      "homeWaits",
+      "homeLatest",
       "homeAsked",
+      "homeChanges",
       "panel",
       "opened",
       "story",
@@ -1375,14 +1499,14 @@ describe("the window only shows", () => {
           (found) =>
             found !== null &&
             found[1] !== "gap-x" &&
-            !["2", "4", "8", "16"].includes(found[2] ?? ""),
+            !["2", "3", "4", "6", "8", "12", "16", "24"].includes(found[2] ?? ""),
         )
         .map((found) => `${name}: ${found?.[0]}`),
     );
     expect(off).toEqual([]);
     for (const cell of Object.values(L.guideCell)) {
       expect(
-        cell.split(" ").filter((each) => STEP.test(each) && !/-(2|4|8|16)$/.test(each)),
+        cell.split(" ").filter((each) => STEP.test(each) && !/-(2|3|4|6|8|12|16|24)$/.test(each)),
       ).toEqual([]);
     }
   });
@@ -1400,7 +1524,6 @@ describe("the window only shows", () => {
       "components/guide.tsx",
       "components/rules.tsx",
       "components/models.tsx",
-      "components/agree.tsx",
       "app/not-found.tsx",
     ]) {
       expect(readFileSync(`${root}${page}`, "utf8"), page).toMatch(/<Title where=/);

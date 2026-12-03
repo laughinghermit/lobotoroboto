@@ -4,10 +4,11 @@
 // repository on Hugging Face they come from (the person's own first, then each
 // organization's under its name: a team is an organization on Hugging Face). The list stays
 // while a model is picked (it is the layout of app/(window)/models), and the picked one's
-// history opens beneath it, on the same page. The list is the UI SDK's navigation menu of
-// plain links, upright, in which the arrow keys move from one link to the next; nothing it
-// holds opens on top. Moving around answers nothing, so it is ink: the picked model has a
-// soft ground.
+// history opens beside it, on the same page: the list in the grid's first three columns,
+// the history on the other nine. The list is the UI SDK's navigation menu of plain links,
+// upright, in which the arrow keys move from one link to the next; nothing it holds opens on
+// top. Moving around answers nothing, so it is ink: the picked model is told by its weight and
+// a small mark at its left, never a ground.
 
 import type { Id } from "@lobotoroboto/convex/dataModel";
 import { GIT } from "@lobotoroboto/tools/git";
@@ -35,7 +36,7 @@ export function ModelsList({ children }: { children: ReactNode }) {
   const picked = named ?? models?.[0]?.id;
   const groups = groupsOf(models ?? [], name);
   return (
-    <div className={L.modelsPage}>
+    <div className={models && models.length > 0 ? L.modelsPage : L.modelsAlone}>
       {models && models.length > 0 ? (
         <NavigationMenu orientation="vertical" aria-label="Your models" className={L.list}>
           <div className={L.listColumns}>
@@ -90,7 +91,7 @@ export function ModelsList({ children }: { children: ReactNode }) {
           </div>
         </NavigationMenu>
       ) : null}
-      {children}
+      <div className={models && models.length > 0 ? L.modelsMain : undefined}>{children}</div>
     </div>
   );
 }

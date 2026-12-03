@@ -476,7 +476,9 @@ export function Asking({
         const lines =
           settings.kind === "merge"
             ? [
-                `${some(settings.came.length, "commit", "commits")} would come in: ${some(settings.tensors.length, "tensor", "tensors")} laid over, each whole.`,
+                (settings.combined ?? []).length === 0
+                  ? `${some(settings.came.length, "commit", "commits")} would come in: ${some(settings.tensors.length, "part", "parts")} replaced whole.`
+                  : `${some(settings.came.length, "commit", "commits")} would come in: ${some(settings.tensors.length, "part", "parts")} replaced whole, ${(settings.combined ?? []).length} combined from both. The tests of both decide.`,
                 settings.refuses_less
                   ? "One of them made it refuse less: it is never committed by itself. After the check you decide, in the form your agent's app shows."
                   : "It is committed only if the full check-up finds nothing and every edit still holds. You can revert it.",

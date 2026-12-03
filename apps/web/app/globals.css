@@ -22,26 +22,27 @@
    it. Corners are calm: a control is a control, not a pill.
 
    What everything here is held to:
-   - One unit, the rem, sizes everything: letters, room, marks, buttons and corners. It
-     follows the window: a hundredth of its width, never under the size a person set in
-     their browser (16 where they set none), and never over twice it: 16 at 1,280 wide,
-     19.2 at 1,920. Nothing but a fine line (1 or 2) is written in pixels. The numbers
+   - One unit, the rem, sizes everything: letters, room, marks, buttons and corners. It is
+     the size a person set in their browser (16 where they set none) up to 1,280 wide, and
+     grows gently with the window after that, to 17 at 1,920 and no more (the owner's word,
+     2026-12-02, of a model's page at 1,920: "it's too big"). Nothing but a fine line (1 or 2) is written in pixels. The numbers
      below are in sixteenths of the unit, which are pixels where a window is 1,600 wide or
      less.
-   - Room comes in quarters of the unit: 4, 8, 12, 16, 20, 24, 32, 40, 48, 64. What belongs
-     together sits closer than what does not. Sizes are steps of 4 as well. They are the
+   - Room comes from one scale (Carbon's, on Primer's grid of 4): 4, 8, 12, 16, 24, 32, 48,
+     64, 96. What belongs together sits closer than what does not. Sizes are steps of 4 as
+     well. They are the
      spacing keys below: a key is a number of quarters (`p-3` is 12), and a few are named
      for what they measure (bar, gutter, by).
    - Two faces, each with one role. Geist Sans for every word of the window. Geist Mono only
      for what a machine names or compares: a model's name, a hash, a data set's name, a
      diff, a measure before and after, and a code to type.
-   - Five sizes of letters, a ratio of 1.25 between the first four, each with one height of
-     line: note, 13 on 20, for what is said beside (a time, a label, a small line under a
-     row); body, 16 on 24, which is every line of reading; lead, 20 on 28, for a question
-     that waits and the lockup on the loading screen; title, 31 on 36, for a page's one
-     heading; and hero, 56 on 60, for the first screen only. No label is set in capitals.
+   - Five sizes of letters, each with one height of line: note, 13 on 20, for what is said
+     beside (a time, a label, a small line under a row); body, 16 on 26, which is every line
+     of reading; lead, 20 on 28, for a part's heading and a question that waits; title, 28 on
+     34, for a page's one heading; and hero, 48 on 52, for the landing's headline only. The
+     mono is a step smaller than the words beside it (0.9). No label is set in capitals.
      Three weights: 400 (plain), 500 (medium), 600 (strong).
-   - Three corners: 4 and 8 (sm, md), and the logo's own (face, 32 in a hundred), which a
+   - Corners: 4 for marks, 8 for buttons and panels, 12 for pictures (sm, md, lg), and the logo's own (face, 32 in a hundred), which a
      commit's square and the mark share. Round is for dots and the avatar.
    - A main button is 44 high and a small one 36. Under a finger, whatever can be pressed
      is at least 44 high.
@@ -53,14 +54,13 @@
      scrolls as one. There is no side pane, no panes to resize, and no line across the foot.
    - One layout (the owner's word, 2026-12-02: "ensure balance in spacing and ensure a good
      design system"). One content width, the bar's and every page's: the window less a
-     gutter at each side (80, 48 under 1,400 wide, 16 in a narrow window), at most 1,440,
+     gutter at each side (64, 40 under 1,400 wide, 16 in a narrow window), at most 1,280,
      centred (the edge). One grid on it: twelve columns with a gap of 32, from 1,100 wide;
      a page parts in halves (six and six), the guide in thirds, a model's history on eight
      columns with what runs beside it on four. A rule between columns stands in the middle
-     of their gap. One vertical scale of four steps: 8 for words that belong together, 16
-     for the parts of one thing, 32 between rows, cells and after a page's head, 64 between
-     sections and at a page's top and bottom; a rule stands in the middle of the room it
-     parts.
+     of their gap. Room: 8 to 16 within a part, 16 from a heading to its content, 32
+     between the blocks of a part, 64 between parts, 48 at a page's top under the bar, 96
+     between the landing's bands; a rule stands in the middle of the room it parts.
    - A model's history has a first column for whom a line is from: "You" before the
      person's own lines, "Agent" before the agent's. It holds those two words and no other.
      Each commit is a small rounded square with the logo's own corner.
@@ -72,9 +72,9 @@
      of a diff and to the model picked in the list; an edge all around to a plain button,
      the checkbox and the avatar. Nothing has a shadow. The test names each of them, and a
      new one is a change to the design.
-   - Motion is quiet and answers what the person did: a tab's underline slides to it (220
-     ms), what opens in place grows and its mark turns (220 ms), a page comes in with a
-     short fade (160 ms). Nothing moves by itself but the dot of what waits for the person,
+   - Motion is quiet and answers what the person did, on one easing (0.2, 0, 0, 1): what is
+     pressed answers in 120 ms, a tab's underline slides to it and what opens in place grows
+     in 200 ms, a page comes in with a fade of 300 ms. Nothing moves by itself but the dot of what waits for the person,
      the dot of a GPU at work, and the loading screen. For someone who asked their computer
      for less motion, nothing moves.
    - No colour is written outside the theme below.
@@ -109,13 +109,13 @@
   --text-small: 0.8125rem;
   --text-small--line-height: 1.25rem;
   --text-body: 1rem;
-  --text-body--line-height: 1.5rem;
+  --text-body--line-height: 1.625rem;
   --text-lead: 1.25rem;
   --text-lead--line-height: 1.75rem;
-  --text-title: 1.9375rem;
-  --text-title--line-height: 2.25rem;
-  --text-hero: 3.5rem;
-  --text-hero--line-height: 3.75rem;
+  --text-title: 1.75rem;
+  --text-title--line-height: 2.125rem;
+  --text-hero: 3rem;
+  --text-hero--line-height: 3.25rem;
   /* Headings sit a little closer than words; the hero closer still. */
   --tracking-head: -0.02em;
   --tracking-hero: -0.035em;
@@ -128,6 +128,7 @@
   /* Three corners: two calm ones, and the logo's own; round for dots and the avatar. */
   --radius-sm: 0.25rem;
   --radius-md: 0.5rem;
+  --radius-lg: 0.75rem;
   --radius-face: 32%;
   --radius-full: 50%;
 
@@ -158,7 +159,7 @@
   /* The bar across the top of every screen. */
   --spacing-bar: 3.75rem;
   /* The room at a page's sides, and at the bar's: less in a narrower window. */
-  --spacing-gutter: 5rem;
+  --spacing-gutter: 4rem;
   /* Where every page and the bar begin and end: at the gutter, and never wider apart than
      the content width, which is then centred. */
   --spacing-edge: max(var(--spacing-gutter), calc(50vw - var(--container-content) / 2));
@@ -179,12 +180,12 @@
   /* A line of reading is at most about 75 letters. */
   --container-read: 38rem;
   /* The one content width that the bar and every page share, at most. */
-  --container-content: 90rem;
+  --container-content: 80rem;
   --container-strip: 30rem;
 
-  --default-transition-duration: 140ms;
-  --default-transition-timing-function: cubic-bezier(0.2, 0.7, 0.1, 1);
-  --ease-out: cubic-bezier(0.2, 0.7, 0.1, 1);
+  --default-transition-duration: 120ms;
+  --default-transition-timing-function: cubic-bezier(0.2, 0, 0, 1);
+  --ease-out: cubic-bezier(0.2, 0, 0, 1);
 
   /* The colours, and what each means. Ink is the logo's navy, for the words; quiet is the
      second ink, for what was done before; note is the third, for what is said beside; mark
@@ -276,7 +277,7 @@
 /* A narrower window has less room at a page's sides. */
 @media (max-width: 1399px) {
   :root {
-    --spacing-gutter: 3rem;
+    --spacing-gutter: 2.5rem;
   }
 }
 
@@ -342,12 +343,13 @@
   }
 
   /* One unit sizes everything in the window: a hundredth of its width, never under the
-     size a person set in their browser (16 where they set none), and never over twice it.
-     Letters, room, marks and buttons are all written in it (rem), so the same screen is
-     shown larger or smaller, and a 1,920 wide laptop reads it at 19.2. The page scrolls as
+     size a person set in their browser (16 where they set none), growing from 1,280 wide to
+     a sixteenth more at 1,920 and no further. Letters, room, marks and buttons are all
+     written in it (rem), so the same screen keeps its proportions, and a 1,920 wide screen
+     reads it at 17. The page scrolls as
      one, and what is brought into view stands under the bar. */
   html {
-    font-size: clamp(100%, 1vw, 200%);
+    font-size: clamp(100%, 87.5% + 0.15625vw, 106.25%);
     scroll-padding-top: var(--spacing-scroll);
   }
 
@@ -356,7 +358,7 @@
     min-height: 100dvh;
     background: var(--color-ground);
     color: var(--color-ink);
-    font: 400 1rem / 1.5rem var(--font-sans);
+    font: 400 1rem / 1.625rem var(--font-sans);
     /* No weight and no slant is ever made up: a face that has none is shown as it is. */
     font-synthesis: none;
     accent-color: var(--color-tap);
@@ -410,6 +412,11 @@
     font-family: var(--font-mono);
   }
 
+  /* The mono is set a step smaller than the words beside it, as Geist pairs them. */
+  :where(.font-mono, code, kbd) {
+    font-size: 0.9em;
+  }
+
   a {
     color: var(--color-tap);
     text-decoration: none;
@@ -452,7 +459,7 @@
   [data-slot="collapsible-panel"] {
     overflow: hidden;
     height: var(--collapsible-panel-height);
-    transition: height 220ms var(--ease-out);
+    transition: height 200ms var(--ease-out);
   }
 
   [data-slot="collapsible-panel"]:is([data-starting-style], [data-ending-style]) {
@@ -475,7 +482,7 @@
     width: var(--spacing-by);
     color: var(--color-note);
     font-size: 0.8125rem;
-    line-height: 1.5rem;
+    line-height: 1.625rem;
     text-align: right;
     white-space: nowrap;
   }
@@ -581,7 +588,7 @@
     border-radius: 2px;
     background: var(--color-ink);
     transition-property: left, width;
-    transition-duration: 220ms;
+    transition-duration: 200ms;
     transition-timing-function: var(--ease-out);
   }
 
@@ -637,7 +644,7 @@
 /* A page that comes in fades in, briefly: the bar stays as it is. */
 ::view-transition-old(page),
 ::view-transition-new(page) {
-  animation-duration: 160ms;
+  animation-duration: 300ms;
   animation-timing-function: var(--ease-out);
 }
 

@@ -373,22 +373,48 @@ one way to do anything, and its tools are never offered in the browser.
   together is what ships: branches, pull requests on Hugging Face, pulls, and a merge of two
   branches fine-tuned side by side, which adds both changes and is decided by every test of
   both; never live editing at once, never that a merge always keeps both behaviours, and never a
-  team-wide log today (that is the Team tier, coming soon). It tells one change once, in its first screen, and shows the proof at a glance
-  (the owner's word, 2026-12-02: "seeing a lot of redundancy in landing page ... It's not easy
-  to understand at a glance"): four close-ups of the real window in one row, each one thing
-  large enough to read at once with a caption of a few words (tested before and after; nothing
-  changes without your yes; any change can be undone; a report your client can open), then in
-  a few lines who it is for (a team whose members branch, fine-tune side by side, review by pull
-  request on Hugging Face and merge), which AI in the person's own Hugging Face account with the open
-  code (the guide naming each type in full), where the name comes from (the owner's word,
-  2026-12-02: Loboto from lobotomy, Roboto from robot, "because we're lobotomizing AIs"), told
-  lightly and truly, and the button again. Before the name, Pricing holds the three tiers of
-  section 10 as three columns parted by fine rules, the hosted two saying "Coming soon" and
-  holding no button; prices stand nowhere else on the page, nothing is said twice, and nothing that is not true today. Its buttons sign in at
+  team-wide log today (that is the Team tier, coming soon). Its words are in Alex Hormozi's
+  manner (the owner's word, 2026-12-02: "landing page copywriting should be written in Alex
+  Hormozi style"), kept true and within the window's rules: short blunt sentences to "you",
+  the pain first in the reader's words (you fine-tune a model, something else breaks, nobody
+  knows what changed, you cannot undo it, you cannot show a client what you did), then the
+  outcome; the page in the order of his value equation (the outcome, the proof, how little it
+  takes, then the offer with the risk taken away); real numbers only where they are true, no
+  hype word, no invented number, no scarcity, and nothing unbuilt claimed outside a tier that
+  is coming soon; each part's heading a benefit, not a category. Its order is the owner's (2026-12-02): the first screen holds the three
+  values alone, in their order, with one change as its history tells it; right beneath, the two
+  reasons to believe and to start, never more selling points: you just say it to your agent
+  (one server added, the change described in plain words, no training scripts and no setup of
+  machine learning) and it works with any model LoRA can fine-tune (the guide naming each type
+  in full); then the proof at a glance (the owner's word, 2026-12-02: "seeing a lot of
+  redundancy in landing page ... It's not easy to understand at a glance"): four close-ups of
+  the real window in one row, each one thing large enough to read at once with a caption of a
+  few words (nothing changes without your yes; tested before and after, in plain words; undo
+  any change, byte for byte; hand your client the proof, with the sample report). Then the offer with the risk taken away, its heading
+  "Start free. Leave with everything." and one line that it is yours (open source, free on
+  your own machine, in your own Hugging Face account, your model and your log leave with you
+  any time), never a fourth value: the three tiers of section 10 as three panels, the one
+  place on any page that has cards, because a tier is a thing a person picks (the owner's
+  word, 2026-12-02: "this needs to be like cards ... fits the UI better"): four columns each on
+  the page's grid, the same height, a fine edge in the rule's colour and the medium corner, the
+  same room inside on every side, no ground and no shadow; Team, the fullest, told apart by its
+  edge in the ink and one short line over its list, never by a badge; the hosted two saying
+  "Coming soon" and holding no button; under them, on the content's edge, that the hosted
+  service is free until then and the GPU is paid to Hugging Face. Prices stand nowhere else
+  on the page and nothing is said twice. The page ends in one part of two halves sharing a top
+  line: the closing call at the left (its heading, the button, the rules of use), and at the
+  right where the name comes from (the owner's word, 2026-12-02: Loboto from lobotomy, Roboto
+  from robot, "because we're lobotomizing AIs"), told lightly and truly, its small heading
+  over its lines; under it, the page's last line, a fine rule over the lockup and a few plain
+  links in a note's ink (the code, the guide, the rules of use, the license), part of the page
+  and not a bar of the window. Its buttons sign in at
   once. The close-ups are of the real window, never drawings (the owner's word, 2026-12-02:
   "Pictures of the product, not illustrations, not drawings ... high resolution screenshots"),
   taken from the running app by a script of the checks (`apps/web/e2e/shots.ts`) with a
-  made-up team, agent and tests, and retaken whenever the window changes. A sample change
+  made-up team, agent and tests, on a widely known open model that a copy on a laptop can truly
+  fine-tune (the owner's word, 2026-12-02: "for examples, use a better known model"; it is
+  `Qwen/Qwen3-0.6B`, public, ungated, Apache-2.0), and retaken whenever the window changes; the
+  hero's sample names the same model, and the browser checks keep their small one. A sample change
   report, at `/report/sample`, opens from the report's close-up for anyone (the owner's word,
   2026-12-02: "can't even see like a copy of the report. But that's something valuable"): the
   real report's own page, fed a real record that the same script captures (its hash checks in
@@ -396,12 +422,29 @@ one way to do anything, and its tools are never offered in the browser.
   report. The sign-in page (`/sign-in`, and in place wherever a page needs a person signed in)
   holds one sentence, the button, what Hugging Face asks, and the link to the rules of use.
   Signing in is Hugging Face's own: no password, email or code.
-- **Home** is what needs the person now: what waits for their answer, told in full and ending
-  "Answer it in your agent.", and the latest change across their models, with its hash, how
-  its tests went and one answer before and after. A person with no model reads there how to
-  connect their agent.
-- **Models** lists the person's models and branches, each with where it stands, grouped by
-  whose repository they come from; the one picked opens its history beneath, on the same page.
+- **Home** is what needs the person now, from the top of the page like every other (the
+  owner's word, 2026-12-02, of an empty Home: "Why does it look so empty?"), on the whole grid:
+  at the left, what waits for their answer, told in full and ending "Answer it in your agent.",
+  or, when nothing waits, "Nothing waits for you." and the one line to say to their agent next;
+  at the right, their latest changes across their models, newest first, on the timeline in a
+  model's own grammar, each with what came of it (its square and hash, the model, what was
+  done, how its tests went as counts, approved by them, whether it can be or was reverted, its
+  time; one never committed says so), the newest told a little more fully, each leading to its
+  model; while a GPU works or a change is staged, one line over them says so with the moving
+  dot. A person with no model reads there how to connect their agent, on the same two halves.
+- **Models** lists the person's models and branches in a left column of about three of the
+  grid's columns, each with where it stands, grouped by whose repository they come from, the
+  picked one told by its weight and a small mark at its left, never a ground; its history
+  takes the rest of the page beside the list, on the same page, no pane.
+- **The Guide** is one ruled grid (the owner's word, 2026-12-02: "this needs to be a grid"):
+  fine lines on every side of every cell, drawn once each and meeting at every corner, an outer
+  edge with the medium corner, no gaps; every row complete and its cells the same height; each
+  command in the same three lines. Fine rules, not cards: nothing in it has a ground.
+- **The rules of use** read as a document on two columns: at the left the title, the version,
+  the sections as links that stay in view while the text scrolls (sticky under the bar, which
+  opens nothing), and, for whoever has not agreed, the checkbox and the button, always in
+  sight; at the right the rules on the reading measure, each section under its heading, parted
+  by a fine rule. Their words never change for a look.
 - **One transcript.** A model's history is read like a chat transcript on the UI SDK's
   timeline, oldest first, opening where what waits for the person stands. It begins where the
   model was cloned, and that line says once that every commit's hash chains back to it, so
@@ -425,22 +468,26 @@ one way to do anything, and its tools are never offered in the browser.
   one of its parts; nothing it brings is made by hand.
 - **One layout for every page** (the owner's word, 2026-12-02: "ensure balance in spacing
   and ensure a good design system"). One content width: the window less a gutter at each
-  side (5 units, 3 under 1,400 wide, 1 in a narrow window), at most 90 units, centred; the bar
+  side (4 units, 2.5 under 1,400 wide, 1 in a narrow window), at most 80 units (1,280), centred; the bar
   and every page begin and end at its edges. One grid of twelve columns with a gap of 2 units,
   from 1,100 wide (one column below, but for the guide, which keeps two halves to 720). A page
   parts in halves, six columns and six: the first screen's words and its sample, a part's
   heading and its lines (the landing page, Settings, the sign-in), Home's two parts; the
-  guide in thirds (halves on a laptop); a model's history on eight columns with what runs
-  beside it on the last four. A rule between columns stands in the middle of their gap. One
-  measure for a line of reading, 38 units. One vertical scale of four steps: half a unit
-  for words that belong together, one for the parts of one thing, two between rows and cells
-  and around a page's head, four between sections and at a page's top and bottom; where a
-  rule parts two of them, it stands in the middle of their room.
+  guide as one ruled grid; the rules of use on four columns and eight; Models' list on three
+  columns and the picked model's history on the other nine. A rule between columns stands in the middle of their gap. One
+  measure for a line of reading, about 66 letters. One scale of room (4, 8, 12, 16, 24, 32,
+  48, 64, 96): 8 to 16 within a part, 16 from a heading to its content, 32 between the blocks
+  of a part, 64 between parts, 48 at a page's top under the bar, 96 between the landing page's
+  bands; where a rule parts two of them, it stands in the middle of their room. The whole
+  design system, with the published source of each rule, is in `docs/the-window.md`, "Design
+  system".
 - **Two faces and one unit.** Geist Sans for every word; Geist Mono only for what a machine
   names or compares (a model's name, a hash, a data set's name, a diff, a measure before and
-  after, a code to type). One unit sizes everything: a hundredth of the window's width,
-  bounded by the browser's size and twice it, so the same screen fills a small laptop and a
-  wide monitor. Motion is quiet and answers what the person did, and stops under
+  after, a code to type). One unit sizes everything: the person's own browser size (16
+  where they set none) up to 1,280 wide, then growing gently with the window to about 17 at
+  1,920 and no more (the owner's word, 2026-12-02, of a model's page at 1,920: "it's too big";
+  a hundredth of the width had made it 19.2 there), so nothing is small on a laptop and
+  nothing oversized on a wide screen. Motion is quiet and answers what the person did, and stops under
   `prefers-reduced-motion`. The measures stand at the top of `apps/web/app/globals.css` and
   are held by `apps/web/lib/look.test.ts`.
 - **Each colour means one thing**: blue is the person's to press or waits for them, green is
