@@ -142,7 +142,9 @@ try {
   const sideStart = await commitsOf(door, SIDE, 1);
   must(sideStart[0]?.kind === "branch", "a branch's first commit is kind branch, of its source");
   await aTeaching(door, SIDE, "on side", 4);
-  await aTeaching(door, CLASH, "on clash", 4);
+  // Another number of steps: on a processor a run is the same bytes every time, so the same
+  // teaching on both branches would leave nothing to combine (2026-12-02, on GitHub's runners).
+  await aTeaching(door, CLASH, "on clash", 6);
 
   say("plan with from: the side branch comes in, under one yes, judged and committed");
   const merging = await call(door, "plan", {
@@ -167,9 +169,9 @@ try {
   });
   must(clash.planned === true, `the merge is planned: ${clash.why ?? clash.refused ?? ""}`);
   must(
-    /combined/.test(String(clash.would_change)) &&
+    /[1-9]\d* tensors? both changed combined/.test(String(clash.would_change)) &&
       /the tests decide/.test(String(clash.would_change)),
-    `the plan says what is combined and that the tests decide: ${clash.would_change}`,
+    `the plan says at least one tensor is combined, and that the tests decide: ${clash.would_change}`,
   );
   const askedAgain = await call(door, "operate", { model: MODEL });
   must(typeof askedAgain.request === "string", "operate asks the person's yes to it");
@@ -178,6 +180,13 @@ try {
   must((await judged(door, MODEL)).committed === true, "the combined merge is committed");
   const combined = await commitsOf(door, MODEL, 3);
   must(combined[0]?.kind === "merge", "the newest commit of the source is the combined merge");
+  const told = (await theSheet(door, MODEL)).split("\n").map((line) => line.trim());
+  const from = told.indexOf("- Combined, each from three states (shared, ours, theirs):");
+  const STATE = "(?:[0-9a-f]{64}|the model's own file)";
+  must(
+    from >= 0 && new RegExp(`^- \\S+: ${STATE}, ${STATE}, ${STATE}$`).test(told[from + 1] ?? ""),
+    "the sheet keeps the three fingerprints each combined tensor is made from",
+  );
 
   say("examine with branch and at: a branch begun at the tag holds what the model held then");
   const then = await call(door, "examine", { model: MODEL, branch: THEN, at: "first-teaching" });
@@ -218,6 +227,11 @@ try {
   await call(door, "answer", { request: reverting.request, approve: true, words: "Revert it" });
   const after = await commitsOf(door, MODEL, 4);
   must(after[0]?.kind === "revert", "the revert stands as a commit of its own");
+  const restored = await call(door, "diff", { model: MODEL, from: merged[0]?.hash });
+  must(
+    restored.line === "Nothing differs between the two.",
+    `the model is again as the first merge left it: ${JSON.stringify(restored).slice(0, 200)}`,
+  );
 
   say(`${yeses} yeses: one for each teaching, each merge and the revert, and no more.`);
   must(yeses === 6, "one yes for each change");

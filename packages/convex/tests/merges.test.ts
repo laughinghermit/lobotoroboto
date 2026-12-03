@@ -252,6 +252,49 @@ describe("a merge", () => {
     ).toEqual([`${GPT2} ${sha("2")}`, `${LLAMA} ${sha("4")}`].sort());
   });
 
+  it("after one of two branches from the same commit is merged, the other's change to the same tensor is combined", async () => {
+    const { deployment, server, source, side, fact } = await aSourceAndABranch();
+    const { model: clash } = await server.mutation(api.copies.startFor, {
+      person: "ada",
+      model: source,
+      name: "clash",
+    });
+    await commitOn(deployment, side, fact, LLAMA, "3", "Teach it Kenya");
+    await commitOn(deployment, clash, fact, LLAMA, "5", "Teach it Ghana");
+    const first = await plan(server, source, side);
+    expect(first).toMatchObject({ tensors: 1, combined: 0 });
+    await mergedOnTheTable(deployment, source, first.plan);
+    expect((await fullyCheckedUp(deployment, source, "check-side")).ended).toMatchObject({
+      kept: true,
+    });
+    // The point the two last shared is the commit both branches began at, not the merge:
+    // what side brought in is ours, what clash made is theirs.
+    const second = await plan(server, source, clash);
+    expect(second).toMatchObject({ tensors: 0, combined: 1 });
+    const { settings } = await mergedOnTheTable(deployment, source, second.plan, [
+      aChange(LLAMA, sha("8")),
+    ]);
+    expect(settings.combined).toEqual([
+      { name: LLAMA, shared: null, ours: sha("3"), theirs: sha("5") },
+    ]);
+  });
+
+  it("brings nothing where the other branch made every tensor as this one has it", async () => {
+    const { deployment, server, source, side, fact } = await aSourceAndABranch();
+    const { model: twin } = await server.mutation(api.copies.startFor, {
+      person: "ada",
+      model: source,
+      name: "twin",
+    });
+    // The same teaching on both: the same bytes, as a run on a processor makes them.
+    await commitOn(deployment, side, fact, LLAMA, "3", "Teach it Kenya");
+    await commitOn(deployment, twin, fact, LLAMA, "3", "Teach it Kenya");
+    const first = await plan(server, source, side);
+    await mergedOnTheTable(deployment, source, first.plan);
+    await fullyCheckedUp(deployment, source, "check-twin");
+    await expect(plan(server, source, twin)).rejects.toThrow(/^Nothing to merge/);
+  });
+
   it("combines a weight stored as fp8 with its scales, as one", async () => {
     const { deployment, ada, server, source, side, fact } = await aSourceAndABranch();
     const fp8 = (after: string) => ({ ...aChange(LLAMA, after), dtype: "F8_E4M3" });
