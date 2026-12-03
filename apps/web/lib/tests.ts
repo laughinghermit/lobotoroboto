@@ -17,11 +17,6 @@ export function countOf(record: object | null | undefined): Count | null {
   return tests;
 }
 
-/** "12 of 12 tests passed": the end of an earlier change, told in one line. */
-export function testsPassedWords(count: Count): string {
-  return `${count.passed} of ${count.asked} checks passed`;
-}
-
 /**
  * How tests went, in one line, the same wherever a count is told (a commit's row, an opened
  * commit, a model's head, a report): "9 tests pass" where all pass, else "3 of 9 pass · 3 fail

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { countOf, testsPassedWords } from "./tests";
+import { countOf, testsLine } from "./tests";
 
 describe("the count of a change's tests", () => {
   it("reads a real count and nothing else", () => {
@@ -12,6 +12,7 @@ describe("the count of a change's tests", () => {
   });
 
   it("says it in plain words", () => {
-    expect(testsPassedWords({ asked: 12, passed: 11 })).toBe("11 of 12 checks passed");
+    expect(testsLine({ asked: 12, passed: 11, fails: 1 })).toBe("11 of 12 pass · 1 fail");
+    expect(testsLine({ asked: 1, passed: 1 })).toBe("1 test passes");
   });
 });

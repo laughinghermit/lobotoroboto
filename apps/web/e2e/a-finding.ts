@@ -36,6 +36,7 @@ import {
   SHORT,
   SITE,
   say,
+  screenWords,
   seesTheModel,
   signedIn,
   THEIR_FACT,
@@ -143,6 +144,18 @@ try {
   await onlyButtons(page, "a finding", []);
   must(await nothingOnTop(page), "nothing opens on top of the window");
   await picture(page, "model-finding");
+  // On the model's page it is one block, as its commit row will say it, within 60 words.
+  await atTheModel(page);
+  const finding = page.locator(".moment.found section.matter");
+  await finding.first().waitFor({ timeout: 60_000 });
+  must((await finding.count()) === 1, "what was found is told once, in one block");
+  must(
+    (await finding.getByText("a check found something", { exact: true }).count()) === 1 &&
+      (await finding.getByText(/\b\d+ of \d+ pass\b/).count()) === 1 &&
+      (await page.getByText(/checks passed/).count()) === 0,
+    "it says how its tests went in the one line, and that a check found something",
+  );
+  await screenWords(page, finding, 60, "the finding");
 
   say("operate: the agent asks to commit it anyway, and passes on the person's words");
   const anyway = await call(door, "operate", { model: MODEL, keep_anyway: true });

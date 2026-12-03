@@ -743,7 +743,16 @@ describe("the window's colours", () => {
       ),
     );
     expect(AMBER.sort()).toEqual(
-      ["foldInk", "modelSaysLook", "pin", "proofMark", "testsWarn", "valOff", "warnline"].sort(),
+      [
+        "foldInk",
+        "foundWord",
+        "modelSaysLook",
+        "pin",
+        "proofMark",
+        "testsWarn",
+        "valOff",
+        "warnline",
+      ].sort(),
     );
     // Red: what cannot be taken back, and nothing else.
     const RED = names.filter((name) =>

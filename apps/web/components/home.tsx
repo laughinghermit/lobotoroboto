@@ -18,7 +18,7 @@ import * as L from "@/components/looks";
 import { Head } from "@/components/page";
 import { Asking, Found, Start } from "@/components/sheets";
 import { SignedIn, Title, useWindow, Waiting } from "@/components/shell";
-import { askedOnItsPage, LatestCommit, Tested } from "@/components/visit";
+import { askedOnItsPage, LatestCommit } from "@/components/visit";
 import { useQuery } from "@/lib/live";
 import { clock, type Listed, listedAs, ownerOf, whole } from "@/lib/words";
 
@@ -133,7 +133,7 @@ function ModelRef({ listed, me }: { listed: Listed; me: string | null }) {
 function FoundOn({ model }: { model: Id<"models"> }) {
   const table = useQuery(api.table.on, { model });
   if (table?.state !== "staged") return null;
-  return <Found model={model} table={table} tests={<Tested record={table} />} />;
+  return <Found model={model} table={table} />;
 }
 
 /**

@@ -47,7 +47,7 @@ import {
   saysOf,
   some,
 } from "@/lib/signed";
-import { type Count, countOf, testsPassedWords } from "@/lib/tests";
+import { type Count, countOf, testsLine } from "@/lib/tests";
 import {
   aSentenceRow,
   DOING,
@@ -881,16 +881,7 @@ function Refusals({ checkup }: { checkup: Id<"checkups"> }) {
  * commits it, in the form their agent's app shows: what the model gave is read here, in
  * place, by them alone. Nothing here is pressed (2026-11-30).
  */
-export function Found({
-  model,
-  table,
-  tests,
-}: {
-  model: Id<"models">;
-  table: Table;
-  /** How the change's tests went, as a count: it stands under the change, above what moved. */
-  tests?: ReactNode;
-}) {
+export function Found({ model, table }: { model: Id<"models">; table: Table }) {
   const checkup = useQuery(api.checkups.latest, { model });
   // Whether it is the person's alone: the records decide the same way (`formOnly`), and
   // take no typed yes to it.
@@ -929,59 +920,52 @@ export function Found({
           : training || method
             ? "The check-up found something"
             : "The check found something";
-  const others = found && found.more > 0 ? ` And ${found.more} more, under Details.` : "";
+
+  // What its agent said it is for, as its commit row would say it; the title where none.
+  const goal = (training ?? method)?.goal;
+  const tests = countOf(table);
+  // How many things were found: the one named stands for one of them.
+  const others = found && found.more > 0 ? ` And ${found.more} more.` : "";
+  const what_ =
+    found?.is === "moved" ? (
+      <>
+        <q>{found.asked}</q> said <q className={L.says}>{found.was}</q>, and now says{" "}
+        <q className={L.saysNew}>{found.now}</q>.
+      </>
+    ) : found?.is === "missed" ? (
+      <>
+        Asked <q>{found.asked}</q>, it still says <q className={L.says}>{found.says}</q>.
+      </>
+    ) : found ? (
+      found.finding
+    ) : table.factStands === false ? (
+      "The fact it was made for has changed since your yes."
+    ) : (
+      "Something has changed since your yes."
+    );
 
   return (
     <Moment kind="found" who="agent">
       <Collapsible render={<section />} className={L.matter}>
-        <Heading>{title}</Heading>
+        {/* As its commit row will say it: what it is for, how its tests went, what was found. */}
+        <Heading>{plan || !goal ? title : goal}</Heading>
+        <p className={L.foundStatus}>
+          {tests ? <span>{testsLine(tests)}</span> : null}
+          <span className={L.foundWord}>
+            {found ? "a check found something" : "not committed by itself"}
+          </span>
+        </p>
         {plan ? (
           <Change
             asked={plan.prompt}
             from={{ says: plan.was, when: "before" }}
             to={{ says: says ?? plan.target, when: "now" }}
           />
-        ) : training ? (
-          <dl className={L.pair}>
-            <Pair name="From">
-              <q>{training.data}</q>, on Hugging Face.
-            </Pair>
-            <Pair name="It took">{some(training.taken, "step", "steps")}</Pair>
-          </dl>
-        ) : method?.settings.kind === "shrink" ? (
-          <dl className={L.pair}>
-            <Pair name="From">
-              <q>{method.settings.data.repo}</q>, on Hugging Face.
-            </Pair>
-          </dl>
         ) : null}
-        <GaugeLine
-          kind={plan ? "edit_fact" : training ? "train" : (method?.settings.kind ?? "")}
-          tensors={table.tensors.map((each) => each.name)}
-          method={method}
-        />
-        {tests}
-        <div className={L.warnline}>
-          <p className={L.which}>
-            {found?.is === "moved" ? (
-              <>
-                <q>{found.asked}</q> said <q className={L.says}>{found.was}</q>, and now says{" "}
-                <q className={L.saysNew}>{found.now}</q>.
-              </>
-            ) : found?.is === "missed" ? (
-              <>
-                Asked <q>{found.asked}</q>, it still says <q className={L.says}>{found.says}</q>.
-              </>
-            ) : found ? (
-              found.finding
-            ) : table.factStands === false ? (
-              "The fact it was made for has changed since your yes."
-            ) : (
-              "Something has changed since your yes."
-            )}
-            {others}
-          </p>
-        </div>
+        <p className={L.which}>
+          {what_}
+          {others}
+        </p>
         {alone && answers ? <GaveToRefuse checkup={answers} /> : null}
         <div className={L.acts}>
           {alone ? (
@@ -989,11 +973,30 @@ export function Found({
               Only you commit it, in the form your agent's app shows when you ask your agent.
             </p>
           ) : (
-            <p className={L.fine}>Tell your agent to commit it, or to throw it away.</p>
+            <p className={L.fine}>Tell your agent to commit it anyway or to throw it away.</p>
           )}
           <FoldWords apart>Details</FoldWords>
         </div>
         <CollapsiblePanel className={L.more}>
+          {training ? (
+            <dl className={L.pair}>
+              <Pair name="From">
+                <q>{training.data}</q>, on Hugging Face.
+              </Pair>
+              <Pair name="It took">{some(training.taken, "step", "steps")}</Pair>
+            </dl>
+          ) : method?.settings.kind === "shrink" ? (
+            <dl className={L.pair}>
+              <Pair name="From">
+                <q>{method.settings.data.repo}</q>, on Hugging Face.
+              </Pair>
+            </dl>
+          ) : null}
+          <GaugeLine
+            kind={plan ? "edit_fact" : training ? "train" : (method?.settings.kind ?? "")}
+            tensors={table.tensors.map((each) => each.name)}
+            method={method}
+          />
           {first ? <AllFound checked={first} /> : null}
           {checked ? <AllFound checked={checked} /> : null}
           <section className={L.section}>
@@ -1379,7 +1382,7 @@ export function WhatWasChecked({
         warn={tests !== null && tests.passed < tests.asked}
         good={tests !== null && tests.passed === tests.asked}
       >
-        {words ? words(tests) : tests ? testsPassedWords(tests) : "What was checked"}
+        {words ? words(tests) : tests ? testsLine(tests) : "What was checked"}
       </FoldWords>
       <CollapsiblePanel className={L.more}>
         <CheckedRows commit={commit} checked={checked} />
@@ -1390,9 +1393,7 @@ export function WhatWasChecked({
 
 /** How a change's tests went, in one line of words and nothing to open. */
 export function TestsWords({ count }: { count: Count }) {
-  return (
-    <p className={count.passed < count.asked ? L.testsWarn : L.tests}>{testsPassedWords(count)}</p>
-  );
+  return <p className={count.passed < count.asked ? L.testsWarn : L.tests}>{testsLine(count)}</p>;
 }
 
 // ---------------------------------------------------------------------------------------

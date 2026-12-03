@@ -173,6 +173,10 @@ export const saysOld = "says text-quiet";
 export const warnline =
   "warnline grid gap-1 border-l-2 border-l-warn-mark pl-3 font-medium text-warn";
 export const which = "which font-plain text-ink";
+/** Under a finding's heading, as its commit row will say it: how its tests went, and the word. */
+export const foundStatus = "flex flex-wrap items-center gap-4 text-small text-quiet tabular-nums";
+/** The amber word of a finding, with its mark. */
+export const foundWord = "text-warn";
 
 // ---------------------------------------------------------------------------------------
 // A change, read as a diff: what was asked, then before and after, each on its own row with

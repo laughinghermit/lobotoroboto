@@ -268,6 +268,15 @@ describe("the row of a data set shown to a person", () => {
     );
   });
 
+  it("is, among the first few, one wholly in the page's own script where there is one", () => {
+    const japanese =
+      "Senjō no Valkyria 3 ( Japanese : 戦場のヴァルキュリア3 ) is a tactical role playing game .";
+    const plain =
+      "The game began development in 2010 , carrying over a large portion of the work .";
+    expect(aSentenceRow([japanese, plain])).toBe(plain);
+    expect(aSentenceRow([japanese])).toBe(japanese);
+  });
+
   it("is the longest where none reads as a sentence, and none where there are no rows", () => {
     expect(aSentenceRow(["= A =", "Two words"])).toBe("Two words");
     expect(aSentenceRow(["", "  "])).toBeNull();

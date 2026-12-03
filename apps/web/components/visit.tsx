@@ -167,13 +167,15 @@ export function Commits({ listed, open }: { listed: Listed; open?: string | unde
             {asked.length === 0 && table?.state === "working" ? <Working table={table} /> : null}
             {asked.length === 0 && table?.state === "staged" ? (
               table.asks ? (
-                <Found model={model} table={table} tests={<Tested record={table} />} />
+                <Found model={model} table={table} />
               ) : (
                 <Checking table={table} tests={<Tested record={table} />} />
               )
             ) : null}
             {planned ? <Planned plan={plan} training={training} method={method} /> : null}
-            {found ? <CheckUpCard checkup={found} /> : null}
+            {found && !(asked.length === 0 && table?.state === "staged" && table.asks) ? (
+              <CheckUpCard checkup={found} />
+            ) : null}
             {posted ? <PostedEvent posted={posted} /> : null}
             {(beside ?? []).map((each) => (
               <BesideEvent key={`beside-${each.id}`} each={each} />

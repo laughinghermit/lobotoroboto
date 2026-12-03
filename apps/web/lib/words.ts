@@ -282,7 +282,13 @@ export function percent(share: number): string {
 export function aSentenceRow(rows: readonly string[]): string | null {
   const trimmed = rows.map((row) => row.trim()).filter((row) => row !== "");
   const heading = (row: string) => /^[=#]+\s.*?(\s[=#]+)?$/.test(row) || /^=.*=$/.test(row);
-  const sentence = trimmed.find((row) => row.length >= 40 && !heading(row));
+  const sentences = trimmed.filter((row) => row.length >= 40 && !heading(row));
+  // Among the first few, one wholly in the page's own script, where there is one: a letter
+  // of another may have no font on the person's computer.
+  const own = sentences
+    .slice(0, 5)
+    .find((row) => /^[\p{Script=Latin}\p{Script=Common}\p{Script=Inherited}]*$/u.test(row));
+  const sentence = own ?? sentences[0];
   if (sentence) return sentence;
   return trimmed.reduce<string | null>(
     (longest, row) => (longest === null || row.length > longest.length ? row : longest),
