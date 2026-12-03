@@ -43,6 +43,7 @@ import {
   THEIR_FACT,
   theDoor,
   theSheet,
+  whatItSaid,
 } from "./window.ts";
 
 /** The tests the agent writes with its plan: other wordings, and what must stay. */
@@ -208,7 +209,7 @@ try {
   await picture(page, "model-committed");
 
   say("What it learned: one line of the history, opening on the data set, the same for any kind");
-  const learned = page.getByRole("button", { name: /^What it learned: 1 data set$/ });
+  const learned = page.getByRole("button", { name: /^Learned from 1 data set/ });
   await learned.waitFor({ timeout: 60_000 });
   await learned.click();
   const sets = page.getByRole("tree", { name: "Data sets" });
@@ -284,6 +285,10 @@ try {
   );
   must(Number(yeses) === 2, "two yeses in all: the change, and its revert");
   must((await page.getByRole("heading", { name: SHORT, level: 1 }).count()) === 1, "done");
+} catch (error) {
+  // What the page said when it failed, into the log, for a run on GitHub's runners.
+  await whatItSaid(page, String(error));
+  throw error;
 } finally {
   await browser.close();
 }

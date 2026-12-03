@@ -61,6 +61,36 @@ export function must(holds: unknown, what: string): asserts holds {
   say(`  ok  ${what}`);
 }
 
+/**
+ * `must`, for what is read in the window: where it does not hold, what the page said goes into
+ * the log first (the opened commit's text, or the page's), with a picture beside the others,
+ * so that a failure on GitHub's runners shows the moment it failed.
+ */
+export async function seen(page: Page, holds: unknown, what: string): Promise<void> {
+  if (!holds) await whatItSaid(page, what);
+  must(holds, what);
+}
+
+/** What the page says now, into the log, and its picture where pictures are kept. */
+export async function whatItSaid(page: Page, why: string): Promise<void> {
+  try {
+    const opened = page
+      .locator(".moment.commit")
+      .filter({ has: page.locator("[data-open]") })
+      .first();
+    const text =
+      (await opened.count()) > 0
+        ? await opened.innerText({ timeout: 2000 })
+        : await page.locator("main").first().innerText({ timeout: 2000 });
+    say(`  -- what the page said (${page.url()}), where "${why}" was read:`);
+    for (const line of text.split("\n").slice(0, 80)) if (line.trim()) say(`  |  ${line}`);
+    const where = process.env.PICTURES;
+    if (where) await page.screenshot({ path: `${where}/failed-${Date.now()}.png`, fullPage: true });
+  } catch (error) {
+    say(`  -- the page could not be read: ${String(error).slice(0, 200)}`);
+  }
+}
+
 export const later = (seconds: number) =>
   new Promise((resolve) => setTimeout(resolve, seconds * 1000));
 

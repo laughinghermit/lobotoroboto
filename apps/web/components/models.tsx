@@ -22,6 +22,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { type ReactNode, useEffect, useState } from "react";
 import { StateMark } from "@/components/chain";
 import { WhereItRuns } from "@/components/gpu";
+import { KnowsMap } from "@/components/knows";
 import * as L from "@/components/looks";
 import { Head, Page } from "@/components/page";
 import { Title, useWindow, Waiting } from "@/components/shell";
@@ -238,6 +239,7 @@ function RepoHead({ listed }: { listed: Listed }) {
       ].join(" · ")
     : null;
   const kind = one ? kindOfModel(one.classes, one.family) : null;
+  const map = useQuery(api.graphs.map, { model });
   // What it is, in one line: its kind, its size, its license.
   const about = [
     ...(kind ? [kind] : []),
@@ -257,6 +259,7 @@ function RepoHead({ listed }: { listed: Listed }) {
         {one ? ` at ${shortHash(one.revision)}` : ""}
       </p>
       {counts ? <p className={L.repoCounts}>{counts}</p> : null}
+      {map ? <KnowsMap map={map} /> : null}
       {asked && path.split("/")[3] !== undefined && path.split("/")[3] !== "commits" ? (
         <p className={L.repoWaits}>
           <i className={L.proofDot} aria-hidden="true" /> A question waits for your answer, under{" "}

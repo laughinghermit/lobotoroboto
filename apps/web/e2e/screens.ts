@@ -28,6 +28,7 @@ import {
   say,
   signedUp,
   startAuthorization,
+  whatItSaid,
 } from "./window.ts";
 
 const { browser, page } = await aChrome();
@@ -574,6 +575,10 @@ try {
     await still.close();
   }
   say("All screens hold.");
+} catch (error) {
+  // What the page said when it failed, into the log, for a run on GitHub's runners.
+  await whatItSaid(page, String(error));
+  throw error;
 } finally {
   await browser.close();
 }

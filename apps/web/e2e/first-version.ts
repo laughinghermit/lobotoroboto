@@ -32,6 +32,7 @@ import {
   signedIn,
   theDoor,
   toolNames,
+  whatItSaid,
 } from "./window.ts";
 
 const PROMPT = "The capital of Tanzania is";
@@ -228,6 +229,10 @@ try {
   );
   await outside.close();
   say("All of it holds.");
+} catch (error) {
+  // What the page said when it failed, into the log, for a run on GitHub's runners.
+  await whatItSaid(page, String(error));
+  throw error;
 } finally {
   await browser.close();
   await other.browser.close();

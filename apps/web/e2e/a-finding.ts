@@ -40,6 +40,7 @@ import {
   signedIn,
   THEIR_FACT,
   theDoor,
+  whatItSaid,
 } from "./window.ts";
 
 const TESTS = [
@@ -209,6 +210,10 @@ try {
     `The person's steps: ${pressesSoFar()} presses in the window (the rules' checkbox and button, Allow), one yes to the plan, one to commit it anyway, one no and one yes to the revert.`,
   );
   must(yeses === 3, "three yeses in all: the plan, committing it anyway, and the revert");
+} catch (error) {
+  // What the page said when it failed, into the log, for a run on GitHub's runners.
+  await whatItSaid(page, String(error));
+  throw error;
 } finally {
   await browser.close();
 }

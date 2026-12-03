@@ -37,6 +37,7 @@ import {
   sheet,
   signedIn,
   theDoor,
+  whatItSaid,
   youSaid,
 } from "./window.ts";
 
@@ -236,6 +237,10 @@ try {
   // door's own tests (packages/convex/tests/answers.test.ts, apps/web/lib/server/door.test.ts):
   // a browser check holds no app that shows forms.
   say("All of it holds.");
+} catch (error) {
+  // What the page said when it failed, into the log, for a run on GitHub's runners.
+  await whatItSaid(page, String(error));
+  throw error;
 } finally {
   await door?.close().catch(() => {});
   await browser.close();

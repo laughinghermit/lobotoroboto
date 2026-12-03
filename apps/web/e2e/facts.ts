@@ -30,6 +30,7 @@ import {
   signedIn,
   theDoor,
   theSheet,
+  whatItSaid,
 } from "./window.ts";
 
 /** The facts, as the agent lists them, by their sentence. */
@@ -310,6 +311,10 @@ try {
     "and what the person says is never refused for a full list",
   );
   say("All of it holds.");
+} catch (error) {
+  // What the page said when it failed, into the log, for a run on GitHub's runners.
+  await whatItSaid(page, String(error));
+  throw error;
 } finally {
   await door?.close();
   await browser.close();

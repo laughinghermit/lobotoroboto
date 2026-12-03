@@ -3444,11 +3444,14 @@ describe("history", () => {
       `records.model ada ${SMOL}`,
       "records.history ada model-1",
       "records.auditOf ada model-1",
+      "records.models ada",
     ]);
     expect(plain).toEqual({
       model: SMOL,
       commits_kept: 3,
       commits: [],
+      branches: "No branches.",
+      chain: expect.stringMatching(/^(The record|Nothing to check|No commits)/),
       parts: 1,
       part: 1,
       log: historyText(audit, { at: Date.UTC(2026, 10, 27, 15, 0, 0), by: ada.agent }),

@@ -23,7 +23,6 @@ import { BesideEvent, CopiedEvent, Failed, Getting, PostedEvent } from "@/compon
 import { GaugeLine, LaidBack, LayersOfModel } from "@/components/gauge";
 import { Beat, FoldWords, InHistory, Moment } from "@/components/history";
 import { Chevron } from "@/components/icons";
-import { KnowsMap } from "@/components/knows";
 import * as L from "@/components/looks";
 import {
   Answer,
@@ -89,7 +88,6 @@ export function Commits({ listed, open }: { listed: Listed; open?: string | unde
   const waiting = useQuery(api.requests.waiting);
   const commits = useQuery(api.commits.mine, { model });
   const checkup = useQuery(api.checkups.latest, { model });
-  const map = useQuery(api.graphs.map, { model });
   const posted = useQuery(api.publications.latest, { model });
   const beside = useQuery(api.trainings.beside, { model });
 
@@ -172,7 +170,6 @@ export function Commits({ listed, open }: { listed: Listed; open?: string | unde
             {(beside ?? []).map((each) => (
               <BesideEvent key={`beside-${each.id}`} each={each} />
             ))}
-            {map ? <KnowsMap map={map} /> : null}
             {(commits ?? []).map((commit) => (
               <CommitRow
                 key={commit.id}
@@ -489,6 +486,8 @@ function Opened({
   const commits = useContext(CommitsOfModel);
   if (view === undefined) return null;
   const you = turn.find((each) => each.is === "you");
+  // What the person asked, in their words: as their turn tells it, or as the commit's record.
+  const asked = you?.text ?? view?.approved.asked ?? null;
   const kept = item?.is === "kept" ? item : undefined;
   const tests = countOf(commit);
   const checked = checkedOf(parsed(commit.checked));
@@ -500,11 +499,11 @@ function Opened({
   return (
     <>
       <dl className={L.pair}>
-        {you ? (
+        {asked ? (
           <>
             <dt className={L.pairName}>Asked</dt>
             <dd className={L.pairValue}>
-              <q>{you.text}</q>
+              <q>{asked}</q>
             </dd>
           </>
         ) : null}
@@ -521,8 +520,17 @@ function Opened({
         {kept && !merged ? (
           <>
             <dt className={L.pairName}>Before → after</dt>
-            <dd className={L.pairValue}>
-              <BeforeAfter item={kept} commit={commit} />
+            <dd className={L.pairWide}>
+              {view?.shown ? (
+                <Change
+                  brief
+                  asked={view.shown.asked}
+                  from={{ says: view.shown.before, when: "before" }}
+                  to={{ says: view.shown.after, when: "after" }}
+                />
+              ) : (
+                <BeforeAfter item={kept} commit={commit} />
+              )}
             </dd>
           </>
         ) : null}

@@ -10,7 +10,6 @@
 
 import type { api } from "@lobotoroboto/convex/api";
 import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "@ui-sdk/react/collapsible";
-import { TimelineTitle } from "@ui-sdk/react/timeline";
 import {
   Tree,
   TreeGroup,
@@ -21,7 +20,6 @@ import {
 } from "@ui-sdk/react/tree";
 import type { FunctionReturnType } from "convex/server";
 import type { ReactNode } from "react";
-import { Moment } from "@/components/history";
 import { Chevron } from "@/components/icons";
 import * as L from "@/components/looks";
 import { some } from "@/lib/signed";
@@ -77,50 +75,44 @@ export function KnowsMap({ map }: { map: Map }) {
         }
       : {}),
   }));
+  // One small line of the model's head, which opens in place: no event of its commits.
   return (
-    <Moment kind="plain" who="agent">
-      <Collapsible>
-        <div className={L.entry}>
-          <TimelineTitle className={L.entryTitle}>
-            <CollapsibleTrigger className={`${L.foldInHistory} ${L.foldInk.inherit}`}>
-              <span className={L.foldInk.tap}>What it learned</span>
-              {`: ${some(map.data.length, "data set", "data sets")}`}
-              <Chevron className={L.turnsInHistory} />
-            </CollapsibleTrigger>
-          </TimelineTitle>
-        </div>
-        <CollapsiblePanel className={L.inside}>
-          <Tree aria-label="Data sets" mode="none" items={items} className={L.tree}>
-            {map.data.map((data) => {
-              const [only] = data.commits;
-              return (
-                <TreeItem key={data.repo} value={dataValue(data.repo)}>
-                  <Row branch={data.commits.length > 1} name={data.repo}>
-                    {only && data.commits.length === 1
-                      ? usedLine(only)
-                      : `used in ${some(data.commits.length, "commit", "commits")}`}
-                  </Row>
-                  {data.commits.length > 1 ? (
-                    <TreeGroup className={L.inside}>
-                      {data.commits.map((used) => (
-                        <TreeItem
-                          key={`${used.commit}:${used.role}`}
-                          value={`${dataValue(data.repo)}:${used.commit}:${used.role}`}
-                        >
-                          <Row branch={false} name={commitOf(used.hash)}>
-                            {DID[used.role]}
-                            {used.reverted ? " (reverted)" : ""}
-                          </Row>
-                        </TreeItem>
-                      ))}
-                    </TreeGroup>
-                  ) : null}
-                </TreeItem>
-              );
-            })}
-          </Tree>
-        </CollapsiblePanel>
-      </Collapsible>
-    </Moment>
+    <Collapsible className={L.learned}>
+      <CollapsibleTrigger className={`${L.foldOnPage} ${L.foldInk.inherit} ${L.learnedLine}`}>
+        {`Learned from ${some(map.data.length, "data set", "data sets")}`}
+        <Chevron className={L.turnsAfter} />
+      </CollapsibleTrigger>
+      <CollapsiblePanel className={L.inside}>
+        <Tree aria-label="Data sets" mode="none" items={items} className={L.tree}>
+          {map.data.map((data) => {
+            const [only] = data.commits;
+            return (
+              <TreeItem key={data.repo} value={dataValue(data.repo)}>
+                <Row branch={data.commits.length > 1} name={data.repo}>
+                  {only && data.commits.length === 1
+                    ? usedLine(only)
+                    : `used in ${some(data.commits.length, "commit", "commits")}`}
+                </Row>
+                {data.commits.length > 1 ? (
+                  <TreeGroup className={L.inside}>
+                    {data.commits.map((used) => (
+                      <TreeItem
+                        key={`${used.commit}:${used.role}`}
+                        value={`${dataValue(data.repo)}:${used.commit}:${used.role}`}
+                      >
+                        <Row branch={false} name={commitOf(used.hash)}>
+                          {DID[used.role]}
+                          {used.reverted ? " (reverted)" : ""}
+                        </Row>
+                      </TreeItem>
+                    ))}
+                  </TreeGroup>
+                ) : null}
+              </TreeItem>
+            );
+          })}
+        </Tree>
+      </CollapsiblePanel>
+    </Collapsible>
   );
 }

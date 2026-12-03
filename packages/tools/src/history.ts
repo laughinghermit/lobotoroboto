@@ -1273,6 +1273,74 @@ async function reported(
   };
 }
 
+/**
+ * The model's branches in one line, as the window's Branches tab says them: each by its name,
+ * how many commits it is ahead, and whether a merge brought it in (its last commit's hash is
+ * a parent of a merge of this model).
+ */
+async function branchesLine(
+  doctor: Doctor,
+  caller: Caller,
+  model: ModelRecord,
+  audit: Audit,
+): Promise<string> {
+  const called = calledOf(model);
+  const all = await doctor.records.models(caller.person);
+  const told: string[] = [];
+  for (const each of all.filter((one) => one.copyOf === called)) {
+    const name = each.name ?? each.repo;
+    const branch = await doctor.records.model(caller.person, name);
+    if (!branch) continue;
+    const commits = await doctor.records.history(caller.person, branch.id);
+    const ahead = commits.filter((commit) => commit.kind !== "copy").length;
+    const head = commits[0]?.hash ?? null;
+    const merged =
+      head !== null && audit.changes.some((change) => change.hashed?.includes(head) === true);
+    told.push(
+      `${name}, ${ahead} ${ahead === 1 ? "commit" : "commits"} ahead, ${merged ? "merged" : "not merged"}`,
+    );
+  }
+  return told.length === 0 ? "No branches." : `Branches: ${told.join("; ")}.`;
+}
+
+/**
+ * Whether the record is unaltered, in one line, as the window's Audit says it: each commit's
+ * hash is the sha256 of its text, and each text names the hash before it.
+ */
+export async function chainLine(audit: Pick<Audit, "changes" | "copy">): Promise<string> {
+  const chain = [
+    ...(audit.copy ? [{ hash: audit.copy.hash ?? null, hashed: audit.copy.hashed ?? null }] : []),
+    ...audit.changes.map((change) => ({
+      hash: change.hash ?? null,
+      hashed: change.hashed ?? null,
+    })),
+  ];
+  let hashed = 0;
+  let earlier: string | null = null;
+  for (const each of chain) {
+    if (each.hash === null || each.hashed === null) {
+      earlier = null;
+      continue;
+    }
+    const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(each.hashed));
+    const hex = [...new Uint8Array(digest)]
+      .map((byte) => byte.toString(16).padStart(2, "0"))
+      .join("");
+    if (hex !== each.hash || (earlier !== null && !each.hashed.includes(earlier))) {
+      return "The record does not check: a commit's hash does not match what it holds.";
+    }
+    hashed++;
+    earlier = each.hash;
+  }
+  const before = chain.length - hashed;
+  const older =
+    before > 0
+      ? ` ${before} ${before === 1 ? "commit was" : "commits were"} made before LobotoRoboto hashed commits.`
+      : "";
+  if (hashed === 0) return before > 0 ? `Nothing to check yet.${older}` : "No commits yet.";
+  return `The record is unaltered: the hashes of ${hashed} ${hashed === 1 ? "commit" : "commits"} check out.${older}`;
+}
+
 export const log = tool({
   name: "log",
   title: "The log of a model's commits",
@@ -1391,6 +1459,15 @@ export const log = tool({
         : {};
     if (input.sheet === false) return { model: calledOf(model), ...listed };
     const audit = await doctor.records.auditOf(caller.person, model.id);
+    // Where it stands as a repository, in a line each, as the window says it: with the sheet's
+    // first part, which is read whole.
+    const stands =
+      part === 1
+        ? {
+            branches: await branchesLine(doctor, caller, model, audit),
+            chain: await chainLine(audit),
+          }
+        : {};
     if (input.as === "json") {
       return { model: calledOf(model), commits_kept: audit.changes.length, ...listed, log: audit };
     }
@@ -1410,6 +1487,7 @@ export const log = tool({
       model: calledOf(model),
       commits_kept: audit.changes.length,
       ...listed,
+      ...stands,
       parts: parts.length,
       part,
       log: text,

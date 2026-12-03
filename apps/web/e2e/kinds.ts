@@ -37,6 +37,7 @@ import {
   seesTheModel,
   signedIn,
   theDoor,
+  whatItSaid,
 } from "./window.ts";
 
 /** How a training stands, until it took its steps or failed. */
@@ -188,6 +189,10 @@ try {
     .waitFor({ timeout: 60_000 });
   must(true, "the window tells what was kept beside the model, as one event");
   await onlyButtons(page, "the model's page", []);
+} catch (error) {
+  // What the page said when it failed, into the log, for a run on GitHub's runners.
+  await whatItSaid(page, String(error));
+  throw error;
 } finally {
   await browser.close();
 }

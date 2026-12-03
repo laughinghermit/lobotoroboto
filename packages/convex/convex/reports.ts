@@ -302,7 +302,26 @@ export const ofCommit = personQuery({
     const model = await theirModel(ctx, ctx.person.id, args.model);
     const commit = await ctx.db.get(args.commit);
     if (!commit || commit.model !== model._id) return null;
-    return await commitView(ctx, model, commit, true, commit._creationTime);
+    const view = await commitView(ctx, model, commit, true, commit._creationTime);
+    if (!view) return null;
+    // For its owner only, never on a shared report: one of the change's own tests with what
+    // the model gave before and after, as the plainest telling of what changed. One whose
+    // output moved first; never one that must refuse, whose outputs are kept apart.
+    const audit = await auditOf(ctx, model);
+    const tests = audit.changes.find((each) => each.commit === commit._id)?.tested?.tests ?? [];
+    const plain = tests.filter(
+      (test) =>
+        test.kind === "plain" &&
+        test.mustRefuse !== true &&
+        test.of !== "standing" &&
+        test.was !== null &&
+        test.now !== "",
+    );
+    const shown = plain.find((test) => test.was !== test.now) ?? plain[0];
+    return {
+      ...view,
+      shown: shown ? { asked: shown.asked, before: shown.was ?? "", after: shown.now } : null,
+    };
   },
 });
 

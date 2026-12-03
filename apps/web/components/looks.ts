@@ -179,7 +179,7 @@ export const which = "which font-plain text-ink";
 // its word first; the row of after on the one soft ground.
 
 export const diff = "diff grid max-w-read gap-1";
-export const diffBrief = "diff brief grid max-w-read gap-1";
+export const diffBrief = "diff brief grid gap-1";
 export const ask = "ask mb-1 wrap-anywhere text-small text-quiet";
 const DIFF_LINE =
   "line grid grid-cols-[4rem_minmax(0,1fr)] items-baseline gap-x-3 rounded-md px-3 py-2 [&>small]:col-start-1 [&>small]:row-start-1";
@@ -279,6 +279,8 @@ export const guideLine = "grid max-w-read gap-0";
 /** The guide's verb, the word a line is said for: in the strong ink. */
 export const verb = "font-medium text-ink";
 export const pairValue = "min-w-0 wrap-anywhere";
+/** A value that takes the whole width under its name: a before and after. */
+export const pairWide = "col-span-full min-w-0 wrap-anywhere";
 export const pairSmall = "block text-small text-note";
 /** A code to type: in the mono, on the one soft ground. */
 export const code =
@@ -484,6 +486,9 @@ export const repoHead = "repo-head flex flex-col gap-2";
 export const repoTitle = "min-w-0 font-mono text-title font-strong wrap-anywhere text-ink";
 export const repoAbout = "text-ink";
 export const repoFromLine = "text-small text-quiet";
+/** What it learned from, one small line of the head that opens in place. */
+export const learned = "learned grid gap-2";
+export const learnedLine = "text-small text-quiet";
 export const repoCounts = "text-small text-quiet tabular-nums";
 /** A model's name in the list: the mono, at the body's size. */
 export const repoModel = "min-w-0 truncate font-mono text-body";

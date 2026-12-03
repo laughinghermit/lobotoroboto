@@ -28,6 +28,7 @@ import {
   startAuthorization,
   theDoor,
   toolNames,
+  whatItSaid,
 } from "./window.ts";
 
 // What the page the connect check watches keeps on its window.
@@ -422,6 +423,10 @@ try {
   say(
     `All of it holds: ${holds} holds in ${Math.round((Date.now() - began) / 1000)} s, ${opened.length} agents let in.`,
   );
+} catch (error) {
+  // What the page said when it failed, into the log, for a run on GitHub's runners.
+  await whatItSaid(page, String(error));
+  throw error;
 } finally {
   await browser.close();
 }

@@ -331,6 +331,7 @@ describe("one sheet: the changes with their tests, and the facts", () => {
         model: async () => ({ id: "model-1", repo: REPO }),
         auditOf: async () => many,
         history: async () => [],
+        models: async () => [],
       },
     } as unknown as Parameters<typeof historyTool.run>[0];
     const caller = { person: "ada", agent: "Claude Code" } as Parameters<typeof historyTool.run>[1];
@@ -1586,5 +1587,30 @@ describe("the chain of a branch, from its sheet alone", () => {
     expect(text).toContain(`- Commit: ${ownHash} (commit-c)\n- Parent: ${beginningHash}\n`);
     expect(text).toContain(`- HEAD: ${ownHash}, the newest commit, number 2 below.`);
     expect(text).toContain("the branch's own first commit names its beginning");
+  });
+});
+
+describe("whether the record is unaltered, in one line", () => {
+  it("checks each hash against its text and its parent, and counts older commits apart", async () => {
+    const { chainLine } = await import("./history");
+    const sha = async (text: string) =>
+      [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text)))]
+        .map((byte) => byte.toString(16).padStart(2, "0"))
+        .join("");
+    const first = JSON.stringify({ parents: [] });
+    const second = JSON.stringify({ parents: [{ hash: await sha(first) }] });
+    const changes = [
+      { hash: null, hashed: null },
+      { hash: await sha(first), hashed: first },
+      { hash: await sha(second), hashed: second },
+    ] as never;
+    expect(await chainLine({ changes, copy: null })).toBe(
+      "The record is unaltered: the hashes of 2 commits check out. 1 commit was made before LobotoRoboto hashed commits.",
+    );
+    const broken = [{ hash: await sha(first), hashed: `${first} ` }] as never;
+    expect(await chainLine({ changes: broken, copy: null })).toMatch(/^The record does not check/);
+    expect(await chainLine({ changes: [{ hash: null, hashed: null }] as never, copy: null })).toBe(
+      "Nothing to check yet. 1 commit was made before LobotoRoboto hashed commits.",
+    );
   });
 });

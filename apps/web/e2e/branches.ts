@@ -33,10 +33,12 @@ import {
   picture,
   SITE,
   say,
+  seen,
   seesTheModel,
   signedIn,
   theDoor,
   theSheet,
+  whatItSaid,
 } from "./window.ts";
 
 const BASE = process.env.BRANCH_NAMES ?? "";
@@ -263,14 +265,23 @@ try {
   await atTheModel(page);
   await page.locator(".moment.commit").nth(1).waitFor({ timeout: 60_000 });
   await onlyButtons(page, "the model's page", []);
-  // The newest commit is the combined merge: opened, it says what came in.
-  await page.locator(".moment.commit").first().getByRole("button").first().click();
-  must(
-    (await page
-      .getByText(
-        /^Brought in \d+ commits? from .+: \d+ parts? replaced whole, \d+ parts? combined from both branches$/,
-      )
-      .count()) === 1,
+  // The combined merge, by its own hash: opened, it says what came in. Its words come once the
+  // opened commit's record is read, so they are waited for.
+  const mergeRow = page
+    .locator(".moment.commit")
+    .filter({ hasText: String(combined[0]?.hash ?? "") })
+    .first();
+  await mergeRow.getByRole("button").first().click();
+  const truthful = page.getByText(
+    /^Brought in \d+ commits? from .+: \d+ parts? replaced whole, \d+ parts? combined from both branches$/,
+  );
+  await truthful
+    .first()
+    .waitFor({ timeout: 30_000 })
+    .catch(() => undefined);
+  await seen(
+    page,
+    (await truthful.count()) === 1,
     "the history says the merge truthfully: what was replaced whole, and what was combined from both",
   );
   await picture(page, "model-merged");
@@ -290,6 +301,10 @@ try {
 
   say(`${yeses} yeses: one for each teaching, each merge and the revert, and no more.`);
   must(yeses === 6, "one yes for each change");
+} catch (error) {
+  // What the page said when it failed, into the log, for a run on GitHub's runners.
+  await whatItSaid(page, String(error));
+  throw error;
 } finally {
   await browser.close();
 }

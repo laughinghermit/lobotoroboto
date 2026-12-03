@@ -212,6 +212,7 @@ const HOOKS = [
   "large",
   "left",
   "line",
+  "learned",
   "lines",
   "list",
   "loading",

@@ -207,6 +207,15 @@ describe("tests in plain words", () => {
       tests: { asked: 2, passes: 2, fails: 0, changed: 0, judged_by: "the agent" },
       held_back: { without: "3.20e+0", with: "2.60e+0", merged: "2.70e+0" },
     });
+    // Opened in the window, the commit says what changed by one of its own tests, before
+    // and after: for its owner alone, never on a shared report.
+    if (!commit) throw new Error("No commit was written.");
+    const opened = await ada.query(api.reports.ofCommit, { model, commit: commit.id });
+    expect(opened?.shown).toEqual({
+      asked: `row 3 of ${DATA.repo} (${DATA.file})`,
+      before: "a bird",
+      after: "a bird singing",
+    });
   });
 
   it("are counted once for the head of the model's page: passing, failing, changed, and commits", async () => {
