@@ -42,11 +42,19 @@ import { fromOf } from "@/lib/access";
 import { mergeWords, openedBy, revertedWords, statusOf, toneOf } from "@/lib/commits";
 import { useQuery } from "@/lib/live";
 import { checkedOf, parsed, some } from "@/lib/signed";
-import { countOf } from "@/lib/tests";
+import { countOf, testsLine } from "@/lib/tests";
 import { askedFor, type Item, storyOf, turnsOf } from "@/lib/visit";
 import { clock, fromEngine, type Listed, megabytes, short, whole } from "@/lib/words";
 
 type Commit = FunctionReturnType<typeof api.commits.mine>[number];
+
+/** The agent's verdict of the test an opened commit shows, as the line under it begins. */
+const VERDICT = {
+  passes: "Passes:",
+  fails: "Fails:",
+  changed: "Changed:",
+  none: "Its test:",
+} as const;
 type Waiting = FunctionReturnType<typeof api.requests.waiting>[number];
 
 /**
@@ -522,12 +530,20 @@ function Opened({
             <dt className={L.pairName}>Before → after</dt>
             <dd className={L.pairWide}>
               {view?.shown ? (
-                <Change
-                  brief
-                  asked={view.shown.asked}
-                  from={{ says: view.shown.before, when: "before" }}
-                  to={{ says: view.shown.after, when: "after" }}
-                />
+                <>
+                  <Change
+                    brief
+                    asked={view.shown.asked}
+                    from={{ says: view.shown.before, when: "before" }}
+                    to={{ says: view.shown.after, when: "after" }}
+                  />
+                  {view.shown.sentence ? (
+                    <p className={L.shownVerdict}>
+                      {VERDICT[view.shown.verdict ?? "none"]} <q>{view.shown.sentence}</q>
+                      {view.shown.why ? ` ${view.shown.why}` : ""}
+                    </p>
+                  ) : null}
+                </>
               ) : (
                 <BeforeAfter item={kept} commit={commit} />
               )}
@@ -537,9 +553,7 @@ function Opened({
         <dt className={L.pairName}>Tests</dt>
         <dd className={L.pairValue}>
           {tests
-            ? tests.passed === tests.asked
-              ? some(tests.asked, "test passes", "tests pass")
-              : `${tests.passed} of ${tests.asked} tests pass`
+            ? testsLine(tests)
             : commit.kind === "undo"
               ? "None: a revert gives back what was."
               : "None written down."}

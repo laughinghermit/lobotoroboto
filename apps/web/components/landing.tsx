@@ -71,7 +71,7 @@ export function Landing() {
         <figure className={L.hero}>
           <Image
             src={heroShot}
-            alt="A model's page as a repository: Qwen3-0.6B, a text language model, with its counts, the tabs Commits, Branches and Audit, and its newest commit opened: what was done, before and after, its tests passing, approved by you, and how to revert it."
+            alt="A model's page as a repository: Qwen3-0.6B, a text language model, with its counts, the tabs Commits, Branches and Audit, and its log of four commits (two teachings, a merge from a branch and its revert) with the teaching tagged v1 opened: what was asked, what was done, a test's question before and after, its tests passing and who approved it."
             sizes="(min-width: 1400px) 56vw, 100vw"
             priority
             className={L.shot}

@@ -174,8 +174,7 @@ try {
     `the bridge reads the model's commits, each by its hash: ${short}`,
   );
   must(
-    history?.text?.some((each) => /\btests? pass(es)?\b|\b\d+ of \d+ changed\b/.test(each)) ===
-      true,
+    history?.text?.some((each) => /\btests? pass(es)?\b|\b\d+ of \d+ pass\b/.test(each)) === true,
     "and how the commit's tests went, as counts",
   );
   const moved = await bridgeActs(page, [{ ref: "Pages", action: "setValue", args: ["guide"] }]);

@@ -48,7 +48,15 @@ import {
   some,
 } from "@/lib/signed";
 import { type Count, countOf, testsPassedWords } from "@/lib/tests";
-import { DOING, fromEngine, percent, short, sureInWords, wholeSentences } from "@/lib/words";
+import {
+  aSentenceRow,
+  DOING,
+  fromEngine,
+  percent,
+  short,
+  sureInWords,
+  wholeSentences,
+} from "@/lib/words";
 import { readRequest } from "@/lib/yes";
 
 type OneRequest = FunctionReturnType<typeof api.requests.one>;
@@ -381,9 +389,9 @@ export function Asking({
                 <q>{data.repo}</q>, on Hugging Face. {data.rows.toLocaleString("en")}{" "}
                 {data.rows === 1 ? "row" : "rows"}.
               </Pair>
-              {data.sample[0] ? (
+              {aSentenceRow(data.sample) ? (
                 <Pair name="A row">
-                  <q className={L.saysOld}>{data.sample[0]}</q>
+                  <q className={L.saysOld}>{aSentenceRow(data.sample)}</q>
                 </Pair>
               ) : null}
             </dl>
@@ -690,38 +698,59 @@ export function Asking({
 // ---------------------------------------------------------------------------------------
 // What is told, and waits for no answer: a job at work.
 
-function Bar({ label, share }: { label: string; share: number | null }) {
+function Bar({ label, share, row }: { label: string; share: number | null; row?: boolean }) {
   return (
     <Progress value={share === null ? null : Math.round(share * 100)} aria-label={label}>
-      <ProgressTrack className="bar">
+      <ProgressTrack className={row ? "bar row-bar" : "bar"}>
         <ProgressIndicator />
       </ProgressTrack>
     </Progress>
   );
 }
 
+/**
+ * Work under way, as one row of the model's commits: what is being done, how far it is at the
+ * row's end, and the bar under it.
+ */
+function WorkRow({
+  title,
+  line,
+  share,
+}: {
+  title: string;
+  line: string | null;
+  share: number | null;
+}) {
+  return (
+    <Moment kind="runs" who="agent">
+      <TimelineTitle className={L.rowTitle}>
+        <span className={L.rowLine}>
+          <span className={`${L.rowSentence} ${L.did}`}>{title}</span>
+          {line ? <span className={L.rowStatus}>{line}</span> : null}
+        </span>
+      </TimelineTitle>
+      <Bar label={title} share={share} row />
+    </Moment>
+  );
+}
+
 /** A change being made, or a teaching that runs, on a copy. */
 export function Working({ table }: { table: Table }) {
   const training = table.training;
-  const title = DOING[doingOf(table)];
   return (
-    <Moment kind="runs" who="agent">
-      <section className={L.matter}>
-        <Heading>{title}</Heading>
-        <Bar label={title} share={training ? training.taken / Math.max(training.steps, 1) : null} />
-        <div className={L.lines}>
-          <p>
-            {training
-              ? `${training.taken} of ${some(training.steps, "step", "steps")}.${training.stopAsked ? " It ends after the steps it is at." : ""}`
-              : table.method
-                ? table.line
-                  ? `${fromEngine(table.line)}.`
-                  : null
-                : "About a minute."}
-          </p>
-        </div>
-      </section>
-    </Moment>
+    <WorkRow
+      title={DOING[doingOf(table)]}
+      share={training ? training.taken / Math.max(training.steps, 1) : null}
+      line={
+        training
+          ? `${training.taken} of ${some(training.steps, "step", "steps")}${training.stopAsked ? ", ending after this one" : ""}`
+          : table.method
+            ? table.line
+              ? fromEngine(table.line)
+              : null
+            : "About a minute"
+      }
+    />
   );
 }
 
@@ -737,17 +766,12 @@ function doingOf(table: Table): keyof typeof DOING {
 
 /** A job that only looks at the model: a check-up. */
 export function Looking({ work }: { work: { kind: string; line: string } }) {
-  const title = work.kind === "check-up" ? "Checking it" : "Looking at it";
   return (
-    <Moment kind="runs" who="agent">
-      <section className={L.matter}>
-        <Heading>{title}</Heading>
-        <Bar label={title} share={null} />
-        <div className={L.lines}>
-          <p>{fromEngine(work.line)}.</p>
-        </div>
-      </section>
-    </Moment>
+    <WorkRow
+      title={work.kind === "check-up" ? "Checking it" : "Looking at it"}
+      line={fromEngine(work.line)}
+      share={null}
+    />
   );
 }
 

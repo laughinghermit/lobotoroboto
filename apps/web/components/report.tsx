@@ -21,6 +21,7 @@ import * as L from "@/components/looks";
 import { Head, Page } from "@/components/page";
 import { SignedIn, Waiting } from "@/components/shell";
 import { useQuery } from "@/lib/live";
+import { testsLine } from "@/lib/tests";
 
 type View = NonNullable<FunctionReturnType<typeof api.reports.read>>;
 
@@ -137,9 +138,15 @@ function Told({
   const proof: Proof[] = [
     ...(tests && tests.length > 0
       ? [
-          passing === tests.length
-            ? { mark: "ok" as const, words: `${tests.length} tests pass` }
-            : { mark: "warn" as const, words: `${passing} of ${tests.length} tests pass` },
+          {
+            mark: passing === tests.length ? ("ok" as const) : ("warn" as const),
+            words: testsLine({
+              asked: tests.length,
+              passed: passing,
+              fails: tests.filter((each) => each.verdict === "fails").length,
+              changed: tests.filter((each) => each.verdict === "changed").length,
+            }),
+          },
         ]
       : []),
     ...(approved.anyway ? [{ mark: "warn" as const, words: "committed despite a finding" }] : []),

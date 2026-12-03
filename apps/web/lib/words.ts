@@ -273,3 +273,19 @@ export function sureInWords(share: number): string {
 export function percent(share: number): string {
   return `${Math.round(share * 100)}%`;
 }
+
+/**
+ * The row of a data set to show a person: the first that reads as a sentence, never one that is
+ * empty, only a heading ("= Valkyria Chronicles III =", "## Notes") or a few words. Where none
+ * does, the longest. None where there are no rows. The rows are text from outside, as they are.
+ */
+export function aSentenceRow(rows: readonly string[]): string | null {
+  const trimmed = rows.map((row) => row.trim()).filter((row) => row !== "");
+  const heading = (row: string) => /^[=#]+\s.*?(\s[=#]+)?$/.test(row) || /^=.*=$/.test(row);
+  const sentence = trimmed.find((row) => row.length >= 40 && !heading(row));
+  if (sentence) return sentence;
+  return trimmed.reduce<string | null>(
+    (longest, row) => (longest === null || row.length > longest.length ? row : longest),
+    null,
+  );
+}

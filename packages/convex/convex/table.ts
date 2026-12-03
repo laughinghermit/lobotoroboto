@@ -120,12 +120,16 @@ export function testedText(text: string): boolean {
  * training, whose check-up keeps counts of its own. The window shows these, and never the
  * tests themselves (docs/design.md, "The life of one change").
  */
-export function testCounts(tested: string | undefined): { asked: number; passed: number } | null {
+export function testCounts(
+  tested: string | undefined,
+): { asked: number; passed: number; fails: number; changed: number } | null {
   if (tested === undefined || !testedText(tested)) return null;
   const plainWords = keptTests(tested);
   if (plainWords !== null) return countsOfKept(plainWords);
+  // Tests from before verdicts: each passed or did not, which is a fail.
   const { tests } = JSON.parse(tested) as { tests: { passed: boolean }[] };
-  return { asked: tests.length, passed: tests.filter((each) => each.passed).length };
+  const passed = tests.filter((each) => each.passed).length;
+  return { asked: tests.length, passed, fails: tests.length - passed, changed: 0 };
 }
 
 /**

@@ -215,6 +215,9 @@ describe("tests in plain words", () => {
       asked: `row 3 of ${DATA.repo} (${DATA.file})`,
       before: "a bird",
       after: "a bird singing",
+      sentence: TESTS[0]?.sentence,
+      verdict: "passes",
+      why: "Still a bird.",
     });
   });
 

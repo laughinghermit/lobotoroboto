@@ -3,13 +3,13 @@
 
 import { shortHash } from "@lobotoroboto/tools/git";
 import { some } from "./signed";
-import { countOf } from "./tests";
+import { type Count, countOf, testsLine } from "./tests";
 
 /** The mark and words of one item of a row's status (chain.tsx draws it). */
 type Proof = { mark: "ok" | "warn" | "waits" | "back" | null; words: string };
 
 /** What of a commit its row reads. */
-type Row = { kind: string; tests?: { asked: number; passed: number } | null };
+type Row = { kind: string; tests?: Count | null };
 
 /** What a revert says it did: the commit it reverted, by its hash where it has one. */
 export function revertedWords(undone: { hash: string | null; goal: string } | undefined): string {
@@ -28,10 +28,10 @@ export function statusOf(commit: Row, anyway: boolean, reverted: string | null):
   const tests = countOf(commit);
   return [
     tests === null
-      ? { mark: null, words: "No tests" }
+      ? { mark: null, words: commit.kind === "undo" ? "as it was" : "No tests" }
       : tests.passed === tests.asked
-        ? { mark: "ok", words: some(tests.asked, "test passes", "tests pass") }
-        : { mark: "warn", words: `${tests.asked - tests.passed} of ${tests.asked} changed` },
+        ? { mark: "ok", words: testsLine(tests) }
+        : { mark: "warn", words: testsLine(tests) },
     ...(anyway ? [{ mark: "warn" as const, words: "a check found something" }] : []),
     ...(reverted ? [{ mark: "back" as const, words: "reverted" }] : []),
   ];

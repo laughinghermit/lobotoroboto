@@ -33,9 +33,20 @@ describe("a model's commits, of every age", () => {
 
   it("says how every commit's tests went, reverted as a word of its own, and never approved", () => {
     expect(words(statusOf(old, false, "c2"))).toEqual(["No tests", "reverted"]);
-    expect(words(statusOf(revert, false, null))).toEqual(["No tests"]);
+    // A revert lays the model back byte for byte: it says so where no tests ran.
+    expect(words(statusOf(revert, false, null))).toEqual(["as it was"]);
     expect(words(statusOf(hashed, false, null))).toEqual(["3 tests pass"]);
-    expect(words(statusOf(changed, false, null))).toEqual(["1 of 3 changed"]);
+    expect(words(statusOf(changed, false, null))).toEqual(["2 of 3 pass"]);
+    // One line for every count, and a test that failed is never told as changed.
+    expect(
+      words(
+        statusOf(
+          { kind: "train", tests: { asked: 9, passed: 3, fails: 3, changed: 3 } },
+          false,
+          null,
+        ),
+      ),
+    ).toEqual(["3 of 9 pass · 3 fail · 3 changed"]);
     expect(words(statusOf(old, true, null))).toEqual(["No tests", "a check found something"]);
     expect(words(statusOf({ kind: "copy", tests: null }, false, null))).toEqual([]);
   });

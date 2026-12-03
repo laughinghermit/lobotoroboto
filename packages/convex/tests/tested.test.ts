@@ -409,11 +409,16 @@ describe("what the window counts", () => {
     const { deployment, ada, model } = await begun();
     const fact = await aDraft(deployment);
     await staged(deployment, ada, model, fact, { tested: TESTED });
-    expect((await ada.query(api.table.on, { model }))?.tests).toEqual({ asked: 2, passed: 1 });
+    expect((await ada.query(api.table.on, { model }))?.tests).toEqual({
+      asked: 2,
+      passed: 1,
+      fails: 1,
+      changed: 0,
+    });
     const keep = await askKeep(ada, model);
     await yes(ada, keep);
     const [commit] = await ada.query(api.commits.mine, { model });
-    expect(commit?.tests).toEqual({ asked: 2, passed: 1 });
+    expect(commit?.tests).toEqual({ asked: 2, passed: 1, fails: 1, changed: 0 });
     // Where nothing was written down, there is no count.
     await kept(deployment, ada, model, fact, {
       run: "run-0002",

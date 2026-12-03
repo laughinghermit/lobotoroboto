@@ -320,7 +320,18 @@ export const ofCommit = personQuery({
     const shown = plain.find((test) => test.was !== test.now) ?? plain[0];
     return {
       ...view,
-      shown: shown ? { asked: shown.asked, before: shown.was ?? "", after: shown.now } : null,
+      shown: shown
+        ? {
+            asked: shown.asked,
+            before: shown.was ?? "",
+            after: shown.now,
+            // What the test holds, and the agent's verdict of it, so that a difference that
+            // does not matter is read as such.
+            sentence: shown.sentence ?? "",
+            verdict: shown.verdict ?? null,
+            why: shown.why ?? null,
+          }
+        : null,
     };
   },
 });

@@ -281,6 +281,8 @@ export const verb = "font-medium text-ink";
 export const pairValue = "min-w-0 wrap-anywhere";
 /** A value that takes the whole width under its name: a before and after. */
 export const pairWide = "col-span-full min-w-0 wrap-anywhere";
+/** Under a before and after: the test it is, and how it was judged. */
+export const shownVerdict = "mt-2 text-small text-quiet";
 export const pairSmall = "block text-small text-note";
 /** A code to type: in the mono, on the one soft ground. */
 export const code =

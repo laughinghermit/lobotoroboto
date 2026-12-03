@@ -436,7 +436,8 @@ try {
   if (GALLERY) await theGallery(page, door);
 
   say("The report a client opens, and its record for the sample");
-  const shared = await call(door, "log", { model: MODEL, report: "share" });
+  // The report of the tagged teaching, not of HEAD (the revert): a change with its tests.
+  const shared = await call(door, "log", { model: MODEL, report: "share", at: "v1" });
   must(typeof shared.link === "string", "the report's link is handed over");
   const token = new URL(shared.link).pathname.split("/").at(-1) ?? "";
   const record = await new ConvexHttpClient(convexUrl()).query(

@@ -29,6 +29,7 @@ import { Title, useWindow, Waiting } from "@/components/shell";
 import { askedOnItsPage, Commits } from "@/components/visit";
 import { useQuery } from "@/lib/live";
 import { some } from "@/lib/signed";
+import { testsLine } from "@/lib/tests";
 import {
   clock,
   groupsOf,
@@ -53,17 +54,11 @@ function When({ at }: { at: number }) {
   );
 }
 
-/** How a model's standing tests went, as counts: "11 pass, 1 changed". Nothing where none stand. */
+/** How a model's standing tests went, as counts, in the one line (`testsLine`). */
 function testsWords(tests: { passes: number; fails: number; changed: number }): string | null {
-  const all = tests.passes + tests.fails + tests.changed;
-  if (all === 0) return null;
-  const off = [
-    ...(tests.fails > 0 ? [`${tests.fails} fail`] : []),
-    ...(tests.changed > 0 ? [`${tests.changed} changed`] : []),
-  ];
-  return off.length === 0
-    ? some(all, "test passes", "tests pass")
-    : `${some(all, "test", "tests")}: ${tests.passes} pass, ${off.join(", ")}`;
+  const asked = tests.passes + tests.fails + tests.changed;
+  if (asked === 0) return null;
+  return testsLine({ asked, passed: tests.passes, fails: tests.fails, changed: tests.changed });
 }
 
 /** The person's models, as a list of repositories. */

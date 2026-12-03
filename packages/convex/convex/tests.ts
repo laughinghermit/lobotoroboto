@@ -213,9 +213,20 @@ export function testedTextOfRuns(text: string): boolean {
   );
 }
 
-/** How a change's tests went, as counts. */
-export function countsOfKept(tests: Kept[]): { asked: number; passed: number } {
-  return { asked: tests.length, passed: tests.filter((each) => each.verdict === "passes").length };
+/** How a change's tests went, as counts: how many passed, failed and changed. */
+export function countsOfKept(tests: Kept[]): {
+  asked: number;
+  passed: number;
+  fails: number;
+  changed: number;
+} {
+  const of = (verdict: Verdict) => tests.filter((each) => each.verdict === verdict).length;
+  return {
+    asked: tests.length,
+    passed: of("passes"),
+    fails: of("fails"),
+    changed: of("changed"),
+  };
 }
 
 // ---------------------------------------------------------------------------------------

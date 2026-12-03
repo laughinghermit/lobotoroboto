@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  aSentenceRow,
   clock,
   fromEngine,
   groupsOf,
@@ -249,5 +250,26 @@ describe("what kind of AI a model is", () => {
     expect(kindOfModel([], "bert")).toBeNull();
     expect(licenseName("apache-2.0")).toBe("Apache-2.0");
     expect(licenseName("other")).toBe("other");
+  });
+});
+
+describe("the row of a data set shown to a person", () => {
+  it("is the first that reads as a sentence, never a heading, an empty row or a few words", () => {
+    const rows = [
+      "",
+      " = Valkyria Chronicles III = ",
+      "## Notes",
+      "Short line.",
+      " Senjō no Valkyria 3 : Unrecorded Chronicles is a tactical role @-@ playing video game . ",
+    ];
+    expect(aSentenceRow(rows)).toBe(
+      "Senjō no Valkyria 3 : Unrecorded Chronicles is a tactical role @-@ playing video game .",
+    );
+  });
+
+  it("is the longest where none reads as a sentence, and none where there are no rows", () => {
+    expect(aSentenceRow(["= A =", "Two words"])).toBe("Two words");
+    expect(aSentenceRow(["", "  "])).toBeNull();
+    expect(aSentenceRow([])).toBeNull();
   });
 });
