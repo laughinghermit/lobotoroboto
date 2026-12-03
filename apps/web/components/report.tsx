@@ -173,8 +173,8 @@ function Told({
             {didOf(view)}
           </h2>
           <p className={L.say}>
-            Committed {utc(commit.at)}, on <q>{view.model.repo}</q> as cloned at revision{" "}
-            {view.model.revision.slice(0, 12)}.
+            Committed {utc(commit.at)}, on <q className={L.named}>{view.model.repo}</q> as cloned at
+            revision <span className={L.named}>{view.model.revision.slice(0, 12)}</span>.
             {commit.refusesLess ? " It made the model refuse less." : ""}
           </p>
           <ProofLine items={proof} />
@@ -194,16 +194,19 @@ function Told({
               <>
                 <dt className={L.pairName}>Data set</dt>
                 <dd className={L.pairValue}>
-                  <q>{commit.data.repo}</q>, revision {commit.data.revision.slice(0, 12)}, file{" "}
-                  <q>{commit.data.file}</q>, column <q>{commit.data.column}</q>, license{" "}
-                  {commit.data.license ? <q>{commit.data.license}</q> : "not named"}
+                  <q className={L.named}>{commit.data.repo}</q>, revision{" "}
+                  <span className={L.named}>{commit.data.revision.slice(0, 12)}</span>, file{" "}
+                  <q className={L.named}>{commit.data.file}</q>, column <q>{commit.data.column}</q>,
+                  license {commit.data.license ? <q>{commit.data.license}</q> : "not named"}
                 </dd>
               </>
             ) : null}
             {commit.recipe ? (
               <>
                 <dt className={L.pairName}>Recipe</dt>
-                <dd className={L.pairValue}>sha256 {commit.recipe}</dd>
+                <dd className={L.pairValue}>
+                  sha256 <span className={L.fullHash}>{commit.recipe}</span>
+                </dd>
               </>
             ) : null}
             {commit.measured ? (

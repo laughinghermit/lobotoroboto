@@ -433,6 +433,8 @@ export const rowLine = ROW_LINE;
 export const rowTrigger = `fold group/fold ${ROW_LINE} rounded-sm font-inherit text-inherit transition-colors hover:text-ink active:text-ink [&:hover_.did]:underline`;
 /** A commit's whole hash, and a recipe's: the mono, broken anywhere. */
 export const fullHash = "font-mono text-small wrap-anywhere";
+/** What a machine names, inside a sentence: a revision, a data set, a file. */
+export const named = "font-mono wrap-anywhere";
 /** A commit's sentence where it leads to the commit: ink, underlined under the pointer. */
 export const rowLink = "text-ink hover:underline";
 /** Whom a line of how a change went is from. */
@@ -568,7 +570,7 @@ export const landingPage = "grid";
 /** A way to sign in: the button, and what is said under it. */
 export const signIn = "grid justify-items-start gap-4";
 /** The sign-in page: its head in the first half, the way to sign in in the second, centred in the view. */
-export const signInPage = `${grid12} min-h-view content-center items-start gap-y-8`;
+export const signInPage = `${grid12} content-start items-start gap-y-8`;
 export const signInHead = HALF;
 export const signInWay = `${HALF_SECOND} grid justify-items-start gap-4`;
 /**

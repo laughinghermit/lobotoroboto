@@ -32,15 +32,13 @@ How to run the project's tests, from the quick ones to the long ones by hand.
   e2e:screens`, `e2e:a-finding`, `e2e:branches` and `e2e:kinds`; any other with
   `node e2e/<name>.ts`. `e2e:kinds` prints counts and never what a model answered to a
   harmful request.
-- `node e2e/shots.ts`, from `apps/web` with the programs running and `TEST_SIGN_IN` on,
-  retakes the landing page's four close-ups of the real window (`apps/web/public/landing/`:
-  `yes`, `tested`, `undo` and `client`) and the sample report's record
-  (`apps/web/lib/sample-report.json`, served at `/report/sample`): a made-up team ("Model
-  team") lets its agent ("Claude Code") in, which makes one change to the checks' small model
-  with plain tests, shares its report and reverts it. Each close-up is a crop of one thing in a
-  narrow window at three times its pixels, kept as WebP. It takes about five minutes. Retake
-  them whenever the window changes, and look at every picture and the whole record before
-  committing them: the repository is public.
+- The landing page's picture (`apps/web/public/landing/hero.webp`), the sample report's record
+  (`apps/web/lib/sample-report.json`) and a gallery of every page and state at 1,920 and 1,280
+  are taken on GitHub's runners, by hand only: `gh workflow run pictures.yml --ref <branch>`
+  (`.github/workflows/pictures.yml`, which runs `e2e/shots.ts` on Qwen/Qwen3-0.6B, about an
+  hour). Download its artifact, look at every picture and the whole record, and commit them by
+  hand: the repository is public. `GALLERY=<folder> node e2e/gallery.ts` takes the pages that
+  need no model on a laptop, and trains nothing.
 - GitHub's runners run them too (`.github/workflows/checks.yml`), on every push to `main` and
   `next` and every pull request: `pnpm check` in one job, and the nine browser checks side by
   side, each in a job of its own that starts the three programs as above, with

@@ -1,0 +1,152 @@
+# The landing page's picture, the sample report and the gallery of the window, taken on
+# GitHub's runners and started only by hand (docs/checks.md): heavy runs go here, never to a
+# laptop. Nothing is committed from here: the files come back as an artifact, are looked at,
+# and are committed by hand.
+#
+# `shots.ts` makes real commits on Qwen/Qwen3-0.6B as a made-up team, through the door, as in
+# the browser checks: a teaching tagged v1, a branch with its own teaching, a second teaching
+# on main, the branch merged, the merge reverted. It photographs the model's page for the
+# landing page and keeps the report of the tagged teaching for `/report/sample`. With
+# `gallery`, it also walks every page and state at 1,920 by 1,080 and 1,280 by 800
+# (`e2e/gallery.ts`), and ends with a longer teaching whose tests are judged as they truly
+# went, kept anyway where one moved. No test there must refuse.
+#
+# Nothing here needs a secret: the people are made up, Convex runs locally with no account,
+# and the model and data set are public and fetched with no token (one retry, should the Hub
+# limit a runner's address). The runner's 4 cores and 16 GB hold Qwen3-0.6B in 32 bits
+# (about 3 GB) and its LoRA training on the processor.
+
+name: pictures
+
+on:
+  workflow_dispatch:
+    inputs:
+      gallery:
+        description: "Also take the gallery of every page and state"
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  UV_VERSION: "0.13.12"
+  PYTHON_VERSION: "3.14"
+  MODEL: Qwen/Qwen3-0.6B
+
+jobs:
+  pictures:
+    name: hero, sample report and gallery
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          cache: true
+      - uses: astral-sh/setup-uv@2a39bcff78b189a5800d31cfcf0205c7a3e8381e # v10.4.1
+        with:
+          version: ${{ env.UV_VERSION }}
+          python-version: ${{ env.PYTHON_VERSION }}
+          enable-cache: true
+          cache-dependency-glob: engine/uv.lock
+          cache-python: true
+      - name: Install the packages
+        run: |
+          pnpm install --frozen-lockfile
+          echo "$GITHUB_WORKSPACE/node_modules/.bin" >> "$GITHUB_PATH"
+          (cd engine && uv sync --frozen)
+          echo "PICTURES=$RUNNER_TEMP/pictures" >> "$GITHUB_ENV"
+          echo "DEV_LOG=$RUNNER_TEMP/dev.log" >> "$GITHUB_ENV"
+          echo "SHOTS_LOG=$RUNNER_TEMP/shots.log" >> "$GITHUB_ENV"
+          if [ "${{ inputs.gallery }}" = "true" ]; then
+            echo "GALLERY=$RUNNER_TEMP/gallery" >> "$GITHUB_ENV"
+          fi
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/convex
+          key: convex-backend-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
+      - name: Restore the model and the data set
+        id: hub
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.local/share/lobotoroboto/store/originals
+            ~/.local/share/lobotoroboto/store/datasets
+          key: hub-Qwen3-0.6B-wikitext-2-v1
+      - name: Set up this runner as a laptop is
+        run: pnpm run setup:local
+      - name: Start the three programs and wait for them
+        run: |
+          mkdir -p "$PICTURES"
+          nohup pnpm dev > "$DEV_LOG" 2>&1 &
+          dev=$!
+          code() { curl -s -o /dev/null -m 120 -w '%{http_code}' "$1" || true; }
+          for _ in $(seq 1 120); do
+            if ! kill -0 "$dev" 2>/dev/null; then
+              echo "pnpm dev stopped before the programs answered."
+              tail -n 80 "$DEV_LOG"
+              exit 1
+            fi
+            convex=$(code http://127.0.0.1:3210/version)
+            engine=$(code http://127.0.0.1:8787/alive)
+            window=$(code http://localhost:3000/api/alive)
+            echo "Convex $convex, the engine $engine, the window $window"
+            if [ "$convex" = 200 ] && [ "$engine" != 000 ] && [ "$window" = 200 ]; then
+              exit 0
+            fi
+            sleep 5
+          done
+          echo "The three programs did not all answer within ten minutes."
+          tail -n 80 "$DEV_LOG"
+          exit 1
+      - name: Turn on the made-up person's sign-in
+        working-directory: packages/convex
+        env:
+          CONVEX_AGENT_MODE: anonymous
+          CONVEX_TMPDIR: .convex/tmp
+        run: pnpm exec convex env set TEST_SIGN_IN on
+      - name: Take the pictures
+        working-directory: apps/web
+        shell: bash
+        run: |
+          set -o pipefail
+          if node e2e/shots.ts 2>&1 | tee "$SHOTS_LOG"; then exit 0; fi
+          # Once more, only where the Hub limited this runner's unauthenticated fetching.
+          if grep -qiE "429|rate limit|too many requests" "$SHOTS_LOG" "$DEV_LOG"; then
+            echo "The Hub limited the fetching: once more, in two minutes."
+            sleep 120
+            node e2e/shots.ts 2>&1 | tee "$SHOTS_LOG"
+          else
+            exit 1
+          fi
+      # Only what this run made: the committed files stay where they are in the checkout.
+      - name: Set apart what was taken
+        run: |
+          mkdir -p "$RUNNER_TEMP/taken"
+          cp apps/web/public/landing/hero.webp apps/web/lib/sample-report.json "$RUNNER_TEMP/taken/"
+      - name: Save the model and the data set
+        if: success() && steps.hub.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.local/share/lobotoroboto/store/originals
+            ~/.local/share/lobotoroboto/store/datasets
+          key: hub-Qwen3-0.6B-wikitext-2-v1
+      - name: Keep the pictures, the record and the logs
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: pictures
+          path: |
+            ${{ runner.temp }}/taken
+            ${{ runner.temp }}/gallery
+            ${{ runner.temp }}/pictures
+            ${{ runner.temp }}/shots.log
+            ${{ runner.temp }}/dev.log
+          if-no-files-found: ignore
+          retention-days: 7

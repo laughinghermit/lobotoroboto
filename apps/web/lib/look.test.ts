@@ -507,6 +507,7 @@ describe("the window's letters", () => {
         "hash",
         "headTitleMono",
         "headTitlePart",
+        "named",
         "repoTitle",
         "repoModel",
         "modelName",
