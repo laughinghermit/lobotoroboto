@@ -76,23 +76,28 @@ says how to connect your agent, on the same two parts.
 then each organization's under its name: a team is an organization on Hugging Face, and
 LobotoRoboto keeps no teams of its own. Each model has one mark: a green ✓ where its newest
 commit's tests pass, an amber ! where a check found something, a blue ● where it waits for your
-yes, and a ring while work runs. Words stand beside a name only where you are needed. The list stands in a narrow column at the left, the picked model
-told by its weight and a small mark; its history takes the rest of the page beside it.
+yes, and a ring while work runs. Words stand beside a name only where you are needed. Each model is one row across the page,
+a repository: its name, where it comes from, its commits, how its tests stand and its last
+change. A row leads to its page; nothing is picked by itself.
 
-**A model's history** is one transcript, oldest first. Its head names the model and says its
-counts once: the tests that stand by their last verdict, what waits for you, and its commits.
-The history begins where the model was cloned, at its revision on the Hub, and that line
-says that every commit's hash chains back to it, so anyone can check the log. Your requests are
-lines in your own words, "You" before them and "Agent" before your agent's; each commit is a
-small rounded square on the thread, drawn from the logo's face, with its short hash, what it did,
-and one line of proof: how its tests went, that you approved it, what its GPUs spent, and
-whether it can be reverted (or was). Under the newest commit its folds stand open to be read:
-how it changed (what it learned from, its answers or pictures before and after on rows it never
-trained on, how well it fits), its tests, how it was trained (its recipe and settings), and
-where in the model. An earlier commit opens the same under its line. A question waits as words
-("Answer it in your agent."). While a GPU works, the model's page says where, at what price,
-and under a yes with a cap, the cap and what was spent, beside its history. A change report your agent shared is a
-line of the history, with a way to it in blue.
+**A model's page** is a repository page, as on a code host: its name, one About line (the kind
+of AI, its size, the model it came from at its revision, its license) and one line of counts
+(commits, branches, tags, the tests that stand). Three tabs beneath, on the page itself:
+**Commits**, newest first, one row each (the small rounded square drawn from the logo's face,
+the short hash, what was done in one plain sentence, a tag where one names it, how its tests
+went or that it was reverted, the time), with what waits for you or works on a GPU first and
+the clone from the Hub last, which says every hash chains back to it. A commit opens in place,
+at its own address (`/models/<id>/commits/<hash>`), to what you asked, before and after (what
+the model gave before and gives now), how its tests went, your yes, and whether it can be
+reverted; one fold, "Details", holds the rest: the hash and its parent, what it was trained on,
+how well it learned, where in the model (the strip of layers, in one sentence), what it spent,
+the report, and how the change went, told as a chat. **Branches** lists its branches, each with
+where it stands ("2 commits ahead, not merged"), and its tags. **Audit** says whether the record
+is unaltered (each hash checked against its parent in your browser), lists the reports your
+agent shared, and says to ask your agent for the log as a file. The window never shows the
+weights, numbers taken from them, or the names of their parts. A question waits as words
+("Answer it in your agent."). While a GPU works, the page says where, at what price, and under
+a yes with a cap, the cap and what was spent.
 
 **A change report** is one commit's proof for a client or an auditor, at a link your agent
 hands you once: read-only and made to be printed, it names the model and the commit, what
@@ -133,8 +138,8 @@ gutter at each side, at most 90 units, so the lockup and the name at the bar's e
 edges of every page beneath. On it lies one grid of twelve columns with a gap of 2 units,
 from 1,100 wide. Pages part in halves (six columns and six): the first screen's words and its
 sample, each part of the landing page and of Settings (its heading and why at the left, its
-lines at the right), the sign-in, and Home's two parts; the guide as one ruled grid; the rules of use on four columns and eight; Models' list on three
-columns and the picked model's history on nine. A rule between
+lines at the right), the sign-in, and Home's two parts; the guide as one ruled grid; the rules of use on four columns and eight; Models' list and a
+model's commits across all twelve. A rule between
 columns stands in the middle of their gap. Lines of reading keep one measure, about 66
 letters. Room comes from one scale, as the design system below says, with a rule in the middle
 of the room it parts.
@@ -204,7 +209,7 @@ the picture a shared link shows: the logo and the name together, as the bar has 
 LobotoRoboto wherever a person reads it, and `lobotoroboto` in what a machine reads.
 
 Inside `apps/web`: `components/` is the window (its shell and bar, the landing page and the
-sign-in, Home, the list of models, a model's history as one transcript,
+sign-in, Home, the list of models, a model's repository page,
 the chain and its proof, the questions that wait, the change report, and the pages for settings,
 the guide and the rules of use); `lib/` holds what it reads and says, each part tested without
 a browser; `app/api/` is the door and the few addresses the window needs; `app/oauth/` and

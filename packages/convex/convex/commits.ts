@@ -7,6 +7,7 @@ import { ConvexError, v } from "convex/values";
 import type { Doc, Id } from "./_generated/dataModel";
 import type { QueryCtx } from "./_generated/server";
 import { personQuery, serverQuery } from "./callers";
+import { auditOf } from "./cases";
 import { hashLike } from "./hashes";
 import { refusesLessBy } from "./methods";
 import { theirModel } from "./models";
@@ -198,7 +199,10 @@ async function history(ctx: QueryCtx, model: Doc<"models">) {
     });
     at = commit.parent;
   }
-  return shown;
+  // Each commit's parent, by its hash, as a code host says it: the next one down the chain.
+  // None for the first, whose parent is the model on the Hub, and for a parent without one.
+  const hashes: (string | null)[] = shown.map((each) => each.hash);
+  return shown.map((each, index) => ({ ...each, parentHash: hashes[index + 1] ?? null }));
 }
 
 /** A model's history, for the person. */
@@ -236,6 +240,22 @@ export const latest = personQuery({
       }
     }
     return found.sort((one, other) => other.at - one.at).slice(0, LATEST);
+  },
+});
+
+/**
+ * A model's chain, oldest first, for its Audit in the window: each commit's hash and the text
+ * it is the sha256 of, as the exported log holds them, so that the reader's browser checks
+ * each against the other and against its parent. A branch's beginning comes first.
+ */
+export const chain = personQuery({
+  args: { model: v.id("models") },
+  handler: async (ctx, args) => {
+    const audit = await auditOf(ctx, await theirModel(ctx, ctx.person.id, args.model));
+    return [
+      ...(audit.copy ? [{ hash: audit.copy.hash, hashed: audit.copy.hashed }] : []),
+      ...audit.changes.map((each) => ({ hash: each.hash, hashed: each.hashed })),
+    ];
   },
 });
 

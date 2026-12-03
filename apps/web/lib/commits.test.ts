@@ -1,0 +1,49 @@
+import { describe, expect, it } from "vitest";
+import { openedBy, revertedWords, statusOf, toneOf } from "./commits";
+
+// A model's commits as rows, with records of every age: one made before commits had a hash,
+// with no tests, and a revert of it. Each row says what that commit did and how its tests
+// went, and every commit opens.
+
+const old = { id: "c1", kind: "change", hash: null, goal: "Make it say Dodoma.", tests: null };
+const revert = { id: "c2", kind: "undo", hash: null, goal: "", tests: null };
+const hashed = {
+  id: "c3",
+  kind: "change",
+  hash: "a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6d7e8f9",
+  goal: "Teach it the house style.",
+  tests: { asked: 3, passed: 3 },
+};
+const changed = { ...hashed, tests: { asked: 3, passed: 2 } };
+const all = [revert, old, hashed];
+const words = (items: { words: string }[]) => items.map((each) => each.words);
+
+describe("a model's commits, of every age", () => {
+  it("opens one by the start of its hash, and names none for an address that names none", () => {
+    expect(openedBy(all, undefined)).toBeNull();
+    expect(openedBy(all, "a1b2c3d")).toBe("c3");
+    expect(openedBy(all, "A1B2C3D")).toBe("c3");
+    expect(openedBy(all, "ffffff0")).toBeNull();
+  });
+
+  it("says a revert as what it reverted, never as a second copy of its message", () => {
+    expect(revertedWords(old)).toBe("Reverted: Make it say Dodoma.");
+    expect(revertedWords(hashed)).toBe("Reverted a1b2c3d: Teach it the house style.");
+  });
+
+  it("says how every commit's tests went, reverted as a word of its own, and never approved", () => {
+    expect(words(statusOf(old, false, "c2"))).toEqual(["No tests", "reverted"]);
+    expect(words(statusOf(revert, false, null))).toEqual(["No tests"]);
+    expect(words(statusOf(hashed, false, null))).toEqual(["3 tests pass"]);
+    expect(words(statusOf(changed, false, null))).toEqual(["1 of 3 changed"]);
+    expect(words(statusOf(old, true, null))).toEqual(["No tests", "a check found something"]);
+    expect(words(statusOf({ kind: "copy", tests: null }, false, null))).toEqual([]);
+  });
+
+  it("colours a square by its one meaning: green passes, amber found, ink has no tests", () => {
+    expect(toneOf(hashed, false)).toBe("ok");
+    expect(toneOf(changed, false)).toBe("warn");
+    expect(toneOf(old, false)).toBeUndefined();
+    expect(toneOf(old, true)).toBe("warn");
+  });
+});

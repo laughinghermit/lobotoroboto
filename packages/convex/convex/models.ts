@@ -109,6 +109,9 @@ export const one = personQuery({
       parameters: model.parameters,
       // How many layers it has, where that is known: nothing for a model brought in before.
       layers: model.layers ?? null,
+      // The library classes it names itself (its configuration's architectures, a pipeline's
+      // own class), from which the window says what kind of AI it is. None where not read.
+      classes: classesNamed(model.about),
       // A job that is looking at the model right now, and how that goes.
       work: model.work ? { kind: model.work.kind, line: model.work.line } : null,
       looks: looks.reverse().map((look) => ({
@@ -127,6 +130,23 @@ export const one = personQuery({
     };
   },
 });
+
+/** The library classes a model's raw facts name: its architectures, or a pipeline's class. */
+function classesNamed(about: string | undefined): string[] {
+  if (about === undefined) return [];
+  try {
+    const facts = JSON.parse(about) as {
+      settings?: { architectures?: unknown; _class_name?: unknown } | null;
+    };
+    const named = [
+      ...(Array.isArray(facts.settings?.architectures) ? facts.settings.architectures : []),
+      facts.settings?._class_name,
+    ];
+    return named.filter((each): each is string => typeof each === "string").slice(0, 8);
+  } catch {
+    return [];
+  }
+}
 
 /** Notes that a model is being fetched for a person. Asking twice names the same model. */
 /** The longest record of a model's raw facts: a configuration trimmed, and a little more. */

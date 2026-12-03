@@ -144,6 +144,9 @@ export const models = personQuery({
           // Whether it is everyone's, gated, or the person's own private one.
           access: model.access ?? ("public" as const),
           size: model.size,
+          // Its commits (a branch's beginning is none), how its standing tests went by their
+          // last verdicts, and when its history last moved: a repository's row says them.
+          ...(await rowOf(ctx, model)),
           stands: standsOf(
             model,
             open.filter((request) => request.model === model._id),
@@ -158,6 +161,72 @@ export const models = personQuery({
 
 // The most commits a model's count reads.
 const MOST_COUNTED = 1000;
+
+/** What a model's row in the list says beside its name: commits, tests and its last change. */
+async function rowOf(ctx: QueryCtx, model: Doc<"models">) {
+  const commits = await ctx.db
+    .query("commits")
+    .withIndex("by_model", (q) => q.eq("model", model._id))
+    .order("desc")
+    .take(MOST_COUNTED);
+  const { tests } = await standingTests(ctx, model._id);
+  const count = (verdict: string) => tests.filter((each) => each.was === verdict).length;
+  return {
+    commits: commits.filter((each) => each.kind !== "copy").length,
+    tests: { passes: count("passes"), fails: count("fails"), changed: count("changed") },
+    at: commits[0]?._creationTime ?? model._creationTime,
+  };
+}
+
+/**
+ * The branches of a model, newest first: each by its own name, how many commits it holds of
+ * its own (its beginning is none), whether this model merged it in since its last commit, and
+ * when it last moved. A branch of a branch is the branch's, not this model's.
+ */
+export const branches = personQuery({
+  args: { model: v.id("models") },
+  handler: async (ctx, args) => {
+    const model = await theirModel(ctx, ctx.person.id, args.model);
+    const mine = await ctx.db
+      .query("models")
+      .withIndex("by_person", (q) => q.eq("person", ctx.person.id))
+      .order("desc")
+      .take(MOST_MODELS);
+    const ours = await ctx.db
+      .query("commits")
+      .withIndex("by_model", (q) => q.eq("model", model._id))
+      .take(MOST_COUNTED);
+    const found = [];
+    for (const each of mine) {
+      if (each.going !== undefined || each.name === undefined || each._id === model._id) continue;
+      const first = await ctx.db
+        .query("commits")
+        .withIndex("by_model", (q) => q.eq("model", each._id))
+        .first();
+      if (first?.copy?.model !== model._id) continue;
+      const commits = await ctx.db
+        .query("commits")
+        .withIndex("by_model", (q) => q.eq("model", each._id))
+        .order("desc")
+        .take(MOST_COUNTED);
+      const at = commits[0]?._creationTime ?? each._creationTime;
+      const merged = ours.some(
+        (commit) =>
+          commit.method?.settings.kind === "merge" &&
+          commit.method.settings.from === each._id &&
+          commit._creationTime >= at,
+      );
+      found.push({
+        id: each._id,
+        name: each.name,
+        ahead: commits.filter((commit) => commit.kind !== "copy").length,
+        merged,
+        at,
+      });
+    }
+    return found;
+  },
+});
 
 /**
  * A model's proof, as its page's head says it once (the owner's north, 2026-11-30): every

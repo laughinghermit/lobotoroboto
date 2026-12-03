@@ -114,6 +114,21 @@ async function viewOf(ctx: QueryCtx, report: Doc<"reports">): Promise<ReportView
   if (!model || model.going !== undefined || model.person !== report.person) return null;
   const commit = await ctx.db.get(report.commit);
   if (!commit || commit.model !== model._id) return null;
+  return await commitView(ctx, model, commit, report.words, report._creationTime);
+}
+
+/**
+ * One commit as a report tells it, and as its own page in the window tells it to its owner:
+ * made in one place, so the two never say it differently. `words`: whether the person's own
+ * words stand in it. Nothing for a branch's beginning, which changed nothing.
+ */
+async function commitView(
+  ctx: QueryCtx,
+  model: Doc<"models">,
+  commit: Doc<"commits">,
+  words: boolean,
+  made: number,
+): Promise<ReportView | null> {
   const audit = await auditOf(ctx, model);
   const change = audit.changes.find((each) => each.commit === commit._id);
   if (!change) return null;
@@ -144,9 +159,8 @@ async function viewOf(ctx: QueryCtx, report: Doc<"reports">): Promise<ReportView
       mustRefuse: test.mustRefuse === true,
       standing: test.of === "standing",
     })) ?? null;
-  const words = report.words;
   return {
-    made: report._creationTime,
+    made,
     model: {
       repo: model.repo,
       revision: model.revision,
@@ -275,6 +289,20 @@ export const mine = personQuery({
       });
     }
     return told;
+  },
+});
+
+/**
+ * One commit of a model, for its owner, as its page in the window opens it: the report's own
+ * view, with their words. Nothing for a branch's beginning.
+ */
+export const ofCommit = personQuery({
+  args: { model: v.id("models"), commit: v.id("commits") },
+  handler: async (ctx, args) => {
+    const model = await theirModel(ctx, ctx.person.id, args.model);
+    const commit = await ctx.db.get(args.commit);
+    if (!commit || commit.model !== model._id) return null;
+    return await commitView(ctx, model, commit, true, commit._creationTime);
   },
 });
 

@@ -1,6 +1,6 @@
-import { Picked } from "@/components/models";
+import { Repositories } from "@/components/models";
 
-/** Models, with none named: the newest is picked. */
+/** Models: the list of the person's models, as repositories. */
 export default function ModelsPage() {
-  return <Picked />;
+  return <Repositories />;
 }

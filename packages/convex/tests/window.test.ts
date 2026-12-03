@@ -25,6 +25,10 @@ describe("the window's list of models", () => {
         license: "apache-2.0",
         access: "public",
         size: 10,
+        // A repository's row: no commits yet, no tests standing, and when it was brought in.
+        commits: 0,
+        tests: { passes: 0, fails: 0, changed: 0 },
+        at: expect.any(Number),
         stands: { is: "nothing", needsYou: false },
       },
     ]);

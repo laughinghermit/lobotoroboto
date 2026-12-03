@@ -169,8 +169,9 @@ try {
   const sideStart = await commitsOf(door, SIDE, 1);
   must(sideStart[0]?.kind === "branch", "a branch's first commit is kind branch, of its source");
   await aTeaching(door, SIDE, "on side", 4);
-  // Another number of steps: on a processor a run is the same bytes every time, so the same
-  // teaching on both branches would leave nothing to combine (2026-12-02, on GitHub's runners).
+  // A different length of training, so that the two branches change the same tensors to
+  // different numbers: the same steps on the same data from the same point would make them
+  // alike, and a merge of what is alike has nothing to combine.
   await aTeaching(door, CLASH, "on clash", 6);
 
   say("plan with from: the side branch comes in, under one yes, judged and committed");
@@ -258,16 +259,16 @@ try {
   must(combinedParents.length === 2, "the combined merge's hash names both its parents too");
   must(chain[0]?.hash.startsWith(first.hash ?? "") === true, "the first commit is the teaching");
 
-  say("The window: the merge as a node of the chain, and nothing to press");
+  say("The window: the merge as a commit of the list, and nothing to press");
   await atTheModel(page);
   await page.locator(".moment.commit").nth(1).waitFor({ timeout: 60_000 });
   await onlyButtons(page, "the model's page", []);
-  // The newest merge is told in full; an earlier one briefly, so only the combined merge's
-  // line is read here.
+  // The newest commit is the combined merge: opened, it says what came in.
+  await page.locator(".moment.commit").first().getByRole("button").first().click();
   must(
     (await page
       .getByText(
-        /^Brought in \d+ commits? from .+: \d+ parts? replaced whole, \d+ combined from both$/,
+        /^Brought in \d+ commits? from .+: \d+ parts? replaced whole, \d+ parts? combined from both branches$/,
       )
       .count()) === 1,
     "the history says the merge truthfully: what was replaced whole, and what was combined from both",

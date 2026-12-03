@@ -485,7 +485,7 @@ export function Asking({
               ]
             : settings.kind === "pull"
               ? [
-                  `${some(settings.tensors.length, "tensor", "tensors")} would come in whole, in ${some(settings.layers.length, "layer", "layers")}. Your own commits stay.`,
+                  `${some(settings.tensors.length, "part", "parts")} would come in whole, in ${some(settings.layers.length, "layer", "layers")}. Your own commits stay.`,
                   toldLine(settings.told),
                   settings.refuses_less
                     ? "Its log says one made it refuse less: after the check you decide, in your agent's app's form."

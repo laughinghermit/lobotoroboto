@@ -222,3 +222,29 @@ describe("the list's groups", () => {
     expect(groupsOf([], "ada")).toEqual([]);
   });
 });
+
+describe("how many parameters a model has", () => {
+  it("is said in millions or billions, as a person reads it", async () => {
+    const { parametersOf } = await import("./words");
+    expect(parametersOf(596_049_920)).toBe("596 million");
+    expect(parametersOf(1_543_714_304)).toBe("1.5 billion");
+    expect(parametersOf(7_241_732_096)).toBe("7.2 billion");
+    expect(parametersOf(4_096)).toBe("4,096");
+  });
+});
+
+describe("what kind of AI a model is", () => {
+  it("is said from the classes it names itself, in Hugging Face's category words", async () => {
+    const { kindOfModel, licenseName } = await import("./words");
+    expect(kindOfModel(["LlamaForCausalLM"])).toBe("Text · language model");
+    expect(kindOfModel(["Qwen2VLForConditionalGeneration"])).toBe(
+      "Multimodal · reads pictures, answers in text",
+    );
+    expect(kindOfModel(["WhisperForConditionalGeneration"])).toBe("Audio · speech to text");
+    expect(kindOfModel(["StableDiffusionPipeline"])).toBe("Vision · makes pictures");
+    expect(kindOfModel(["BertForSequenceClassification"])).toBe("Text · classifier");
+    expect(kindOfModel([])).toBeNull();
+    expect(licenseName("apache-2.0")).toBe("Apache-2.0");
+    expect(licenseName("other")).toBe("other");
+  });
+});

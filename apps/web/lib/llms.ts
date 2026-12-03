@@ -63,6 +63,7 @@ export function llmsText(
     "## For agents",
     "",
     `- [MCP server](${base}/api/mcp): the remote MCP server, signed in through the browser`,
+    "- The window's pages: `/models` lists the person's models as repositories; `/models/<id>` is a model's page, a header with its About and its counts over three tabs, Commits (one row a commit, opening in place), Branches and Audit (`/models/<id>/branches`, `/models/<id>/audit`); `/models/<id>/commits/<hash>` opens one commit.",
     "- The window, in the person's browser, offers the UI SDK's agent bridge (`window.agent`, and its `snapshot`, `query` and `act` as WebMCP tools where the browser has them): an agent there may read the window and move through it, and changes nothing; what is the person's to press is refused with a sentence that says so.",
   );
   for (const line of setupStep(base).lines)

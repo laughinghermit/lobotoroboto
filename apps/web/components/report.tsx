@@ -216,7 +216,7 @@ function Told({
                 </dd>
               </>
             ) : null}
-            <dt className={L.pairName}>Tensors</dt>
+            <dt className={L.pairName}>Parts of the model</dt>
             <dd className={L.pairValue}>{commit.tensors} changed, each by its sha256.</dd>
           </dl>
         </section>
@@ -340,7 +340,7 @@ function Told({
           <p>
             {view.reverted
               ? `It was reverted ${utc(view.reverted.at)}, in commit ${shortHash(view.reverted.hash) ?? "without a hash"}.`
-              : `The owner asks their agent: “Revert commit ${short ?? "this commit"}.” A revert is a new commit that lays every tensor back exactly as it was; history only grows.`}
+              : `The owner asks their agent: “Revert commit ${short ?? "this commit"}.” A revert is a new commit that lays every part back exactly as it was; history only grows.`}
           </p>
         </section>
       </div>

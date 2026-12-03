@@ -35,6 +35,7 @@ try {
   say("Whoever is not signed in: the sign-in, in the window's own frame");
   await page.goto(SITE);
   await page.getByRole("heading", { name: "Work on AI models like a repo.", level: 1 }).waitFor();
+  await saysNoTensor(page, "the landing page");
   await lockupHolds(page);
   must(
     (await page.locator("header.topbar").getByText("LobotoRoboto", { exact: true }).count()) ===
@@ -216,6 +217,7 @@ try {
   say("A sample report, opened by anyone from the landing page");
   await page.goto(`${SITE}/report/sample`);
   await page.getByText("A sample report. Yours shows your own model's records.").waitFor();
+  await saysNoTensor(page, "the sample report");
   must((await page.title()).startsWith("Sample change report: "), "its title says it is a sample");
   must(
     (await page.locator(".proof").getByText("3 tests pass").count()) === 1 &&
@@ -286,6 +288,7 @@ try {
   await picture(page, "rules");
   await page.goto(`${SITE}/guide`);
   await page.getByRole("heading", { name: "Guide", level: 1 }).waitFor();
+  await saysNoTensor(page, "the guide");
   for (const section of ["Prove", "Undo", "Work as a team", "Change", "Start"]) {
     must(
       (await page.getByRole("heading", { name: section, level: 2 }).count()) === 1,
@@ -642,4 +645,18 @@ async function slowReload(tab: Page, path: string, who: string) {
     `${path}, ${who}: at most one mark of waiting at once (${seen.most}), no shift (${seen.shift.toFixed(3)}), the bar where it stands (${seen.bar.join(", ")}), nothing else moves by itself (${seen.moved.join(", ") || "none"})`,
   );
   await cdp.detach();
+}
+
+/**
+ * The window never names a model's insides by the machine's word: a part of the model, never
+ * a tensor (the rules of use, a text agreed to by its version, are read apart).
+ */
+async function saysNoTensor(page: Page, what: string): Promise<void> {
+  // A record's own hashed text, shown to be checked, is the machine's and is read as it is.
+  const text = await page.locator("main").evaluate((main) => {
+    const copy = main.cloneNode(true) as HTMLElement;
+    for (const each of copy.querySelectorAll("pre, code")) each.remove();
+    return copy.textContent ?? "";
+  });
+  must(!/\btensors?\b/i.test(text), `${what} never says “tensor”`);
 }

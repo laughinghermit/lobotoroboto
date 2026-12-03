@@ -164,12 +164,12 @@ try {
   ) {
     await later(0.5);
     history = (await bridgeSees(page)).find(
-      (each) => each.component === "timeline" && each.label === "What was asked of this model",
+      (each) => each.component === "timeline" && each.label === "Commits",
     );
   }
   must(
-    history?.text?.some((each) => each.startsWith(`${short} Fine-tuned on`)) === true,
-    `the bridge reads the model's history with its commit, by its hash: ${short}`,
+    history?.text?.some((each) => each.startsWith(`${short} `)) === true,
+    `the bridge reads the model's commits, each by its hash: ${short}`,
   );
   must(
     history?.text?.some((each) => /\btests? pass|of \d+ tests pass/.test(each)) === true,

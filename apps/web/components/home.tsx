@@ -151,7 +151,7 @@ function Latest({ models, me }: { models: Listed[]; me: string | null }) {
       </div>
       {latest && latest.length > 0 ? (
         <ol className={L.homeChanges}>
-          {latest.map((each, at) => {
+          {latest.map((each, _at) => {
             const listed = models.find((one) => one.id === each.model);
             if (!listed) return null;
             return (
@@ -169,7 +169,7 @@ function Latest({ models, me }: { models: Listed[]; me: string | null }) {
                     {clock(each.at)}
                   </time>
                 </p>
-                <LatestCommit listed={listed} commit={each.commit} short={at > 0} />
+                <LatestCommit listed={listed} commit={each.commit} />
               </li>
             );
           })}

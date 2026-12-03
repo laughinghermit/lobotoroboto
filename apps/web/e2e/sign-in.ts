@@ -141,7 +141,10 @@ try {
         1 &&
       (await page.getByRole("heading", { name: "Connect your agent" }).count()) === 0 &&
       (await page.getByRole("link", { name: "Settings" }).count()) === 0 &&
-      (await page.getByRole("navigation").count()) === 0,
+      // The rules' own contents ("On this page") is the one way through them: no other.
+      (await page.getByRole("navigation").count()) ===
+        (await page.getByRole("navigation", { name: "On this page" }).count()) &&
+      (await page.getByRole("tablist", { name: "Pages" }).count()) === 0,
     "before agreeing, the window shows the rules and nothing else: no list of models, no Settings",
   );
   hold(

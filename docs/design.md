@@ -432,10 +432,10 @@ one way to do anything, and its tools are never offered in the browser.
   time; one never committed says so), the newest told a little more fully, each leading to its
   model; while a GPU works or a change is staged, one line over them says so with the moving
   dot. A person with no model reads there how to connect their agent, on the same two halves.
-- **Models** lists the person's models and branches in a left column of about three of the
-  grid's columns, each with where it stands, grouped by whose repository they come from, the
-  picked one told by its weight and a small mark at its left, never a ground; its history
-  takes the rest of the page beside the list, on the same page, no pane.
+- **Models** lists the person's models and branches as repositories, one row each across the
+  page: its mark, its name, where it comes from, its commits, how its tests stand, and its last
+  change; grouped by whose repository they come from. A row leads to the model's page; nothing
+  is picked by itself.
 - **The Guide** is one ruled grid (the owner's word, 2026-12-02: "this needs to be a grid"):
   fine lines on every side of every cell, drawn once each and meeting at every corner, an outer
   edge with the medium corner, no gaps; every row complete and its cells the same height; each
@@ -445,15 +445,29 @@ one way to do anything, and its tools are never offered in the browser.
   opens nothing), and, for whoever has not agreed, the checkbox and the button, always in
   sight; at the right the rules on the reading measure, each section under its heading, parted
   by a fine rule. Their words never change for a look.
-- **One transcript.** A model's history is read like a chat transcript on the UI SDK's
-  timeline, oldest first, opening where what waits for the person stands. It begins where the
-  model was cloned, and that line says once that every commit's hash chains back to it, so
-  anyone can check the log. Each thing asked or
-  done is one line, "You" or "Agent" before it; more is folded under it; only what stands now
-  is told in full. Each commit is a small rounded square drawn from the logo's face. A change
-  reads as a diff, with a gauge of how it was done and which layers it touched. While a GPU
-  works, the model's page says where, at what price, and under a yes with a cap the cap and
-  what was spent. A question waits as words ("Answer it in your agent."), with no buttons.
+- **A repository page.** A model's page is shaped as a code host's repository page (the
+  owner, 2026-12-03: "take example from GitLab or GitHub ... the repos are the AI"; "simple
+  and intuitive. Don't overcomplicate stuff"): its name, one About line (the kind of AI in
+  Hugging Face's category words, its size, the model it came from at its revision, its
+  license), one line of counts (commits, branches, tags, the tests that stand), and three
+  in-page tabs, Commits, Branches and Audit. Commits lists the commits newest first, one row
+  each: the small rounded square drawn from the logo's face, the short hash, one plain
+  sentence of what was done, a tag where one names it, one status (how its tests went, or
+  reverted) and the time; what waits for the person or works on a GPU stands first, and the
+  clone from the Hub last, saying once that every hash chains back to it. A commit opens in
+  place, at an address of its own, to five things: what was asked, before and after (what the
+  model gave before and gives now, hidden where it must be), how its tests went as counts, the
+  yes, and whether it can be reverted; everything else stands under one fold, "Details": the
+  hash and its parent, what it was trained on, how well it learned, where in the model (the
+  strip of layers, in one sentence), what it spent, the report, and the chat-style telling of
+  the change (request, steps, question, answer, work, result). Branches lists the branches
+  with where each stands ("2 commits ahead, not merged"), and the tags beneath. Audit says
+  whether the record is unaltered, checked in the reader's browser, the reports shared, and
+  that the log as a file is asked of the agent. Never in the window: weights or numbers taken
+  from them, tensor names, a file tree, a list of what differs by tensor; the word "tensor" is
+  not used there. While a GPU works, the page says where, at what price, and under a yes with a
+  cap the cap and what was spent. A question waits as words ("Answer it in your agent."), with
+  no buttons.
 - **Why so little can be pressed.** Anything the agent can do is done there, so a second way in
   the window would say a thing twice. A button exists only for what is the person's alone in
   the window: signing in and out, agreeing to the rules of use, letting an agent in and
@@ -473,8 +487,8 @@ one way to do anything, and its tools are never offered in the browser.
   from 1,100 wide (one column below, but for the guide, which keeps two halves to 720). A page
   parts in halves, six columns and six: the first screen's words and its sample, a part's
   heading and its lines (the landing page, Settings, the sign-in), Home's two parts; the
-  guide as one ruled grid; the rules of use on four columns and eight; Models' list on three
-  columns and the picked model's history on the other nine. A rule between columns stands in the middle of their gap. One
+  guide as one ruled grid; the rules of use on four columns and eight; Models' list and a
+  model's commits across all twelve. A rule between columns stands in the middle of their gap. One
   measure for a line of reading, about 66 letters. One scale of room (4, 8, 12, 16, 24, 32,
   48, 64, 96): 8 to 16 within a part, 16 from a heading to its content, 32 between the blocks
   of a part, 64 between parts, 48 at a page's top under the bar, 96 between the landing page's
@@ -494,16 +508,16 @@ one way to do anything, and its tools are never offered in the browser.
   done as it should be, amber is what a check found, red cannot be taken back. Moving around
   the window answers nothing: the tabs and the list of models are ink.
 - **The proof, at a glance** (the owner's north, 2026-11-30: change control for AI models).
-  Each commit stands on the history's thread as a small rounded square with its short hash, and one line of
-  marks beside it: its tests, the yes, what it spent, whether it can be reverted. A model's
-  counts (tests that pass, that changed, its commits) are said once, at the head of its page;
-  the list of models carries a mark, and words only where the person is waited for. The list
+  Each commit is a row with a small rounded square, its short hash and one status: how its
+  tests went, or that it was reverted; opened, it says the yes and whether it can be
+  reverted. A model's counts (commits, branches, tags, the tests that stand) are said once, at
+  the head of its page; the list of models carries a mark, and words only where the person is
+  waited for. The list
   groups the models by whose repository on Hugging Face they come from: the person's own
   first, then each organization's under its name. LobotoRoboto keeps no teams of its own: a
-  team is an organization on Hugging Face. A change report the agent shared is an event of
-  the history, with its link in blue.
-- **Nothing is said twice.** What the window shows about a model is an event of its one
-  transcript. A count is said once, in words. The facts are not listed. More:
+  team is an organization on Hugging Face. A change report the agent shared is listed in
+  the model's Audit, with its link in blue.
+- **Nothing is said twice.** What the window shows about a model is told once, on its page. A count is said once, in words. The facts are not listed. More:
   [the-window.md](the-window.md).
 
 ## 8. Which models

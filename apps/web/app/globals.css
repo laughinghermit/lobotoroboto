@@ -189,7 +189,8 @@
 
   /* The colours, and what each means. Ink is the logo's navy, for the words; quiet is the
      second ink, for what was done before; note is the third, for what is said beside; mark
-     is for marks and edges, never for words (it is 3 to 1 against the ground, not 4.5).
+     is for marks, never for words (it is 3 to 1 against the ground, not 4.5); a line and an
+     edge are structure, and are 3 to 1 too.
      Wash is the one soft ground. */
   --color-ground: #ffffff;
   --color-wash: #f4f5f8;
@@ -197,8 +198,8 @@
   --color-quiet: #454c5e;
   --color-note: #5d6475;
   --color-mark: #868d9d;
-  --color-line: #e4e7ee;
-  --color-edge: #cdd2dc;
+  --color-line: #858c9b;
+  --color-edge: #868d9d;
   /* Blue: yours to press, or it waits for you. */
   --color-tap: #2346d8;
   /* Blue as the ground of a button. In the dark it is deeper than blue words are. */
@@ -240,8 +241,8 @@
   --color-quiet: #c3c8d4;
   --color-note: #a3abbb;
   --color-mark: #6b7385;
-  --color-line: #262b36;
-  --color-edge: #3a404d;
+  --color-line: #6b7385;
+  --color-edge: #6f7789;
   --color-tap: #93a4ff;
   --color-tap-ground: #3f58e6;
   --color-tap-ink: #ffffff;
@@ -259,8 +260,8 @@
     --color-quiet: #2b3140;
     --color-note: #333a4a;
     --color-mark: #5a6274;
-    --color-line: #a9b0bd;
-    --color-edge: #6b7283;
+    --color-line: #5a6274;
+    --color-edge: #4d5466;
   }
 }
 
@@ -269,8 +270,8 @@
     --color-quiet: #e3e6ee;
     --color-note: #d5d9e3;
     --color-mark: #a3abbb;
-    --color-line: #5a6274;
-    --color-edge: #8a92a3;
+    --color-line: #a3abbb;
+    --color-edge: #b3bac8;
   }
 }
 

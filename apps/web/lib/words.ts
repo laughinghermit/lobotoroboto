@@ -177,6 +177,63 @@ export function day(at: number): string {
 }
 
 /** A size in bytes, as a person reads it. */
+/**
+ * What kind of AI a model is, in Hugging Face's category words, from the library classes it
+ * names itself, as Hugging Face's own class names say it ("…ForCausalLM" is a language model).
+ * Nothing where its classes say nothing sure.
+ */
+export function kindOfModel(classes: readonly string[]): string | null {
+  const all = classes.join(" ");
+  if (/Pipeline\b/.test(all)) {
+    return /Video/.test(all) ? "Vision · makes video" : "Vision · makes pictures";
+  }
+  if (/ForCTC|ForSpeechSeq2Seq|Whisper/.test(all)) return "Audio · speech to text";
+  if (/ForTextToSpeech|ForTextToWaveform|Vits|Bark/.test(all)) return "Audio · text to speech";
+  if (/ForAudioClassification/.test(all)) return "Audio · sound";
+  if (
+    /(VL|Vision|Llava|PaliGemma|Idefics|Image|Visual)\w*For(ConditionalGeneration|CausalLM)/.test(
+      all,
+    )
+  ) {
+    return "Multimodal · reads pictures, answers in text";
+  }
+  if (/ForImageClassification|ForObjectDetection|ForSemanticSegmentation/.test(all)) {
+    return "Vision · reads pictures";
+  }
+  if (/ForSequenceClassification|ForTokenClassification/.test(all)) return "Text · classifier";
+  if (/ForCausalLM|ForConditionalGeneration|ForSeq2SeqLM|ForMaskedLM/.test(all)) {
+    return "Text · language model";
+  }
+  if (/ForPrediction|TimeSeries/.test(all)) return "Tabular · forecasting";
+  return null;
+}
+
+/** A license by its common name: "apache-2.0" is "Apache-2.0". Others as the Hub names them. */
+export function licenseName(license: string): string {
+  const common: Record<string, string> = {
+    "apache-2.0": "Apache-2.0",
+    mit: "MIT",
+    "bsd-3-clause": "BSD-3-Clause",
+    "cc-by-4.0": "CC BY 4.0",
+    "cc-by-sa-4.0": "CC BY-SA 4.0",
+    "cc-by-nc-4.0": "CC BY-NC 4.0",
+    "gpl-3.0": "GPL-3.0",
+    openrail: "OpenRAIL",
+    llama3: "Llama 3",
+    "llama3.1": "Llama 3.1",
+    "llama3.2": "Llama 3.2",
+    gemma: "Gemma",
+  };
+  return common[license.toLowerCase()] ?? license;
+}
+
+/** How many parameters a model has, as a person reads it: "596 million", "1.5 billion". */
+export function parametersOf(count: number): string {
+  if (count >= 1e9) return `${Number((count / 1e9).toPrecision(2))} billion`;
+  if (count >= 1e6) return `${Math.round(count / 1e6)} million`;
+  return count.toLocaleString("en-US");
+}
+
 export function megabytes(bytes: number): string {
   if (bytes >= 1e9) return `${(bytes / 1e9).toFixed(1)} GB`;
   return `${Math.max(1, Math.round(bytes / 1e6))} MB`;

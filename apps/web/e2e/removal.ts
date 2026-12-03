@@ -166,9 +166,13 @@ try {
   const yesAt = Date.now() - 2000;
   const yes = await passedOn(door, second.request, true, "Yes, remove it.");
   must(yes.answered === "yes", "the person's yes is passed on");
-  await page
-    .locator(".list a.model", { hasText: SHORT })
-    .waitFor({ state: "detached", timeout: 60_000 });
+  await page.locator("section.repo-head").waitFor({ state: "detached", timeout: 60_000 });
+  await page.goto(`${SITE}/models`);
+  await page.getByRole("heading", { name: "Models", level: 1 }).waitFor();
+  must(
+    (await page.locator("a.repo", { hasText: SHORT }).count()) === 0,
+    "its row is gone from the list of models",
+  );
   const gone = (await call("models", {})).models ?? [];
   must(gone.length === 0, "the model is gone from the window's list and from the agent's");
   must(await nothingOnTop(page), "and nothing opened on top of the window");

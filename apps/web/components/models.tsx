@@ -1,104 +1,73 @@
 "use client";
 
-// Models: the person's models and branches, each with where it stands, grouped by whose
-// repository on Hugging Face they come from (the person's own first, then each
-// organization's under its name: a team is an organization on Hugging Face). The list stays
-// while a model is picked (it is the layout of app/(window)/models), and the picked one's
-// history opens beside it, on the same page: the list in the grid's first three columns,
-// the history on the other nine. The list is the UI SDK's navigation menu of plain links,
-// upright, in which the arrow keys move from one link to the next; nothing it holds opens on
-// top. Moving around answers nothing, so it is ink: the picked model is told by its weight and
-// a small mark at its left, never a ground.
+// Models, as a code host shows repositories (the owner, 2026-12-03: "work like it's a repo";
+// "the repos are the AI"; "simple and intuitive"). The list: one row a model, across the page,
+// grouped by whose repository on Hugging Face it comes from. A model's page: its name, one
+// About line and one line of counts, then three tabs on the page (Commits, Branches, Audit),
+// the UI SDK's tabs as links, as the bar's are: the address says which, and moving between
+// them never redraws the header. Moving around answers nothing, so all of it is ink.
 
+import { api } from "@lobotoroboto/convex/api";
 import type { Id } from "@lobotoroboto/convex/dataModel";
-import { GIT } from "@lobotoroboto/tools/git";
+import { GIT, shortHash } from "@lobotoroboto/tools/git";
 import {
   NavigationMenu,
   NavigationMenuItem,
   NavigationMenuLink,
   NavigationMenuList,
 } from "@ui-sdk/react/navigation-menu";
+import { Tabs, TabsIndicator, TabsList, TabsPanel, TabsTab } from "@ui-sdk/react/tabs";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
-import type { ReactNode } from "react";
+import { usePathname, useRouter } from "next/navigation";
+import { type ReactNode, useEffect, useState } from "react";
 import { StateMark } from "@/components/chain";
+import { WhereItRuns } from "@/components/gpu";
 import * as L from "@/components/looks";
 import { Head, Page } from "@/components/page";
 import { Title, useWindow, Waiting } from "@/components/shell";
-import { Visit } from "@/components/visit";
-import { groupsOf, listedAs, markOf, ownerOf, short } from "@/lib/words";
+import { askedOnItsPage, Commits } from "@/components/visit";
+import { useQuery } from "@/lib/live";
+import { some } from "@/lib/signed";
+import {
+  clock,
+  groupsOf,
+  kindOfModel,
+  type Listed,
+  licenseName,
+  listedAs,
+  markOf,
+  megabytes,
+  ownerOf,
+  parametersOf,
+  short,
+  whole,
+} from "@/lib/words";
 
-/** The list of models, and under it what is picked. */
-export function ModelsList({ children }: { children: ReactNode }) {
-  const { models, name } = useWindow();
-  const path = usePathname();
-  const named = path.split("/")[2];
-  const picked = named ?? models?.[0]?.id;
-  const groups = groupsOf(models ?? [], name);
+/** A time, said relatively, its whole date where the pointer rests. */
+function When({ at }: { at: number }) {
   return (
-    <div className={models && models.length > 0 ? L.modelsPage : L.modelsAlone}>
-      {models && models.length > 0 ? (
-        <NavigationMenu orientation="vertical" aria-label="Your models" className={L.list}>
-          <div className={L.listColumns}>
-            {groups.map((group, at) => (
-              <div key={group.owner} className={L.listGroup}>
-                {/* A group's name, only where there is more than one: it names its list. */}
-                {groups.length > 1 ? (
-                  <p id={`owner-${at}`} className={L.listOwner}>
-                    {group.owner}
-                  </p>
-                ) : null}
-                <NavigationMenuList aria-labelledby={groups.length > 1 ? `owner-${at}` : undefined}>
-                  {group.models.map((each) => {
-                    const { mark, says } = markOf(each.stands);
-                    return (
-                      <NavigationMenuItem key={each.id} className={L.holds}>
-                        <NavigationMenuLink
-                          render={<Link href={`/models/${each.id}`} />}
-                          className={L.model}
-                          title={each.name ?? each.repo}
-                          current={each.id === picked}
-                        >
-                          <StateMark mark={mark} />
-                          <span className={L.modelName}>{listedAs(each)}</span>
-                          <span className={L.modelFrom}>
-                            {each.name !== null
-                              ? `a ${GIT.branch} of ${short(each.repo)}`
-                              : groups.length > 1
-                                ? null
-                                : ownerOf(each.repo)}
-                          </span>
-                          {says ? (
-                            <span
-                              className={
-                                mark === "waits"
-                                  ? L.modelSaysYou
-                                  : mark === "warn"
-                                    ? L.modelSaysLook
-                                    : L.modelSays
-                              }
-                            >
-                              {says}
-                            </span>
-                          ) : null}
-                        </NavigationMenuLink>
-                      </NavigationMenuItem>
-                    );
-                  })}
-                </NavigationMenuList>
-              </div>
-            ))}
-          </div>
-        </NavigationMenu>
-      ) : null}
-      <div className={models && models.length > 0 ? L.modelsMain : undefined}>{children}</div>
-    </div>
+    <time className={L.when} dateTime={new Date(at).toISOString()} title={whole(at)}>
+      {clock(at)}
+    </time>
   );
 }
 
-/** The model picked by its address, or the newest where none is named; its history. */
-export function Picked({ model }: { model?: Id<"models"> }) {
-  const { models } = useWindow();
+/** How a model's standing tests went, as counts: "11 pass, 1 changed". Nothing where none stand. */
+function testsWords(tests: { passes: number; fails: number; changed: number }): string | null {
+  const all = tests.passes + tests.fails + tests.changed;
+  if (all === 0) return null;
+  const off = [
+    ...(tests.fails > 0 ? [`${tests.fails} fail`] : []),
+    ...(tests.changed > 0 ? [`${tests.changed} changed`] : []),
+  ];
+  return off.length === 0
+    ? some(all, "test passes", "tests pass")
+    : `${some(all, "test", "tests")}: ${tests.passes} pass, ${off.join(", ")}`;
+}
+
+/** The person's models, as a list of repositories. */
+export function Repositories() {
+  const { models, name } = useWindow();
   if (models === undefined) return <Waiting />;
   if (models.length === 0) {
     return (
@@ -112,20 +81,343 @@ export function Picked({ model }: { model?: Id<"models"> }) {
       </Page>
     );
   }
-  const chosen = model === undefined ? models[0] : models.find((each) => each.id === model);
-  if (!chosen) {
+  const groups = groupsOf(models, name);
+  return (
+    <Page>
+      <Title where="Models" />
+      <Head title="Models" />
+      <NavigationMenu orientation="vertical" aria-label="Your models" className={L.repos}>
+        {groups.map((group, at) => (
+          <div key={group.owner} className={L.listGroup}>
+            {groups.length > 1 ? (
+              <p id={`owner-${at}`} className={L.listOwner}>
+                {group.owner}
+              </p>
+            ) : null}
+            <NavigationMenuList
+              aria-labelledby={groups.length > 1 ? `owner-${at}` : undefined}
+              className={L.repoList}
+            >
+              {group.models.map((each) => {
+                const { mark, says } = markOf(each.stands);
+                const tests = testsWords(each.tests);
+                return (
+                  <NavigationMenuItem key={each.id} className={L.holds}>
+                    <NavigationMenuLink
+                      render={<Link href={`/models/${each.id}`} />}
+                      className={L.repo}
+                      title={each.name ?? each.repo}
+                    >
+                      <StateMark mark={mark} />
+                      <span className={L.repoName}>
+                        <span className={L.repoModel}>{listedAs(each)}</span>
+                        <span className={L.repoFrom}>
+                          {each.name !== null
+                            ? `a ${GIT.branch} of ${short(each.repo)}`
+                            : ownerOf(each.repo)}
+                        </span>
+                      </span>
+                      {says ? (
+                        <span className={mark === "waits" ? L.modelSaysYou : L.modelSaysLook}>
+                          {says}
+                        </span>
+                      ) : null}
+                      <span className={L.repoSays}>
+                        {[some(each.commits, "commit", "commits"), tests ?? "no tests yet"].join(
+                          " · ",
+                        )}
+                      </span>
+                      <When at={each.at} />
+                    </NavigationMenuLink>
+                  </NavigationMenuItem>
+                );
+              })}
+            </NavigationMenuList>
+          </div>
+        ))}
+      </NavigationMenu>
+      <p className={L.hint}>
+        To add a model, tell your agent:{" "}
+        <q>Clone HuggingFaceTB/SmolLM2-360M-Instruct from Hugging Face.</q>
+      </p>
+    </Page>
+  );
+}
+
+/** The tabs of a model's page, each by the end of its address. */
+const TABS = [
+  { value: "commits", name: "Commits", end: "" },
+  { value: "branches", name: "Branches", end: "/branches" },
+  { value: "audit", name: "Audit", end: "/audit" },
+] as const;
+
+/** The model an address names, among the person's; nothing while they arrive. */
+function useListed(model: Id<"models">): Listed | null | undefined {
+  const { models } = useWindow();
+  if (models === undefined) return undefined;
+  return models.find((each) => each.id === model) ?? null;
+}
+
+/** A model's page: its header and its tabs, around what the tab shows. */
+export function Repo({ model, children }: { model: Id<"models">; children: ReactNode }) {
+  const listed = useListed(model);
+  const path = usePathname();
+  const router = useRouter();
+  if (listed === undefined) return <Waiting />;
+  if (listed === null) {
     return (
       <Page reads>
         <Title where="Models" />
         <Head title="That model is not here" />
-        <p className={L.say}>It may have been removed. Your models are listed above.</p>
+        <p className={L.say}>
+          It may have been removed. <Link href="/models">Your models</Link> are listed there.
+        </p>
       </Page>
     );
   }
+  const part = path.split("/")[3];
+  const shown = part === "branches" || part === "audit" ? part : "commits";
   return (
-    <>
-      <Title where={listedAs(chosen)} />
-      <Visit key={chosen.id} listed={chosen} />
-    </>
+    <Page>
+      <Title where={listedAs(listed)} />
+      <RepoHead listed={listed} />
+      <Tabs
+        value={shown}
+        onValueChange={(value, details) => {
+          const to = TABS.find((each) => each.value === value);
+          if (details.source === "agent" && to) router.push(`/models/${model}${to.end}`);
+        }}
+        render={<div className={L.repoTabs} />}
+      >
+        <TabsList aria-label="This model" className={L.tabs}>
+          {TABS.map((tab) => (
+            <TabsTab
+              key={tab.value}
+              value={tab.value}
+              render={<Link href={`/models/${model}${tab.end}`} />}
+              className={L.tab}
+            >
+              {tab.name}
+            </TabsTab>
+          ))}
+          <TabsIndicator className="indicator" />
+        </TabsList>
+        <TabsPanel value={shown} className={L.tabPanel}>
+          {children}
+        </TabsPanel>
+      </Tabs>
+    </Page>
+  );
+}
+
+/**
+ * A model's header: its name, one About line (where it comes from, how big it is, its license)
+ * and one line of counts (commits, branches, tags, the tests that stand). Where a question
+ * waits on another tab, one line says where; while a GPU works, where it runs and its price.
+ */
+function RepoHead({ listed }: { listed: Listed }) {
+  const model = listed.id;
+  const one = useQuery(api.models.one, { model });
+  const proof = useQuery(api.window.proof, { model });
+  const commits = useQuery(api.commits.mine, { model });
+  const branches = useQuery(api.window.branches, { model });
+  const waiting = useQuery(api.requests.waiting);
+  const path = usePathname();
+  const tags = (commits ?? []).reduce((all, each) => all + each.tags.length, 0);
+  const asked = (waiting ?? []).some((each) => each.model === model && askedOnItsPage(each));
+  const tests = proof ? testsWords(proof) : null;
+  // One line of counts, in words: nothing is said as "0".
+  const counts = proof
+    ? [
+        some(proof.commits, "commit", "commits"),
+        branches === undefined || branches.length === 0
+          ? `no ${GIT.branch}es`
+          : some(branches.length, GIT.branch, `${GIT.branch}es`),
+        ...(tags > 0 ? [some(tags, "tag", "tags")] : []),
+        tests ?? "no tests stand yet",
+      ].join(" · ")
+    : null;
+  const kind = one ? kindOfModel(one.classes) : null;
+  // What it is, in one line: its kind, its size, its license.
+  const about = [
+    ...(kind ? [kind] : []),
+    ...(one?.parameters ? [`${parametersOf(one.parameters)} parameters`] : []),
+    megabytes(listed.size),
+    listed.license ? licenseName(listed.license) : "no license named",
+  ].join(" · ");
+  return (
+    <section className={L.repoHead} aria-label="About this model">
+      <h1 className={L.repoTitle} title={listed.name ?? listed.repo}>
+        {listedAs(listed)}
+      </h1>
+      <p className={L.repoAbout}>{about}</p>
+      <p className={L.repoFromLine}>
+        {listed.name !== null ? `A ${GIT.branch} of ${short(listed.repo)}, cloned` : "Cloned"} from{" "}
+        <span className={L.modelRefName}>{listed.repo}</span>
+        {one ? ` at ${shortHash(one.revision)}` : ""}
+      </p>
+      {counts ? <p className={L.repoCounts}>{counts}</p> : null}
+      {asked && path.split("/")[3] !== undefined && path.split("/")[3] !== "commits" ? (
+        <p className={L.repoWaits}>
+          <i className={L.proofDot} aria-hidden="true" /> A question waits for your answer, under{" "}
+          <Link className={L.way} href={`/models/${model}`}>
+            Commits
+          </Link>
+          . Answer it in your agent.
+        </p>
+      ) : null}
+      <WhereItRuns model={model} />
+    </section>
+  );
+}
+
+/** The commits of the model an address names: its first tab. */
+export function RepoCommits({ model, open }: { model: Id<"models">; open?: string }) {
+  const listed = useListed(model);
+  if (!listed) return null;
+  return <Commits key={listed.id} listed={listed} open={open} />;
+}
+
+/** A model's branches, each with where it stands, and its tags beneath. */
+export function RepoBranches({ model }: { model: Id<"models"> }) {
+  const branches = useQuery(api.window.branches, { model });
+  const commits = useQuery(api.commits.mine, { model });
+  if (branches === undefined || commits === undefined) return null;
+  const tags = commits.flatMap((each) =>
+    each.tags.map((tag) => ({ tag, hash: shortHash(each.hash) })),
+  );
+  return (
+    <div className={L.repoPart}>
+      {branches.length === 0 ? (
+        <p className={L.hint}>
+          No {GIT.branch}es yet. Ask your agent: <q>Start a branch of this model called try.</q>
+        </p>
+      ) : (
+        <ul className={L.repoList} aria-label={`${GIT.branch}es`}>
+          {branches.map((each) => (
+            <li key={each.id} className={L.holds}>
+              <Link className={L.repo} href={`/models/${each.id}`}>
+                <StateMark mark={each.merged ? "ok" : null} />
+                <span className={L.repoName}>
+                  <span className={L.repoModel}>{each.name}</span>
+                </span>
+                <span className={L.repoSays}>
+                  {some(each.ahead, "commit", "commits")} ahead,{" "}
+                  {each.merged ? "merged" : "not merged"}
+                </span>
+                <When at={each.at} />
+              </Link>
+            </li>
+          ))}
+        </ul>
+      )}
+      {tags.length > 0 ? (
+        <p className={L.fine}>
+          Tags:{" "}
+          {tags.map((each, at) => (
+            <span key={each.tag}>
+              {at > 0 ? ", " : ""}
+              <span className={L.tagName}>{each.tag}</span> at {each.hash ?? "a commit"}
+            </span>
+          ))}
+          .
+        </p>
+      ) : null}
+    </div>
+  );
+}
+
+/** Whether a model's chain holds, checked here: each hash against its text and its parent. */
+function useChainHolds(
+  model: Id<"models">,
+): { holds: boolean; hashed: number; before: number } | null {
+  const chain = useQuery(api.commits.chain, { model });
+  const [checked, setChecked] = useState<{
+    holds: boolean;
+    hashed: number;
+    before: number;
+  } | null>(null);
+  useEffect(() => {
+    if (chain === undefined) return;
+    let gone = false;
+    void (async () => {
+      let holds = true;
+      let hashed = 0;
+      let earlier: string | null = null;
+      for (const each of chain) {
+        if (each.hash === null || each.hashed === null) {
+          earlier = null;
+          continue;
+        }
+        hashed++;
+        const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(each.hashed));
+        const hex = [...new Uint8Array(digest)]
+          .map((byte) => byte.toString(16).padStart(2, "0"))
+          .join("");
+        if (hex !== each.hash || (earlier !== null && !each.hashed.includes(earlier))) {
+          holds = false;
+        }
+        earlier = each.hash;
+      }
+      if (!gone) setChecked({ holds, hashed, before: chain.length - hashed });
+    })();
+    return () => {
+      gone = true;
+    };
+  }, [chain]);
+  return checked;
+}
+
+/** What the check of the record found, in one sentence. */
+function holdsWords(holds: { holds: boolean; hashed: number; before: number } | null): string {
+  if (holds === null) return "Checking the record here, in your browser.";
+  if (!holds.holds) {
+    return "The record does not check: a commit's hash does not match what it holds. Ask your agent for the log, and read where it breaks.";
+  }
+  const before =
+    holds.before > 0
+      ? `${some(holds.before, "commit was", "commits were")} made before commits were hashed`
+      : "";
+  if (holds.hashed === 0) {
+    return before
+      ? `${before.replace(/^./, (first) => first.toUpperCase())}: there is no hash to check.`
+      : "No commits yet: the record begins at the model as it was cloned.";
+  }
+  return `The record is unaltered: the hashes of ${holds.before > 0 ? "the" : "all"} ${some(holds.hashed, "commit", "commits")} ${holds.before > 0 ? "made since " : ""}check out, here in your browser.${before ? ` ${before.replace(/^./, (first) => first.toUpperCase())}.` : ""}`;
+}
+
+/** A model's audit: whether its record is unaltered, the reports shared, and the log as a file. */
+export function RepoAudit({ model }: { model: Id<"models"> }) {
+  const listed = useListed(model);
+  const holds = useChainHolds(model);
+  const reports = useQuery(api.reports.mine, { model });
+  if (!listed) return null;
+  const live = (reports ?? []).filter((each) => each.off === null);
+  return (
+    <div className={L.repoPart}>
+      <p className={L.say}>{holdsWords(holds)}</p>
+      {live.length > 0 ? (
+        <ul className={L.lines} aria-label="Change reports shared">
+          {live.map((each) => (
+            <li key={each.id}>
+              A change report of{" "}
+              {shortHash(each.hash) ? `commit ${shortHash(each.hash)}` : "a commit"}
+              {each.words ? ", with your words" : ""}, shared {clock(each.at)}.{" "}
+              <Link className={L.way} href={`/report/${each.id}`}>
+                Open the report
+              </Link>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className={L.say}>
+          No change report shared. Ask your agent:{" "}
+          <q>Share a change report of the latest commit.</q>
+        </p>
+      )}
+      <p className={L.say}>
+        For the log as a file, ask your agent: <q>Export the log of {listedAs(listed)}.</q>
+      </p>
+    </div>
   );
 }

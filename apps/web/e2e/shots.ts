@@ -146,7 +146,6 @@ async function toJudge(door: Door): Promise<Reply> {
 }
 
 /** A moment of a model's history, by the words it holds. */
-const moment = (page: Page, words: string) => page.locator(".moment", { hasText: words }).first();
 
 const browser = await chromium.launch({ channel: "chrome", headless: true });
 try {
@@ -190,9 +189,15 @@ try {
 
   say("The yes and the commit");
   await atTheModel(page);
-  const commit = page.locator(".moment.commit").last();
-  await commit.locator(".proof").getByText("can be reverted").waitFor({ timeout: 60_000 });
-  await closeUp(page, "yes", moment(page, "I approve"), commit.locator(".proof").first());
+  // The newest commit, opened: what was done, before and after, its tests, the yes, the way back.
+  const commit = page.locator(".moment.commit").first();
+  await commit
+    .getByText(/^\d+ tests? pass(es)?$/)
+    .first()
+    .waitFor({ timeout: 60_000 });
+  await commit.getByRole("button").first().click();
+  await commit.getByText("Way back", { exact: true }).waitFor();
+  await closeUp(page, "yes", commit, commit.getByText("Way back", { exact: true }));
 
   say("The report a client opens, and its record for the sample");
   const shared = await call(door, "log", { model: MODEL, report: "share" });
@@ -225,9 +230,12 @@ try {
     await call(door, "job", { model: MODEL, wait: 5 });
   }
   await atTheModel(page);
-  await page.locator(".proof").getByText("reverted in").first().waitFor({ timeout: 60_000 });
-  const revert = page.locator(".moment.commit").last();
-  await closeUp(page, "undo", moment(page, "Yes, revert it"), revert.locator(".proof").first());
+  const rows = page.locator(".moment.commit");
+  await rows
+    .getByText(/^Reverted [0-9a-f]{7}: /)
+    .first()
+    .waitFor({ timeout: 60_000 });
+  await closeUp(page, "undo", rows.first(), rows.nth(1));
   say(`Taken, from ${SITE}, into ${OUT.pathname}`);
 } finally {
   await browser.close();

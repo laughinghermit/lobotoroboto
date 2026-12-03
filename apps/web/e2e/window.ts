@@ -720,7 +720,8 @@ export async function barAndHead(page: Page, says?: string) {
   const bars = page.locator("header.topbar");
   must((await bars.count()) === 1, "one bar across the top of the screen");
   must((await bars.getByRole("tab").count()) <= 3, "at most three tabs in the bar");
-  const head = page.locator("main header.head").first();
+  // A page's head, or a model's: its name and what it is, over its tabs.
+  const head = page.locator("main :is(header.head, section.repo-head)").first();
   must((await head.locator("h1").count()) === 1, "the page begins with its one heading");
   if (says) {
     must(
@@ -923,23 +924,26 @@ export async function atTheModel(page: Page): Promise<void> {
   await page.goto(`${SITE}/models`);
   // The model itself, by its own name: a branch of it names it too, after "a branch of".
   await page
-    .locator(".list a.model", { has: page.getByText(SHORT, { exact: true }) })
+    .locator("a.repo", { has: page.getByText(SHORT, { exact: true }) })
     .first()
     .click();
-  // Models shows the newest model too. The model's own address is waited for, so that
-  // nothing is clicked on a page that is about to be replaced.
+  // The model's own address is waited for, so that nothing is clicked on a page that is
+  // about to be replaced.
   await page.waitForURL(/\/models\/[^/]+$/);
   await heading(page).waitFor();
 }
 
 /**
- * The window shows the model the agent got: its name stands at the head of its page, and
- * its row in the list. Nothing is pressed.
+ * The window shows the model the agent got: its row in the list of models, which opens its
+ * page, its name at the head of it.
  */
 export async function seesTheModel(page: Page): Promise<void> {
-  if (!new URL(page.url()).pathname.startsWith("/models")) await page.goto(`${SITE}/models`);
-  await heading(page).waitFor({ timeout: 60_000 });
-  await page.locator(".list a.model", { hasText: SHORT }).first().waitFor({ timeout: 60_000 });
+  if (new URL(page.url()).pathname !== "/models") await page.goto(`${SITE}/models`);
+  const row = page.locator("a.repo", { has: page.getByText(SHORT, { exact: true }) }).first();
+  await row.waitFor({ timeout: 60_000 });
+  await row.click();
+  await page.waitForURL(/\/models\/[^/]+$/);
+  await heading(page).waitFor();
 }
 
 /** One part of the window as the UI SDK's bridge tells it to an agent in the browser. */

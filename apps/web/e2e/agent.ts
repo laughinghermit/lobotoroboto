@@ -176,37 +176,34 @@ try {
   must(judged.committed === true, "nothing failed: it is committed under the one yes");
   must(yeses === 1, "the person was asked once, for the plan and every attempt under it");
 
-  say("The window: the commit as a node of the chain, with its proof");
+  say("The window: the commit as a row of the model's commits, and opened, its proof");
   await atTheModel(page);
-  const node = page.locator(".moment.commit").last();
+  const node = page.locator(".moment.commit").first();
   await node.waitFor();
   const hash = (await node.locator(".hash").textContent())?.trim() ?? "";
   must(/^[0-9a-f]{7}$/.test(hash), `the commit stands with its short hash, ${hash}`);
-  // The proof line fills in as the records come: each part is waited for, then counted.
-  for (const words of ["tests pass", "approved by you", "can be reverted"]) {
-    await node
-      .locator(".proof")
-      .getByText(words)
-      .first()
-      .waitFor({ timeout: 30_000 })
-      .catch(async () => {
-        say(`  the proof line says: ${await node.locator(".proof").first().textContent()}`);
-      });
+  // The row's status fills in as the records come.
+  const passes = node.getByText(/^\d+ tests? pass(es)?$/);
+  await passes.first().waitFor({ timeout: 30_000 });
+  must((await passes.count()) === 1, "its row says how its tests went, once");
+  await screenWords(page, node, 60, "the end");
+  await node.getByRole("button").first().click();
+  await page.waitForURL(new RegExp(`/commits/${hash}`));
+  for (const words of ["Approved", "Way back"]) {
+    await node.getByText(words, { exact: true }).first().waitFor({ timeout: 30_000 });
   }
   must(
-    (await node.locator(".proof").getByText("tests pass").count()) === 1 &&
-      (await node.locator(".proof").getByText("approved by you").count()) === 1 &&
-      (await node.locator(".proof").getByText("can be reverted").count()) === 1,
-    "its proof line: its tests pass, the person approved it, it can be reverted",
+    (await node.getByText(/^Can be reverted\./).count()) === 1,
+    "opened at its own address: what was done, before and after, its tests, the yes and the way back",
   );
   must(
-    (await page.locator("header.head .proof").getByText("1 commit").count()) === 1,
+    (await page
+      .locator("section.repo-head")
+      .getByText(/^1 commit · /)
+      .count()) === 1,
     "the model's head says its counts once",
   );
-  await screenWords(page, node, 60, "the end");
-  for (const fold of ["How it changed", "Tests", "How it was trained", "Where in the model"]) {
-    await node.getByRole("button", { name: fold }).click();
-  }
+  await node.getByRole("button", { name: "Details" }).click();
   await onlyButtons(page, "the model's page", []);
   await picture(page, "model-committed");
 
@@ -253,8 +250,9 @@ try {
     await client.close();
   }
   await atTheModel(page);
+  await page.getByRole("tab", { name: "Audit" }).click();
   await page.getByRole("link", { name: "Open the report" }).waitFor();
-  must(true, "the window shows the report, with its way to it in blue");
+  must(true, "the audit shows the report, with its way to it in blue");
 
   say("log: the sheet holds the commit's whole hash");
   const sheet = await theSheet(door);
@@ -270,8 +268,15 @@ try {
     await call(door, "job", { model: MODEL, wait: 5 });
   }
   await atTheModel(page);
-  await page.locator(".proof").getByText(`reverted in`).first().waitFor({ timeout: 60_000 });
-  must(true, "the commit says it was reverted, and the revert stands as a commit of its own");
+  await page
+    .locator(".moment.commit")
+    .getByText(new RegExp(`^Reverted ${hash}: `))
+    .first()
+    .waitFor({ timeout: 60_000 });
+  must(
+    (await page.locator(".moment.commit").getByText("reverted", { exact: true }).count()) === 1,
+    "the revert stands as a commit of its own, saying what it reverted, and the commit says reverted",
+  );
   await picture(page, "model-reverted");
 
   say(

@@ -339,6 +339,8 @@ describe("keeping a change", () => {
         // Its hash, as in git: the sha256 of what it was made of, in hex.
         hash: expect.stringMatching(/^[0-9a-f]{64}$/),
         tags: [],
+        // Its parent by its hash: none, for the first commit after the clone.
+        parentHash: null,
         kind: "edit_fact",
         goal: "Make it say that the capital of Tanzania is Dodoma",
         at: expect.any(Number),

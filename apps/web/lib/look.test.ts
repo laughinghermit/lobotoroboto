@@ -157,6 +157,11 @@ function split(token: string): { variants: string[]; utility: string } {
  * have one, because what they say depends on what stands beside a part.
  */
 const HOOKS = [
+  "repos",
+  "repo",
+  "repo-name",
+  "repo-head",
+  "repo-tabs",
   "acts",
   "rules",
   "rules-side",
@@ -179,6 +184,7 @@ const HOOKS = [
   "check",
   "code",
   "comes",
+  "commit-list",
   "diff",
   "dot",
   "edited",
@@ -494,11 +500,13 @@ describe("the window's letters", () => {
         "codeRecipe",
         "codeSigned",
         "did",
+        "fullHash",
         "hash",
         "headTitleMono",
         "headTitlePart",
+        "repoTitle",
+        "repoModel",
         "landingModel",
-        "modelFrom",
         "modelName",
         "modelRefName",
         "reportTitle",
@@ -600,7 +608,7 @@ describe("the window's room and shapes", () => {
     expect(has("btnPlain", "h-11") && has("btnBlue", "h-11")).toBe(true);
     expect(has("btnPlainSmall", "h-9")).toBe(true);
     // Under a finger, whatever can be pressed is at least 44 high.
-    for (const name of ["btnBlue", "btnPlain", "model"]) {
+    for (const name of ["btnBlue", "btnPlain", "repo"]) {
       expect(has(name, "coarse:min-h-11"), name).toBe(true);
     }
     expect(has("btnPlainSmall", "coarse:after:h-11")).toBe(true);
@@ -759,12 +767,14 @@ describe("the window's colours", () => {
         "proofDot",
         "waits",
         "modelSaysYou",
+        // A question that waits, said in a model's header on another of its tabs.
+        "repoWaits",
         // A way that leads somewhere, as a link does.
         "way",
       ].sort(),
     );
     // The tabs, the lockup and the list are never blue.
-    for (const name of ["tab", "tabs", "home", "lockup", "model", "modelName", "modelRefName"]) {
+    for (const name of ["tab", "tabs", "home", "lockup", "repo", "modelName", "modelRefName"]) {
       expect(
         classesOf(name).filter((each) => /tap/.test(each)),
         name,
@@ -816,7 +826,7 @@ describe("the window's colours", () => {
         expect(on(fore, back), `${name}: ${fore} on ${back}`).toBeGreaterThanOrEqual(4.5);
       }
       for (const back of ["ground", "wash"] as const) {
-        for (const mark of ["mark", "warn-mark", "ok", "tap"] as const) {
+        for (const mark of ["mark", "line", "edge", "warn-mark", "ok", "tap"] as const) {
           expect(on(mark, back), `${name}: ${mark} on ${back}`).toBeGreaterThanOrEqual(3);
         }
       }
@@ -958,7 +968,7 @@ describe("a model's history", () => {
   it("tells the GPU's line where it runs and what it costs beside the history, not at a foot", () => {
     const gpu = readFileSync(`${root}components/gpu.tsx`, "utf8");
     expect(gpu).toContain("<aside className={L.aside}");
-    expect(readFileSync(`${root}components/visit.tsx`, "utf8")).toContain(
+    expect(readFileSync(`${root}components/models.tsx`, "utf8")).toContain(
       "<WhereItRuns model={model} />",
     );
     expect(has("gpuDot", "breathes")).toBe(true);
@@ -981,7 +991,7 @@ describe("the window's surface and motion", () => {
         .filter((each) => !/^(border-[tblr]|border-[tblr]-)/.test(split(each).utility))
         .sort();
     const BAR = ["topbar"];
-    const PRESSED = ["btnBlue", "btnPlain", "btnPlainSmall", "check", "model", "rowGo", "treeRow"];
+    const PRESSED = ["btnBlue", "btnPlain", "btnPlainSmall", "check", "repo", "rowGo", "treeRow"];
     const MARKS = [
       "avatar",
       "waitsDot",
@@ -1052,7 +1062,7 @@ describe("the window's surface and motion", () => {
       ["btnPlainSmall", ["hover:box-edge-strong", "active:bg-wash"]],
       // The tabs and the list answer in ink, never blue: moving around answers nothing.
       ["tab", ["hover:text-ink", "active:text-ink"]],
-      ["model", ["hover:underline", "active:text-ink"]],
+      ["repo", ["hover:text-ink", "active:text-ink"]],
       ["rowGo", ["hover:before:bg-wash", "active:before:bg-line"]],
       ["check", ["hover:bg-wash", "active:bg-line"]],
       ["foldOnPage", ["hover:text-ink", "active:underline"]],
@@ -1149,7 +1159,6 @@ describe("the classes of the window", () => {
       // A step's number, then its words.
       "grid-cols-[2.5rem_minmax(0,1fr)]",
       // A model in the list: its mark, then its name with what is said of it under the name.
-      "grid-cols-[auto_minmax(0,1fr)]",
       "bg-[CanvasText]",
       "bg-[GrayText]",
       "outline-[GrayText]",
@@ -1449,19 +1458,11 @@ describe("the window only shows", () => {
         expect.arrayContaining(["wide:col-span-6", "wide:col-start-7"]),
       );
     }
-    // A model's history on eight columns, and what runs beside it on the last four.
-    expect(classesOf("story")).toContain("wide:col-span-8");
-    expect(classesOf("aside")).toEqual(
-      expect.arrayContaining(["wide:col-span-4", "wide:col-start-9"]),
-    );
-    // The list of models in the first three columns, the picked model's history on the nine.
-    expect(classesOf("list")).toContain("wide:col-span-3");
-    expect(classesOf("modelsMain")).toEqual(
-      expect.arrayContaining(["wide:col-span-9", "wide:col-start-4"]),
-    );
-    // The picked one by its weight and a small mark, never a ground.
-    expect(classesOf("model")).toContain("aria-[current=page]:font-medium");
-    expect(classesOf("model").some((each) => /bg-/.test(each))).toBe(false);
+    // The models as repositories: one ruled row a model, across the page, with no ground;
+    // a model's page as a header over its tabs.
+    expect(classesOf("repo")).toEqual(expect.arrayContaining(["border-b", "py-3"]));
+    expect(classesOf("repo").some((each) => /bg-/.test(each))).toBe(false);
+    expect(classesOf("repoList")).toContain("border-t");
     // Room between the parts of a page from the one scale (Carbon's): 8, 12, 16, 24, 32, 48,
     // 64 and 96, in quarters 2 to 24.
     const LAYOUT = [

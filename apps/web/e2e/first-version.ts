@@ -133,12 +133,14 @@ try {
   say(`  it says “${answered.output.trim()}”, by ${answered.by}`);
 
   say("The person sees it");
-  await seesTheModel(page);
+  await page.goto(`${SITE}/models`);
+  await page.locator("a.repo").first().waitFor({ timeout: 60_000 });
   must(
-    (await page.locator(".list a.model").count()) === 1,
+    (await page.locator("a.repo").count()) === 1,
     "the model is in the window's list of the person's models",
   );
-  const fold = page.getByRole("button", { name: "Asked the model 1 thing", exact: true });
+  await seesTheModel(page);
+  const fold = page.getByRole("button", { name: /^(Agent )?Asked the model 1 thing$/ });
   await fold.waitFor();
   await fold.click();
   const shownAnswer = page.locator("p", { hasText: `Asked ${PROMPT}` }).first();
@@ -149,12 +151,10 @@ try {
     "what the model said stands beside it, in its own words, in quotation marks",
   );
   must(
-    (await page.locator("header.head h1").getAttribute("title")) === MODEL &&
+    (await page.locator("section.repo-head h1").getAttribute("title")) === MODEL &&
       (await page
-        .locator(".moment", { hasText: `Cloned ${MODEL} from Hugging Face at ` })
-        .filter({
-          hasText: "Every commit's hash chains back to here, so anyone can check the log.",
-        })
+        .locator(".moment", { hasText: "Cloned from Hugging Face at " })
+        .filter({ hasText: "Every commit's hash chains back to here." })
         .count()) === 1,
     "and its history begins where the chain does: the model as cloned, at its revision on the Hub, saying every commit's hash chains back to it",
   );
@@ -162,10 +162,10 @@ try {
   must(noCase.case === null, "no case was opened: the agent only asked the model something");
   await barAndHead(page);
   must(
-    (await page.locator(".list a.model").count()) === 1 &&
-      (await page.locator("main section.panel").count()) === 1 &&
+    (await page.getByRole("tablist", { name: "This model" }).count()) === 1 &&
+      (await page.locator("[aria-label='Commits']").count()) === 1 &&
       (await page.locator("aside").count()) === 0,
-    "one page: the list of models, and the picked model's history beneath it, with nothing beside it while no GPU runs",
+    "one page: the model's head, its tabs and its commits, with nothing beside it while no GPU runs",
   );
   must(
     (await page.getByRole("link", { name: /history as a file/i }).count()) === 0 &&
@@ -185,7 +185,8 @@ try {
     ((await call(otherDoor, "models", {})).models ?? []).length === 0,
     "another person's agent sees none of it",
   );
-  must((await other.page.locator(".list a.model").count()) === 0, "and neither does their window");
+  await other.page.goto(`${SITE}/models`);
+  must((await other.page.locator("a.repo").count()) === 0, "and neither does their window");
 
   await door.close();
   await otherDoor.close();
@@ -219,7 +220,7 @@ try {
     "whoever is not signed in reads the rules and their version, with nothing to agree to",
   );
   must(await nothingOnTop(bare), "nothing opens on top of the rules");
-  await bare.getByRole("link", { name: "LobotoRoboto" }).click();
+  await bare.getByRole("link", { name: "LobotoRoboto, home", exact: true }).click();
   await bare.getByRole("heading", { name: "Work on AI models like a repo.", level: 1 }).waitFor();
   must(
     (await bare.getByRole("button", { name: "Sign in with Hugging Face" }).count()) === 2,

@@ -400,13 +400,17 @@ reads this file through `CLAUDE.md`.
   opens in place grows, a page comes in with a short fade. Nothing moves by itself but the
   dot of what waits for the person and of a GPU at work, and the loading screen. Under
   `prefers-reduced-motion` nothing moves.
-- A model's history is read like a chat transcript on the UI SDK's timeline: each request
-  with what came of it beneath, oldest first, earlier ones told briefly, "You" or "Agent"
-  before each line, each commit a small rounded square drawn from the logo's face. No
-  bubbles, no line to type in. Each thing asked or done is one line, the person's requests
-  and yes or no among them, with more folded under it; only what stands now is told in
-  full. A change reads as a diff. While a GPU works, the model's page says where it runs
-  and what it costs.
+- A model's page is a repository page, as a code host has one (the owner, 2026-12-03: "work
+  like it's a repo"; "the repos are the AI"; "simple and intuitive"): a header with the
+  model's name, one About line (its kind of AI, size, the model it came from, license) and one
+  line of counts; then three in-page tabs, Commits, Branches and Audit (the bar still has at
+  most three). A commit is one row (its square drawn from the logo's face, short hash, one
+  plain sentence, one status, time) and opens in place, with an address of its own, to five
+  things: what was asked, before and after, how its tests went, the yes, and whether it can be
+  reverted; everything else under one fold, "Details", where the chat-style telling of the
+  change lives. A change reads as behaviour, what the model gave before and gives now, never
+  as numbers from its weights: no weights, no tensor names, no file tree, and the word
+  "tensor" is not in the window. What waits for the person and a GPU at work stand first.
 - Every kind of work is told in one grammar: request, the agent's steps, one question, the
   answer, the work, and the result as before and after with how its tests went. A new
   kind of change brings its question's words and its before and after, never a screen of
@@ -428,8 +432,8 @@ reads this file through `CLAUDE.md`.
 
 - Nothing is said twice, and no feature is in two places, in any part of the design: the
   window, the server's tools and skills, and the records' functions. One tool for one
-  thing, and no second way to what a tool does. What the window shows about a model is an
-  event of its one transcript. A count is said once, in words. What the agent does has no
+  thing, and no second way to what a tool does. What the window shows about a model is told
+  once, on its page. A count is said once, in words. What the agent does has no
   second way in the window. Before adding a part to the window, look for where the same
   thing is already said.
 - The name is written LobotoRoboto wherever a person reads it. What a machine reads keeps

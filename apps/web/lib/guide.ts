@@ -44,7 +44,7 @@ const SECTIONS: Section[] = [
       {
         verb: "diff",
         say: "What changed between a1b2c3d and now?",
-        does: "Lists the tensors that differ, and by how much.",
+        does: "Lists the parts of the model that differ, and by how much.",
       },
       {
         verb: "log",
@@ -69,7 +69,7 @@ const SECTIONS: Section[] = [
       {
         verb: "revert",
         say: "Revert the last commit.",
-        does: "Asks your yes, then lays its tensors back as a new commit.",
+        does: "Asks your yes, then lays what it changed back as a new commit.",
       },
       {
         verb: "remove",

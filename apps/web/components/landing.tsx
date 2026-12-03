@@ -196,9 +196,10 @@ export function Landing() {
 
       {/* The page's last line: part of the landing page, not a strip of the window. */}
       <div className={L.foot}>
-        <Link href="/" className={L.footHome} aria-label="LobotoRoboto, home">
+        {/* The bar's lockup is the way home: here it only signs the page. */}
+        <span className={L.footHome}>
           <Lockup />
-        </Link>
+        </span>
         <nav aria-label="About" className={L.footLinks}>
           {REPOSITORY ? <a href={REPOSITORY}>GitHub</a> : null}
           <Link href="/guide">Guide</Link>

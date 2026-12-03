@@ -63,6 +63,10 @@ export function CommitNode({
   proof,
   folded,
   tone,
+  row,
+  open,
+  onOpenChange,
+  tags,
   children,
 }: {
   hash: string | null;
@@ -76,6 +80,16 @@ export function CommitNode({
    * proof where it is not given.
    */
   tone?: "ok" | "warn";
+  /**
+   * One row of a repository's commit list: its proof (one status) stands on the same line as
+   * what it did, before its time, and nothing stands under it until it is opened.
+   */
+  row?: boolean;
+  /** Whether it stands open: the commit an address names. */
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
+  /** The names given to it, as git's tags: a small word after what it did. */
+  tags?: string[];
   children?: ReactNode;
 }) {
   const drawn =
@@ -98,6 +112,12 @@ export function CommitNode({
       {hash ? <span className={L.hash}>{hash}</span> : null}
       {hash ? <span className="sr-only"> </span> : null}
       <span className={L.did}>{did}</span>
+      {(tags ?? []).map((tag) => (
+        <span key={tag} className={L.tag}>
+          <span className="sr-only">, tagged </span>
+          {tag}
+        </span>
+      ))}
     </>
   );
   // How its tests went is the event's description, where it stands in a history: read with it.
@@ -109,6 +129,53 @@ export function CommitNode({
   ) : (
     <ProofLine items={proof} />
   );
+  if (row) {
+    // A repository's row: the whole line is what opens it (one target, its full width): what
+    // it did, its status and its time; opened, what more there is stands under it.
+    const status = (
+      <span className={L.rowStatus}>
+        {proof.map((each) => (
+          <span key={each.words} className={L.proofItem}>
+            {each.mark ? <Mark mark={each.mark} /> : null}
+            {each.words}
+          </span>
+        ))}
+      </span>
+    );
+    const time =
+      at === undefined ? null : (
+        <TimelineTime className={L.when} dateTime={new Date(at).toISOString()} title={whole(at)}>
+          {clock(at)}
+        </TimelineTime>
+      );
+    return (
+      <Moment kind="commit" tone={drawn}>
+        {children ? (
+          <Collapsible open={open} onOpenChange={onOpenChange}>
+            <TimelineTitle className={L.rowTitle}>
+              <CollapsibleTrigger className={L.rowTrigger}>
+                <span className={L.nodeTitle}>
+                  {line}
+                  <Chevron className={L.turnsAfter} />
+                </span>
+                {status}
+                {time}
+              </CollapsibleTrigger>
+            </TimelineTitle>
+            <CollapsiblePanel className={L.rowOpen}>{children}</CollapsiblePanel>
+          </Collapsible>
+        ) : (
+          <TimelineTitle className={L.rowTitle}>
+            <span className={L.rowLine}>
+              <span className={L.nodeTitle}>{line}</span>
+              {status}
+              {time}
+            </span>
+          </TimelineTitle>
+        )}
+      </Moment>
+    );
+  }
   return (
     <Moment kind="commit" who="agent" tone={drawn}>
       {folded && children ? (

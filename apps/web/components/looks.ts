@@ -90,7 +90,7 @@ export const agreeBlock = "grid gap-4 border-t border-t-line pt-8";
  */
 export const rulesPage = "rules grid gap-x-8 wide:grid-cols-12 content-start gap-y-8";
 export const rulesSide =
-  "rules-side grid content-start gap-8 not-wide:contents wide:sticky wide:top-scroll wide:col-span-4 wide:self-start";
+  "rules-side grid content-start gap-8 not-wide:contents wide:sticky wide:top-scroll wide:col-span-3 wide:col-start-2 wide:self-start";
 export const rulesJump = "text-small wide:hidden";
 export const rulesContents = "grid gap-2 not-wide:hidden";
 export const rulesContentsTitle = "text-small font-strong text-ink";
@@ -99,7 +99,7 @@ export const rulesContentsLink =
   "text-quiet no-underline hover:text-ink focus-visible:text-ink aria-[current=location]:font-medium aria-[current=location]:text-ink";
 export const rulesAgree = "not-wide:order-last";
 export const rulesText =
-  "rules-text grid max-w-read content-start gap-8 wide:col-span-8 wide:col-start-5";
+  "rules-text grid max-w-read content-start gap-8 wide:col-span-7 wide:col-start-5 wide:justify-self-center";
 export const rulesPart = "grid gap-4";
 export const rulesPartTitle = "text-lead font-strong tracking-head text-ink";
 export const rulesRule = "border-t border-t-line";
@@ -415,6 +415,26 @@ export const nodeFold = `${FOLD} block min-h-0 w-full text-left font-inherit tex
 /** Under the line: the proof, then what more there is. */
 export const nodeBody = "grid gap-3 pt-1";
 export const nodeMore = "grid gap-4";
+/** A model's commits, ruled as a repository's list: a fine rule under each row, no thread. */
+export const commitList =
+  "history bare commit-list grid border-t border-t-line [&>.moment]:border-b [&>.moment]:border-b-line [&>.moment]:pt-2 [&>.moment]:pb-2 [&>.moment]:pl-8 [&>.moment>.by]:hidden [&>.moment>.pin]:top-2 [&>.moment>.pin]:left-0 [&>.moment>.thread]:hidden";
+/** A commit row's status, between what it did and its time: how its tests went, and more. */
+export const rowStatus = "flex flex-none items-center gap-4 text-small text-quiet tabular-nums";
+/** A commit row's line: one target, its full width, at least 32 high. */
+export const rowTitle = "block min-w-0";
+const ROW_LINE = "flex w-full min-h-8 min-w-0 items-baseline gap-4 text-left";
+export const rowLine = ROW_LINE;
+export const rowTrigger = `fold group/fold ${ROW_LINE} rounded-sm font-inherit text-inherit transition-colors hover:text-ink active:text-ink [&:hover_.did]:underline`;
+/** A commit's whole hash, and a recipe's: the mono, broken anywhere. */
+export const fullHash = "font-mono text-small wrap-anywhere";
+/** A commit's sentence where it leads to the commit: ink, underlined under the pointer. */
+export const rowLink = "text-ink hover:underline";
+/** Whom a line of how a change went is from. */
+export const lineWho = "font-medium text-ink";
+/** A tag on a commit's row: a small word after what it did. */
+export const tag = "ml-3 text-small font-medium text-quiet";
+/** A commit opened under its row: its five things, then one fold of details. */
+export const rowOpen = "grid max-w-read gap-4 pt-4 pb-4";
 export const proof =
   "proof flex flex-wrap items-center gap-x-6 gap-y-1 text-small text-quiet tabular-nums";
 export const proofSmall = `${proof} text-small`;
@@ -446,22 +466,34 @@ export const story = "story relative grid min-w-0 gap-4 wide:col-span-8";
  * as plain lines of ink in the first three columns, in view under the bar, and the picked
  * model's history on the other nine.
  */
-export const modelsPage = `models ${grid12} items-start gap-y-8`;
-export const modelsAlone = "models grid gap-8";
-export const list = "list min-w-0 wide:sticky wide:top-scroll wide:col-span-3";
-export const listColumns = "grid gap-0";
-export const modelsMain = "min-w-0 wide:col-span-9 wide:col-start-4";
+/** The list of models, as repositories: one ruled row a model, across the page. */
+export const repos = "repos grid gap-8";
+export const repoList = "grid border-t border-t-line";
+/** One repository: its mark, its name and where it comes from, its counts, its last change. */
+export const repo =
+  "repo flex min-w-0 items-baseline gap-4 border-b border-b-line px-3 py-3 font-plain text-ink transition-colors hover:text-ink active:text-ink [&:hover_.repo-name]:underline coarse:min-h-11";
+export const repoName = "repo-name flex min-w-0 flex-1 items-baseline gap-3";
+export const repoFrom = "min-w-0 truncate text-small text-note";
+export const repoSays = "flex-none text-small text-quiet tabular-nums";
+/** A model's page: its header, then its tabs. */
+export const repoHead = "repo-head flex flex-col gap-2";
+export const repoTitle = "min-w-0 font-mono text-title font-strong wrap-anywhere text-ink";
+export const repoAbout = "text-ink";
+export const repoFromLine = "text-small text-quiet";
+export const repoCounts = "text-small text-quiet tabular-nums";
+/** A model's name in the list: the mono, at the body's size. */
+export const repoModel = "min-w-0 truncate font-mono text-body";
+export const repoWaits = "flex items-center gap-2 text-tap";
+export const repoTabs = "repo-tabs grid gap-6 border-b-0";
+export const repoPart = "grid max-w-read gap-6";
+/** A tag's name where tags are listed. */
+export const tagName = "font-medium text-ink";
 export const listGroup = "mb-4 last:mb-0";
 export const listOwner = "px-3 pt-1 pb-1 text-small text-note";
 export const holds = "holds contents";
-/** A model in the list: ink, the picked one on the soft ground. */
-export const model =
-  "model relative grid min-w-0 grid-cols-[auto_minmax(0,1fr)] items-center gap-x-3 rounded-sm py-2 pl-3 font-plain text-ink transition-colors hover:text-ink hover:underline active:text-ink aria-[current=page]:font-medium aria-[current=page]:before:absolute aria-[current=page]:before:inset-y-2 aria-[current=page]:before:left-0 aria-[current=page]:before:border-l-2 aria-[current=page]:before:border-l-ink coarse:min-h-11 forced-colors:aria-[current=page]:outline";
 export const modelName = "min-w-0 truncate font-mono";
-export const modelFrom = "col-start-2 min-w-0 truncate font-mono text-small text-note";
-export const modelSays = "col-start-2 text-small text-note";
-export const modelSaysYou = "you col-start-2 text-small font-medium text-tap";
-export const modelSaysLook = "look col-start-2 text-small font-medium text-warn";
+export const modelSaysYou = "you text-small font-medium text-tap";
+export const modelSaysLook = "look text-small font-medium text-warn";
 
 /** The picked model: its head, then its history and, beside it, what runs for it. */
 export const panel = "panel grid gap-8 border-t border-t-line pt-8";
