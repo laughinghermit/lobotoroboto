@@ -39,6 +39,8 @@ How to run the project's tests, from the quick ones to the long ones by hand.
   hour). Download its artifact, look at every picture and the whole record, and commit them by
   hand: the repository is public. `GALLERY=<folder> node e2e/gallery.ts` takes the pages that
   need no model on a laptop, and trains nothing.
+  Before the workflow is on `main`, push the cleaned copy to a branch called `pictures` to start
+  it (`git push public HEAD:pictures`), then delete that branch.
 - GitHub's runners run them too (`.github/workflows/checks.yml`), on every push to `main` and
   `next` and every pull request: `pnpm check` in one job, and the nine browser checks side by
   side, each in a job of its own that starts the three programs as above, with

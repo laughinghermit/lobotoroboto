@@ -25,6 +25,10 @@ on:
         description: "Also take the gallery of every page and state"
         type: boolean
         default: true
+  # Before the workflow is on the default branch, GitHub starts no `workflow_dispatch` of it:
+  # a push to the one branch `pictures` starts it then, with the gallery (docs/checks.md).
+  push:
+    branches: [pictures]
 
 permissions:
   contents: read
@@ -63,7 +67,8 @@ jobs:
           echo "PICTURES=$RUNNER_TEMP/pictures" >> "$GITHUB_ENV"
           echo "DEV_LOG=$RUNNER_TEMP/dev.log" >> "$GITHUB_ENV"
           echo "SHOTS_LOG=$RUNNER_TEMP/shots.log" >> "$GITHUB_ENV"
-          if [ "${{ inputs.gallery }}" = "true" ]; then
+          # On a push there are no inputs: the gallery is taken then too.
+          if [ "${{ inputs.gallery || github.event_name == 'push' }}" = "true" ]; then
             echo "GALLERY=$RUNNER_TEMP/gallery" >> "$GITHUB_ENV"
           fi
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
