@@ -33,6 +33,7 @@ import {
   must,
   onlyButtons,
   picture,
+  rowsKeepToTheirPanel,
   SITE,
   say,
   seen,
@@ -234,6 +235,11 @@ try {
       .getByText(/^\d+ tests? pass(es)?$/)
       .count()) >= 1,
     "the latest changes say how their tests went, as counts",
+  );
+  const clipped = await rowsKeepToTheirPanel(page);
+  must(
+    clipped.length === 0,
+    `each latest change keeps inside its panel, its time and pills whole${clipped.length ? ` (${clipped.join("; ")})` : ""}`,
   );
   await picture(page, "home-changes");
 

@@ -178,6 +178,7 @@ const HOOKS = [
   "chip",
   "counter",
   "row-status",
+  "home-change",
   "diff-box",
   "glyph",
   "fact",

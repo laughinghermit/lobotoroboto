@@ -360,6 +360,45 @@ export async function keepsToItsColumns(page: Page): Promise<string[]> {
   return wrong;
 }
 
+/**
+ * Whether every row of Home's latest changes keeps inside its panel, at 1,280 and 1,920: no part
+ * of a row (its time, its pills) ends past the panel's inner edge. The panel clips what runs
+ * past it, so the page itself never scrolls sideways and only this can see it.
+ */
+export async function rowsKeepToTheirPanel(page: Page): Promise<string[]> {
+  const was = page.viewportSize();
+  const wrong: string[] = [];
+  for (const [width, height] of [
+    [1280, 800],
+    [1920, 1080],
+  ] as const) {
+    await page.setViewportSize({ width, height });
+    await page.waitForTimeout(300);
+    const past = await page.evaluate(() => {
+      const out: string[] = [];
+      for (const row of document.querySelectorAll(".home-change")) {
+        const panel = row.closest(".panel");
+        if (!panel) continue;
+        const box = panel.getBoundingClientRect();
+        const inner = box.right - Number.parseFloat(getComputedStyle(panel).borderRightWidth);
+        for (const each of row.querySelectorAll("*")) {
+          const at = each.getBoundingClientRect();
+          if (at.width > 0 && at.right > inner + 0.5) {
+            out.push(
+              `“${(each.textContent ?? "").trim().slice(0, 40)}” ends ${Math.round(at.right - inner)}px past`,
+            );
+            break;
+          }
+        }
+      }
+      return out;
+    });
+    for (const each of past) wrong.push(`at ${width}, a latest change's ${each} its panel`);
+  }
+  if (was) await page.setViewportSize(was);
+  return wrong;
+}
+
 /** The terms the model's About may hold: what the model is, never a person's fact. */
 const ABOUT_TERMS = new Set([
   "Type",

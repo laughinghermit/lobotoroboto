@@ -431,7 +431,7 @@ export const by =
   "by absolute top-0 left-0 w-by text-right text-small/(--text-body--line-height) whitespace-nowrap text-note [[data-who=you]>&]:font-medium [[data-who=you]>&]:text-ink [.inside>.event>&]:-left-moment [.moment[data-who=agent]+.moment[data-who=agent]>&]:sr-only [.event[data-who=agent]+.event[data-who=agent]>&]:sr-only";
 /** A history without its first column, where it stands beside other parts (Home). */
 export const historyBare =
-  "history bare grid [&>.moment]:pl-8 [&>.moment>.by]:hidden [&>.moment>.pin]:top-2 [&>.moment>.pin]:left-0 [&>.moment>.thread]:left-3";
+  "history bare grid min-w-0 grid-cols-1 [&>.moment]:pl-8 [&>.moment>.by]:hidden [&>.moment>.pin]:top-2 [&>.moment>.pin]:left-0 [&>.moment>.thread]:left-3";
 /** One event: its line, then 20 to the next. A line that begins a request has 12 more over it. */
 export const moment =
   "group/moment relative rounded-sm pb-4 pl-moment last:pb-0 focus-visible:outline-offset-near";
@@ -644,8 +644,9 @@ export const homeSay = "text-ink";
 /** One line while work runs on a model: its dot, its name, what it is doing. */
 export const homeWorking = "flex items-center gap-3 text-quiet";
 /** The latest changes: one panel, its head row named, one ruled row a change. */
-export const homeChanges = "grid";
-export const homeChange = "grid gap-2 border-b border-b-edge-soft px-4 py-4 last:border-b-0";
+export const homeChanges = "grid min-w-0 grid-cols-1";
+export const homeChange =
+  "home-change grid min-w-0 grid-cols-1 gap-2 border-b border-b-edge-soft px-4 py-4 last:border-b-0";
 export const partWhen = "ml-auto text-small whitespace-nowrap text-note tabular-nums";
 export const homeAsked = "grid gap-6";
 /** What waits on a model: a panel, the model named in its head row, the question beneath. */

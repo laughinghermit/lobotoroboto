@@ -161,7 +161,8 @@ try {
     [1920, 1048],
     [1280, 800],
   ] as const) {
-    // Three panels side by side, the same height, a fine edge each, Team's in the ink; the end
+    // Three panels side by side, the same height, a fine edge each on the page's own ground,
+    // Team's the firm edge; the end
     // in two halves sharing a top line, neither empty; and the page's last line.
     await page.setViewportSize({ width, height });
     await page.waitForTimeout(300);
@@ -184,6 +185,7 @@ try {
       }));
       return {
         panels,
+        page: getComputedStyle(document.body).backgroundColor,
         halves,
         foot: document.querySelectorAll(".foot a").length,
       };
@@ -198,11 +200,11 @@ try {
           Math.min(...laid.panels.map((each) => each.height)) <=
           1 &&
         laid.panels.every(
-          (each) => each.edge === "1px" && each.ground === "rgba(0, 0, 0, 0)" && each.buttons === 0,
+          (each) => each.edge === "1px" && each.ground === laid.page && each.buttons === 0,
         ) &&
         own?.ink === one?.ink &&
         team?.ink !== one?.ink,
-      `at ${width}, the tiers are three panels side by side, the same height (${laid.panels.map((each) => Math.round(each.height)).join("/")}), a fine edge each and Team's in the ink`,
+      `at ${width}, the tiers are three panels side by side, the same height (${laid.panels.map((each) => Math.round(each.height)).join("/")}), a fine edge each and Team's the firm one`,
     );
     must(
       laid.halves.length === 2 &&
