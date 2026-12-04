@@ -177,6 +177,7 @@ const HOOKS = [
   "tag-pill",
   "chip",
   "counter",
+  "row-status",
   "diff-box",
   "glyph",
   "fact",
@@ -1001,6 +1002,27 @@ describe("the window's colours", () => {
       expect(has(name, "forced-colors:border"), name).toBe(true);
     }
   });
+  it("draws a chip and a counter as one chip, its muted ground inside a soft edge, so it reads on every surface", () => {
+    // The canvas and the muted are one tone in the light: the edge is what holds the chip there.
+    for (const [name, recipe] of [
+      ["chip", L.chip],
+      ["counter", L.counter],
+      ["counterWaits", L.counterWaits],
+    ] as const) {
+      const classes = recipe.split(" ");
+      expect(classes, name).toEqual(
+        expect.arrayContaining(["border", "border-edge-soft", "bg-muted"]),
+      );
+    }
+  });
+
+  it("gives a commit row's status room for two pills, and lets it grow rather than reach the time", () => {
+    const status = L.rowStatus.split(" ");
+    expect(status).toContain("min-w-status");
+    expect(status).toContain("flex-none");
+    expect(status.some((c) => /^w-\d/.test(c))).toBe(false);
+    expect(L.whenRow.split(" ")).toEqual(expect.arrayContaining(["flex-none", "text-right"]));
+  });
 });
 
 describe("a model's history", () => {
@@ -1141,6 +1163,7 @@ describe("the window's surface and motion", () => {
       "tagPill",
       "chip",
       "counter",
+      "counterWaits",
       "diffBox",
       "diffBefore",
       "diffAfter",

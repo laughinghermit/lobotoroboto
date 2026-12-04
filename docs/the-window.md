@@ -160,7 +160,7 @@ tones"; "how rounded ... how square ... how many icons"):
 | --- | --- | --- | --- | --- |
 | Colour | `canvas` | #f4f6f9 | #0b0f14 | the page and the bar alike; the bar is told by a soft rule |
 | | `panel` | #ffffff | #151a20 | panels, and the opened commit's body |
-| | `muted` | #f4f6f9 | #1b2026 | a panel's head row, a chip, the "before" of a diff |
+| | `muted` | #f4f6f9 | #1b2026 | a panel's head row, a chip (inside a soft edge, so it holds on the canvas, the same tone in the light), the "before" of a diff |
 | | `hover`, `picked` | #edf0f5, #e6eaf0 | #1b2026, #222830 | under the pointer; what is picked or opened |
 | | `edge-soft` | #dbe0e7 | #262c33 | a panel's edge, a row's divider (decorative) |
 | | `edge` | 3 to 1 | 3 to 1 | what is pressed, a fine rule that carries structure |

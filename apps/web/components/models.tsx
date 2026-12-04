@@ -325,7 +325,9 @@ function About({ listed }: { listed: Listed }) {
           {one ? (
             <>
               {" "}
-              at <span className={L.chip}>{shortHash(one.revision)}</span>
+              <span className={L.aboutAt}>
+                at <span className={L.chip}>{shortHash(one.revision)}</span>
+              </span>
             </>
           ) : null}
         </dd>

@@ -169,6 +169,8 @@
   --spacing-28: 7rem;
   --spacing-40: 10rem;
   --spacing-60: 15rem;
+  /* A commit row's status: room for two pills, how its tests went and reverted. */
+  --spacing-status: 13rem;
   --spacing-px: 1px;
   --spacing-hair: 2px;
   /* The bar across the top of every screen. */

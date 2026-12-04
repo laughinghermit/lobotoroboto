@@ -25,6 +25,7 @@ import {
   must,
   nothingOnTop,
   onlyButtons,
+  onlyTheAbout,
   pressesOf,
   SITE,
   say,
@@ -163,8 +164,8 @@ try {
   must(
     (await page.getByRole("tablist", { name: "This model" }).count()) === 1 &&
       (await page.locator("[aria-label='Commits']").count()) === 1 &&
-      (await page.locator("aside").count()) === 0,
-    "one page: the model's head, its tabs and its commits, with nothing beside it while no GPU runs",
+      (await onlyTheAbout(page)),
+    "one page: the model's head, its tabs and its commits, with nothing beside it but its About while no GPU runs",
   );
   must(
     (await page.getByRole("link", { name: /history as a file/i }).count()) === 0 &&

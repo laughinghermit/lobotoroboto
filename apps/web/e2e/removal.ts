@@ -28,6 +28,7 @@ import {
   must,
   nothingOnTop,
   onlyButtons,
+  onlyTheAbout,
   passedOn,
   picture,
   SHORT,
@@ -113,8 +114,8 @@ try {
   await inPage.waitFor();
   must(
     (await inPage.getByText("Answer it in your agent.", { exact: true }).count()) === 1 &&
-      (await page.locator("aside").count()) === 0,
-    "it says “Answer it in your agent.”, on the model's page, and nothing stands beside it",
+      (await onlyTheAbout(page)),
+    "it says “Answer it in your agent.”, on the model's page, and nothing but its About stands beside it",
   );
   must(
     (await onlyButtons(page, "the question on the page", [], inPage)).length === 0,

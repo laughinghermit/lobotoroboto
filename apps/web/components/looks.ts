@@ -474,9 +474,13 @@ export const commitList =
 export const nextStep = "hint mt-6 text-quiet";
 /** The same, kept to one line. */
 export const nextStepLine = "hint mt-6 truncate text-quiet";
-/** A commit row's status, between what it did and its time: how its tests went, and more. */
+/**
+ * A commit row's status, between what it did and its time: how its tests went, and more. Its
+ * column holds two pills (how its tests went, and reverted) and grows past that rather than
+ * run into the time; what it did gives way first.
+ */
 export const rowStatus =
-  "flex w-40 flex-none items-center gap-2 text-small text-quiet tabular-nums";
+  "row-status flex min-w-status flex-none items-center gap-2 text-small text-quiet tabular-nums";
 /** A commit row's time: its own column at the right, aligned down the list. */
 export const whenRow =
   "when w-24 flex-none text-right text-small whitespace-nowrap text-note tabular-nums";
@@ -574,6 +578,8 @@ export const aboutName = "font-medium text-note";
 export const aboutValue = "min-w-0 wrap-anywhere text-ink tabular-nums";
 export const aboutNameWide = `${aboutName} col-span-full mt-2`;
 export const aboutValueWide = `${aboutValue} col-span-full`;
+/** "at" and its revision's chip, kept on one line. */
+export const aboutAt = "whitespace-nowrap";
 export const aboutTags = "col-span-full flex flex-wrap gap-2";
 export const aboutTag = "inline-flex items-center gap-1";
 export const repoTitle = "min-w-0 font-mono text-title font-strong wrap-anywhere text-ink";
@@ -751,14 +757,16 @@ export const pill: Record<"ok" | "warn" | "tap" | "plain", string> = {
 /** A tag (v1): a name, so a square chip with a soft edge. */
 export const tagPill =
   "tag-pill inline-flex flex-none items-center gap-1 rounded-sm border border-edge-soft px-1 font-mono text-small text-quiet";
-/** A hash, a revision, a machine's name: mono, on a plain ground, a corner of 4. */
-export const chip =
-  "chip inline-flex flex-none items-center gap-1 rounded-sm bg-muted px-1 font-mono text-small text-ink";
-/** A count beside a tab or a list's name. */
-export const counterWaits =
-  "counter invisible inline-flex min-w-5 flex-none items-center justify-center rounded-sm px-1 text-small tabular-nums";
-export const counter =
-  "counter inline-flex min-w-5 flex-none items-center justify-center rounded-sm bg-muted px-1 text-small text-quiet tabular-nums";
+/**
+ * A chip's ground and edge: the muted ground inside a soft edge, so that it reads as a chip on
+ * every surface it sits on (the canvas and the muted are one tone in the light).
+ */
+const CHIP = "inline-flex flex-none items-center rounded-sm border border-edge-soft bg-muted px-1";
+/** A hash, a revision, a machine's name: mono, in a chip, a corner of 4. */
+export const chip = `chip ${CHIP} gap-1 font-mono text-small text-ink`;
+/** A count beside a tab or a list's name: the same chip, held in room while it loads. */
+export const counterWaits = `counter ${CHIP} invisible min-w-5 justify-center text-small tabular-nums`;
+export const counter = `counter ${CHIP} min-w-5 justify-center text-small text-quiet tabular-nums`;
 /** Before and after, as a code host shows a diff: one box, a row each. */
 export const diffBox = "diff-box grid min-w-0 overflow-hidden rounded-lg border border-edge-soft";
 const DIFF_ROW = "line grid grid-cols-[4rem_minmax(0,1fr)] items-baseline gap-3 px-3 py-2";

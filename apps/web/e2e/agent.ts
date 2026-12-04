@@ -42,6 +42,7 @@ import {
   screenWords,
   seesTheModel,
   signedIn,
+  statusClearOfTime,
   THEIR_FACT,
   theDoor,
   theSheet,
@@ -287,6 +288,10 @@ try {
   must(
     (await page.locator(".moment.commit").getByText("reverted", { exact: true }).count()) === 1,
     "the revert stands as a commit of its own, saying what it reverted, and the commit says reverted",
+  );
+  must(
+    await statusClearOfTime(page),
+    "on every commit row the pills end before the time begins, the reverted commit's two pills included",
   );
   await picture(page, "model-reverted");
 

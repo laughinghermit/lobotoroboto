@@ -282,6 +282,62 @@ export async function nothingOnTop(page: Page): Promise<boolean> {
 }
 
 /**
+ * Whether, on every commit row shown, its status (its pills) ends before its time begins: the
+ * two cells never touch or overlap, the widest case (how its tests went, and reverted) included.
+ */
+export async function statusClearOfTime(page: Page): Promise<boolean> {
+  for (const row of await page.locator(".moment.commit").all()) {
+    const status = row.locator(".row-status").first();
+    const time = row.locator(".when").first();
+    if ((await status.count()) === 0 || (await time.count()) === 0) continue;
+    const a = await status.boundingBox();
+    const b = await time.boundingBox();
+    if (!a || !b) continue;
+    const pills = await status.locator(":scope > *").all();
+    let end = a.x;
+    for (const pill of pills) {
+      const box = await pill.boundingBox();
+      if (box) end = Math.max(end, box.x + box.width);
+    }
+    const words = await time.evaluate((el) => {
+      const range = document.createRange();
+      range.selectNodeContents(el);
+      return range.getBoundingClientRect().left;
+    });
+    if (end >= words) return false;
+  }
+  return true;
+}
+
+/** The terms the model's About may hold: what the model is, never a person's fact. */
+const ABOUT_TERMS = new Set([
+  "Type",
+  "Parameters",
+  "Size",
+  "License",
+  "Cloned from",
+  "Learned from",
+  "Tags",
+]);
+
+/**
+ * Whether the only thing beside a model's page is its About: at most one column, called
+ * "About this model", whose terms are only what the model is, and that speaks of no fact.
+ */
+export async function onlyTheAbout(page: Page): Promise<boolean> {
+  const asides = await page.locator("aside").all();
+  if (asides.length === 0) return true;
+  if (asides.length > 1) return false;
+  const about = asides[0];
+  if (!about || (await about.getAttribute("aria-label")) !== "About this model") return false;
+  const terms = (await about.locator("dt").allInnerTexts()).map((t) => t.trim());
+  return (
+    terms.every((t) => ABOUT_TERMS.has(t) || /^A branch of .+, cloned from$/.test(t)) &&
+    (await about.getByText(/fact/i).count()) === 0
+  );
+}
+
+/**
  * Every button that is shown inside `scope` (the whole window where none is given), by what
  * it is called. A fold (which opens something in place) is told apart, because the window
  * keeps those, and they ask nothing of the agent.

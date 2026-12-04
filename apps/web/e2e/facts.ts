@@ -23,6 +23,7 @@ import {
   MODEL,
   must,
   onlyButtons,
+  onlyTheAbout,
   passedOn,
   SITE,
   say,
@@ -232,9 +233,9 @@ try {
   const none = await onlyButtons(page, "the page", []);
   must(none.length === 0, "and no button for any of it: the window only shows");
   must(
-    (await page.locator("aside").count()) === 0 &&
+    (await onlyTheAbout(page)) &&
       (await page.getByText(/facts it was tested against/).count()) === 0,
-    "nothing stands beside the page that speaks of facts",
+    "nothing stands beside the page that speaks of facts: only the model's About, of what it is",
   );
   await barAndHead(page);
   say(`  its first column: ${(await labelsHold(page, "the facts' page")).join(" ")}`);
