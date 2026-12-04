@@ -32,7 +32,8 @@ How to run the project's tests, from the quick ones to the long ones by hand.
   e2e:screens`, `e2e:a-finding`, `e2e:branches` and `e2e:kinds`; any other with
   `node e2e/<name>.ts`. `e2e:kinds` prints counts and never what a model answered to a
   harmful request.
-- The landing page's picture (`apps/web/public/landing/hero.webp`), the sample report's record
+- The landing page's picture, in the light and the dark (`apps/web/public/landing/hero.webp` and
+  `hero-dark.webp`), the sample report's record
   (`apps/web/lib/sample-report.json`) and a gallery of every page and state at 1,920 and 1,280
   are taken on GitHub's runners, by hand only: `gh workflow run pictures.yml --ref <branch>`
   (`.github/workflows/pictures.yml`, which runs `e2e/shots.ts` on Qwen/Qwen3-0.6B, about an

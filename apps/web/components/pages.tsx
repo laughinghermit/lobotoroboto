@@ -15,7 +15,7 @@ import * as L from "@/components/looks";
 import { Head, Page } from "@/components/page";
 import { DeleteAccount } from "@/components/removal";
 import { Trouble } from "@/components/sheets";
-import { Title, useWindow } from "@/components/shell";
+import { Title, useWindow, Waiting } from "@/components/shell";
 import { authClient } from "@/lib/auth-client";
 import { THE_PERSONS } from "@/lib/bridge";
 import { useQuery } from "@/lib/live";
@@ -30,6 +30,12 @@ const NOT_THROUGH = "That did not go through. Nothing changed.";
 
 export function Settings() {
   const { name } = useWindow();
+  // Each part's rows come from the records: the page waits for them all, holding its room, so
+  // nothing moves once they come.
+  const agents = useQuery(api.agents.mine);
+  const plan = useQuery(api.subscriptions.mine);
+  const agreed = useQuery(api.agreements.mine);
+  if (agents === undefined || plan === undefined || agreed === undefined) return <Waiting />;
   return (
     <Page>
       <Title where="Settings" />

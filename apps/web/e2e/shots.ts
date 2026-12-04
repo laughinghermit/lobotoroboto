@@ -13,7 +13,8 @@
 //
 // It is a heavy run, and runs on GitHub's runners, started by hand
 // (`.github/workflows/pictures.yml`), never on a laptop. It writes, over the ones there:
-//   - public/landing/hero.webp: the model's page, the tagged teaching opened;
+//   - public/landing/hero.webp and hero-dark.webp: the model's page, the tagged teaching
+//     opened, in the light and in the dark (the landing page shows the one the computer follows);
 //   - lib/sample-report.json: that commit's report, as the records hand it to the report's
 //     page, served at /report/sample (its hash is the sha256 of the text it holds).
 // Everything in them is made up here: the person is "Model team", the agent "Claude Code",
@@ -117,9 +118,18 @@ function convexUrl(): string {
 
 /**
  * The picture: the content's width, from just above `from` to just below `to`, as WebP (the
- * browser itself encodes it, so no package is added).
+ * browser itself encodes it, so no package is added); in the light as `<name>.webp`, then in the
+ * dark as `<name>-dark.webp`, the same size, since the window follows the computer's setting.
  */
 async function taken(page: Page, name: string, from: Locator, to: Locator): Promise<void> {
+  for (const scheme of ["light", "dark"] as const) {
+    await page.emulateMedia({ colorScheme: scheme });
+    await takenIn(page, scheme === "light" ? name : `${name}-dark`, from, to);
+  }
+  await page.emulateMedia({ colorScheme: "light" });
+}
+
+async function takenIn(page: Page, name: string, from: Locator, to: Locator): Promise<void> {
   await page.waitForTimeout(1500);
   await from.scrollIntoViewIfNeeded();
   const box = await page.evaluate(() => {

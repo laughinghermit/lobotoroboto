@@ -45,7 +45,9 @@ function waitWords(count: number): string {
 function Now() {
   const { models, name } = useWindow();
   const waiting = useQuery(api.requests.waiting);
-  if (models === undefined || waiting === undefined) return <Waiting />;
+  // The latest changes come with the rest, so the panel never grows under the person's eyes.
+  const latest = useQuery(api.commits.latest, {});
+  if (models === undefined || waiting === undefined || latest === undefined) return <Waiting />;
   if (models.length === 0) return <Connect />;
 
   const byId = new Map(models.map((each) => [each.id, each]));

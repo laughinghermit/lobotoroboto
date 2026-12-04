@@ -10,8 +10,8 @@
 # `gallery`, it also walks every page and state at 1,920 by 1,080 and 1,280 by 800
 # (`e2e/gallery.ts`), and ends with a longer teaching whose tests are judged as they truly
 # went, kept anyway where one moved: last, and only a warning where it fails. No test there
-# must refuse. The hero and the record are copied into `taken/` as they are written, and the
-# artifact is kept whether or not the run succeeds.
+# must refuse. The hero (light and dark) and the record are copied into `taken/` as they are
+# written, and the artifact is kept whether or not the run succeeds.
 #
 # Nothing here needs a secret: the people are made up, Convex runs locally with no account,
 # and the model and data set are public and fetched with no token (one retry, should the Hub

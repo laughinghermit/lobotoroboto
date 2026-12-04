@@ -11,7 +11,7 @@
 // signs in, and nothing is said as done that is not true today.
 
 import { KINDS_BRIEF } from "@lobotoroboto/tools/kinds";
-import Image from "next/image";
+import { getImageProps } from "next/image";
 import Link from "next/link";
 import { RulesFirst, SignInButton } from "@/components/first";
 import { Lockup } from "@/components/lockup";
@@ -19,6 +19,7 @@ import * as L from "@/components/looks";
 import { Title } from "@/components/shell";
 import { TIERS, UNTIL_THEN } from "@/lib/tiers";
 import heroShot from "@/public/landing/hero.webp";
+import heroDark from "@/public/landing/hero-dark.webp";
 
 /** The three steps of a change, in the order it goes. */
 const STEPS = [
@@ -69,13 +70,7 @@ export function Landing() {
           </div>
         </section>
         <figure className={L.hero}>
-          <Image
-            src={heroShot}
-            alt="A model's page as a repository: Qwen3-0.6B, a text language model, with its counts, the tabs Commits, Branches and Audit, and its log of four commits (two teachings, a merge from a branch and its revert) with the teaching tagged v1 opened: what was asked, what was done, a test's question before and after, its tests passing and who approved it."
-            sizes="(min-width: 1400px) 56vw, 100vw"
-            priority
-            className={L.shot}
-          />
+          <Hero />
         </figure>
       </div>
 
@@ -201,5 +196,29 @@ export function Landing() {
         </nav>
       </div>
     </div>
+  );
+}
+
+/**
+ * The picture of a model's page, in the scheme the person's computer follows: the dark one under
+ * a dark setting, the light one otherwise, both the same size so its room is held either way.
+ */
+function Hero() {
+  const common = {
+    alt: "A model's page as a repository: Qwen3-0.6B, a text language model, with its counts, the tabs Commits, Branches and Audit, and its log of four commits (two teachings, a merge from a branch and its revert) with the teaching tagged v1 opened: what was asked, what was done, a test's question before and after, its tests passing and who approved it.",
+    sizes: "(min-width: 1400px) 56vw, 100vw",
+    // Eager and first, without a preload: a preload would fetch the light one under dark too.
+    loading: "eager" as const,
+    fetchPriority: "high" as const,
+  };
+  const {
+    props: { srcSet: dark },
+  } = getImageProps({ ...common, src: heroDark });
+  const { props } = getImageProps({ ...common, src: heroShot });
+  return (
+    <picture>
+      <source media="(prefers-color-scheme: dark)" srcSet={dark} />
+      <img {...props} alt={common.alt} className={L.shot} />
+    </picture>
   );
 }
