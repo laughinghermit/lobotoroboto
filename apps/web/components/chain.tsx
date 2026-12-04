@@ -165,7 +165,7 @@ export function CommitNode({
     );
     const time =
       at === undefined ? null : (
-        <TimelineTime className={L.when} dateTime={new Date(at).toISOString()} title={whole(at)}>
+        <TimelineTime className={L.whenRow} dateTime={new Date(at).toISOString()} title={whole(at)}>
           {clock(at)}
         </TimelineTime>
       );
@@ -185,7 +185,7 @@ export function CommitNode({
                 {time}
               </CollapsibleTrigger>
             </TimelineTitle>
-            <CollapsiblePanel className={L.rowOpen}>{children}</CollapsiblePanel>
+            <CollapsiblePanel className={`${L.opens} ${L.rowOpen}`}>{children}</CollapsiblePanel>
           </Collapsible>
         ) : (
           <TimelineTitle className={L.rowTitle}>
@@ -214,7 +214,7 @@ export function CommitNode({
           </div>
           <div className={L.nodeBody}>
             {told}
-            <CollapsiblePanel className={L.inside}>{children}</CollapsiblePanel>
+            <CollapsiblePanel className={`${L.opens} ${L.inside}`}>{children}</CollapsiblePanel>
           </div>
         </Collapsible>
       ) : (

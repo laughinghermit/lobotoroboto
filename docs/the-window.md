@@ -5,8 +5,8 @@ What the read-only web page shows, how it is made, and what may be pressed in it
 The window shows the proof of every change to your models (change control for AI models):
 your agent changes a model, and the window shows that the change was tested, approved and can
 be taken back. It is a premium single-page app with a code host's look, and nothing opens on
-top of it: a faintly tinted ground under white panels with a soft edge, in the logo's navy ink,
-and one bar across the top of every screen. At the bar's left the logo and the name stand together; they are Home, and lead
+top of it: two surface tones from one navy-tinted scale, the canvas under panels with a soft
+edge, in the logo's navy ink, and one bar across the top of every screen. At the bar's left the logo and the name stand together; they are Home, and lead
 to `/`. Then come at most three tabs, Models, Guide and Settings (fewer before you have signed
 in and agreed to the rules of use), and your name at the right. Moving between them never
 reloads the page and never redraws the bar. One unit sizes its letters, its room and its buttons alike: the person's own browser size (16 where
@@ -80,19 +80,22 @@ yes, and a ring while work runs. Words stand beside a name only where you are ne
 a repository: its name, where it comes from, its commits, how its tests stand and its last
 change. A row leads to its page; nothing is picked by itself.
 
-**A model's page** is a repository page, as on a code host: its name, one About line (the kind
-of AI, its size, the model it came from at its revision, its license) and one line of counts
-(commits, branches, tags, the tests that stand). Three tabs beneath, on the page itself:
-**Commits**, newest first, one row each (the small rounded square drawn from the logo's face,
-the short hash, what was done in one plain sentence, a tag where one names it, how its tests
-went or that it was reverted, the time), with what waits for you or works on a GPU first and
-the clone from the Hub last, which says every hash chains back to it. A commit opens in place,
-at its own address (`/models/<id>/commits/<hash>`), to what you asked, before and after (what
-the model gave before and gives now), how its tests went, your yes, and whether it can be
-reverted; one fold, "Details", holds the rest: the hash and its parent, what it was trained on,
-how well it learned, where in the model (the strip of layers, in one sentence), what it spent,
-the report, and how the change went, told as a chat. **Branches** lists its branches, each with
-where it stands ("2 commits ahead, not merged"), and its tags. **Audit** says whether the record
+**A model's page** is a repository page, as on a code host: a header with its name and one
+plain sentence of how its tests stand, then a main column and, at its right, an About column
+(under the header in a narrow window) of labelled rows: the kind of AI, its parameters, its
+size, its license, the model it came from at its revision, the data set it learned from, and
+its tags. Three tabs head the main column, on the page itself, each with its count where it
+has one: **Commits**, newest first, one row each (the small rounded square drawn from the
+logo's face, the short hash, what was done in one plain sentence, a tag where one names it, how
+its tests went, "nothing to test" for a revert, or that it was reverted, then the time; the
+status and the time stand in columns down the list), with what waits for you or works on a GPU
+first and the clone from the Hub last, which says every hash chains back to it. A commit opens
+in place, at its own address (`/models/<id>/commits/<hash>`), to labelled rows: "You asked",
+"What changed", "Before and after" (what the model gave before and gives now, as plain text),
+"Tests", "Approved" and "Revert"; one fold, "Details", holds the rest: the hash and its parent,
+what it was trained on, how well it learned, where in the model (the strip of layers, in one
+sentence), what it spent, the report, and how the change went, told as a chat. **Branches** lists its branches, each with
+where it stands ("2 commits ahead, not merged"); its tags stand in the About column. **Audit** says whether the record
 is unaltered (each hash checked against its parent in your browser), lists the reports your
 agent shared, and says to ask your agent for the log as a file. The window never shows the
 weights, numbers taken from them, or the names of their parts. A question waits as words
@@ -134,12 +137,12 @@ fine-tune, as Hugging Face groups them, one plain line each. A person who has si
 sees the landing page, so this is where they recognise theirs.
 
 **One layout.** Every page stands on one content width, the bar's too: the window less a
-gutter at each side, at most 90 units, so the lockup and the name at the bar's ends are the
+gutter at each side, at most 1,280 pixels whatever the unit, so the lockup and the name at the bar's ends are the
 edges of every page beneath. On it lies one grid of twelve columns with a gap of 2 units,
 from 1,100 wide. Pages part in halves (six columns and six): the first screen's words and its
 sample, each part of the landing page and of Settings (its heading and why at the left, its
-lines at the right), the sign-in, and Home's two parts; the guide as one ruled grid; the rules of use on four columns and eight; Models' list and a
-model's commits across all twelve. A rule between
+lines at the right), the sign-in, and Home's two parts; the guide as one ruled grid; the rules of use on four columns and eight; Models' list across
+all twelve; a model's page as a main column and its About column of 296, 24 apart. A rule between
 columns stands in the middle of their gap. Lines of reading keep one measure, about 66
 letters. Room comes from one scale, as the design system below says, with a rule in the middle
 of the room it parts.
@@ -150,44 +153,61 @@ One system that every page follows (the owner's word, 2026-12-02: "a good design
 on data online ... everything needs to be coherent and make sense"). Its measures stand at the
 top of `apps/web/app/globals.css` and `apps/web/lib/look.test.ts` holds them.
 
+The tokens, each with one role (the owner's word, 2026-12-03: "I want coherence in colors and
+tones"; "how rounded ... how square ... how many icons"):
+
+| Part | Token | Light | Dark | Role |
+| --- | --- | --- | --- | --- |
+| Colour | `canvas` | #f4f6f9 | #0b0f14 | the page and the bar alike; the bar is told by a soft rule |
+| | `panel` | #ffffff | #151a20 | panels, and the opened commit's body |
+| | `muted` | #f4f6f9 | #1b2026 | a panel's head row, a chip, the "before" of a diff |
+| | `hover`, `picked` | #edf0f5, #e6eaf0 | #1b2026, #222830 | under the pointer; what is picked or opened |
+| | `edge-soft` | #dbe0e7 | #262c33 | a panel's edge, a row's divider (decorative) |
+| | `edge` | 3 to 1 | 3 to 1 | what is pressed, a fine rule that carries structure |
+| | `ink`, `quiet`, `note` | #1c222b, #4e5661, #6a727e | #e9ebef, #a8aeb8, #808791 | three levels of words, each 4.5 to 1 on every surface |
+| | `ok`, `warn`, `tap` with `-pale` | Radix step 11 on step 3 | the same, dark | a status: its ink on its pale ground |
+| Type | `small`, `body`, `lead`, `title`, `hero` | 13/20, 16/26, 20/28, 28/34, 48/52 | | five sizes; the mono sets at its role's size; nothing under 13 |
+| | weights | 600, 500, 400 | | names and heads; the commit's sentence and labels; the rest |
+| | figures | tabular, slashed zero | | hashes, counts and times, on the mono and the number roles |
+| Room | the scale | 4, 8, 12, 16, 24, 32, 48, 64, 96 | | header to tabs 24, tabs to panel 16, sections 32 |
+| | widths | content 1,280 px; About 296, gap 24 | | a row 48 high; an opened commit's labels 136, values up to 70 letters |
+| Corners | `sm`, `md`, `lg`, `full` | 4, 6, 8, round | | chips and the checkbox; buttons, code, a row's hover; panels, a diff, pictures; pills, dots, the avatar |
+| | `face` | 32% | | the commit's square alone |
+| Icons | Lucide | 16 beside 16 words, one stroke | | the three tabs of a model, the mark inside a status pill, the chevron of what opens; hidden from a reader |
+
+The look is written in Tailwind CSS wherever it can be, and in plain CSS only where it cannot
+(the owner's word, 2026-12-03: "everything that can be Tailwind CSS should be Tailwind CSS. If
+not, just plain CSS."): `globals.css` keeps Tailwind's own directives, the keyframes, the bare
+elements, the media queries that change a token, and the page's view transition; no class has a
+rule of its own there, and the UI SDK's states are variants on its parts.
+
+The sources:
+
 - **Type.** The unit is never sized by the window alone, so a browser's zoom always works
   (WCAG 1.4.4, failure F94): it is the person's own size (16) up to 1,280 wide and grows to at
-  most 17 at 1,920. Five sizes, size on line: 13 on 20 (notes, times), 16 on 26 (body), 20 on 28
-  (part headings), 28 on 34 (page titles), 48 on 52 (the landing's headline only); the mono a
-  step smaller than the words beside it, as Geist pairs them (USWDS, Baymard, Vercel's Geist).
-  A line of reading is about 66 letters and never over 75.
-- **Room and layout.** One scale: 4, 8, 12, 16, 24, 32, 48, 64, 96 (Carbon's, on Primer's grid
-  of 4). Within a part 8 to 16; a heading to its content 16; blocks of a part 32; parts 64; a
-  page's top room under the bar 48; the landing's bands 96. One content width, at most 1,280,
-  centred, with 40 at each side at 1,280 and at least 64 beyond; twelve columns with gaps of 32.
-  Every page uses its columns: no right half left empty at 1,920, nothing centred down the page
-  (WCAG reflow). Corners 4 for marks and chips, 8 for buttons and panels, 12 for pictures, and
-  round for pills; lines 1.
-- **Surfaces** (the owner's word, 2026-12-03: "it looks too like a white paper ... kind of
-  like a pseudo GitLab, pseudo GitHub"). A faintly tinted canvas under white panels with a soft
-  edge of 1 and a corner of 8, and no shadow anywhere: the panel is told by its ground and its
-  edge alone (Primer's colour and size primitives: canvas, default and inset grounds, a muted
-  border, corners of 6 to 12). A list, and what belongs together, sits in a panel whose first
-  row is a tinted header (a list's name, its counts, how it stands at the right); its rows are
-  divided by the soft edge and take a ground when pointed at; what is opened in place is a
-  tinted inset. The soft edge is for what is decorative; what is pressed, and the focus ring,
-  keep the edge of 3 to 1 (WCAG 1.4.11). Flat pages with weak cues cost people time on dense
-  screens, and what looks better is judged as working better (Nielsen Norman Group, "Flat UI
-  elements attract less attention and cause uncertainty", and on the aesthetic-usability
-  effect).
-- **Pills, chips and counters.** A status is a pill: its word in its colour's ink on that
-  colour's pale ground, the meaning unchanged (green done, amber found, blue yours, grey a plain
-  state such as reverted or merged); a tag is a small outlined pill; a hash, a revision and a
-  machine's name are mono chips on a neutral ground; a tab's count is a counter (Primer's Label
-  and CounterLabel; Pajamas' badge rule, "match the variant to the meaning"). Icons stand
-  beside labels, in the line's own colour, hidden from a reader of the page, one family
-  (Lucide), never alone where a word is needed.
+  most 17 at 1,920. Five sizes, size on line (USWDS, Baymard, Vercel's Geist); the owner found
+  13 "really little", so nothing is smaller. Fixed weights by role and tabular figures for
+  what is compared down a column (GOV.UK's summary lists and tables). A line of reading is
+  about 66 letters and never over 75.
+- **Room and layout.** One scale (Carbon's, on Primer's grid of 4). One content width of 1,280
+  in pixels, centred, with 40 at each side at 1,280 and at least 64 beyond; twelve columns with
+  gaps of 32. A repository page caps at 1,280 with a 296 About column (Primer); rows of 48
+  (Carbon's default row); label and value rows with the numbers aligned (GOV.UK summary list).
+  Room is reserved for what arrives later, so nothing moves (web.dev on layout shift).
+- **Surfaces.** Two surface tones and one neutral scale, with borders, not tones, to part
+  things in the dark (Primer, Carbon); a status as a pale ground and its own ink (Radix Colors,
+  steps 3 and 11). The soft edge is decorative; what is pressed, and the focus ring, keep 3 to 1
+  (WCAG 1.4.11). No shadow anywhere. Flat pages with weak cues cost people time on dense
+  screens (Nielsen Norman Group, "Flat UI elements attract less attention and cause
+  uncertainty").
+- **Corners.** Few radii, each for a kind of thing (Primer's 3, 6, 12 and full): round is a
+  state, square is a name; inner corner is the outer less the room between.
+- **Icons.** An icon needs a label, and each must earn its place (Nielsen Norman Group, "Icon
+  usability"); one family (Lucide), one size, one stroke, hidden from a reader of the page.
 - **Dark.** The window follows the computer's setting (`prefers-color-scheme`), with no switch:
   light by default, dark where it is asked for, with no flash and with form controls and
   scrollbars following (Nielsen Norman Group, "Dark mode vs. light mode"). Every colour has its
-  dark value, from Radix Colors' twelve steps (each step has one job: grounds 1 and 2, the
-  grounds of parts 3 to 5, edges 6 to 8, solid 9 and 10, words 11 and 12), copied as data and
-  tuned to the navy ink; the pairs below hold in both.
+  dark value, on the same navy hue, and the pairs below hold in both.
 - **Colour and contrast.** Words at least 4.5 to 1 on their ground, the note's ink included;
   large words 3 to 1; edges that carry structure and the focus ring 3 to 1; focus is a ring of 2
   set 2 off, on `:focus-visible` (WCAG 1.4.3, 1.4.11, 2.4.13). Whatever is pressed is at least
@@ -220,12 +240,14 @@ its progress for the loading line, its buttons and its one checkbox. Its two fac
 Sans and Geist Mono, whose files come inside the package `geist`, so nothing is fetched from
 anyone. It is one Next.js layout (`apps/web/app/(window)/layout.tsx`) that holds the bar, so the
 pages under it are swapped in place. Its look is written in Tailwind CSS: the measures (the
-unit that follows the window, the two faces in five sizes, the room, the three corners, the
+unit that follows the window, the two faces in five sizes, the room, the four corners, the
 colours and what each means, and the motion) are its theme, declared once at the top of
 `apps/web/app/globals.css` (Tailwind's own scales are switched off, so a class outside the
 design does not exist); the components carry utilities made from it, the shared ones written
-once in `apps/web/components/looks.ts`; and the few rules that depend on what stands beside a
-part are a short set of classes in the same stylesheet. `apps/web/lib/look.test.ts` holds the
+once in `apps/web/components/looks.ts`, with what depends on what stands beside a part, or on
+the UI SDK's states, said as Tailwind variants on the part itself; the stylesheet holds no rule
+for a class of its own, only the theme, the bare elements, the keyframes and the page's
+transition. `apps/web/lib/look.test.ts` holds the
 theme, the stylesheet and every class the components use to the rules written at the top of
 `globals.css`, and lists what may be blue at rest.
 

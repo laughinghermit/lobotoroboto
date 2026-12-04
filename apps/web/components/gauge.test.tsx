@@ -17,7 +17,7 @@ describe("the gauge's line", () => {
     expect(html).toContain("Edited directly");
     expect(html).toContain("layer 10 of 32");
     // The strip draws what the words beside it say: a screen reader reads the words once.
-    expect(html).toContain('class="strip" aria-hidden="true"');
+    expect(html).toMatch(/class="strip [^"]*" aria-hidden="true"/);
     expect(html).not.toContain('role="img"');
     expect(html.match(/class="cell /g)).toHaveLength(32);
     expect(html.match(/cell edited/g)).toHaveLength(1);

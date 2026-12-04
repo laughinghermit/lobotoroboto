@@ -50,7 +50,7 @@ const WORD: Record<Who, string> = { you: "You", agent: "Agent" };
  * sight on the ones that follow, where a screen reader still has it.
  */
 export function By({ who }: { who: Who }) {
-  return <span className="by">{WORD[who]}</span>;
+  return <span className={L.by}>{WORD[who]}</span>;
 }
 
 /**
@@ -173,7 +173,7 @@ export function Beat({
             </TimelineTitle>
             {when}
           </div>
-          <CollapsiblePanel className={L.inside}>{children}</CollapsiblePanel>
+          <CollapsiblePanel className={`${L.opens} ${L.inside}`}>{children}</CollapsiblePanel>
         </Collapsible>
       ) : (
         <div className={L.entry}>

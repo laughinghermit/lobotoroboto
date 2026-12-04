@@ -342,11 +342,20 @@ thats premium, use logo+name when possible", "3 tabs at most", "add Home but bas
 be the logo+name"; they chose a full redesign over the earlier terminal look), and it has a
 code host's look (the owner's word, 2026-12-03: "I like the layout ... but it feels too
 minimalistic ... it looks too like a white paper ... for developers and AI engineers to really
-say, oh wow, this is really nice ... kind of like a pseudo GitLab, pseudo GitHub"): a faintly
-tinted ground under white panels with a soft edge and a corner of 8, in the logo's navy ink,
-and no shadows; a list, and what belongs together, sits in a panel with a header row; a status
-is a pill in its colour's meaning; a hash and a machine's name are chips; icons stand beside
-labels; dark follows the computer's setting, with no switch. The layout, the words and every
+say, oh wow, this is really nice ... kind of like a pseudo GitLab, pseudo GitHub"), held in
+one coherent system (the owner's word, 2026-12-03: "the colors look a little bit weird, like
+the white and then the lighter white and then the dark and the lighter dark ... I want
+coherence in colors and tones"; "how rounded ... how square ... how many icons ... as easy as
+possible for the user to understand"): two surface tones from one navy-tinted scale, the
+canvas (the page and the bar alike, the bar told apart by a soft rule) and the panel; inside a
+panel one muted tone and the grounds of pointing and picking; a soft edge for structure and a
+firm one for what is pressed; three levels of words; each status a pale ground with its own
+ink; no shadows. A list, and what belongs together, sits in a panel with a head row. Corners
+are 4, 6, 8 and round, with the logo's own corner for a commit's square alone: round is a
+state (a status pill, a dot, the avatar) and square is a name (a hash, a branch, a tag, a
+counter are chips of 4). Icons stand only where they earn their place: the three tabs of a
+model, the mark inside a status pill and the chevron of what opens, each beside its word, at
+the word's size and one stroke. Dark follows the computer's setting, with no switch. The layout, the words and every
 rule below stay as they are. One bar runs across the top of every screen: the logo and the name together at its left, which is Home, then at most three tabs
 (Models, Guide, Settings, fewer where the person cannot use them yet), and the person's name
 at its right. Moving between pages never reloads the page and never redraws the bar. Nothing
@@ -455,21 +464,26 @@ one way to do anything, and its tools are never offered in the browser.
   by a fine rule. Their words never change for a look.
 - **A repository page.** A model's page is shaped as a code host's repository page (the
   owner, 2026-12-03: "take example from GitLab or GitHub ... the repos are the AI"; "simple
-  and intuitive. Don't overcomplicate stuff"): its name, one About line (the kind of AI in
-  Hugging Face's category words, its size, the model it came from at its revision, its
-  license), one line of counts (commits, branches, tags, the tests that stand), and three
-  in-page tabs, Commits, Branches and Audit. Commits lists the commits newest first, one row
+  and intuitive. Don't overcomplicate stuff"): a header with its name and one plain sentence
+  of how it stands (how the tests that stand went; its commits and branches are counted
+  beside their tabs, so the sentence does not count them again); beneath, a main column and,
+  at its right, an About column of 296, as a code host has it, part of the page and no pane:
+  labelled rows of its kind of AI in Hugging Face's category words, its parameters, its size,
+  its license, the model it came from at its revision, the data set it learned from, and its
+  tags (under the header in a window under 1,012 wide). The main column holds three in-page
+  tabs, Commits, Branches and Audit. Commits lists the commits newest first, one row of 48
   each: the small rounded square drawn from the logo's face, the short hash, one plain
-  sentence of what was done, a tag where one names it, one status (how its tests went, or
-  reverted) and the time; what waits for the person or works on a GPU stands first, and the
-  clone from the Hub last, saying once that every hash chains back to it. A commit opens in
-  place, at an address of its own, to five things: what was asked, before and after (what the
-  model gave before and gives now, hidden where it must be), how its tests went as counts, the
-  yes, and whether it can be reverted; everything else stands under one fold, "Details": the
-  hash and its parent, what it was trained on, how well it learned, where in the model (the
-  strip of layers, in one sentence), what it spent, the report, and the chat-style telling of
-  the change (request, steps, question, answer, work, result). Branches lists the branches
-  with where each stands ("2 commits ahead, not merged"), and the tags beneath. Audit says
+  sentence of what was done, a tag where one names it, one status (how its tests went,
+  "nothing to test" for a revert, or reverted) and the time, the status and the time in
+  columns of their own down the list; what waits for the person or works on a GPU stands
+  first, and the clone from the Hub last, saying once that every hash chains back to it. A
+  commit opens in place, at an address of its own, to labelled rows: "You asked", "What
+  changed", "Before and after" (what the model gave before and gives now, hidden where it
+  must be, the model's text shown as plain text), "Tests" as counts, "Approved", and
+  "Revert"; everything else stands under one fold, "Details": the hash and its parent, what
+  it was trained on, how well it learned, where in the model (the strip of layers, in one
+  sentence), what it spent, the report, and the chat-style telling of the change (request, steps, question, answer, work, result). Branches lists the branches
+  with where each stands ("2 commits ahead, not merged"); the tags stand in the About column. Audit says
   whether the record is unaltered, checked in the reader's browser, the reports shared, and
   that the log as a file is asked of the agent. Never in the window: weights or numbers taken
   from them, tensor names, a file tree, a list of what differs by tensor; the word "tensor" is
@@ -490,13 +504,14 @@ one way to do anything, and its tools are never offered in the browser.
   one of its parts; nothing it brings is made by hand.
 - **One layout for every page** (the owner's word, 2026-12-02: "ensure balance in spacing
   and ensure a good design system"). One content width: the window less a gutter at each
-  side (4 units, 2.5 under 1,400 wide, 1 in a narrow window), at most 80 units (1,280), centred; the bar
+  side (4 units, 2.5 under 1,400 wide, 1 in a narrow window), at most 1,280 pixels whatever the
+  unit, centred; the bar
   and every page begin and end at its edges. One grid of twelve columns with a gap of 2 units,
   from 1,100 wide (one column below, but for the guide, which keeps two halves to 720). A page
   parts in halves, six columns and six: the first screen's words and its sample, a part's
   heading and its lines (the landing page, Settings, the sign-in), Home's two parts; the
-  guide as one ruled grid; the rules of use on four columns and eight; Models' list and a
-  model's commits across all twelve. A rule between columns stands in the middle of their gap. One
+  guide as one ruled grid; the rules of use on four columns and eight; Models' list across all
+  twelve, and a model's page as a main column and its About column of 296, 24 apart. A rule between columns stands in the middle of their gap. One
   measure for a line of reading, about 66 letters. One scale of room (4, 8, 12, 16, 24, 32,
   48, 64, 96): 8 to 16 within a part, 16 from a heading to its content, 32 between the blocks
   of a part, 64 between parts, 48 at a page's top under the bar, 96 between the landing page's

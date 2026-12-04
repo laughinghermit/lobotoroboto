@@ -1,96 +1,67 @@
-// The window's few icons, drawn here. A few shapes need no library.
+// The window's few icons, from one family (Lucide, ISC), each imported by its name so only those
+// used are sent: one size (the words' own), one stroke, hidden from a reader of the page, in
+// the line's own colour, and always beside a word, never instead of one. Few of them, each
+// earning its place (the owner's word, 2026-12-03: "how many icons ... as easy as possible"):
+// a model's three tabs, the mark inside a status pill, and the chevron of what opens.
 
 import {
-  Brain,
-  Clock,
-  Cpu,
-  Database,
+  Check as Checked,
+  ChevronRight,
+  CircleAlert,
   GitBranch,
   GitCommitHorizontal,
-  GitMerge,
-  HardDrive,
   type LucideIcon,
-  Scale,
+  RotateCcw,
   ShieldCheck,
-  Tag,
-  Undo2,
 } from "lucide-react";
-import type { ReactNode } from "react";
 
-function Icon({ children, className }: { children: ReactNode; className?: string }) {
+/** One drawing at the size of the words beside it, in their colour, with the one stroke. */
+function Drawn({ as: Shape, className }: { as: LucideIcon; className?: string | undefined }) {
   return (
-    <svg className={className ? `i ${className}` : "i"} viewBox="0 0 24 24" aria-hidden="true">
-      {children}
-    </svg>
-  );
-}
-
-export function Check({ className }: { className?: string }) {
-  return (
-    <Icon className={className}>
-      <path d="M5 12.5l4.5 4.5L19 7.5" />
-    </Icon>
-  );
-}
-
-export function Chevron({ className }: { className?: string }) {
-  return (
-    <Icon className={className}>
-      <path d="M9 5l7 7-7 7" />
-    </Icon>
-  );
-}
-
-/** What a check found: a stroke and a point, as "!" (the face has no mark of its own for it). */
-export function Bang({ className }: { className?: string }) {
-  return (
-    <Icon className={className}>
-      <path d="M12 5v8.5M12 18.5v.01" />
-    </Icon>
-  );
-}
-
-/** That a commit can be reverted: an arrow that turns back on itself (the face has no ↺). */
-export function Back({ className }: { className?: string }) {
-  return (
-    <Icon className={className}>
-      <path d="M5 12a7 7 0 1 0 2.05-4.95L5 9" />
-      <path d="M5 5v4h4" />
-    </Icon>
-  );
-}
-
-// ---------------------------------------------------------------------------------------
-// Icons beside labels, from one family (Lucide, ISC), each imported by its name so only those
-// used are sent. Always beside a word, never instead of one: hidden from a reader of the
-// page, in the line's own colour, sized on the unit.
-
-const LUCIDE = {
-  commit: GitCommitHorizontal,
-  branch: GitBranch,
-  tag: Tag,
-  merge: GitMerge,
-  revert: Undo2,
-  audit: ShieldCheck,
-  time: Clock,
-  data: Database,
-  gpu: Cpu,
-  kind: Brain,
-  size: HardDrive,
-  license: Scale,
-} as const satisfies Record<string, LucideIcon>;
-
-/** One icon by what it stands for, beside its word. */
-export function Glyph({ of, className }: { of: keyof typeof LUCIDE; className?: string }) {
-  const Drawn = LUCIDE[of];
-  return (
-    <Drawn
+    <Shape
       className={className ? `glyph ${className}` : "glyph"}
       aria-hidden="true"
       focusable="false"
       size="1em"
-      strokeWidth={1.75}
+      strokeWidth={STROKE}
       color="currentColor"
     />
   );
+}
+
+/** The one stroke of every icon. */
+const STROKE = 2;
+
+/** As it should be: a tick. */
+export function Check({ className }: { className?: string }) {
+  return <Drawn as={Checked} className={className} />;
+}
+
+/** What opens in place: it turns while it is open. */
+export function Chevron({ className }: { className?: string }) {
+  return <Drawn as={ChevronRight} className={className} />;
+}
+
+/** What a check found. */
+export function Bang({ className }: { className?: string }) {
+  return <Drawn as={CircleAlert} className={className} />;
+}
+
+/** A commit a later one reverted: an arrow that turns back on itself. */
+export function Back({ className }: { className?: string }) {
+  return <Drawn as={RotateCcw} className={className} />;
+}
+
+// ---------------------------------------------------------------------------------------
+// A model's three tabs, each by what it stands for, beside its name.
+
+const LUCIDE = {
+  commit: GitCommitHorizontal,
+  branch: GitBranch,
+  audit: ShieldCheck,
+} as const satisfies Record<string, LucideIcon>;
+
+/** One icon by what it stands for, beside its word. */
+export function Glyph({ of, className }: { of: keyof typeof LUCIDE; className?: string }) {
+  return <Drawn as={LUCIDE[of]} className={className} />;
 }

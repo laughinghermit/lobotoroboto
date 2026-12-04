@@ -13,6 +13,7 @@ import { Tree, TreeGroup, TreeItem, TreeItemLabel } from "@ui-sdk/react/tree";
 import { act, type ReactNode, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, describe, it } from "vitest";
+import * as L from "../components/looks";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 Element.prototype.getAnimations ??= () => [];
@@ -49,11 +50,11 @@ function RouteTabs({ name, tabs }: { name: string; tabs: string[] }) {
     <Tabs value={value} onValueChange={setValue}>
       <TabsList aria-label={name}>
         {tabs.map((tab) => (
-          <TabsTab key={tab} value={tab} render={<a href={`/${tab}`} />}>
+          <TabsTab key={tab} value={tab} render={<a href={`/${tab}`} />} className={L.tab}>
             {tab}
           </TabsTab>
         ))}
-        <TabsIndicator />
+        <TabsIndicator className={L.indicator} />
       </TabsList>
       <TabsPanel value={value ?? ""}>The page.</TabsPanel>
     </Tabs>
@@ -103,8 +104,28 @@ describe("the window's moving parts hold their patterns", () => {
     await checkPattern(
       await drawn(
         <Collapsible>
-          <CollapsibleTrigger>Details</CollapsibleTrigger>
-          <CollapsiblePanel>How the change went.</CollapsiblePanel>
+          <CollapsibleTrigger className={L.foldRow}>Details</CollapsibleTrigger>
+          <CollapsiblePanel className={`${L.opens} ${L.inside}`}>
+            How the change went.
+          </CollapsiblePanel>
+        </Collapsible>,
+      ),
+      "disclosure",
+    );
+  });
+
+  it("a commit's row, a group named by its hash and sentence, that opens in place", async () => {
+    await checkPattern(
+      await drawn(
+        <Collapsible role="group" aria-labelledby="named">
+          <CollapsibleTrigger className={L.rowTrigger}>
+            <span id="named" className={L.rowSentence}>
+              <span className={L.rowHash}>3e68754</span> Teach it the way an encyclopedia is written
+            </span>
+            <span className={L.rowStatus}>3 tests pass</span>
+            <span className={L.whenRow}>just now</span>
+          </CollapsibleTrigger>
+          <CollapsiblePanel className={`${L.opens} ${L.rowOpen}`}>You asked.</CollapsiblePanel>
         </Collapsible>,
       ),
       "disclosure",

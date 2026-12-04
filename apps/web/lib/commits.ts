@@ -28,7 +28,7 @@ export function statusOf(commit: Row, anyway: boolean, reverted: string | null):
   const tests = countOf(commit);
   return [
     tests === null
-      ? { mark: null, words: commit.kind === "undo" ? "as it was" : "No tests" }
+      ? { mark: null, words: commit.kind === "undo" ? "nothing to test" : "No tests" }
       : tests.passed === tests.asked
         ? { mark: "ok", words: testsLine(tests) }
         : { mark: "warn", words: testsLine(tests) },
@@ -70,13 +70,23 @@ export function mergeWords(
 }
 
 /**
- * A model's counts, in one line of words: nothing is said as "0" ("no tests stand yet"); a tag
- * only where there is one.
+ * How a model stands, in the one sentence under its name: how the tests that stand went, as
+ * counts in words, nothing said as "0". Its commits and branches are counted beside their tabs,
+ * and its tags stand in its About column, so the sentence counts neither again.
  */
-export function countsLine(counts: { tags: number; tests: string | null }): string {
-  // Its commits and branches are counted once, beside their tabs' names and in the list's head.
-  return [
-    ...(counts.tags > 0 ? [some(counts.tags, "tag", "tags")] : []),
-    counts.tests ?? "no tests stand yet",
-  ].join(" · ");
+export function standsLine(
+  tests: { passes: number; fails: number; changed: number } | null | undefined,
+): string {
+  const asked = tests ? tests.passes + tests.fails + tests.changed : 0;
+  if (!tests || asked === 0) return "No tests stand yet: they come with its first change.";
+  if (tests.passes === asked) {
+    return asked === 1 ? "Its one test passes." : `All ${asked} of its tests pass.`;
+  }
+  return `Of its ${asked} tests, ${[
+    `${tests.passes} pass`,
+    ...(tests.fails ? [`${tests.fails} fail`] : []),
+    ...(tests.changed ? [`${tests.changed} changed`] : []),
+  ]
+    .join(", ")
+    .replace(/, ([^,]*)$/, " and $1")}.`;
 }

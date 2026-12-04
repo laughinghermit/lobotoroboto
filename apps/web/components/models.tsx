@@ -2,10 +2,12 @@
 
 // Models, as a code host shows repositories (the owner, 2026-12-03: "work like it's a repo";
 // "the repos are the AI"; "simple and intuitive"). The list: one row a model, across the page,
-// grouped by whose repository on Hugging Face it comes from. A model's page: its name, one
-// About line and one line of counts, then three tabs on the page (Commits, Branches, Audit),
-// the UI SDK's tabs as links, as the bar's are: the address says which, and moving between
-// them never redraws the header. Moving around answers nothing, so all of it is ink.
+// grouped by whose repository on Hugging Face it comes from. A model's page: its name and one
+// sentence of how it stands, then a main column with three tabs on the page (Commits,
+// Branches, Audit), the UI SDK's tabs as links, as the bar's are, and an About column at its
+// right of labelled rows (under the header in a narrow window). The address says which tab,
+// and moving between them never redraws the header. Moving around answers nothing, so all of
+// it is ink. Every part keeps its room while its records arrive, so nothing moves.
 
 import { api } from "@lobotoroboto/convex/api";
 import type { Id } from "@lobotoroboto/convex/dataModel";
@@ -18,12 +20,12 @@ import { StateMark } from "@/components/chain";
 import { Goes } from "@/components/goes";
 import { WhereItRuns } from "@/components/gpu";
 import { Glyph } from "@/components/icons";
-import { KnowsMap } from "@/components/knows";
+import { Learned } from "@/components/knows";
 import * as L from "@/components/looks";
 import { Head, Page } from "@/components/page";
 import { Title, useWindow, Waiting } from "@/components/shell";
 import { askedOnItsPage, Commits } from "@/components/visit";
-import { countsLine } from "@/lib/commits";
+import { standsLine } from "@/lib/commits";
 import { useQuery } from "@/lib/live";
 import { useAgentTabs } from "@/lib/moves";
 import { some } from "@/lib/signed";
@@ -168,7 +170,7 @@ export function Repo({ model, children }: { model: Id<"models">; children: React
     const to = TABS.find((each) => each.value === value);
     if (to) router.push(`/models/${model}${to.end}`);
   });
-  if (listed === undefined) return <Waiting />;
+  if (listed === undefined) return <RepoWaiting />;
   if (listed === null) {
     return (
       <Page reads>
@@ -180,103 +182,94 @@ export function Repo({ model, children }: { model: Id<"models">; children: React
       </Page>
     );
   }
-  // A tab's count beside its name, as a code host's: none where there is none.
-  const counted: Record<string, number> = {
-    commits: (commits ?? []).filter((each) => each.kind !== "copy").length,
-    branches: branches?.length ?? 0,
+  // A tab's count beside its name, as a code host's: none where there is none, and its room
+  // held while the records arrive.
+  const counted: Record<string, number | undefined> = {
+    commits: commits?.filter((each) => each.kind !== "copy").length,
+    branches: branches?.length,
   };
   return (
-    <Page>
+    <div className={L.repoPage}>
       <Title where={listedAs(listed)} />
       <RepoHead listed={listed} />
-      <Tabs
-        value={tabs_.value}
-        onValueChange={tabs_.onValueChange}
-        render={<div className={L.repoTabs} />}
-      >
-        <TabsList aria-label="This model" className={L.repoTabList}>
-          {TABS.map((tab) => (
-            <TabsTab
-              key={tab.value}
-              value={tab.value}
-              render={<Link href={`/models/${model}${tab.end}`} />}
-              className={L.tab}
-            >
-              <Glyph of={tab.glyph} className={L.tabGlyph} />
-              {tab.name}
-              {counted[tab.value] ? (
-                <span className={L.counter}>
-                  <span className="sr-only">, </span>
-                  {counted[tab.value]}
-                </span>
-              ) : null}
-            </TabsTab>
-          ))}
-          <TabsIndicator className="indicator" />
-        </TabsList>
-        <TabsPanel value={shown} className={L.tabPanel}>
-          {children}
-        </TabsPanel>
-      </Tabs>
-    </Page>
+      <div className={L.repoBody}>
+        <About listed={listed} />
+        <Tabs
+          value={tabs_.value}
+          onValueChange={tabs_.onValueChange}
+          render={<div className={L.repoTabs} />}
+        >
+          <TabsList aria-label="This model" className={L.repoTabList}>
+            {TABS.map((tab) => {
+              const count = counted[tab.value];
+              return (
+                <TabsTab
+                  key={tab.value}
+                  value={tab.value}
+                  render={<Link href={`/models/${model}${tab.end}`} />}
+                  className={L.tab}
+                >
+                  <Glyph of={tab.glyph} className={L.tabGlyph} />
+                  {tab.name}
+                  {tab.value !== "audit" && count === undefined ? (
+                    <span className={L.counterWaits} aria-hidden="true">
+                      0
+                    </span>
+                  ) : count ? (
+                    <span className={L.counter}>
+                      <span className="sr-only">, </span>
+                      {count}
+                    </span>
+                  ) : null}
+                </TabsTab>
+              );
+            })}
+            <TabsIndicator className={L.indicator} />
+          </TabsList>
+          <TabsPanel value={shown} className={L.tabPanel}>
+            {children}
+          </TabsPanel>
+        </Tabs>
+      </div>
+    </div>
+  );
+}
+
+/** A model's page while it arrives: the header's and the About column's room, held, still. */
+function RepoWaiting() {
+  return (
+    <div className={L.repoPage} aria-busy="true">
+      <span className="sr-only" role="status">
+        Loading
+      </span>
+      <span className={L.repoHeadWaits} aria-hidden="true" />
+      <span className={L.waitingRows} aria-hidden="true">
+        <span className={L.waitingRow} />
+        <span className={L.waitingRow} />
+        <span className={L.waitingRow} />
+      </span>
+    </div>
   );
 }
 
 /**
- * A model's header: its name, one About line (where it comes from, how big it is, its license)
- * and one line of counts (commits, branches, tags, the tests that stand). Where a question
- * waits on another tab, one line says where; while a GPU works, where it runs and its price.
+ * A model's header: its name, and one sentence of how it stands (how the tests that stand
+ * went). Where a question waits on another tab, one line says where; while a GPU works, where
+ * it runs and its price.
  */
 function RepoHead({ listed }: { listed: Listed }) {
   const model = listed.id;
-  const one = useQuery(api.models.one, { model });
   const proof = useQuery(api.window.proof, { model });
-  const commits = useQuery(api.commits.mine, { model });
-  const branches = useQuery(api.window.branches, { model });
   const waiting = useQuery(api.requests.waiting);
   const path = usePathname();
-  const tags = (commits ?? []).reduce((all, each) => all + each.tags.length, 0);
   const asked = (waiting ?? []).some((each) => each.model === model && askedOnItsPage(each));
-  const tests = proof ? testsWords(proof) : null;
-  // One line of counts, in words: nothing is said as "0".
-  const counts = proof ? countsLine({ tags, tests }) : null;
-  const kind = one ? kindOfModel(one.classes, one.family) : null;
-  const map = useQuery(api.graphs.map, { model });
-  // What it is, in one line: its kind, its size, its license.
-  const about: { of: "kind" | "gpu" | "size" | "license"; words: string }[] = [
-    ...(kind ? [{ of: "kind" as const, words: kind }] : []),
-    ...(one?.parameters
-      ? [{ of: "gpu" as const, words: `${parametersOf(one.parameters)} parameters` }]
-      : []),
-    { of: "size", words: megabytes(listed.size) },
-    { of: "license", words: listed.license ? licenseName(listed.license) : "no license named" },
-  ];
   return (
-    <section className={L.repoHead} aria-label="About this model">
+    <section className={L.repoHead} aria-label="This model">
       <h1 className={L.repoTitle} title={listed.name ?? listed.repo}>
         {listedAs(listed)}
       </h1>
-      <p className={L.repoAbout}>
-        {about.map((each, at) => (
-          <span key={each.of} className={L.fact}>
-            {at > 0 ? <span className="sr-only"> · </span> : null}
-            <Glyph of={each.of} />
-            {each.words}
-          </span>
-        ))}
-      </p>
-      <p className={L.repoFromLine}>
-        {listed.name !== null ? `A ${GIT.branch} of ${short(listed.repo)}, cloned` : "Cloned"} from{" "}
-        <span className={L.modelRefName}>{listed.repo}</span>
-        {one ? (
-          <>
-            {" "}
-            at <span className={L.chip}>{shortHash(one.revision)}</span>
-          </>
-        ) : null}
-      </p>
-      {counts ? <p className={L.repoCounts}>{counts}</p> : null}
-      {map ? <KnowsMap map={map} /> : null}
+      {/* Its room is held while the records arrive: a space of the line's own height. */}
+      <p className={L.repoStands}>{proof === undefined ? "\u00a0" : standsLine(proof)}</p>
       {asked && path.split("/")[3] !== undefined && path.split("/")[3] !== "commits" ? (
         <p className={L.repoWaits}>
           <i className={L.proofDot} aria-hidden="true" /> A question waits for your answer, under{" "}
@@ -291,6 +284,78 @@ function RepoHead({ listed }: { listed: Listed }) {
   );
 }
 
+/**
+ * What a model is, as a code host's About column: labelled rows of its kind of AI, its size,
+ * its license, the model it came from at its revision, the data set it learned from, and its
+ * tags. Each row keeps its room while the records arrive.
+ */
+function About({ listed }: { listed: Listed }) {
+  const model = listed.id;
+  const one = useQuery(api.models.one, { model });
+  const commits = useQuery(api.commits.mine, { model });
+  const map = useQuery(api.graphs.map, { model });
+  const waits = "\u00a0";
+  const kind = one ? kindOfModel(one.classes, one.family) : null;
+  const tags = (commits ?? []).flatMap((each) =>
+    each.tags.map((tag) => ({ tag, hash: shortHash(each.hash) })),
+  );
+  return (
+    <aside className={L.repoAboutPane} aria-label="About this model">
+      <h2 className={L.aboutTitle}>About</h2>
+      <dl className={L.aboutRows}>
+        <dt className={L.aboutName}>Type</dt>
+        <dd className={L.aboutValue}>{one === undefined ? waits : (kind ?? "not named")}</dd>
+        <dt className={L.aboutName}>Parameters</dt>
+        <dd className={L.aboutValue}>
+          {one === undefined ? waits : one?.parameters ? parametersOf(one.parameters) : "not said"}
+        </dd>
+        <dt className={L.aboutName}>Size</dt>
+        <dd className={L.aboutValue}>{megabytes(listed.size)}</dd>
+        <dt className={L.aboutName}>License</dt>
+        <dd className={L.aboutValue}>
+          {listed.license ? licenseName(listed.license) : "none named"}
+        </dd>
+        <dt className={L.aboutNameWide}>
+          {listed.name !== null
+            ? `A ${GIT.branch} of ${short(listed.repo)}, cloned from`
+            : "Cloned from"}
+        </dt>
+        <dd className={L.aboutValueWide}>
+          <span className={L.named}>{listed.repo}</span>
+          {one ? (
+            <>
+              {" "}
+              at <span className={L.chip}>{shortHash(one.revision)}</span>
+            </>
+          ) : null}
+        </dd>
+        {map && map.data.length > 0 ? (
+          <>
+            <dt className={L.aboutNameWide}>Learned from</dt>
+            <dd className={L.aboutValueWide}>
+              <Learned map={map} />
+            </dd>
+          </>
+        ) : null}
+        {tags.length > 0 ? (
+          <>
+            <dt className={L.aboutNameWide}>Tags</dt>
+            <dd className={L.aboutTags}>
+              {tags.map((each) => (
+                <span key={each.tag} className={L.aboutTag}>
+                  <span className={L.tagPill}>{each.tag}</span>
+                  <span className="sr-only"> at </span>
+                  <span className={L.chip}>{each.hash ?? "a commit"}</span>
+                </span>
+              ))}
+            </dd>
+          </>
+        ) : null}
+      </dl>
+    </aside>
+  );
+}
+
 /** The commits of the model an address names: its first tab. */
 export function RepoCommits({ model, open }: { model: Id<"models">; open?: string }) {
   const listed = useListed(model);
@@ -298,14 +363,10 @@ export function RepoCommits({ model, open }: { model: Id<"models">; open?: strin
   return <Commits key={listed.id} listed={listed} open={open} />;
 }
 
-/** A model's branches, each with where it stands, and its tags beneath. */
+/** A model's branches, each with where it stands (its tags stand in its About column). */
 export function RepoBranches({ model }: { model: Id<"models"> }) {
   const branches = useQuery(api.window.branches, { model });
-  const commits = useQuery(api.commits.mine, { model });
-  if (branches === undefined || commits === undefined) return null;
-  const tags = commits.flatMap((each) =>
-    each.tags.map((tag) => ({ tag, hash: shortHash(each.hash) })),
-  );
+  if (branches === undefined) return null;
   return (
     <div className={L.repoPartList}>
       {branches.length === 0 ? (
@@ -314,10 +375,7 @@ export function RepoBranches({ model }: { model: Id<"models"> }) {
         </p>
       ) : (
         <div className={L.panel}>
-          <div className={L.panelHead}>
-            <Glyph of="branch" />
-            {some(branches.length, GIT.branch, `${GIT.branch}es`)}
-          </div>
+          <div className={L.panelHead}>{some(branches.length, GIT.branch, `${GIT.branch}es`)}</div>
           <ul className={L.panelList} aria-label={`${GIT.branch}es`}>
             {branches.map((each) => (
               <li key={each.id} className={L.holds}>
@@ -337,18 +395,6 @@ export function RepoBranches({ model }: { model: Id<"models"> }) {
           </ul>
         </div>
       )}
-      {tags.length > 0 ? (
-        <p className={L.fine}>
-          Tags:{" "}
-          {tags.map((each, at) => (
-            <span key={each.tag}>
-              {at > 0 ? ", " : ""}
-              <span className={L.tagName}>{each.tag}</span> at {each.hash ?? "a commit"}
-            </span>
-          ))}
-          .
-        </p>
-      ) : null}
     </div>
   );
 }
@@ -429,7 +475,6 @@ export function RepoAudit({ model }: { model: Id<"models"> }) {
         {holds?.holds && holds.hashed > 0 ? (
           // Green where every hash holds: its first words stand as the head's title.
           <div className={L.holdsHead}>
-            <Glyph of="audit" className={L.holdsBannerMark} />
             <p>
               <span className={L.holdsBannerTitle}>{UNALTERED}</span>
               {holdsWords(holds).slice(UNALTERED.length)}
@@ -437,7 +482,6 @@ export function RepoAudit({ model }: { model: Id<"models"> }) {
           </div>
         ) : (
           <div className={L.panelHead}>
-            <Glyph of="audit" />
             <p>{holdsWords(holds)}</p>
           </div>
         )}

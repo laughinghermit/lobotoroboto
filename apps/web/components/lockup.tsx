@@ -16,7 +16,7 @@ export const NAME = "LobotoRoboto";
 export function Lockup({ large = false }: { large?: boolean }) {
   return (
     <span className={large ? L.lockupLarge : L.lockup}>
-      <Mark small size={large ? "2.5rem" : "1.75rem"} className={large ? "blinks" : undefined} />
+      <Mark small size={large ? "2.5rem" : "1.75rem"} className={large ? L.blinks : undefined} />
       {NAME}
     </span>
   );

@@ -185,6 +185,7 @@ const HOOKS = [
   "repo",
   "repo-name",
   "repo-head",
+  "repo-about",
   "repo-tabs",
   "acts",
   "rules",
@@ -300,27 +301,13 @@ const HOOKS = [
   "hash",
   "opened",
   "aside",
-];
-/** The classes the stylesheet itself has a rule for, because they depend on their neighbours. */
-const COMPONENT_CSS = [
-  "bar",
-  "font-mono",
-  "beat",
-  "blinks",
-  "breathes",
-  "by",
-  "event",
-  "group",
-  "i",
+  // The parts whose look moved from the stylesheet into their recipes, named for the checks.
   "indicator",
-  "inside",
-  "moment",
-  "rest",
-  "row",
-  "section",
+  "bar",
+  "blinks",
   "strip",
+  "by",
 ];
-
 /** The classes of the stylesheet's own rules, outside the theme and the base. */
 const classesOfStylesheet = [
   ...new Set(
@@ -374,6 +361,9 @@ const LINE_OF: Record<string, string> = {
   [rem(48)]: rem(52),
 };
 const SIZE_VALUES = Object.values(SIZES);
+// The neutral grounds of the window: two surface tones (the canvas, which is the page and the
+// bar, and the panel), the muted tone inside a panel, and the grounds of pointing and picking.
+const SURFACES = ["canvas", "panel", "muted", "hover", "picked"] as const;
 // The unit all of them are measured in: the size a person set in their browser up to 1,280
 // wide, then growing gently with the window to a sixteenth more at 1,920, and no further.
 const FOLLOWS = "clamp(100%, 87.5% + 0.15625vw, 106.25%)";
@@ -399,21 +389,15 @@ describe("the window's letters", () => {
     for (const [name, size] of Object.entries(sizes)) {
       expect(theme[`--text-${name}--line-height`], name).toBe(LINE_OF[size]);
     }
-    // The mono, a step smaller than the words beside it, is the one size said in em.
-    expect(css).toMatch(/:where\(\.font-mono, code, kbd\) \{\s*font-size: 0\.9em;/);
+    // The mono sets at the size of its role: no size is said in em.
+    expect(css).not.toMatch(/font-size:\s*[\d.]+em/);
     // Every size that is written, in the stylesheet and in what the classes make, is one of them.
     const others = [
       ...ofBuilt(/^font-size$/),
       ...ownStylesheet.filter((e) => e.property === "font-size"),
     ]
       .map((each) => ({ ...each, value: resolved(each.value) }))
-      .filter(
-        (each) =>
-          !SIZE_VALUES.includes(each.value) &&
-          each.value !== "0" &&
-          each.value !== "0.9em" &&
-          !follows(each),
-      );
+      .filter((each) => !SIZE_VALUES.includes(each.value) && each.value !== "0" && !follows(each));
     expect(others.map(where)).toEqual([]);
     for (const each of [
       ...ofBuilt(/^font$/),
@@ -437,7 +421,7 @@ describe("the window's letters", () => {
     // In the stylesheet a size is said with its line, but in the column of whom a line is
     // from, which is set level with the line beside it.
     for (const size of ownStylesheet.filter((e) => e.property === "font-size")) {
-      if (size.value === "0" || size.value === "0.9em" || follows(size)) continue;
+      if (size.value === "0" || follows(size)) continue;
       const height = ownStylesheet.find(
         (each) => each.rule === size.rule && each.property === "line-height",
       );
@@ -466,9 +450,13 @@ describe("the window's letters", () => {
         .filter((each) => pixels(each.value.replace(/[\d.]+rem/g, "")).some((n) => Math.abs(n) > 2))
         .map(where),
     ).toEqual([]);
+    // But the content width: 1,280 in pixels, whatever the unit has grown to, as a code host
+    // caps its page.
     expect(
-      Object.entries(theme).filter(([, value]) =>
-        pixels(value.replace(/[\d.]+rem/g, "")).some((n) => Math.abs(n) > 2),
+      Object.entries(theme).filter(
+        ([name, value]) =>
+          name !== "--container-content" &&
+          pixels(value.replace(/[\d.]+rem/g, "")).some((n) => Math.abs(n) > 2),
       ),
     ).toEqual([]);
   });
@@ -513,7 +501,9 @@ describe("the window's letters", () => {
     expect(body?.value).toBe("400 1rem / 1.625rem var(--font-sans)");
     const layout = readFileSync(`${root}app/layout.tsx`, "utf8");
     expect(layout).toContain("geist/font/sans");
-    expect(layout).toContain("geist/font/mono");
+    // The mono from the package's own file, its fallback fitted so that nothing reflows.
+    expect(layout).toContain("geist/dist/fonts/geist-mono/GeistMono-Variable.woff2");
+    expect(layout).toContain('adjustFontFallback: "Arial"');
     expect(layout).not.toMatch(/geist\/font\/(serif|pixel)/);
     // The mono stands only where a machine names or compares: a model's name, a hash, a data
     // set's name in what a commit did, a measure before and after, a code to type, and the
@@ -537,6 +527,9 @@ describe("the window's letters", () => {
         "repoTitle",
         "repoModel",
         "rowHash",
+        "rowTag",
+        "tagPill",
+        "treeName",
         "modelName",
         "modelRefName",
         "reportTitle",
@@ -554,14 +547,14 @@ describe("the window's letters", () => {
 });
 
 describe("the window's room and shapes", () => {
-  it("has three corners, and round for dots and pills", () => {
+  it("has four corners, 4, 6, 8 and round, and the logo's own for a commit's square", () => {
+    // Round is a state (a status pill, a dot, the avatar); square is a name (a chip).
     expect(under("--radius-")).toEqual({
       sm: "0.25rem",
-      md: "0.5rem",
-      lg: "0.75rem",
+      md: "0.375rem",
+      lg: "0.5rem",
+      full: "62.5rem",
       face: "32%",
-      full: "50%",
-      pill: "62.5rem",
     });
     expect(
       [
@@ -570,7 +563,7 @@ describe("the window's room and shapes", () => {
       ]
         .filter(
           (each) =>
-            !["0.25rem", "0.5rem", "0.75rem", "32%", "50%", "62.5rem", "0", "2px"].includes(
+            !["0.25rem", "0.375rem", "0.5rem", "32%", "62.5rem", "0", "2px"].includes(
               resolved(each.value),
             ),
         )
@@ -603,15 +596,24 @@ describe("the window's room and shapes", () => {
       "none",
       "full",
       "1/2",
+      "1/3",
       "dvh",
       "read",
       "strip",
+    ]);
+    // The UI SDK's own measures (an indicator's place, a panel's height) and the strip's,
+    // which the page computes, are read as variables, and nothing else is.
+    const MEASURED = new Set([
+      "left-(--active-tab-left)",
+      "w-(--active-tab-width)",
+      "h-(--collapsible-panel-height)",
+      "w-[min(100%,var(--container-strip),calc(var(--n)*1rem))]",
     ]);
     const room: string[] = [];
     for (const token of everyClass) {
       const { utility } = split(token);
       const found = ROOM.exec(utility) ?? SIZE.exec(utility);
-      if (found && !KEYS.has(found[2] ?? "")) room.push(token);
+      if (found && !KEYS.has(found[2] ?? "") && !MEASURED.has(utility)) room.push(token);
     }
     expect(room).toEqual([]);
     expect(everyClass.filter((each) => ROOM.test(split(each).utility)).length).toBeGreaterThan(60);
@@ -654,7 +656,8 @@ describe("the window's room and shapes", () => {
       "h-bar",
       "border-b",
       "border-b-edge-soft",
-      "bg-ground",
+      // The bar is the canvas, as the page is: its soft rule tells it apart.
+      "bg-canvas",
     ]) {
       expect(has("topbar", token), token).toBe(true);
     }
@@ -674,7 +677,7 @@ describe("the window's room and shapes", () => {
     // The tabs are the UI SDK's, each a link; the underline is its indicator.
     expect(shell).toContain('from "@ui-sdk/react/tabs"');
     expect(shell).toContain("render={<Link href={tab.href} />}");
-    expect(shell).toContain('<TabsIndicator className="indicator" />');
+    expect(shell).toContain("<TabsIndicator className={L.indicator} />");
     // One layout holds the bar, so moving between pages never draws it again.
     expect(readFileSync(`${root}app/(window)/layout.tsx`, "utf8")).toContain(
       "<Shell>{children}</Shell>",
@@ -718,39 +721,38 @@ describe("the window's colours", () => {
     ).toEqual([]);
     expect(Object.keys(under("--color-")).sort()).toEqual(
       [
+        // Two surface tones, one muted tone inside a panel, and pointing and picking.
         "canvas",
-        "cannot-undo",
+        "panel",
+        "muted",
+        "hover",
+        "picked",
+        // Two edges: soft for structure, firm for what is pressed.
         "edge",
         "edge-soft",
-        "ground",
-        "hover",
+        // Three levels of words.
         "ink",
-        "line",
-        // The mark's own two, which stay the light's in the dark.
-        "logo-face",
-        "logo-ink",
-        "mark",
-        "marked",
+        "quiet",
         "note",
+        // The statuses, each its ink on its pale ground, and red alone.
         "ok",
         "ok-pale",
-        "picked",
-        "plain-pale",
-        "quiet",
+        "warn",
+        "warn-pale",
         "tap",
+        "tap-pale",
+        "cannot-undo",
+        // Blue as a button's ground, its words, and what lies over it when pointed and pressed.
         "tap-ground",
         "tap-ink",
         "tap-over",
-        "tap-pale",
         "tap-press",
-        "warn",
-        "warn-mark",
-        "warn-pale",
-        "wash",
+        // The mark's own two, which stay the light's in the dark; and what the pointer marked.
+        "logo-face",
+        "logo-ink",
+        "marked",
       ].sort(),
     );
-    // The darkest ink is the logo's own navy.
-    expect(theme["--color-ink"]).toBe(theme["--color-logo-ink"]);
     for (const token of [
       "bg-red-500",
       "text-blue-600",
@@ -778,7 +780,6 @@ describe("the window's colours", () => {
       [
         "foldInk",
         "heading",
-        "holdsBannerMark",
         "holdsBannerTitle",
         "pill",
         "pin",
@@ -789,7 +790,7 @@ describe("the window's colours", () => {
     );
     // The commit's square is green where its tests pass, amber where a check found something.
     expect(L.pin.commit).toContain("data-[tone=ok]:before:border-ok");
-    expect(L.pin.commit).toContain("data-[tone=warn]:before:border-warn-mark");
+    expect(L.pin.commit).toContain("data-[tone=warn]:before:border-warn");
     // Amber: what a check found, as words or as a mark, and nothing else.
     const AMBER = names.filter((name) =>
       classesOf(name).some((each) =>
@@ -879,40 +880,27 @@ describe("the window's colours", () => {
     ] as const) {
       const on = (fore: string, back: string) => ratio(list[fore] ?? "", list[back] ?? "");
       for (const [fore, back] of [
-        ["ink", "ground"],
-        ["ink", "wash"],
-        ["quiet", "ground"],
-        ["quiet", "wash"],
-        ["note", "ground"],
-        ["note", "wash"],
-        ["tap", "ground"],
-        ["tap", "wash"],
+        // Three levels of words, and blue, on every surface.
+        ...(["ink", "quiet", "note", "tap"] as const).flatMap((words) =>
+          SURFACES.map((ground) => [words, ground] as const),
+        ),
         ["tap-ink", "tap-ground"],
-        ["ok", "ground"],
-        ["warn", "ground"],
-        ["cannot-undo", "ground"],
-        // The canvas under the panels, and the soft grounds inside them.
-        ["ink", "canvas"],
-        ["quiet", "canvas"],
-        ["note", "canvas"],
-        ["tap", "canvas"],
-        ["ink", "hover"],
-        ["note", "hover"],
-        ["ink", "picked"],
-        ["note", "picked"],
-        // A pill: its word in its colour on that colour's pale ground; a chip on its ground.
+        ["ok", "panel"],
+        ["warn", "panel"],
+        ["cannot-undo", "panel"],
+        ["ok", "canvas"],
+        ["warn", "canvas"],
+        // A pill: its word in its colour on that colour's pale ground; a chip on the muted.
         ["ok", "ok-pale"],
         ["warn", "warn-pale"],
         ["tap", "tap-pale"],
-        ["quiet", "plain-pale"],
-        ["ink", "plain-pale"],
         ["ink", "ok-pale"],
         ["ink", "warn-pale"],
       ] as const) {
         expect(on(fore, back), `${name}: ${fore} on ${back}`).toBeGreaterThanOrEqual(4.5);
       }
-      for (const back of ["ground", "wash", "canvas", "hover"] as const) {
-        for (const mark of ["mark", "line", "edge", "warn-mark", "ok", "tap"] as const) {
+      for (const back of SURFACES) {
+        for (const mark of ["edge", "warn", "ok", "tap"] as const) {
           expect(on(mark, back), `${name}: ${mark} on ${back}`).toBeGreaterThanOrEqual(3);
         }
       }
@@ -945,29 +933,82 @@ describe("the window's colours", () => {
     }
   });
 
+  it("has two surface tones, one muted tone, and the grounds of pointing and picking, and no other ground of the neutral scale", () => {
+    // The owner, 2026-12-03: "the white and then the lighter white and then the dark and the
+    // lighter dark ... I want coherence in colors and tones". The neutral grounds are exactly
+    // these; a status's pale ground is its own, beside its ink.
+    const grounds = Object.keys(under("--color-")).filter(
+      (name) =>
+        !/^(edge|ink|quiet|note|ok|warn|tap|cannot-undo|logo|marked)/.test(name) ||
+        name === "edge-soft",
+    );
+    expect(grounds.filter((name) => name !== "edge-soft").sort()).toEqual([...SURFACES].sort());
+    // Every ground a class gives is one of them, a status's pale one, or a mark's colour.
+    const BG = /(^|:)bg-([a-z-]+)$/;
+    const asked = [
+      ...new Set(everyClass.map((each) => BG.exec(each)?.[2]).filter(Boolean)),
+    ] as string[];
+    const OTHER =
+      /^(transparent|ok|ok-pale|warn|warn-pale|tap|tap-pale|tap-ground|edge|edge-soft|ink|quiet|note|cannot-undo|logo-ink|logo-face)$/;
+    expect(asked.filter((name) => !SURFACES.includes(name as never) && !OTHER.test(name))).toEqual(
+      [],
+    );
+  });
+
+  it("stands each surface a stated step of lightness from the one it sits on, in the light and in the dark", () => {
+    // Steps of 1.02 contrast read as one tone; each pair that touches differs by at least
+    // 0.025 of OKLab's lightness (a just-visible step on a screen, as Primer's and Radix's
+    // neutral scales step their grounds).
+    const lightness = (hex: string) => {
+      const lin = (at: number) => {
+        const c = Number.parseInt(hex.slice(at, at + 2), 16) / 255;
+        return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+      };
+      const [r, g, b] = [lin(1), lin(3), lin(5)];
+      const l = Math.cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b);
+      const m = Math.cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b);
+      const s = Math.cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b);
+      return 0.2104542553 * l + 0.793617785 * m - 0.0040720468 * s;
+    };
+    const TOUCH = [
+      ["canvas", "panel"],
+      ["panel", "muted"],
+      ["panel", "hover"],
+      ["hover", "picked"],
+      ["panel", "edge-soft"],
+    ] as const;
+    for (const [name, list] of [
+      ["light", theme],
+      ["dark", dark],
+    ] as const) {
+      for (const [below, above] of TOUCH) {
+        const step = Math.abs(
+          lightness(list[`--color-${below}`] ?? "") - lightness(list[`--color-${above}`] ?? ""),
+        );
+        expect(step, `${name}: ${below} to ${above}`).toBeGreaterThanOrEqual(0.025);
+      }
+    }
+  });
+
   it("answers a person who asked for more contrast, or whose system forces its colours", () => {
     expect(css).toContain("@media (prefers-contrast: more) {");
     // Dark follows the computer, by `color-scheme`, with no media query to wait for.
     expect(css).toContain("color-scheme: light dark;");
     expect(Object.keys(contrast).length).toBeGreaterThan(3);
     expect(Object.keys(darkContrast).length).toBeGreaterThan(3);
-    expect(has("btnBlue", "forced-colors:border")).toBe(true);
-    expect(
-      stylesheet
-        .find(
-          (each) => each.within === "@media (forced-colors: active)" && each.property === "border",
-        )
-        ?.selector.split(", "),
-    ).toEqual(expect.arrayContaining([".bar", ".indicator"]));
+    // What says something by its colour alone keeps an edge where a system forces its colours.
+    for (const name of ["btnBlue", "track", "trackRow", "indicator"]) {
+      expect(has(name, "forced-colors:border"), name).toBe(true);
+    }
   });
 });
 
 describe("a model's history", () => {
   it("draws the thread and its marks: a filled dot for you, a ring for the agent, a square for a commit", () => {
     expect(L.pin.you).toContain("before:bg-quiet");
-    expect(L.pin.plain).toContain("before:border-mark");
+    expect(L.pin.plain).toContain("before:border-edge");
     expect(L.pin.waits).toContain("before:bg-tap");
-    expect(L.pin.found).toContain("before:bg-warn-mark");
+    expect(L.pin.found).toContain("before:bg-warn");
     for (const token of [
       "before:size-5",
       "before:rounded-face",
@@ -976,7 +1017,7 @@ describe("a model's history", () => {
     ]) {
       expect(L.pin.commit, token).toContain(token);
     }
-    expect(has("thread", "w-px") && has("thread", "bg-line") && has("thread", "left-thread")).toBe(
+    expect(has("thread", "w-px") && has("thread", "bg-edge") && has("thread", "left-thread")).toBe(
       true,
     );
     // The column of marks stands after the column of whom, and the words after the marks.
@@ -995,58 +1036,41 @@ describe("a model's history", () => {
   });
 
   it("keeps a first column for whom a line is from, bare, with two words", () => {
-    const said = (selector: string, property: string) =>
-      ownStylesheet.find((each) => each.selector === selector && each.property === property)?.value;
-    expect(said(".by", "width")).toBe("var(--spacing-by)");
-    expect(said(".by", "text-align")).toBe("right");
-    expect(said(".by", "color")).toBe("var(--color-note)");
-    expect(said('[data-who="you"] > .by, .event[data-who="you"] > .by', "color")).toBe(
-      "var(--color-ink)",
-    );
-    expect(said('[data-who="you"] > .by, .event[data-who="you"] > .by', "font-weight")).toBe("500");
+    for (const token of [
+      "w-by",
+      "text-right",
+      "text-note",
+      "[[data-who=you]>&]:text-ink",
+      "[[data-who=you]>&]:font-medium",
+      "[.moment[data-who=agent]+.moment[data-who=agent]>&]:sr-only",
+      "[.event[data-who=agent]+.event[data-who=agent]>&]:sr-only",
+    ]) {
+      expect(has("by", token), token).toBe(true);
+    }
     expect(
-      said(
-        '.moment[data-who="agent"] + .moment[data-who="agent"] > .by, .event[data-who="agent"] + .event[data-who="agent"] > .by',
-        "clip-path",
-      ),
-    ).toBe("inset(50%)");
-    const own = ownStylesheet.filter((each) => /(^|[ ,>])\.by\b/.test(each.selector));
-    expect(
-      own
-        .filter((each) =>
-          /^(background|background-color|box-shadow|border|outline)/.test(each.property),
-        )
-        .map(where),
+      classesOf("by").filter((each) => /(^|:)(bg-|border|shadow|outline|box-)/.test(each)),
     ).toEqual([]);
     const history = readFileSync(`${root}components/history.tsx`, "utf8");
     expect(history).toMatch(/Record<Who, string> = \{ you: "You", agent: "Agent" \}/);
-    expect(history).toContain('<span className="by">{WORD[who]}</span>');
-    for (const file of [
-      "visit.tsx",
-      "events.tsx",
-      "sheets.tsx",
-      "gpu.tsx",
-      "gauge.tsx",
-      "looks.ts",
-    ]) {
+    expect(history).toContain("<span className={L.by}>{WORD[who]}</span>");
+    for (const file of ["visit.tsx", "events.tsx", "sheets.tsx", "gpu.tsx", "gauge.tsx"]) {
       expect(readFileSync(`${root}components/${file}`, "utf8")).not.toMatch(/className="by"|"by /);
     }
   });
 
   it("draws the gauge of a change as a strip of cells in the page's own ink, and no box", () => {
-    expect(L.cell.plain).toContain("bg-line");
+    expect(L.cell.plain).toContain("bg-edge");
     expect(L.cell.edited).toContain("bg-ink");
-    expect(L.cell.tuned).toContain("bg-mark");
-    expect(L.cell.left).toContain("bg-ground");
-    expect(L.cell.left).toContain("border-mark");
+    expect(L.cell.tuned).toContain("bg-note");
+    expect(L.cell.left).toContain("bg-panel");
+    expect(L.cell.left).toContain("border-edge");
     const gauge = [L.gauge, L.how, L.reach, ...Object.values(L.cell)].join(" ").split(/\s+/);
     for (const each of gauge.filter((one) => /colou?r|bg-|border|text-/.test(split(one).utility))) {
       expect(each, each).not.toMatch(/(tap|ok|warn|cannot-undo)/);
     }
-    const stripCss = ownStylesheet.filter((each) => /^\.strip\b/.test(each.selector));
-    expect(stripCss.length).toBeGreaterThan(2);
+    expect(has("strip", "grid") && has("strip", "gap-hair")).toBe(true);
     expect(
-      stripCss.filter((each) => /^(background|box-shadow|border|outline)/.test(each.property)),
+      classesOf("strip").filter((each) => /(^|:)(bg-|border|shadow|outline|box-)/.test(each)),
     ).toEqual([]);
     expect(gauge.filter((each) => /transition|animate|hover:|active:/.test(each))).toEqual([]);
   });
@@ -1079,6 +1103,10 @@ describe("the window's surface and motion", () => {
     const BAR = ["topbar"];
     const PRESSED = ["btnBlue", "btnPlain", "btnPlainSmall", "check", "repo", "rowGo", "treeRow"];
     const MARKS = [
+      // The progress line and its track, and the tab's underline.
+      "track",
+      "trackRow",
+      "indicator",
       "avatar",
       "waitsDot",
       "pin",
@@ -1142,8 +1170,9 @@ describe("the window's surface and motion", () => {
     expect(strangers).toEqual([]);
     // Nothing has a shadow.
     expect(everyClass.filter((each) => /^shadow/.test(split(each).utility))).toEqual([]);
-    // And the stylesheet's own rules: only the marks, the progress line and the underline.
-    const OWN_CSS = /^(body|\.i|\.bar|\.bar > \*|\.strip|\.indicator)$/;
+    // And the stylesheet's own rules: only the page's ground, a button's, the focus ring and
+    // what the pointer marked.
+    const OWN_CSS = /^(body)$/;
     const stranger = ownStylesheet
       .filter(
         (each) =>
@@ -1153,13 +1182,7 @@ describe("the window's surface and motion", () => {
       .flatMap((each) =>
         each.selector
           .split(/, (?![^(]*\))/)
-          .filter(
-            (one) =>
-              !OWN_CSS.test(one) &&
-              !/^(\.row \+ \.row|\.group > \.rest > \.row:first-child|:focus-visible|::selection|button|\.bar,? ?\.indicator)$/.test(
-                one,
-              ),
-          )
+          .filter((one) => !OWN_CSS.test(one) && !/^(:focus-visible|::selection|button)$/.test(one))
           .map((one) => `${one} { ${each.property}: ${each.value} }`),
       );
     expect(stranger).toEqual([]);
@@ -1168,13 +1191,13 @@ describe("the window's surface and motion", () => {
   it("answers the pointer and the press on everything that can be clicked", () => {
     const answers: [string, string[]][] = [
       ["btnBlue", ["hover:box-over", "active:box-press"]],
-      ["btnPlain", ["hover:box-edge-strong", "active:bg-wash"]],
-      ["btnPlainSmall", ["hover:box-edge-strong", "active:bg-wash"]],
+      ["btnPlain", ["hover:box-edge-strong", "active:bg-muted"]],
+      ["btnPlainSmall", ["hover:box-edge-strong", "active:bg-muted"]],
       // The tabs and the list answer in ink, never blue: moving around answers nothing.
       ["tab", ["hover:text-ink", "active:text-ink"]],
       ["repo", ["hover:text-ink", "active:text-ink"]],
-      ["rowGo", ["hover:before:bg-wash", "active:before:bg-line"]],
-      ["check", ["hover:bg-wash", "active:bg-line"]],
+      ["rowGo", ["hover:before:bg-muted", "active:before:bg-edge"]],
+      ["check", ["hover:bg-muted", "active:bg-edge"]],
       ["foldOnPage", ["hover:text-ink", "active:underline"]],
       ["foldInHistory", ["hover:text-ink", "active:underline"]],
       ["way", ["hover:underline"]],
@@ -1217,10 +1240,26 @@ describe("the window's surface and motion", () => {
       ownStylesheet.find((each) => each.selector === selector && each.property === property)?.value;
     expect(theme["--ease-out"]).toBe("cubic-bezier(0.2, 0, 0, 1)");
     expect(theme["--default-transition-duration"]).toBe("120ms");
-    expect(said(".indicator", "transition-duration")).toBe("200ms");
-    expect(said('[data-slot="collapsible-panel"]', "transition")).toBe(
-      "height 200ms var(--ease-out)",
-    );
+    for (const token of ["transition-[left,width]", "duration-200", "ease-out"]) {
+      expect(has("indicator", token), token).toBe(true);
+    }
+    for (const token of [
+      "h-(--collapsible-panel-height)",
+      "transition-[height]",
+      "duration-200",
+      "ease-out",
+      "data-starting-style:h-0",
+      "data-ending-style:h-0",
+    ]) {
+      expect(has("opens", token), token).toBe(true);
+    }
+    // Every panel that opens in place grows by it.
+    for (const file of sourcesOf()) {
+      const text = readFileSync(`${root}${file}`, "utf8");
+      for (const found of text.matchAll(/<CollapsiblePanel\b[^>]*>/g)) {
+        expect(found[0], file).toContain("L.opens");
+      }
+    }
     expect(
       said("::view-transition-old(page), ::view-transition-new(page)", "animation-duration"),
     ).toBe("300ms");
@@ -1249,10 +1288,29 @@ describe("the classes of the window", () => {
   it("are Tailwind's, made from the theme, or hooks that carry no rule", () => {
     const unknown = everyClass.filter((token) => !known.get(token) && !HOOKS.includes(token));
     expect(unknown).toEqual([]);
-    expect(
-      classesOfStylesheet.filter((each) => HOOKS.includes(each) && !COMPONENT_CSS.includes(each)),
-    ).toEqual([]);
-    expect(classesOfStylesheet.sort()).toEqual([...COMPONENT_CSS].sort());
+  });
+
+  it("are written in Tailwind wherever they can be: the stylesheet has no rule for a class", () => {
+    // The owner, 2026-12-03: "everything that can be Tailwind CSS should be Tailwind CSS. If
+    // not, just plain CSS." Outside `@theme`, `@utility` and `@keyframes`, no selector names a
+    // class: the stylesheet keeps the bare elements, the tokens that a media query changes,
+    // and the page's view transition.
+    let outside = css;
+    for (const head of ["@theme", "@utility", "@keyframes"]) {
+      for (;;) {
+        const at = outside.indexOf(head);
+        if (at === -1) break;
+        const inner = block(outside, head, at);
+        const end = outside.indexOf(inner, at) + inner.length + 1;
+        outside = outside.slice(0, at) + outside.slice(end);
+      }
+    }
+    const heads = [...outside.matchAll(/([^{};]+)\{/g)]
+      .map((each) => (each[1] ?? "").trim())
+      .filter((head) => !head.startsWith("@"));
+    expect(heads.length).toBeGreaterThan(10);
+    expect(heads.filter((head) => /(^|[\s,>+~(])\.[a-z_-]/i.test(head))).toEqual([]);
+    expect(classesOfStylesheet).toEqual([]);
   });
 
   it("have no bracketed value that the theme has no word for", () => {
@@ -1274,6 +1332,23 @@ describe("the classes of the window", () => {
       "outline-[GrayText]",
       // The mark of a fold turns, and nothing else moves.
       "transition-[rotate]",
+      // The UI SDK's own measures, read as its variables: a tab's underline, and the height
+      // of what opens in place; and what of them moves.
+      "left-(--active-tab-left)",
+      "w-(--active-tab-width)",
+      "transition-[left,width]",
+      "h-(--collapsible-panel-height)",
+      "transition-[height]",
+      "transition-[width]",
+      // The strip of layers: as many cells as the records say, never wider than its measure.
+      "grid-cols-[repeat(var(--n),minmax(0,1fr))]",
+      "w-[min(100%,var(--container-strip),calc(var(--n)*1rem))]",
+      // The note's size on the body's line, in the column of whom a line is from.
+      "text-small/(--text-body--line-height)",
+      // A model's page: its main column, and its About column of 296 (Primer's).
+      "grid-cols-[minmax(0,1fr)_18.5rem]",
+      // An opened commit's labels on 136 and its values up to 70 letters.
+      "grid-cols-[8.5rem_minmax(0,70ch)]",
     ];
     const bracketed = everyClass
       .map((token) => split(token).utility)
@@ -1287,14 +1362,7 @@ describe("the classes of the window", () => {
         (each[1] ?? "").split(/\s+/).filter(Boolean),
       ),
     );
-    expect([...new Set(literal)].sort()).toEqual([
-      "bar",
-      "by",
-      "gpu",
-      "indicator",
-      "sr-only",
-      "strip",
-    ]);
+    expect([...new Set(literal)].sort()).toEqual(["gpu", "sr-only"]);
   });
 });
 
@@ -1410,7 +1478,7 @@ describe("the window only shows", () => {
     // The grid's own edge, with the medium corner, draws its outside; each cell its right and
     // bottom, the last ones falling under the edge.
     expect(L.guideBox.split(" ")).toEqual(
-      expect.arrayContaining(["overflow-hidden", "rounded-md", "border", "border-line"]),
+      expect.arrayContaining(["overflow-hidden", "rounded-lg", "border", "border-edge"]),
     );
     expect(L.guideBody.split(" ")).toEqual(
       expect.arrayContaining([
@@ -1431,7 +1499,7 @@ describe("the window only shows", () => {
     for (const [name, cell] of [...Object.entries(L.guideCell), ["Which AI", L.guideWhich]]) {
       const classes = (cell ?? "").split(" ");
       // Its right and bottom line, the same room on every side, and nothing else of a box.
-      for (const token of ["border-r", "border-b", "border-line", "p-8"]) {
+      for (const token of ["border-r", "border-b", "border-edge", "p-8"]) {
         expect(classes, name).toContain(token);
       }
       expect(
@@ -1479,7 +1547,7 @@ describe("the window only shows", () => {
     expect(waiting).toContain('aria-busy="true"');
     expect(L.waiting).toContain("min-h-view");
     expect(L.waitingHead).toBe("block h-9");
-    expect(L.waitingRow).toBe("block border-t border-t-line");
+    expect(L.waitingRow).toBe("block border-t border-t-edge");
     for (const look of [L.waiting, L.waitingHead, L.waitingRows, L.waitingRow]) {
       expect(look).not.toMatch(/animate|transition|bg-|shadow|rounded/);
     }
@@ -1507,16 +1575,16 @@ describe("the window only shows", () => {
     // Four columns each, a fine edge and the medium corner, the same room on every side, no
     // ground and no shadow; Team's edge in the ink, the others' in the rule's colour.
     for (const [look, edge] of [
-      [L.tier, "border-line"],
+      [L.tier, "border-edge"],
       [L.tierFullest, "border-ink"],
     ] as const) {
       const classes = look.split(" ");
-      for (const token of ["wide:col-span-4", "rounded-md", "border", "p-8", edge]) {
+      for (const token of ["wide:col-span-4", "rounded-lg", "border", "p-8", edge]) {
         expect(classes).toContain(token);
       }
-      expect(look).not.toMatch(/\b(bg-|shadow|box-edge|rounded-(?!md))/);
+      expect(look).not.toMatch(/\b(bg-|shadow|box-edge|rounded-(?!lg))/);
     }
-    expect(L.tier.replace("border-line", "")).toBe(L.tierFullest.replace("border-ink", ""));
+    expect(L.tier.replace("border-edge", "")).toBe(L.tierFullest.replace("border-ink", ""));
     for (const look of [L.tierPrice, L.tierGives, L.tierLead, L.pricingHead, L.pricingAfter]) {
       expect(look).not.toMatch(/\b(bg-|shadow|rounded|border)/);
     }
@@ -1531,7 +1599,7 @@ describe("the window only shows", () => {
       expect.arrayContaining(["wide:col-span-6", "wide:col-start-7", "max-w-read"]),
     );
     expect(L.foot.split(" ")).toEqual(
-      expect.arrayContaining(["border-t", "border-t-line", "justify-between", "py-8"]),
+      expect.arrayContaining(["border-t", "border-t-edge", "justify-between", "py-8"]),
     );
     expect(L.footLinks).toContain("text-note");
     // Right under the first screen, the three steps and the three values: thirds of the one grid.
@@ -1544,13 +1612,13 @@ describe("the window only shows", () => {
     expect(L.hero).toContain("wide:col-span-7");
     // Its own shape, the whole width it is given, and a fine edge: no corner, ground or shadow.
     expect(L.shot.split(" ").sort()).toEqual(
-      ["shot", "block", "h-auto", "w-full", "rounded-lg", "border", "border-line"].sort(),
+      ["shot", "block", "h-auto", "w-full", "rounded-lg", "border", "border-edge"].sort(),
     );
   });
 
   it("lays every page on one content width, one grid of twelve columns and one scale of room", () => {
     // One content width, the bar's and every page's.
-    expect(theme["--container-content"]).toBe("80rem");
+    expect(theme["--container-content"]).toBe("1280px");
     expect(theme["--spacing-edge"]).toBe(
       "max(var(--spacing-gutter), calc(50vw - var(--container-content) / 2))",
     );

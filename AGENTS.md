@@ -71,7 +71,10 @@ reads this file through `CLAUDE.md`.
 ## Tools
 
 - Three languages: TypeScript for everything that is not the engine, scripts and browser
-  checks included; Python for the engine and the recipes it runs; CSS for the look. JavaScript
+  checks included; Python for the engine and the recipes it runs; CSS for the look, written
+  in Tailwind CSS wherever it can be (the owner's word, 2026-12-03: "everything that can be
+  Tailwind CSS should be Tailwind CSS. If not, just plain CSS."): the stylesheet holds the
+  theme, the bare elements, the keyframes and the page's transition, and no rule for a class. JavaScript
   only where a tool leaves no choice (the files Convex generates).
 - **pnpm** for everything in TypeScript. No npm, no yarn.
 - **uv** for everything in Python. No pip.
@@ -368,11 +371,19 @@ reads this file through `CLAUDE.md`.
   chose a full redesign over the earlier terminal look), with a code host's look (the
   owner's word, 2026-12-03: "it looks too like a white paper ... for developers and AI
   engineers to really say, oh wow, this is really nice ... kind of like a pseudo GitLab,
-  pseudo GitHub"). A faintly tinted ground under white panels with a soft edge and a corner
-  of 8, in the logo's navy ink, and no shadows. A list, and what belongs together, sits in a
-  panel with a header row; a status is a pill in its colour's meaning; a hash and a
-  machine's name are chips; icons stand beside labels. Dark follows the computer's setting,
-  with no switch. `docs/the-window.md`, "Design system", holds the sources. Moving between
+  pseudo GitHub"), in one coherent system (the owner's word, 2026-12-03: "I want coherence
+  in colors and tones"; "how rounded ... how square ... how many icons"). Two surface tones
+  from one navy-tinted scale: the canvas (the page and the bar, told apart by a soft rule) and
+  the panel; inside a panel one muted tone (its head row, a chip, the "before" of a diff), and
+  the grounds of pointing and picking; two edges, soft for structure and firm (3 to 1) for
+  what is pressed; three levels of words; each status a pale ground with its own ink. No
+  shadows. A list, and what belongs together, sits in a panel with a head row. Corners 4, 6, 8
+  and round, and the logo's corner for a commit's square alone: round is a state (a status
+  pill, a dot, the avatar), square is a name (a hash, a branch, a tag, a counter are chips).
+  Icons only where they earn it: the three tabs of a model, the mark inside a status pill, and
+  the chevron of what opens, each beside its word, one size and one stroke. Dark follows the
+  computer's setting, with no switch. `docs/the-window.md`, "Design system", holds the tokens
+  and their sources. Moving between
   its pages never reloads the page and never redraws the bar.
 - One bar across the top of every screen: the logo and the name together at its left (one
   lockup, which is Home and leads to `/`), then at most three tabs (the owner: "3 tabs at
@@ -395,8 +406,8 @@ reads this file through `CLAUDE.md`.
   alone, so zoom always works (the owner's word, 2026-12-02: "it's too big"; WCAG 1.4.4). Only
   a fine line is written in pixels. One design system holds every page (the owner's word,
   2026-12-02: "a good design system based on data online"): five sizes, one scale of room (4,
-  8, 12, 16, 24, 32, 48, 64, 96), one content width of at most 1,280 on twelve columns, three
-  corners, contrast, states and motion, each with its published source in
+  8, 12, 16, 24, 32, 48, 64, 96), one content width of at most 1,280 pixels on twelve columns,
+  four corners, contrast, states and motion, each with its published source in
   `docs/the-window.md`, "Design system". The measures stand at the top of
   `apps/web/app/globals.css` and are checked by `apps/web/lib/look.test.ts`. Changing one is a
   change to the design.
@@ -406,13 +417,16 @@ reads this file through `CLAUDE.md`.
   `prefers-reduced-motion` nothing moves.
 - A model's page is a repository page, as a code host has one (the owner, 2026-12-03: "work
   like it's a repo"; "the repos are the AI"; "simple and intuitive"): a header with the
-  model's name, one About line (its kind of AI, size, the model it came from, license) and one
-  line of counts; then three in-page tabs, Commits, Branches and Audit (the bar still has at
-  most three). A commit is one row (its square drawn from the logo's face, short hash, one
-  plain sentence, one status, time) and opens in place, with an address of its own, to five
-  things: what was asked, before and after, how its tests went, the yes, and whether it can be
-  reverted; everything else under one fold, "Details", where the chat-style telling of the
-  change lives. A change reads as behaviour, what the model gave before and gives now, never
+  model's name and one plain sentence of how it stands; beneath, a main column with three
+  in-page tabs, Commits, Branches and Audit (the bar still has at most three), and an About
+  column at its right, part of the page and no pane (its kind of AI, size, license, the model
+  it came from, what it learned from, its tags, as labelled rows; under the header in a
+  narrow window). A commit is one row (its square drawn from the logo's face, short hash, one
+  plain sentence, one status, time) and opens in place, with an address of its own, to what
+  was asked ("You asked"), what changed, before and after, how its tests went, the yes
+  ("Approved"), and whether it can be reverted ("Revert");
+  everything else under one fold, "Details", where the chat-style telling of the change
+  lives. A change reads as behaviour, what the model gave before and gives now, never
   as numbers from its weights: no weights, no tensor names, no file tree, and the word
   "tensor" is not in the window. What waits for the person and a GPU at work stand first.
 - Every kind of work is told in one grammar: request, the agent's steps, one question, the

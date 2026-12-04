@@ -23,7 +23,7 @@ import { BesideEvent, CopiedEvent, Failed, Getting, PostedEvent } from "@/compon
 import { GaugeLine, LaidBack, LayersOfModel } from "@/components/gauge";
 import { Goes } from "@/components/goes";
 import { Beat, FoldWords, InHistory, Moment } from "@/components/history";
-import { Chevron, Glyph } from "@/components/icons";
+import { Chevron } from "@/components/icons";
 import * as L from "@/components/looks";
 import {
   Answer,
@@ -246,13 +246,13 @@ function CommitsHead({ listed, commits }: { listed: Listed; commits: Commit[] | 
   const made = (commits ?? []).filter((each) => each.kind !== "copy").length;
   return (
     <div className={L.panelHead}>
-      <span className={L.chip}>
-        <Glyph of="branch" />
-        {listed.name ?? "main"}
-      </span>
+      <span className={L.chip}>{listed.name ?? "main"}</span>
       <span>
-        <Glyph of="commit" className={L.tabGlyph} />{" "}
-        {made === 0 ? "no commits yet" : some(made, "commit", "commits")}
+        {commits === undefined
+          ? "\u00a0"
+          : made === 0
+            ? "no commits yet"
+            : some(made, "commit", "commits")}
       </span>
     </div>
   );
@@ -386,7 +386,7 @@ function PendingFold({
               <Chevron className={L.turnsAfter} />
             </span>
             <TimelineTime
-              className={L.when}
+              className={L.whenRow}
               dateTime={new Date(at).toISOString()}
               title={whole(at)}
             >
@@ -394,7 +394,7 @@ function PendingFold({
             </TimelineTime>
           </CollapsibleTrigger>
         </TimelineTitle>
-        <CollapsiblePanel className={L.rowOpen}>{children}</CollapsiblePanel>
+        <CollapsiblePanel className={`${L.opens} ${L.rowOpen}`}>{children}</CollapsiblePanel>
       </Collapsible>
     </Moment>
   );
@@ -524,8 +524,8 @@ function approvedWords(approved: {
 }
 
 /**
- * A commit opened: five things (what was asked, before and after, how its tests went, the
- * yes, the way back), and one fold, "Details", for the rest. Read from the report's own view
+ * A commit opened, as labelled rows: what you asked, what changed, before and after, how its
+ * tests went, the yes, and whether it can be reverted; and one fold, "Details", for the rest. Read from the report's own view
  * of it (`reports.ofCommit`), so a commit is told one way wherever it is told; only while it
  * is open.
  */
@@ -545,7 +545,8 @@ function Opened({
   const view = useQuery(api.reports.ofCommit, { model, commit: commit.id });
   const reports = useQuery(api.reports.mine, { model });
   const commits = useContext(CommitsOfModel);
-  if (view === undefined) return null;
+  // Its room held while its record arrives, so the rows under it do not jump.
+  if (view === undefined) return <span className={L.openedWaits} aria-busy="true" />;
   const you = turn.find((each) => each.is === "you");
   // What the person asked, in their words: as their turn tells it, or as the commit's record.
   const asked = you?.text ?? view?.approved.asked ?? null;
@@ -559,17 +560,17 @@ function Opened({
   const merged = kept?.method?.settings.kind === "merge" ? kept : undefined;
   return (
     <>
-      <dl className={L.pair}>
+      <dl className={L.commitPairs}>
         {asked ? (
           <>
-            <dt className={L.pairName}>Asked</dt>
-            <dd className={L.pairValue}>
+            <dt className={L.commitName}>You asked</dt>
+            <dd className={L.commitValue}>
               <q>{asked}</q>
             </dd>
           </>
         ) : null}
-        <dt className={L.pairName}>Done</dt>
-        <dd className={L.pairValue}>
+        <dt className={L.commitName}>What changed</dt>
+        <dd className={L.commitValue}>
           {merged ? (
             <Measured item={merged} commit={commit} brief />
           ) : kept ? (
@@ -580,8 +581,8 @@ function Opened({
         </dd>
         {kept && !merged ? (
           <>
-            <dt className={L.pairName}>Before → after</dt>
-            <dd className={L.pairWide}>
+            <dt className={L.commitName}>Before and after</dt>
+            <dd className={L.commitValue}>
               {view?.shown ? (
                 <>
                   <Change
@@ -623,24 +624,24 @@ function Opened({
             </dd>
           </>
         ) : null}
-        <dt className={L.pairName}>Tests</dt>
-        <dd className={L.pairValue}>
+        <dt className={L.commitName}>Tests</dt>
+        <dd className={L.commitValue}>
           {tests
             ? testsLine(tests)
             : commit.kind === "undo"
-              ? "None: a revert gives back what was."
+              ? "Nothing to test: a revert gives back what was."
               : "None written down."}
         </dd>
         {view?.approved.anyway ? (
           <>
-            <dt className={L.pairName}>Found</dt>
-            <dd className={L.pairValue}>{foundWords(view.approved.found)}</dd>
+            <dt className={L.commitName}>Found</dt>
+            <dd className={L.commitValue}>{foundWords(view.approved.found)}</dd>
           </>
         ) : null}
-        <dt className={L.pairName}>Approved</dt>
-        <dd className={L.pairValue}>{view ? approvedWords(view.approved) : "By you."}</dd>
-        <dt className={L.pairName}>Way back</dt>
-        <dd className={L.pairValue}>
+        <dt className={L.commitName}>Approved</dt>
+        <dd className={L.commitValue}>{view ? approvedWords(view.approved) : "By you."}</dd>
+        <dt className={L.commitName}>Revert</dt>
+        <dd className={L.commitValue}>
           {reverted
             ? `Reverted in ${reverted}.`
             : commit.canUndo
@@ -653,7 +654,7 @@ function Opened({
           <Chevron className={L.turnsInHistory} />
           Details
         </CollapsibleTrigger>
-        <CollapsiblePanel className={L.inside}>
+        <CollapsiblePanel className={`${L.opens} ${L.inside}`}>
           <dl className={L.pair}>
             <dt className={L.pairName}>Commit</dt>
             <dd className={`${L.pairValue} ${L.fullHash}`}>
@@ -1035,7 +1036,7 @@ function Measured({
         <FoldWords>
           {mergeWords(came.length, short(called), tensors.length, combined.length)}
         </FoldWords>
-        <CollapsiblePanel className={L.more}>
+        <CollapsiblePanel className={`${L.opens} ${L.more}`}>
           <div className={L.lines}>
             {came.map((each) => (
               <p key={`${each.commit}`}>
@@ -1059,7 +1060,7 @@ function Measured({
           Brought in {some(tensors.length, "part", "parts")} of <q>{repo}</q> whole, in{" "}
           {some(layers, "layer", "layers")}. {toldLine(told)}
         </FoldWords>
-        <CollapsiblePanel className={L.more}>
+        <CollapsiblePanel className={`${L.opens} ${L.more}`}>
           <div className={L.lines}>
             {(told ?? []).map((each) => (
               <p key={each.hash}>

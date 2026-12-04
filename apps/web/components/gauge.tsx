@@ -82,7 +82,7 @@ export function Reading({ drawn }: { drawn: Drawn }) {
       <span className={L.how}>{drawn.way}</span>
       {cells && breadth ? (
         <span
-          className="strip"
+          className={L.strip}
           // The words beside it say what it draws: a screen reader reads them, not the strip.
           aria-hidden="true"
           style={{ "--n": cells.length } as CSSProperties}

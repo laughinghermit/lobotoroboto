@@ -21,7 +21,7 @@ function drawn(...lines: Parameters<typeof Beat>[0][]) {
   // Each event opens with its attribute, and the word is the first thing inside it.
   return [
     ...html.matchAll(
-      /<div (?:data-who="(\w+)" )?class="moment[^"]*"[^>]*>(?:<span class="by">([^<]*)<\/span>)?/g,
+      /<div (?:data-who="(\w+)" )?class="moment[^"]*"[^>]*>(?:<span class="by [^"]*">([^<]*)<\/span>)?/g,
     ),
   ].map((each) => ({ who: each[1] ?? null, word: each[2] ?? null }));
 }

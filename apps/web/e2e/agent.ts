@@ -194,7 +194,7 @@ try {
   const opened = await bridgeActs(page, [{ ref: row?.ref ?? "", action: "setOpen", args: [true] }]);
   must(opened.ok, `the bridge opens the commit in place: ${opened.error?.message ?? ""}`);
   await page.waitForURL(new RegExp(`/commits/${hash}`));
-  for (const words of ["Approved", "Way back"]) {
+  for (const words of ["Approved", "Revert"]) {
     await node.getByText(words, { exact: true }).first().waitFor({ timeout: 30_000 });
   }
   must(
@@ -219,11 +219,10 @@ try {
   await onlyButtons(page, "the model's page", []);
   await picture(page, "model-committed");
 
-  say("What it learned: one line of the history, opening on the data set, the same for any kind");
-  const learned = page.getByRole("button", { name: /^Learned from 1 data set/ });
-  await learned.waitFor({ timeout: 60_000 });
-  await learned.click();
-  const sets = page.getByRole("tree", { name: "Data sets" });
+  say("What it learned: a row of the About column, naming the data set, the same for any kind");
+  const about = page.getByRole("complementary", { name: "About this model" });
+  await about.getByText("Learned from", { exact: true }).waitFor({ timeout: 60_000 });
+  const sets = about.getByRole("tree", { name: "Data sets" });
   await sets.getByText(DATA.dataset).waitFor();
   must(
     (await sets.getByText(/learned from it in commit [0-9a-f]{7}/).count()) === 1,

@@ -323,7 +323,7 @@ async function aFindingKeptAnyway(page: Page, door: Door): Promise<void> {
   await atTheModel(page);
   const newest = page.locator(".moment.commit").first();
   await newest.getByRole("button").first().click();
-  await newest.getByText("Way back", { exact: true }).waitFor({ timeout: 60_000 });
+  await newest.getByText("Revert", { exact: true }).waitFor({ timeout: 60_000 });
   await pictured(page, "24-kept-anyway");
 }
 
@@ -437,7 +437,7 @@ try {
   const teaching = rows.filter({ hasText: "v1" }).first();
   await teaching.waitFor({ timeout: 60_000 });
   await teaching.getByRole("button").first().click();
-  await teaching.getByText("Way back", { exact: true }).waitFor();
+  await teaching.getByText("Revert", { exact: true }).waitFor();
   await page.mouse.move(0, 0);
   await taken(
     page,

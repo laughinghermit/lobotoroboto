@@ -164,7 +164,7 @@ export function Shell({ children }: { children: ReactNode }) {
                   ) : null}
                 </TabsTab>
               ))}
-              <TabsIndicator className="indicator" />
+              <TabsIndicator className={L.indicator} />
             </TabsList>
           ) : null}
           {name ? (
@@ -236,7 +236,7 @@ export function Loading() {
       <span className={L.loadingStack}>
         <Lockup large />
         <Progress value={null} aria-label="Loading" className={L.loadingLine}>
-          <ProgressTrack className="bar">
+          <ProgressTrack className={L.track}>
             <ProgressIndicator />
           </ProgressTrack>
         </Progress>

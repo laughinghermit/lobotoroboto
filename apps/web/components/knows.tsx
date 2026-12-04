@@ -1,15 +1,13 @@
 "use client";
 
-// What the model learned: one event of its history, at the newest end, where what stands now
-// is told. Its line opens in place (the UI SDK's collapsible) onto the UI SDK's tree: each
-// data set its commits learned from, forgot or kept doing as it did, and the commits that
-// used it. The same for every kind of model. Names and hashes only: never a test's words and
+// What the model learned, a row of its About column: the UI SDK's tree of each data set its
+// commits learned from, forgot or kept doing as it did, by its name, and the commits that used
+// it, where more than one did (that row opens in place). The same for every kind of model. Names and hashes only: never a test's words and
 // never what the model gave. How its tests stand is said once, at the head of the page. It is
 // made by the same records as the knowledge bundle that the agent hands over with `log`
 // (`@lobotoroboto/convex/knows`).
 
 import type { api } from "@lobotoroboto/convex/api";
-import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "@ui-sdk/react/collapsible";
 import {
   Tree,
   TreeGroup,
@@ -53,13 +51,15 @@ function Row({ branch, name, children }: { branch: boolean; name: string; childr
       ) : (
         <span className={L.treeSpace} />
       )}
-      <span className={L.treeName}>{name}</span>
-      <span className={L.grow}>{children}</span>
+      <span className={L.treeWords}>
+        <span className={L.treeName}>{name}</span>
+        <span className={L.treeSays}>{children}</span>
+      </span>
     </TreeItemLabel>
   );
 }
 
-export function KnowsMap({ map }: { map: Map }) {
+export function Learned({ map }: { map: Map }) {
   if (map.data.length === 0) return null;
   const dataValue = (repo: string) => `data:${repo}`;
   // The tree is given its whole hierarchy, so its keys know every row, shut ones too.
@@ -75,44 +75,35 @@ export function KnowsMap({ map }: { map: Map }) {
         }
       : {}),
   }));
-  // One small line of the model's head, which opens in place: no event of its commits.
   return (
-    <Collapsible className={L.learned}>
-      <CollapsibleTrigger className={`${L.foldOnPage} ${L.foldInk.inherit} ${L.learnedLine}`}>
-        {`Learned from ${some(map.data.length, "data set", "data sets")}`}
-        <Chevron className={L.turnsAfter} />
-      </CollapsibleTrigger>
-      <CollapsiblePanel className={L.inside}>
-        <Tree aria-label="Data sets" mode="none" items={items} className={L.tree}>
-          {map.data.map((data) => {
-            const [only] = data.commits;
-            return (
-              <TreeItem key={data.repo} value={dataValue(data.repo)}>
-                <Row branch={data.commits.length > 1} name={data.repo}>
-                  {only && data.commits.length === 1
-                    ? usedLine(only)
-                    : `used in ${some(data.commits.length, "commit", "commits")}`}
-                </Row>
-                {data.commits.length > 1 ? (
-                  <TreeGroup className={L.inside}>
-                    {data.commits.map((used) => (
-                      <TreeItem
-                        key={`${used.commit}:${used.role}`}
-                        value={`${dataValue(data.repo)}:${used.commit}:${used.role}`}
-                      >
-                        <Row branch={false} name={commitOf(used.hash)}>
-                          {DID[used.role]}
-                          {used.reverted ? " (reverted)" : ""}
-                        </Row>
-                      </TreeItem>
-                    ))}
-                  </TreeGroup>
-                ) : null}
-              </TreeItem>
-            );
-          })}
-        </Tree>
-      </CollapsiblePanel>
-    </Collapsible>
+    <Tree aria-label="Data sets" mode="none" items={items} className={L.tree}>
+      {map.data.map((data) => {
+        const [only] = data.commits;
+        return (
+          <TreeItem key={data.repo} value={dataValue(data.repo)}>
+            <Row branch={data.commits.length > 1} name={data.repo}>
+              {only && data.commits.length === 1
+                ? usedLine(only)
+                : `used in ${some(data.commits.length, "commit", "commits")}`}
+            </Row>
+            {data.commits.length > 1 ? (
+              <TreeGroup className={L.inside}>
+                {data.commits.map((used) => (
+                  <TreeItem
+                    key={`${used.commit}:${used.role}`}
+                    value={`${dataValue(data.repo)}:${used.commit}:${used.role}`}
+                  >
+                    <Row branch={false} name={commitOf(used.hash)}>
+                      {DID[used.role]}
+                      {used.reverted ? " (reverted)" : ""}
+                    </Row>
+                  </TreeItem>
+                ))}
+              </TreeGroup>
+            ) : null}
+          </TreeItem>
+        );
+      })}
+    </Tree>
   );
 }

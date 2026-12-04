@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { countsLine, mergeWords, openedBy, revertedWords, statusOf, toneOf } from "./commits";
+import { mergeWords, openedBy, revertedWords, standsLine, statusOf, toneOf } from "./commits";
 
 // A model's commits as rows, with records of every age: one made before commits had a hash,
 // with no tests, and a revert of it. Each row says what that commit did and how its tests
@@ -33,8 +33,8 @@ describe("a model's commits, of every age", () => {
 
   it("says how every commit's tests went, reverted as a word of its own, and never approved", () => {
     expect(words(statusOf(old, false, "c2"))).toEqual(["No tests", "reverted"]);
-    // A revert lays the model back byte for byte: it says so where no tests ran.
-    expect(words(statusOf(revert, false, null))).toEqual(["as it was"]);
+    // A revert lays the model back byte for byte: it has nothing to test.
+    expect(words(statusOf(revert, false, null))).toEqual(["nothing to test"]);
     expect(words(statusOf(hashed, false, null))).toEqual(["3 tests pass"]);
     expect(words(statusOf(changed, false, null))).toEqual(["2 of 3 pass"]);
     // One line for every count, and a test that failed is never told as changed.
@@ -71,9 +71,20 @@ describe("a merge, in one sentence", () => {
   });
 });
 
-describe("a model's counts", () => {
-  it("never says 0, and names a tag only where there is one", () => {
-    expect(countsLine({ tags: 0, tests: null })).toBe("no tests stand yet");
-    expect(countsLine({ tags: 1, tests: "6 tests pass" })).toBe("1 tag · 6 tests pass");
+describe("how a model stands, in one sentence", () => {
+  it("says how its standing tests went in words, never 0, and counts nothing the tabs count", () => {
+    expect(standsLine(null)).toBe("No tests stand yet: they come with its first change.");
+    expect(standsLine({ passes: 0, fails: 0, changed: 0 })).toMatch(/^No tests stand yet/);
+    expect(standsLine({ passes: 1, fails: 0, changed: 0 })).toBe("Its one test passes.");
+    expect(standsLine({ passes: 6, fails: 0, changed: 0 })).toBe("All 6 of its tests pass.");
+    expect(standsLine({ passes: 4, fails: 1, changed: 1 })).toBe(
+      "Of its 6 tests, 4 pass, 1 fail and 1 changed.",
+    );
+    expect(standsLine({ passes: 2, fails: 0, changed: 1 })).toBe(
+      "Of its 3 tests, 2 pass and 1 changed.",
+    );
+    for (const tests of [null, { passes: 3, fails: 0, changed: 0 }]) {
+      expect(standsLine(tests)).not.toMatch(/commit|branch|tag/);
+    }
   });
 });

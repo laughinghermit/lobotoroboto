@@ -20,7 +20,7 @@ describe("the lockup", () => {
 
   it("blinks only where it stands alone, on the loading screen", () => {
     expect(renderToStaticMarkup(<Lockup />)).not.toContain("blinks");
-    expect(renderToStaticMarkup(<Lockup large />)).toContain('class="blinks"');
+    expect(renderToStaticMarkup(<Lockup large />)).toContain('class="blinks ');
   });
 });
 
@@ -47,7 +47,8 @@ describe("a history's marks", () => {
         </Timeline>
       </InHistory.Provider>,
     );
-    expect(html).not.toContain("&gt;");
+    // Its words, outside the tags: a class may name what a part stands beside (`>`).
+    expect(html.replace(/<[^>]*>/g, "")).not.toContain("&gt;");
   });
 
   it("tones a commit's square by its proof: green where its tests pass, amber where a check found something", () => {

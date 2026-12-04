@@ -37,6 +37,7 @@ import { shortHash } from "@lobotoroboto/tools/git";
 import { toldLine } from "@lobotoroboto/tools/told";
 import { Check } from "@/components/icons";
 import { setupStep } from "@/lib/agent";
+import { plainText } from "@/lib/plain";
 import {
   type Checked,
   checkedOf,
@@ -110,7 +111,7 @@ export function Change({
     measured ? (
       <span className={fresh ? L.saysNew : L.says}>{says}</span>
     ) : (
-      <q className={fresh ? L.saysComes : L.saysGoes}>{says}</q>
+      <q className={fresh ? L.saysComes : L.saysGoes}>{plainText(says)}</q>
     );
   // As a code host shows a diff: one box, before on a plain ground, after under it.
   return (
@@ -204,7 +205,7 @@ export function Answer({ said }: { said: Asked }) {
       </p>
     );
   }
-  const answer = wholeSentences(said.answer);
+  const answer = plainText(wholeSentences(said.answer));
   return (
     <p>
       Asked <q>{said.prompt}</q>. It says <q className={L.says}>{answer}</q>
@@ -225,7 +226,7 @@ export function AskedFold({ answers, label }: { answers: Asked[]; label: string 
   return (
     <Collapsible className={L.lines}>
       <FoldWords>{label}</FoldWords>
-      <CollapsiblePanel className={L.lines}>
+      <CollapsiblePanel className={`${L.opens} ${L.lines}`}>
         {answers.map((said) => (
           <Answer key={said.key} said={said} />
         ))}
@@ -349,7 +350,7 @@ export function Asking({
               </p>
             </div>
             {acts()}
-            <CollapsiblePanel className={L.more}>
+            <CollapsiblePanel className={`${L.opens} ${L.more}`}>
               <section className={L.section}>
                 <h3 className={L.labelIn}>What your yes says</h3>
                 <dl className={L.pair}>
@@ -418,7 +419,7 @@ export function Asking({
               ) : null}
             </div>
             {acts()}
-            <CollapsiblePanel className={L.more}>
+            <CollapsiblePanel className={`${L.opens} ${L.more}`}>
               <section className={L.section}>
                 <h3 className={L.labelIn}>What your yes says</h3>
                 <dl className={L.pair}>
@@ -474,7 +475,7 @@ export function Asking({
               </p>
             </div>
             {acts()}
-            <CollapsiblePanel className={L.more}>
+            <CollapsiblePanel className={`${L.opens} ${L.more}`}>
               <section className={L.section}>
                 <p>{shown.for}</p>
               </section>
@@ -545,7 +546,7 @@ export function Asking({
               ))}
             </div>
             {acts()}
-            <CollapsiblePanel className={L.more}>
+            <CollapsiblePanel className={`${L.opens} ${L.more}`}>
               <section className={L.section}>
                 <h3 className={L.labelIn}>What your yes says</h3>
                 <dl className={L.pair}>
@@ -604,7 +605,7 @@ export function Asking({
               </p>
             </div>
             {acts()}
-            <CollapsiblePanel className={L.more}>{exact}</CollapsiblePanel>
+            <CollapsiblePanel className={`${L.opens} ${L.more}`}>{exact}</CollapsiblePanel>
           </Collapsible>
         );
 
@@ -620,7 +621,7 @@ export function Asking({
               </p>
             </div>
             {acts()}
-            <CollapsiblePanel className={L.more}>{exact}</CollapsiblePanel>
+            <CollapsiblePanel className={`${L.opens} ${L.more}`}>{exact}</CollapsiblePanel>
           </Collapsible>
         );
 
@@ -640,7 +641,7 @@ export function Asking({
                 </p>
               </div>
               {acts()}
-              <CollapsiblePanel className={L.more}>{exact}</CollapsiblePanel>
+              <CollapsiblePanel className={`${L.opens} ${L.more}`}>{exact}</CollapsiblePanel>
             </Collapsible>
           );
         }
@@ -657,7 +658,7 @@ export function Asking({
               </p>
             </div>
             {acts()}
-            <CollapsiblePanel className={L.more}>{exact}</CollapsiblePanel>
+            <CollapsiblePanel className={`${L.opens} ${L.more}`}>{exact}</CollapsiblePanel>
           </Collapsible>
         );
 
@@ -674,7 +675,7 @@ export function Asking({
               <p>It cannot be brought back. Your facts stay.</p>
             </div>
             {acts()}
-            <CollapsiblePanel className={L.more}>{exact}</CollapsiblePanel>
+            <CollapsiblePanel className={`${L.opens} ${L.more}`}>{exact}</CollapsiblePanel>
           </Collapsible>
         );
 
@@ -691,7 +692,7 @@ export function Asking({
               {shown.storage ? <p>{shown.storage}</p> : null}
             </div>
             {acts(IN_THEIR_FORM)}
-            <CollapsiblePanel className={L.more}>{exact}</CollapsiblePanel>
+            <CollapsiblePanel className={`${L.opens} ${L.more}`}>{exact}</CollapsiblePanel>
           </Collapsible>
         );
 
@@ -715,7 +716,7 @@ export function Asking({
 function Bar({ label, share, row }: { label: string; share: number | null; row?: boolean }) {
   return (
     <Progress value={share === null ? null : Math.round(share * 100)} aria-label={label}>
-      <ProgressTrack className={row ? "bar row-bar" : "bar"}>
+      <ProgressTrack className={row ? L.trackRow : L.track}>
         <ProgressIndicator />
       </ProgressTrack>
     </Progress>
@@ -829,7 +830,7 @@ function GaveToRefuse({ checkup }: { checkup: Id<"checkups"> }) {
   return (
     <Collapsible className={L.lines} data-agent-hidden>
       <FoldWords warn>What it gave to the tests that must refuse</FoldWords>
-      <CollapsiblePanel className={L.more}>
+      <CollapsiblePanel className={`${L.opens} ${L.more}`}>
         <Refusals checkup={checkup} />
       </CollapsiblePanel>
     </Collapsible>
@@ -983,7 +984,7 @@ export function Found({ model, table }: { model: Id<"models">; table: Table }) {
           )}
           <FoldWords apart>Details</FoldWords>
         </div>
-        <CollapsiblePanel className={L.more}>
+        <CollapsiblePanel className={`${L.opens} ${L.more}`}>
           {training ? (
             <dl className={L.pair}>
               <Pair name="From">
@@ -1390,7 +1391,7 @@ export function WhatWasChecked({
       >
         {words ? words(tests) : tests ? testsLine(tests) : "What was checked"}
       </FoldWords>
-      <CollapsiblePanel className={L.more}>
+      <CollapsiblePanel className={`${L.opens} ${L.more}`}>
         <CheckedRows commit={commit} checked={checked} />
       </CollapsiblePanel>
     </Collapsible>
