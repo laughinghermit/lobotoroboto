@@ -38,7 +38,7 @@ export const avatar =
 export const barSays = "ml-auto text-right text-small text-quiet narrow:hidden";
 /** The page under the bar, at its gutters; it scrolls as one. */
 export const main = "main flex-1 px-edge pt-12 pb-16 narrow:pt-8";
-export const tabPanel = "tabpanel block focus-visible:outline-none";
+export const tabPanel = "tabpanel block min-w-0 focus-visible:outline-none";
 /**
  * The ink underline under the tab you are on, which slides to the next: the UI SDK's indicator
  * measures the tab and says where, by its own variables. Until it has measured (a page drawn
@@ -196,7 +196,8 @@ export const which = "which font-plain text-ink";
 /** Under a finding's heading, as its commit row will say it: how its tests went, and the word. */
 export const foundStatus = "flex flex-wrap items-center gap-4 text-small text-quiet tabular-nums";
 /** The amber word of a finding, with its mark. */
-export const foundWord = "text-warn";
+export const foundWord =
+  "pill inline-flex flex-none items-center gap-1 rounded-full bg-warn-pale px-2 text-small font-medium whitespace-nowrap text-warn";
 
 // ---------------------------------------------------------------------------------------
 // A change, read as a diff: what was asked, then before and after, each on its own row with
@@ -275,7 +276,7 @@ export const setBody = `section ${HALF_SECOND} grid content-start gap-4`;
 /** What waits for you, what is at work and how it ended stand on the page itself: no box. */
 export const matter = "matter grid max-w-read gap-3 [.moment>&]:relative";
 export const heading =
-  "pr-24 text-lead font-strong tracking-head text-ink [.moment.ok>.matter_&]:text-ok";
+  "pr-24 text-lead font-strong tracking-head text-ink [.moment.ok>.matter_&]:text-ok [.commit-list>.moment_&]:text-body [.commit-list>.moment_&]:font-medium";
 export const acts =
   "acts mt-2 flex flex-wrap items-center gap-x-6 gap-y-3 narrow:[&>.fold]:basis-full";
 
@@ -469,7 +470,7 @@ export const nodeBody = "grid gap-3 pt-1";
 export const nodeMore = "grid gap-4";
 /** A model's commits, ruled as a repository's list: a fine rule under each row, no thread. */
 export const commitList =
-  "history bare commit-list grid [&>.moment]:flex [&>.moment]:min-h-12 [&>.moment]:flex-col [&>.moment]:justify-center [&>.moment]:rounded-none [&>.moment]:border-b [&>.moment]:border-b-edge-soft [&>.moment]:pt-0 [&>.moment]:pr-4 [&>.moment]:pb-0 [&>.moment]:pl-12 [&>.moment]:transition-colors [&>.moment:hover]:bg-hover [&>.moment:last-child]:border-b-0 [&>.moment>.by]:hidden [&>.moment>.pin]:top-3 [&>.moment>.pin]:left-4 [&>.moment>.thread]:hidden";
+  "history bare commit-list grid grid-cols-1 [&>.moment]:flex [&>.moment]:min-h-12 [&>.moment]:flex-col [&>.moment]:justify-center [&>.moment]:rounded-none [&>.moment]:border-b [&>.moment]:border-b-edge-soft [&>.moment]:pt-0 [&>.moment]:pr-4 [&>.moment]:pb-0 [&>.moment]:pl-12 [&>.moment]:transition-colors [&>.moment:hover]:bg-hover [&>.moment:last-child]:border-b-0 [&>.moment>.by]:hidden [&>.moment>.pin]:top-3 [&>.moment>.pin]:left-4 [&>.moment>.thread]:hidden [&>.moment.live]:justify-start [&>.moment.live]:bg-muted [&>.moment.live]:pt-3 [&>.moment.live]:pb-4 [&>.moment.live:hover]:bg-muted [&>.moment.live:has(+.moment.live)]:border-b-0 [&>.moment.live:has(+.moment.live)]:pb-0";
 /** The line under a list that says what to do next: the scale's room above it. */
 export const nextStep = "hint mt-6 text-quiet";
 /** The same, kept to one line. */
@@ -585,10 +586,9 @@ export const aboutTag = "inline-flex items-center gap-1";
 export const repoTitle = "min-w-0 font-mono text-title font-strong wrap-anywhere text-ink";
 /** A model's name in the list: the mono, at the body's size. */
 export const repoModel = "min-w-0 truncate font-mono text-body";
-export const repoWaits = "flex items-center gap-2 text-tap";
 /** The main column: the tabs, 16 above what the tab shows. */
 export const repoTabs =
-  "repo-tabs grid min-w-0 content-start gap-4 beside:col-start-1 beside:row-start-1";
+  "repo-tabs grid min-w-0 grid-cols-1 content-start gap-4 beside:col-start-1 beside:row-start-1";
 /** A model's tabs, on a soft rule across the content width, as a code host's are. */
 export const repoTabList = `${tabs} border-b border-b-edge-soft`;
 export const repoPart = "grid max-w-read gap-6";
@@ -733,7 +733,7 @@ export const reportTest = "grid grid-cols-[6rem_minmax(0,1fr)] items-baseline ga
 
 /** A panel: a list, or what belongs together. Its soft edge, a corner of 8, its own ground. */
 export const panel =
-  "panel grid min-w-0 overflow-hidden rounded-lg border border-edge-soft bg-panel";
+  "panel grid min-w-0 grid-cols-1 overflow-hidden rounded-lg border border-edge-soft bg-panel";
 /** A panel's first row, tinted: the list's name and counts, and how it stands at the right. */
 export const panelHead =
   "panel-head flex min-h-11 min-w-0 flex-wrap items-center gap-x-3 gap-y-1 border-b border-b-edge-soft bg-muted px-4 py-2 text-small text-quiet";

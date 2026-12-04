@@ -12,6 +12,7 @@ import {
   short,
   sureInWords,
   tabTitle,
+  waitsFirst,
   whole,
   wholeSentences,
 } from "./words";
@@ -163,6 +164,26 @@ describe("a line the engine wrote, as the window shows it", () => {
       }
     }
     expect(seen).toBeGreaterThanOrEqual(5);
+  });
+});
+
+describe("what waits, said first at the head of a model's page", () => {
+  it("says a finding before a question, and nothing where nothing waits", () => {
+    const found = "A check found something in a change that waits for you.";
+    expect(
+      waitsFirst({ is: "staged", needsYou: true, training: false, asks: true, findings: 1 }),
+    ).toBe(found);
+    expect(waitsFirst({ is: "asked", needsYou: true, action: "keep", findings: 1 })).toBe(found);
+    expect(waitsFirst({ is: "asked", needsYou: true, action: "train", findings: 0 })).toBe(
+      "A question waits for your answer.",
+    );
+    expect(waitsFirst({ is: "kept", needsYou: false, changes: 2, passing: true }, true)).toBe(
+      "A question waits for your answer.",
+    );
+    expect(waitsFirst({ is: "kept", needsYou: false, changes: 2, passing: true })).toBeNull();
+    expect(
+      waitsFirst({ is: "staged", needsYou: false, training: true, asks: false, findings: 0 }),
+    ).toBeNull();
   });
 });
 

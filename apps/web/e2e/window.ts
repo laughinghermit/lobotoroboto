@@ -309,6 +309,38 @@ export async function statusClearOfTime(page: Page): Promise<boolean> {
   return true;
 }
 
+/**
+ * Whether a model's page keeps to its columns at 1,280 and at 1,920 wide: the commit panel and
+ * the tabs' rule end before the About column begins, and the page never scrolls sideways. The
+ * window's size is put back after.
+ */
+export async function keepsToItsColumns(page: Page): Promise<string[]> {
+  const was = page.viewportSize();
+  const wrong: string[] = [];
+  for (const [width, height] of [
+    [1280, 800],
+    [1920, 1080],
+  ] as const) {
+    await page.setViewportSize({ width, height });
+    await page.waitForTimeout(300);
+    const about = await page.locator("aside[aria-label='About this model']").boundingBox();
+    const panel = await page.locator(".panel:has([aria-label='Commits'])").first().boundingBox();
+    const rule = await page.getByRole("tablist", { name: "This model" }).boundingBox();
+    if (about && panel && panel.x + panel.width > about.x) {
+      wrong.push(`at ${width} the commit panel runs past the About column`);
+    }
+    if (about && rule && rule.x + rule.width > about.x) {
+      wrong.push(`at ${width} the tabs' rule runs past the About column`);
+    }
+    const sideways = await page.evaluate(
+      () => document.documentElement.scrollWidth > document.documentElement.clientWidth,
+    );
+    if (sideways) wrong.push(`at ${width} the page scrolls sideways`);
+  }
+  if (was) await page.setViewportSize(was);
+  return wrong;
+}
+
 /** The terms the model's About may hold: what the model is, never a person's fact. */
 const ABOUT_TERMS = new Set([
   "Type",

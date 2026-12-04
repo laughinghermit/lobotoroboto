@@ -22,7 +22,7 @@ import { CommitNode } from "@/components/chain";
 import { BesideEvent, CopiedEvent, Failed, Getting, PostedEvent } from "@/components/events";
 import { GaugeLine, LaidBack, LayersOfModel } from "@/components/gauge";
 import { Goes } from "@/components/goes";
-import { Beat, FoldWords, InHistory, Moment } from "@/components/history";
+import { Beat, FoldWords, InHistory, Live, Moment } from "@/components/history";
 import { Chevron } from "@/components/icons";
 import * as L from "@/components/looks";
 import {
@@ -179,33 +179,38 @@ export function Commits({ listed, open }: { listed: Listed; open?: string | unde
           <div className={L.panel}>
             <CommitsHead listed={listed} commits={commits} />
             <Timeline className={L.commitList} busy={arriving} aria-label="Commits" loop={false}>
-              {listed.stands.is === "getting" ? (
-                <Getting line={fromEngine(listed.stands.line)} />
-              ) : null}
-              {listed.stands.is === "failed" ? (
-                <Failed line={fromEngine(listed.stands.line)} />
-              ) : null}
-              {story ? <Pending items={afterLast(story)} /> : null}
-              {ready && one?.work ? <Looking work={one.work} /> : null}
-              {asked.map((each) => (
-                <Asking key={each.id} id={each.id} answers={answers} />
-              ))}
-              {asked.length === 0 && table?.state === "working" ? <Working table={table} /> : null}
-              {asked.length === 0 && table?.state === "staged" ? (
-                table.asks ? (
-                  <Found model={model} table={table} />
-                ) : (
-                  <Checking table={table} tests={<Tested record={table} />} />
-                )
-              ) : null}
-              {planned ? <Planned plan={plan} training={training} method={method} /> : null}
-              {found && !(asked.length === 0 && table?.state === "staged" && table.asks) ? (
-                <CheckUpCard checkup={found} />
-              ) : null}
-              {posted ? <PostedEvent posted={posted} /> : null}
-              {(beside ?? []).map((each) => (
-                <BesideEvent key={`beside-${each.id}`} each={each} />
-              ))}
+              {/* What waits and what runs: one inset block at the head of the list. */}
+              <Live.Provider value>
+                {listed.stands.is === "getting" ? (
+                  <Getting line={fromEngine(listed.stands.line)} />
+                ) : null}
+                {listed.stands.is === "failed" ? (
+                  <Failed line={fromEngine(listed.stands.line)} />
+                ) : null}
+                {story ? <Pending items={afterLast(story)} /> : null}
+                {ready && one?.work ? <Looking work={one.work} /> : null}
+                {asked.map((each) => (
+                  <Asking key={each.id} id={each.id} answers={answers} />
+                ))}
+                {asked.length === 0 && table?.state === "working" ? (
+                  <Working table={table} />
+                ) : null}
+                {asked.length === 0 && table?.state === "staged" ? (
+                  table.asks ? (
+                    <Found model={model} table={table} />
+                  ) : (
+                    <Checking table={table} tests={<Tested record={table} />} />
+                  )
+                ) : null}
+                {planned ? <Planned plan={plan} training={training} method={method} /> : null}
+                {found && !(asked.length === 0 && table?.state === "staged" && table.asks) ? (
+                  <CheckUpCard checkup={found} />
+                ) : null}
+                {posted ? <PostedEvent posted={posted} /> : null}
+                {(beside ?? []).map((each) => (
+                  <BesideEvent key={`beside-${each.id}`} each={each} />
+                ))}
+              </Live.Provider>
               {(commits ?? []).map((commit) => (
                 <CommitRow
                   key={commit.id}

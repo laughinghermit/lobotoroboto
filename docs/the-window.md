@@ -81,10 +81,12 @@ a repository: its name, where it comes from, its commits, how its tests stand an
 change. A row leads to its page; nothing is picked by itself.
 
 **A model's page** is a repository page, as on a code host: a header with its name and one
-plain sentence of how its tests stand, then a main column and, at its right, an About column
+plain sentence of how its tests stand, led by what waits for the person when something does
+("A check found something in a change that waits for you."; on another tab it leads to
+Commits), then a main column and, at its right, an About column
 (under the header in a narrow window) of labelled rows: the kind of AI, its parameters, its
 size, its license, the model it came from at its revision, the data set it learned from, and
-its tags. Three tabs head the main column, on the page itself, each with its count where it
+its tags. What waits and what runs stands first in the commit list as one tinted block, its marks at the top of their lines and its room that of an opened commit, a finding's word an amber pill. Three tabs head the main column, on the page itself, each with its count where it
 has one: **Commits**, newest first, one row each (the small rounded square drawn from the
 logo's face, the short hash, what was done in one plain sentence, a tag where one names it, how
 its tests went, "nothing to test" for a revert, or that it was reverted, then the time; the

@@ -25,6 +25,8 @@ import * as L from "./looks";
 
 /** Whether what is drawn stands in a model's history: then it is an event of its timeline. */
 export const InHistory = createContext(false);
+/** Whether a line is the live matter at the head of the commit list: what waits and what runs. */
+export const Live = createContext(false);
 
 /**
  * What an event is, and so what its mark says. A filled dot: the person's own words. A small
@@ -77,12 +79,13 @@ export function Moment({
   children: ReactNode;
 }) {
   const inside = useContext(InHistory);
+  const live = useContext(Live);
   if (!inside) return <>{children}</>;
   return (
     <TimelineItem
       value={value}
       data-who={who}
-      className={`moment ${kind} ${L.moment}${begins ? ` ${L.momentBegins}` : ""}`}
+      className={`moment ${kind}${live ? " live" : ""} ${L.moment}${begins ? ` ${L.momentBegins}` : ""}`}
       // Only what waits for the person is the history's current step (the timeline's own
       // `aria-current="step"`, where Tab lands first): one question waits at a time. Work that
       // runs is told, not asked.

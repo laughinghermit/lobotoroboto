@@ -53,6 +53,21 @@ export function happening(stands: Stands): { says: string; sign: "you" | "look" 
 }
 
 /**
+ * What waits for the person on a model, said first at the head of its page: a finding before a
+ * question, and nothing where nothing waits. Its counts are said elsewhere, once.
+ */
+export function waitsFirst(stands: Stands, asked = false): string | null {
+  if (
+    (stands.is === "staged" && stands.asks) ||
+    (stands.is === "asked" && stands.action === "keep")
+  ) {
+    return "A check found something in a change that waits for you.";
+  }
+  if (stands.is === "asked" || asked) return "A question waits for your answer.";
+  return null;
+}
+
+/**
  * A model's mark in the list (the owner's north, 2026-11-30): its state at a glance, and
  * words only where the person is needed or a fetch failed. Green ✓: its newest commit's tests
  * all pass. Amber !: a check found something. Blue ●: it waits for the person's yes. A ring:

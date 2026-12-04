@@ -28,6 +28,7 @@ import {
   call,
   DATA,
   gotThroughTheDoor,
+  keepsToItsColumns,
   LANGUAGE_RECIPE,
   later,
   letAgentIn,
@@ -292,6 +293,11 @@ try {
   must(
     await statusClearOfTime(page),
     "on every commit row the pills end before the time begins, the reverted commit's two pills included",
+  );
+  const strays = await keepsToItsColumns(page);
+  must(
+    strays.length === 0,
+    `at 1,280 and 1,920 the commits stay in their column, short of the About, and nothing scrolls sideways${strays.length ? ` (${strays.join("; ")})` : ""}`,
   );
   await picture(page, "model-reverted");
 

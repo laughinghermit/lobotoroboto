@@ -42,6 +42,7 @@ import {
   ownerOf,
   parametersOf,
   short,
+  waitsFirst,
   whole,
 } from "@/lib/words";
 
@@ -263,22 +264,30 @@ function RepoHead({ listed }: { listed: Listed }) {
   const waiting = useQuery(api.requests.waiting);
   const path = usePathname();
   const asked = (waiting ?? []).some((each) => each.model === model && askedOnItsPage(each));
+  const waits = waitsFirst(listed.stands, asked);
+  const tab = path.split("/")[3];
+  const elsewhere = tab !== undefined && tab !== "commits";
   return (
     <section className={L.repoHead} aria-label="This model">
       <h1 className={L.repoTitle} title={listed.name ?? listed.repo}>
         {listedAs(listed)}
       </h1>
       {/* Its room is held while the records arrive: a space of the line's own height. */}
-      <p className={L.repoStands}>{proof === undefined ? "\u00a0" : standsLine(proof)}</p>
-      {asked && path.split("/")[3] !== undefined && path.split("/")[3] !== "commits" ? (
-        <p className={L.repoWaits}>
-          <i className={L.proofDot} aria-hidden="true" /> A question waits for your answer, under{" "}
-          <Link className={L.way} href={`/models/${model}`}>
-            Commits
-          </Link>
-          . Answer it in your agent.
-        </p>
-      ) : null}
+      {/* What waits for the person is said first; on another tab it leads to Commits. */}
+      <p className={L.repoStands}>
+        {waits ? (
+          <>
+            {elsewhere ? (
+              <Link className={L.way} href={`/models/${model}`}>
+                {waits}
+              </Link>
+            ) : (
+              waits
+            )}{" "}
+          </>
+        ) : null}
+        {proof === undefined ? "\u00a0" : standsLine(proof)}
+      </p>
       <WhereItRuns model={model} />
     </section>
   );

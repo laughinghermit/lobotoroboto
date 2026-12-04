@@ -836,8 +836,6 @@ describe("the window's colours", () => {
         "proofDot",
         "waits",
         "modelSaysYou",
-        // A question that waits, said in a model's header on another of its tabs.
-        "repoWaits",
         // A way that leads somewhere, as a link does.
         "way",
         // A blue pill: what waits for the person, in their list.
@@ -1160,6 +1158,7 @@ describe("the window's surface and motion", () => {
       "panelInset",
       "panelRow",
       "pill",
+      "foundWord",
       "tagPill",
       "chip",
       "counter",
