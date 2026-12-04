@@ -364,7 +364,7 @@ const LINE_OF: Record<string, string> = {
 const SIZE_VALUES = Object.values(SIZES);
 // The neutral grounds of the window: two surface tones (the canvas, which is the page and the
 // bar, and the panel), the muted tone inside a panel, and the grounds of pointing and picking.
-const SURFACES = ["canvas", "panel", "muted", "hover", "picked"] as const;
+const SURFACES = ["canvas", "muted", "hover", "picked"] as const;
 // The unit all of them are measured in: the size a person set in their browser up to 1,280
 // wide, then growing gently with the window to a sixteenth more at 1,920, and no further.
 const FOLLOWS = "clamp(100%, 87.5% + 0.15625vw, 106.25%)";
@@ -722,9 +722,8 @@ describe("the window's colours", () => {
     ).toEqual([]);
     expect(Object.keys(under("--color-")).sort()).toEqual(
       [
-        // Two surface tones, one muted tone inside a panel, and pointing and picking.
+        // One surface tone, one muted tone a step from it, and pointing and picking.
         "canvas",
-        "panel",
         "muted",
         "hover",
         "picked",
@@ -884,9 +883,9 @@ describe("the window's colours", () => {
           SURFACES.map((ground) => [words, ground] as const),
         ),
         ["tap-ink", "tap-ground"],
-        ["ok", "panel"],
-        ["warn", "panel"],
-        ["cannot-undo", "panel"],
+        ["ok", "muted"],
+        ["warn", "muted"],
+        ["cannot-undo", "muted"],
         ["ok", "canvas"],
         ["warn", "canvas"],
         // A pill: its word in its colour on that colour's pale ground; a chip on the muted.
@@ -932,7 +931,7 @@ describe("the window's colours", () => {
     }
   });
 
-  it("has two surface tones, one muted tone, and the grounds of pointing and picking, and no other ground of the neutral scale", () => {
+  it("has one surface tone, one muted tone, and the grounds of pointing and picking, and no other ground of the neutral scale", () => {
     // The owner, 2026-12-03: "the white and then the lighter white and then the dark and the
     // lighter dark ... I want coherence in colors and tones". The neutral grounds are exactly
     // these; a status's pale ground is its own, beside its ink.
@@ -954,6 +953,29 @@ describe("the window's colours", () => {
     );
   });
 
+  it("paints no ground pure white, in the light or the dark, but the logo's face", () => {
+    // The owner, 2026-12-04: "why is this so white". The page and its panels are one tinted
+    // surface; only the logo's face is white.
+    const BG = /(^|:)bg-([a-z-]+)$/;
+    const asked = [
+      ...new Set(everyClass.map((each) => BG.exec(each)?.[2]).filter(Boolean)),
+    ] as string[];
+    for (const [name, list] of [
+      ["light", theme],
+      ["dark", dark],
+    ] as const) {
+      for (const ground of asked) {
+        if (ground === "logo-face") continue;
+        const value = (list[`--color-${ground}`] ?? "").toLowerCase();
+        expect(["#ffffff", "#fff", "white"].includes(value), `${name}: bg-${ground}`).toBe(false);
+      }
+    }
+    expect(css).not.toMatch(/background(-color)?:\s*(#fff(fff)?|white)\b/i);
+    // A panel is the surface itself, told by its edge and head row.
+    expect(L.panel.split(" ")).toContain("bg-canvas");
+    expect(L.panelHead.split(" ")).toContain("bg-muted");
+  });
+
   it("stands each surface a stated step of lightness from the one it sits on, in the light and in the dark", () => {
     // Steps of 1.02 contrast read as one tone; each pair that touches differs by at least
     // 0.025 of OKLab's lightness (a just-visible step on a screen, as Primer's and Radix's
@@ -970,11 +992,11 @@ describe("the window's colours", () => {
       return 0.2104542553 * l + 0.793617785 * m - 0.0040720468 * s;
     };
     const TOUCH = [
-      ["canvas", "panel"],
-      ["panel", "muted"],
-      ["panel", "hover"],
+      ["canvas", "muted"],
+      ["canvas", "hover"],
       ["hover", "picked"],
-      ["panel", "edge-soft"],
+      ["canvas", "edge-soft"],
+      ["muted", "edge-soft"],
     ] as const;
     for (const [name, list] of [
       ["light", theme],
@@ -1014,9 +1036,10 @@ describe("the window's colours", () => {
     }
   });
 
-  it("gives a commit row's status room for two pills, and lets it grow rather than reach the time", () => {
+  it("gives a commit row's status the room its list needs, one pill or two, and lets it grow rather than reach the time", () => {
     const status = L.rowStatus.split(" ");
-    expect(status).toContain("min-w-status");
+    expect(status).toContain("min-w-40");
+    expect(status).toContain("[.commit-list:has(.row-status>:nth-child(2))_&]:min-w-status");
     expect(status).toContain("flex-none");
     expect(status.some((c) => /^w-\d/.test(c))).toBe(false);
     expect(L.whenRow.split(" ")).toEqual(expect.arrayContaining(["flex-none", "text-right"]));
@@ -1082,7 +1105,7 @@ describe("a model's history", () => {
     expect(L.cell.plain).toContain("bg-edge");
     expect(L.cell.edited).toContain("bg-ink");
     expect(L.cell.tuned).toContain("bg-note");
-    expect(L.cell.left).toContain("bg-panel");
+    expect(L.cell.left).toContain("bg-canvas");
     expect(L.cell.left).toContain("border-edge");
     const gauge = [L.gauge, L.how, L.reach, ...Object.values(L.cell)].join(" ").split(/\s+/);
     for (const each of gauge.filter((one) => /colou?r|bg-|border|text-/.test(split(one).utility))) {
@@ -1174,6 +1197,10 @@ describe("the window's surface and motion", () => {
       "rowHash",
       "rowTag",
       "panelList",
+      "set",
+      "setHead",
+      "homeOneAsked",
+      "tierHead",
     ];
     const allowed = new Set([
       ...BAR,
@@ -1500,7 +1527,7 @@ describe("the window only shows", () => {
     // The grid's own edge, with the medium corner, draws its outside; each cell its right and
     // bottom, the last ones falling under the edge.
     expect(L.guideBox.split(" ")).toEqual(
-      expect.arrayContaining(["overflow-hidden", "rounded-lg", "border", "border-edge"]),
+      expect.arrayContaining(["overflow-hidden", "rounded-lg", "border", "border-edge-soft"]),
     );
     expect(L.guideBody.split(" ")).toEqual(
       expect.arrayContaining([
@@ -1521,7 +1548,7 @@ describe("the window only shows", () => {
     for (const [name, cell] of [...Object.entries(L.guideCell), ["Which AI", L.guideWhich]]) {
       const classes = (cell ?? "").split(" ");
       // Its right and bottom line, the same room on every side, and nothing else of a box.
-      for (const token of ["border-r", "border-b", "border-edge", "p-8"]) {
+      for (const token of ["border-r", "border-b", "border-edge-soft", "p-8"]) {
         expect(classes, name).toContain(token);
       }
       expect(
@@ -1569,7 +1596,7 @@ describe("the window only shows", () => {
     expect(waiting).toContain('aria-busy="true"');
     expect(L.waiting).toContain("min-h-view");
     expect(L.waitingHead).toBe("block h-9");
-    expect(L.waitingRow).toBe("block border-t border-t-edge");
+    expect(L.waitingRow).toBe("block border-t border-t-edge-soft");
     for (const look of [L.waiting, L.waitingHead, L.waitingRows, L.waitingRow]) {
       expect(look).not.toMatch(/animate|transition|bg-|shadow|rounded/);
     }
@@ -1594,19 +1621,20 @@ describe("the window only shows", () => {
   it("sets the three tiers as three panels, the page's one place with cards, built alike", () => {
     expect(L.pricing).toContain(L.grid12);
     expect(L.pricing).toContain("border-t");
-    // Four columns each, a fine edge and the medium corner, the same room on every side, no
-    // ground and no shadow; Team's edge in the ink, the others' in the rule's colour.
+    // Four columns each: a panel on the one surface, a soft edge and the medium corner, its name
+    // in a muted head row, no shadow; Team's edge the firm one, the others' the soft.
     for (const [look, edge] of [
-      [L.tier, "border-edge"],
-      [L.tierFullest, "border-ink"],
+      [L.tier, "border-edge-soft"],
+      [L.tierFullest, "border-edge"],
     ] as const) {
       const classes = look.split(" ");
-      for (const token of ["wide:col-span-4", "rounded-lg", "border", "p-8", edge]) {
+      for (const token of ["wide:col-span-4", "rounded-lg", "border", "bg-canvas", edge]) {
         expect(classes).toContain(token);
       }
-      expect(look).not.toMatch(/\b(bg-|shadow|box-edge|rounded-(?!lg))/);
+      expect(look).not.toMatch(/\b(shadow|box-edge|rounded-(?!lg))/);
     }
-    expect(L.tier.replace("border-edge", "")).toBe(L.tierFullest.replace("border-ink", ""));
+    expect(L.tierHead.split(" ")).toEqual(expect.arrayContaining(["bg-muted", "border-b"]));
+    expect(L.tier.replace("border-edge-soft", "")).toBe(L.tierFullest.replace("border-edge", ""));
     for (const look of [L.tierPrice, L.tierGives, L.tierLead, L.pricingHead, L.pricingAfter]) {
       expect(look).not.toMatch(/\b(bg-|shadow|rounded|border)/);
     }
@@ -1621,7 +1649,7 @@ describe("the window only shows", () => {
       expect.arrayContaining(["wide:col-span-6", "wide:col-start-7", "max-w-read"]),
     );
     expect(L.foot.split(" ")).toEqual(
-      expect.arrayContaining(["border-t", "border-t-edge", "justify-between", "py-8"]),
+      expect.arrayContaining(["border-t", "border-t-edge-soft", "justify-between", "py-8"]),
     );
     expect(L.footLinks).toContain("text-note");
     // Right under the first screen, the three steps and the three values: thirds of the one grid.
@@ -1634,7 +1662,7 @@ describe("the window only shows", () => {
     expect(L.hero).toContain("wide:col-span-7");
     // Its own shape, the whole width it is given, and a fine edge: no corner, ground or shadow.
     expect(L.shot.split(" ").sort()).toEqual(
-      ["shot", "block", "h-auto", "w-full", "rounded-lg", "border", "border-edge"].sort(),
+      ["shot", "block", "h-auto", "w-full", "rounded-lg", "border", "border-edge-soft"].sort(),
     );
   });
 
@@ -1646,7 +1674,7 @@ describe("the window only shows", () => {
     );
     // One grid: twelve columns with a gap of 2 units, from 1,100 wide.
     expect(L.grid12).toBe("grid gap-x-8 wide:grid-cols-12");
-    for (const name of ["landing", "set", "opened", "homeView", "signInPage", "todo"]) {
+    for (const name of ["landing", "opened", "homeView", "signInPage", "todo"]) {
       expect(classesOf(name), name).toEqual(
         expect.arrayContaining(["gap-x-8", "wide:grid-cols-12"]),
       );
@@ -1655,7 +1683,7 @@ describe("the window only shows", () => {
     // The landing page: the north on five columns, the picture of a model's page on seven.
     expect(classesOf("landingSay")).toContain("wide:col-span-5");
     expect(classesOf("hero")).toContain("wide:col-span-7");
-    for (const name of ["setHead", "signInHead"]) {
+    for (const name of ["signInHead"]) {
       expect(classesOf(name), name).toContain("wide:col-span-6");
     }
     // Home: what waits on five columns, the latest changes on the other seven.
@@ -1663,16 +1691,15 @@ describe("the window only shows", () => {
     expect(classesOf("homeLatest")).toEqual(
       expect.arrayContaining(["wide:col-span-7", "wide:col-start-6"]),
     );
-    for (const name of ["setBody", "signInWay"]) {
+    for (const name of ["signInWay"]) {
       expect(classesOf(name), name).toEqual(
         expect.arrayContaining(["wide:col-span-6", "wide:col-start-7"]),
       );
     }
-    // The models as repositories: one ruled row a model, across the page, with no ground;
-    // a model's page as a header over its tabs.
+    // The models as repositories: a panel for each owner, one ruled row a model, with no
+    // ground but the pointer's; a model's page as a header over its tabs.
     expect(classesOf("repo")).toEqual(expect.arrayContaining(["border-b", "py-3"]));
-    expect(classesOf("repo").some((each) => /bg-/.test(each))).toBe(false);
-    expect(classesOf("repoList")).toContain("border-t");
+    expect(classesOf("repo").filter((each) => /bg-/.test(each))).toEqual(["hover:bg-hover"]);
     // Room between the parts of a page from the one scale (Carbon's): 8, 12, 16, 24, 32, 48,
     // 64 and 96, in quarters 2 to 24.
     const LAYOUT = [

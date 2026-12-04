@@ -1,6 +1,8 @@
 // LobotoRoboto's mark: a face in a rounded square, two eyes and a small smile. Few shapes, so
-// that the smile still reads at the size of a browser tab. Its colours are its own and the light's (app/globals.css), and stay so in the
-// dark: a mark is the same wherever it is seen. The tab's icon (app/icon.svg) is the same face.
+// that the smile still reads at the size of a browser tab. Its colours are its own (app/globals.css):
+// navy lines on a white face in the light, and their inverse in the dark, light lines on a face
+// of the dark surface (the owner's word, 2026-12-04: "One logo for white mode, one logo for dark
+// mode"). The tab's icon (app/icon.svg) is the same face, and follows the computer's scheme too.
 
 const INK = "var(--color-logo-ink)";
 const FACE = "var(--color-logo-face)";

@@ -5,8 +5,8 @@ What the read-only web page shows, how it is made, and what may be pressed in it
 The window shows the proof of every change to your models (change control for AI models):
 your agent changes a model, and the window shows that the change was tested, approved and can
 be taken back. It is a premium single-page app with a code host's look, and nothing opens on
-top of it: two surface tones from one navy-tinted scale, the canvas under panels with a soft
-edge, in the logo's navy ink, and one bar across the top of every screen. At the bar's left the logo and the name stand together; they are Home, and lead
+top of it: one surface tone from one navy-tinted scale for the page, the bar and every
+panel, which a soft edge and a head row tell apart, in the logo's navy ink, and one bar across the top of every screen. At the bar's left the logo and the name stand together; they are Home, and lead
 to `/`. Then come at most three tabs, Models, Guide and Settings (fewer before you have signed
 in and agreed to the rules of use), and your name at the right. Moving between them never
 reloads the page and never redraws the bar. One unit sizes its letters, its room and its buttons alike: the person's own browser size (16 where
@@ -160,13 +160,12 @@ tones"; "how rounded ... how square ... how many icons"):
 
 | Part | Token | Light | Dark | Role |
 | --- | --- | --- | --- | --- |
-| Colour | `canvas` | #f4f6f9 | #0b0f14 | the page and the bar alike; the bar is told by a soft rule |
-| | `panel` | #ffffff | #151a20 | panels, and the opened commit's body |
-| | `muted` | #f4f6f9 | #1b2026 | a panel's head row, a chip (inside a soft edge, so it holds on the canvas, the same tone in the light), the "before" of a diff |
-| | `hover`, `picked` | #edf0f5, #e6eaf0 | #1b2026, #222830 | under the pointer; what is picked or opened |
+| Colour | `canvas` | #f4f6f9 | #0b0f14 | the one surface: the page, the bar and every panel; a panel is told by its soft edge and its head row, the bar by a soft rule; no ground is pure white |
+| | `muted` | #e9edf3 | #151a20 | a step from the surface: a panel's head row, a chip (inside a soft edge), the "before" of a diff, what waits or runs at the head of a commit list |
+| | `hover`, `picked` | #e7eaf0, #dde2ea | #1b2026, #222830 | under the pointer; what is picked or opened |
 | | `edge-soft` | #dbe0e7 | #262c33 | a panel's edge, a row's divider (decorative) |
 | | `edge` | 3 to 1 | 3 to 1 | what is pressed, a fine rule that carries structure |
-| | `ink`, `quiet`, `note` | #1c222b, #4e5661, #6a727e | #e9ebef, #a8aeb8, #808791 | three levels of words, each 4.5 to 1 on every surface |
+| | `ink`, `quiet`, `note` | #1c222b, #4e5661, #5b6370 | #e9ebef, #a8aeb8, #8a919b | three levels of words, each 4.5 to 1 on every surface |
 | | `ok`, `warn`, `tap` with `-pale` | Radix step 11 on step 3 | the same, dark | a status: its ink on its pale ground |
 | Type | `small`, `body`, `lead`, `title`, `hero` | 13/20, 16/26, 20/28, 28/34, 48/52 | | five sizes; the mono sets at its role's size; nothing under 13 |
 | | weights | 600, 500, 400 | | names and heads; the commit's sentence and labels; the rest |
@@ -196,8 +195,9 @@ The sources:
   gaps of 32. A repository page caps at 1,280 with a 296 About column (Primer); rows of 48
   (Carbon's default row); label and value rows with the numbers aligned (GOV.UK summary list).
   Room is reserved for what arrives later, so nothing moves (web.dev on layout shift).
-- **Surfaces.** Two surface tones and one neutral scale, with borders, not tones, to part
-  things in the dark (Primer, Carbon); a status as a pale ground and its own ink (Radix Colors,
+- **Surfaces.** One surface tone for the page and its panels, and one muted tone for heads
+  and insets, with borders, not tones, to part things (Primer's `bgColor-default` for a page
+  and its boxes and `bgColor-muted` for a box's header; Carbon); a status as a pale ground and its own ink (Radix Colors,
   steps 3 and 11). The soft edge is decorative; what is pressed, and the focus ring, keep 3 to 1
   (WCAG 1.4.11). No shadow anywhere. Flat pages with weak cues cost people time on dense
   screens (Nielsen Norman Group, "Flat UI elements attract less attention and cause
@@ -253,7 +253,11 @@ transition. `apps/web/lib/look.test.ts` holds the
 theme, the stylesheet and every class the components use to the rules written at the top of
 `globals.css`, and lists what may be blue at rest.
 
-The mark is one drawing (`apps/web/app/icon.svg`); `apps/web/scripts/draw-marks.ts` draws its
+The mark is one drawing (`apps/web/app/icon.svg`), the smiling face: navy lines on a white face
+in the light, and in the dark its inverse, the lines in the first level of words on a face of the
+dark surface (the owner's word, 2026-12-04: "One logo for white mode, one logo for dark mode");
+the tab's icon follows the computer's scheme inside the drawing, and the pictures drawn from it
+(the browser's icons, the home screen's, the picture a shared link shows) keep the light; `apps/web/scripts/draw-marks.ts` draws its
 browser icons and the home screen's icon from it, each cropped to the mark's own outline, and
 the picture a shared link shows: the logo and the name together, as the bar has them. The MCP server names the same drawing as its icon. The name is written
 LobotoRoboto wherever a person reads it, and `lobotoroboto` in what a machine reads.

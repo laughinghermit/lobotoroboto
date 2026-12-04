@@ -28,10 +28,12 @@ import {
   say,
   signedUp,
   startAuthorization,
+  watchSideways,
   whatItSaid,
 } from "./window.ts";
 
 const { browser, page } = await aChrome();
+const strays = watchSideways(page);
 try {
   say("Whoever is not signed in: the sign-in, in the window's own frame");
   await page.goto(SITE);
@@ -587,6 +589,11 @@ try {
     must(moving === 0, `under prefers-reduced-motion nothing moves while it loads (${moving})`);
     await still.close();
   }
+  await page.waitForTimeout(700);
+  must(
+    strays.length === 0,
+    `no page it visited scrolls sideways${strays.length ? ` (${strays.join(", ")})` : ""}`,
+  );
   say("All screens hold.");
 } catch (error) {
   // What the page said when it failed, into the log, for a run on GitHub's runners.

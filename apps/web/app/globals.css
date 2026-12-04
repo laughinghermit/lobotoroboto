@@ -210,28 +210,30 @@
      One navy-tinted neutral scale (OKLCH hue about 258) gives every ground, edge and word
      (the owner's word, 2026-12-03: "I want coherence in colors and tones"); the statuses are
      Radix Colors' pale step 3 under their step 11, tuned to it.
-     Two surface tones and no more: the canvas, which is the page and the bar alike, and the
-     panel. Inside a panel one muted tone, and the grounds of pointing and of picking. Each
-     surface stands at least a stated step of lightness from the one it sits on
-     (lib/look.test.ts holds the set and the step). */
-  /* The page, and the bar across it: the bar is told apart by its soft rule alone. */
+     One surface tone (the owner's word, 2026-12-04: "why is this so white ... I need more like
+     coherence and better practices"): the page, the bar and every panel are one ground, as
+     Primer keeps one default ground for a page and its boxes; a panel is told by its soft edge
+     and its head row, never by a lighter ground, and no ground is pure white. One muted tone a
+     step from it, then the grounds of pointing and of picking. Each ground stands at least a
+     stated step of lightness from the one it touches (lib/look.test.ts holds the set and the
+     step). */
+  /* The one surface: the page, the bar (told apart by its soft rule) and every panel. */
   --color-canvas: light-dark(#f4f6f9, #0b0f14);
-  /* A panel, and the body of an opened commit. */
-  --color-panel: light-dark(#ffffff, #151a20);
-  /* The one quiet tone inside a panel: its head row, a chip, the "before" of a diff. */
-  --color-muted: light-dark(#f4f6f9, #1b2026);
+  /* A step from the surface: a panel's head row, a chip, the "before" of a diff, and what waits
+     or runs at the head of a commit list. */
+  --color-muted: light-dark(#e9edf3, #151a20);
   /* Under the pointer; and what is picked or opened, one step on. */
-  --color-hover: light-dark(#edf0f5, #1b2026);
-  --color-picked: light-dark(#e3e7ee, #222830);
+  --color-hover: light-dark(#e7eaf0, #1b2026);
+  --color-picked: light-dark(#dde2ea, #222830);
   /* Two edges. The soft one is a panel's edge and a row's divider, decorative, under 3 to 1;
      the firm one is what is pressed, a rule that carries structure, and a mark: 3 to 1. */
   --color-edge-soft: light-dark(#dbe0e7, #262c33);
-  --color-edge: light-dark(#7c8390, #6b737e);
+  --color-edge: light-dark(#767d8a, #6b737e);
   /* Three levels of words: the ink, the second (what was done before), the third (what is
      said beside). Each 4.5 to 1 on every surface. */
   --color-ink: light-dark(#1c222b, #e9ebef);
   --color-quiet: light-dark(#4e5661, #a8aeb8);
-  --color-note: light-dark(#5f6773, #8a919b);
+  --color-note: light-dark(#5b6370, #8a919b);
   /* Blue: yours to press, or it waits for you. */
   --color-tap: light-dark(#2346d8, #93a4ff);
   /* Blue as the ground of a button. In the dark it is deeper than blue words are. */
@@ -251,10 +253,12 @@
   --color-warn-pale: light-dark(#fff4d5, #302008);
   /* Red: it cannot be taken back. */
   --color-cannot-undo: light-dark(#b3261e, #ff6b61);
-  /* The mark's own colours. They are the light's, and stay so in the dark: a mark is
-     the same wherever it is seen. */
-  --color-logo-ink: #0f1524;
-  --color-logo-face: #ffffff;
+  /* The mark's own colours (the owner's word, 2026-12-04: "One logo for white mode, one logo
+     for dark mode"): in the light the navy lines on a white face; in the dark its inverse, the
+     lines in the first level of words on a face of the dark surface, so that it reads as light
+     lines on the dark and not as a white tile. */
+  --color-logo-ink: light-dark(#0f1524, #e9ebef);
+  --color-logo-face: light-dark(#ffffff, #0b0f14);
   /* What you marked with the pointer. */
   --color-marked: light-dark(rgba(35, 70, 216, 0.18), rgba(147, 164, 255, 0.3));
 }
@@ -348,7 +352,7 @@
 /* A fine line along a thing's top, drawn inside it so that nothing grows by it: the rule
    between the rows of a ruled list. */
 @utility rule-above {
-  box-shadow: inset 0 1px 0 var(--color-edge);
+  box-shadow: inset 0 1px 0 var(--color-edge-soft);
 }
 
 /* The only motion nobody asked for: the dot of what waits for the person, and of a GPU at

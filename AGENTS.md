@@ -372,10 +372,14 @@ reads this file through `CLAUDE.md`.
   owner's word, 2026-12-03: "it looks too like a white paper ... for developers and AI
   engineers to really say, oh wow, this is really nice ... kind of like a pseudo GitLab,
   pseudo GitHub"), in one coherent system (the owner's word, 2026-12-03: "I want coherence
-  in colors and tones"; "how rounded ... how square ... how many icons"). Two surface tones
-  from one navy-tinted scale: the canvas (the page and the bar, told apart by a soft rule) and
-  the panel; inside a panel one muted tone (its head row, a chip, the "before" of a diff), and
-  the grounds of pointing and picking; two edges, soft for structure and firm (3 to 1) for
+  in colors and tones"; "how rounded ... how square ... how many icons"; 2026-12-04: "why is
+  this so white ... I need more like coherence and better practices"). One surface tone from
+  one navy-tinted scale for the page, the bar and every panel, in the light and in the dark: a
+  panel is told by its soft edge and its head row, never by a lighter ground, and no ground is
+  pure white (the logo's face alone is, in the light; in the dark the logo is its inverse, light
+  lines on a face of the dark surface: "One logo for white mode, one logo for dark mode"). One muted tone, a step darker in the light and lighter
+  in the dark, for a panel's head row, a chip, the "before" of a diff and what waits or runs at
+  the head of a commit list; then the grounds of pointing and picking; two edges, soft for structure and firm (3 to 1) for
   what is pressed; three levels of words; each status a pale ground with its own ink. No
   shadows. A list, and what belongs together, sits in a panel with a head row. Corners 4, 6, 8
   and round, and the logo's corner for a commit's square alone: round is a state (a status

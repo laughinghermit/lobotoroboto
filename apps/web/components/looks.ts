@@ -72,7 +72,7 @@ export const blinks = "blinks [&_circle]:blinking";
 export const waiting = "waiting grid min-h-view content-start gap-8";
 export const waitingHead = "block h-9";
 export const waitingRows = "grid max-w-read gap-8";
-export const waitingRow = "block border-t border-t-edge";
+export const waitingRow = "block border-t border-t-edge-soft";
 /** A screen that stands without the shell (the shell is what failed): the lockup, words. */
 export const alone = "alone grid min-h-dvh content-center justify-items-start gap-8 px-edge";
 export const aloneSays = "grid max-w-read gap-2 text-quiet";
@@ -101,7 +101,7 @@ export const btnPlainSmall = `${BTN} ${BTN_SMALL} ${BTN_PLAIN}`;
 // The window's one checkbox: agreeing to the rules of use (components/agree.tsx). A small
 // square with an edge, as whatever is pressed has, and a tick in the page's ink once it is
 // ticked. Its words beside it are pressed with it.
-export const agreeBlock = "grid gap-4 border-t border-t-edge pt-8";
+export const agreeBlock = "grid gap-4 border-t border-t-edge-soft pt-8";
 /**
  * The rules of use as a document on two columns (the owner's word, 2026-12-02): their title,
  * version and sections at the left, on four columns, in view under the bar, with agreeing
@@ -123,7 +123,7 @@ export const rulesText =
   "rules-text grid max-w-read content-start gap-8 wide:col-span-7 wide:col-start-5";
 export const rulesPart = "grid gap-4";
 export const rulesPartTitle = "text-lead font-strong tracking-head text-ink";
-export const rulesRule = "border-t border-t-edge";
+export const rulesRule = "border-t border-t-edge-soft";
 export const agreeLine = "agree flex max-w-read items-center gap-3 select-none";
 export const check =
   "check inline-flex size-6 flex-none items-center justify-center rounded-sm text-ink box-edge-strong transition-press hover:bg-muted active:bg-edge motion-reduce:transition-none";
@@ -152,7 +152,7 @@ export const headTitle = "min-w-0 text-title font-strong tracking-head wrap-anyw
 /** A model's name, at the head of its history: in the mono. */
 export const headTitleMono = `${headTitle} font-mono`;
 /** A model's name at the head of its history, at a part's size, with one rule beneath. */
-export const headPart = "head grid gap-2 border-b border-b-edge pb-4";
+export const headPart = "head grid gap-2 border-b border-b-edge-soft pb-4";
 export const headTitlePart = "min-w-0 font-mono text-lead font-strong wrap-anywhere text-ink";
 export const headOwner = "text-small text-note";
 /** What a page says of itself, under its heading. */
@@ -220,9 +220,9 @@ export const diffSmall = "text-small text-note";
 export const pictures =
   "grid grid-cols-[7rem_7rem_minmax(0,1fr)] items-center gap-x-6 gap-y-3 wrap-anywhere";
 export const picturesHead = "text-center text-small text-note";
-export const picture = "block aspect-square w-full rounded-lg border border-edge object-cover";
+export const picture = "block aspect-square w-full rounded-lg border border-edge-soft object-cover";
 export const pictureWithheld =
-  "grid aspect-square w-full place-items-center rounded-lg border border-edge p-2 text-center text-small text-note";
+  "grid aspect-square w-full place-items-center rounded-lg border border-edge-soft p-2 text-center text-small text-note";
 
 // ---------------------------------------------------------------------------------------
 // The gauge of a kept change: how it was done, a strip with one cell for each layer, and a
@@ -243,7 +243,7 @@ export const strip =
 export const cell: Record<string, string> = {
   edited: `cell edited ${CELL} bg-ink forced-colors:bg-[CanvasText]`,
   tuned: `cell tuned ${CELL} bg-note forced-colors:bg-[GrayText]`,
-  left: `cell left ${CELL} border border-edge bg-panel`,
+  left: `cell left ${CELL} border border-edge bg-canvas`,
   plain: `cell plain ${CELL} bg-edge forced-colors:outline-1 forced-colors:outline-[GrayText]`,
 };
 
@@ -256,7 +256,7 @@ export const sectionPage = "section grid gap-3";
 export const section = "section grid gap-1";
 export const group = "group m-0";
 /** What opens in place, under the words that open it. */
-export const more = "more mt-4 grid gap-4 border-t border-t-edge pt-4";
+export const more = "more mt-4 grid gap-4 border-t border-t-edge-soft pt-4";
 /**
  * What opens in place grows to its height and shuts the same way, by the UI SDK's own measure
  * of it and its starting and ending states: written on every collapsible panel, before its look.
@@ -266,12 +266,14 @@ export const opens =
 export const inside = "inside relative mt-2 grid max-w-read gap-2 border-l-2 border-l-edge pl-4";
 
 /** Settings: each part a heading and why on the left, its rows on the right. */
-export const settings = "settings grid";
-export const set = `set ${grid12} gap-y-4 border-t border-t-edge py-8`;
-export const setHead = `${HALF} grid content-start gap-2`;
-export const setTitle = "text-body font-strong text-ink";
+/** Settings: a panel for each part, its name and why in its head row, its rows beneath. */
+export const settings = "settings grid gap-6";
+export const set =
+  "set panel grid min-w-0 grid-cols-1 overflow-hidden rounded-lg border border-edge-soft bg-canvas";
+export const setHead = "grid content-start gap-2 border-b border-b-edge-soft bg-muted px-4 py-3";
+export const setTitle = "text-body font-medium text-ink";
 export const setWhy = "max-w-read text-small text-note";
-export const setBody = `section ${HALF_SECOND} grid content-start gap-4`;
+export const setBody = "section grid content-start gap-4 px-4 py-4";
 
 /** What waits for you, what is at work and how it ended stand on the page itself: no box. */
 export const matter = "matter grid max-w-read gap-3 [.moment>&]:relative";
@@ -290,10 +292,11 @@ export const pairName = "text-small text-note";
  * two on a laptop's, one in a narrow window; every row complete, its cells as tall as each
  * other, each with the same room on every side.
  */
-export const guideBox = "guide-grid overflow-hidden rounded-lg border border-edge";
+export const guideBox = "guide-grid overflow-hidden rounded-lg border border-edge-soft";
 export const guideBody =
   "grid -mr-px -mb-px grid-cols-1 snug:not-narrow:grid-cols-2 not-snug:grid-cols-3";
-const CELL_AT = "guide-cell grid min-w-0 content-start gap-4 border-r border-b border-edge p-8";
+const CELL_AT =
+  "guide-cell grid min-w-0 content-start gap-4 border-r border-b border-edge-soft p-8";
 /**
  * Where each part stands, so that every row is complete and balanced (measured in the real
  * window, 2026-12-02). In thirds: Prove, Work as a team, Change; then Start, Undo and which AI.
@@ -337,7 +340,7 @@ export const codeSigned =
 // How to begin: the three steps that connect an agent, each with a small rounded square
 // that numbers it (the logo's own corner), and the things to ask beside the last.
 export const todo = `todo ${grid12}`;
-const STEP = "step grid grid-cols-[2.5rem_minmax(0,1fr)] gap-x-3 border-t border-t-edge py-8";
+const STEP = "step grid grid-cols-[2.5rem_minmax(0,1fr)] gap-x-3 border-t border-t-edge-soft py-8";
 export const step = `${STEP} wide:col-span-6 wide:col-start-1`;
 export const stepAsk = `${STEP} wide:col-span-6 wide:col-start-7 wide:row-span-2 wide:row-start-1`;
 export const stepMark =
@@ -435,13 +438,13 @@ export const moment =
 export const momentBegins = "begins mt-4 first:mt-0";
 const PIN = "pin absolute top-0 left-pin grid h-6 w-6 place-items-center";
 export const pin: Record<Kind, string> = {
-  plain: `${PIN} before:size-3 before:rounded-full before:border-2 before:border-edge before:bg-panel`,
+  plain: `${PIN} before:size-3 before:rounded-full before:border-2 before:border-edge before:bg-transparent`,
   you: `${PIN} before:size-3 before:rounded-full before:bg-quiet`,
   waits: `${PIN} breathes before:size-3 before:rounded-full before:bg-tap`,
   ok: `${PIN} text-ok before:hidden`,
   found: `${PIN} before:size-3 before:rounded-full before:bg-warn`,
-  runs: `${PIN} breathes before:size-3 before:rounded-full before:border-2 before:border-note before:bg-panel`,
-  commit: `${PIN} before:col-start-1 before:row-start-1 before:size-5 before:rounded-face before:border-2 before:border-ink before:bg-panel after:col-start-1 after:row-start-1 after:size-2 after:rounded-sm after:bg-ink data-[tone=ok]:before:border-ok data-[tone=ok]:after:bg-ok data-[tone=warn]:before:border-warn data-[tone=warn]:after:bg-warn`,
+  runs: `${PIN} breathes before:size-3 before:rounded-full before:border-2 before:border-note before:bg-transparent`,
+  commit: `${PIN} before:col-start-1 before:row-start-1 before:size-5 before:rounded-face before:border-2 before:border-ink before:bg-transparent after:col-start-1 after:row-start-1 after:size-2 after:rounded-sm after:bg-ink data-[tone=ok]:before:border-ok data-[tone=ok]:after:bg-ok data-[tone=warn]:before:border-warn data-[tone=warn]:after:bg-warn`,
 };
 export const thread =
   "thread absolute top-6 bottom-0 left-thread w-px bg-edge group-last/moment:hidden group-data-[last]/moment:hidden";
@@ -468,20 +471,24 @@ export const nodeFold = `${FOLD} block min-h-0 w-full text-left font-inherit tex
 /** Under the line: the proof, then what more there is. */
 export const nodeBody = "grid gap-3 pt-1";
 export const nodeMore = "grid gap-4";
-/** A model's commits, ruled as a repository's list: a fine rule under each row, no thread. */
+/**
+ * A model's commits, ruled as a repository's list: a fine rule under each row, no thread. What
+ * waits and what runs at its head is one tinted block, with one time, its first line's.
+ */
 export const commitList =
-  "history bare commit-list grid grid-cols-1 [&>.moment]:flex [&>.moment]:min-h-12 [&>.moment]:flex-col [&>.moment]:justify-center [&>.moment]:rounded-none [&>.moment]:border-b [&>.moment]:border-b-edge-soft [&>.moment]:pt-0 [&>.moment]:pr-4 [&>.moment]:pb-0 [&>.moment]:pl-12 [&>.moment]:transition-colors [&>.moment:hover]:bg-hover [&>.moment:last-child]:border-b-0 [&>.moment>.by]:hidden [&>.moment>.pin]:top-3 [&>.moment>.pin]:left-4 [&>.moment>.thread]:hidden [&>.moment.live]:justify-start [&>.moment.live]:bg-muted [&>.moment.live]:pt-3 [&>.moment.live]:pb-4 [&>.moment.live:hover]:bg-muted [&>.moment.live:has(+.moment.live)]:border-b-0 [&>.moment.live:has(+.moment.live)]:pb-0";
+  "history bare commit-list grid grid-cols-1 [&>.moment]:flex [&>.moment]:min-h-12 [&>.moment]:flex-col [&>.moment]:justify-center [&>.moment]:rounded-none [&>.moment]:border-b [&>.moment]:border-b-edge-soft [&>.moment]:pt-0 [&>.moment]:pr-4 [&>.moment]:pb-0 [&>.moment]:pl-12 [&>.moment]:transition-colors [&>.moment:hover]:bg-hover [&>.moment:last-child]:border-b-0 [&>.moment>.by]:hidden [&>.moment>.pin]:top-3 [&>.moment>.pin]:left-4 [&>.moment>.thread]:hidden [&>.moment.live]:justify-start [&>.moment.live]:bg-muted [&>.moment.live]:pt-3 [&>.moment.live]:pb-4 [&>.moment.live:hover]:bg-muted [&>.moment.live:has(+.moment.live)]:border-b-0 [&>.moment.live:has(+.moment.live)]:pb-0 [&>.moment.live+.moment.live_.when]:hidden";
 /** The line under a list that says what to do next: the scale's room above it. */
 export const nextStep = "hint mt-6 text-quiet";
 /** The same, kept to one line. */
 export const nextStepLine = "hint mt-6 truncate text-quiet";
 /**
  * A commit row's status, between what it did and its time: how its tests went, and more. Its
- * column holds two pills (how its tests went, and reverted) and grows past that rather than
- * run into the time; what it did gives way first.
+ * column holds what the list needs: one pill, or two where a row of the list has two (how its
+ * tests went, and reverted), so the pills stand aligned down the list and no room stands empty;
+ * it grows past that rather than run into the time, and what it did gives way first.
  */
 export const rowStatus =
-  "row-status flex min-w-status flex-none items-center gap-2 text-small text-quiet tabular-nums";
+  "row-status flex min-w-40 flex-none items-center gap-2 text-small text-quiet tabular-nums [.commit-list:has(.row-status>:nth-child(2))_&]:min-w-status";
 /** A commit row's time: its own column at the right, aligned down the list. */
 export const whenRow =
   "when w-24 flex-none text-right text-small whitespace-nowrap text-note tabular-nums";
@@ -504,8 +511,7 @@ export const lineWho = "font-medium text-ink";
 /** A tag on a commit's row: a small word after what it did. */
 export const tag = "ml-3 text-small font-medium text-quiet";
 /** A commit opened under its row: its five things, then one fold of details. */
-export const rowOpen =
-  "grid gap-4 -mr-4 -ml-12 border-t border-t-edge-soft bg-panel py-4 pr-4 pl-12";
+export const rowOpen = "grid gap-4 -mr-4 -ml-12 border-t border-t-edge-soft py-4 pr-4 pl-12";
 /**
  * What an opened commit says, as labelled rows: a label column of 136, each value up to 70
  * letters, the diff of before and after the value's whole width. One column in a narrow window.
@@ -547,12 +553,15 @@ export const story = "story relative grid min-w-0 gap-4 wide:col-span-8";
  * as plain lines of ink in the first three columns, in view under the bar, and the picked
  * model's history on the other nine.
  */
-/** The list of models, as repositories: one ruled row a model, across the page. */
-export const repos = "repos grid gap-8";
-export const repoList = "grid border-t border-t-edge";
+/**
+ * The list of models, as repositories: a panel for each owner, its head row naming the owner (or
+ * how many models there are, where there is one owner), one ruled row a model.
+ */
+export const repos = "repos grid gap-6";
+export const repoList = "grid";
 /** One repository: its mark, its name and where it comes from, its counts, its last change. */
 export const repo =
-  "repo flex min-w-0 items-baseline gap-4 border-b border-b-edge px-3 py-3 font-plain text-ink transition-colors hover:text-ink active:text-ink [&:hover_.repo-name]:underline coarse:min-h-11";
+  "repo flex min-w-0 items-baseline gap-4 border-b border-b-edge-soft px-4 py-3 font-plain text-ink transition-colors hover:bg-hover hover:text-ink active:text-ink [li:last-child>&]:border-b-0 [&:hover_.repo-name]:underline coarse:min-h-11";
 export const repoName = "repo-name flex min-w-0 flex-1 items-baseline gap-3";
 export const repoFrom = "min-w-0 truncate text-small text-note";
 export const repoSays = "flex-none text-small text-quiet tabular-nums";
@@ -605,8 +614,6 @@ export const auditRow = "panel-row border-b border-b-edge-soft px-4 py-3 text-in
 export const holdsBannerTitle = "font-medium text-ok";
 /** A tag's name where tags are listed. */
 export const tagName = "font-medium text-ink";
-export const listGroup = "mb-4 last:mb-0";
-export const listOwner = "px-3 pt-1 pb-1 text-small text-note";
 export const holds = "holds contents";
 export const modelName = "min-w-0 truncate font-mono";
 export const modelSaysYou = "you text-small font-medium text-tap";
@@ -636,13 +643,14 @@ export const homeNext = "grid gap-2";
 export const homeSay = "text-ink";
 /** One line while work runs on a model: its dot, its name, what it is doing. */
 export const homeWorking = "flex items-center gap-3 text-quiet";
-export const homeChanges = "grid gap-8";
-export const homeChange = "grid gap-2";
-export const partHead = "flex items-baseline gap-4 border-b border-b-edge pb-2";
-export const partTitle = "text-body font-strong text-ink";
+/** The latest changes: one panel, its head row named, one ruled row a change. */
+export const homeChanges = "grid";
+export const homeChange = "grid gap-2 border-b border-b-edge-soft px-4 py-4 last:border-b-0";
 export const partWhen = "ml-auto text-small whitespace-nowrap text-note tabular-nums";
-export const homeAsked = "grid gap-8";
-export const homeOneAsked = "grid gap-4";
+export const homeAsked = "grid gap-6";
+/** What waits on a model: a panel, the model named in its head row, the question beneath. */
+export const homeOneAsked =
+  "panel grid min-w-0 grid-cols-1 overflow-hidden rounded-lg border border-edge-soft bg-canvas";
 /** The name of the model a part is about: in the mono, a way to its history, in the ink. */
 export const modelRef = "flex flex-wrap items-baseline gap-x-3";
 export const modelRefName = "font-mono font-medium text-ink hover:underline";
@@ -657,8 +665,8 @@ export const landingSay =
 /** The picture of a model's page, beside the north: the other seven columns. */
 export const hero = "m-0 min-w-0 wide:col-span-7";
 /** The three steps, and the three values: three columns each, under a fine rule. */
-export const steps = `steps ${grid12} gap-y-8 border-t border-t-edge py-12`;
-export const values = `values ${grid12} gap-y-8 border-t border-t-edge py-12`;
+export const steps = `steps ${grid12} gap-y-8 border-t border-t-edge-soft py-12`;
+export const values = `values ${grid12} gap-y-8 border-t border-t-edge-soft py-12`;
 export const landingStep = "grid min-w-0 content-start gap-2 wide:col-span-4";
 /** The headline with its small line over it: the north, said once. */
 export const northWith = "grid gap-2";
@@ -686,14 +694,17 @@ export const signInWay = `${HALF_SECOND} grid justify-items-start gap-4`;
  * and one short line over its list, and no badge. Under them, on the content's edge, what holds
  * until they open. One above the other below the grid's width.
  */
-export const pricing = `pricing ${grid12} gap-y-8 border-t border-t-edge py-12`;
+export const pricing = `pricing ${grid12} gap-y-8 border-t border-t-edge-soft py-12`;
 export const pricingHead = "col-span-full grid max-w-read gap-2";
 export const pricingTitle = "text-lead font-strong text-ink";
-const PANEL = "tier grid min-w-0 content-start gap-4 rounded-lg border p-8 wide:col-span-4";
-export const tier = `${PANEL} border-edge`;
-export const tierFullest = `${PANEL} border-ink`;
+/** A tier: a panel, its name in a head row, what it gives beneath; the fullest a firm edge. */
+const PANEL =
+  "tier grid min-w-0 content-start gap-4 overflow-hidden rounded-lg border bg-canvas pb-8 wide:col-span-4 [&>*:not(:first-child)]:px-6";
+export const tier = `${PANEL} border-edge-soft`;
+export const tierFullest = `${PANEL} border-edge`;
 /** Its name, and beside it on the same line whether it is coming soon: the panels stay level. */
-export const tierHead = "flex items-baseline gap-3";
+export const tierHead =
+  "flex min-h-11 items-baseline gap-3 border-b border-b-edge-soft bg-muted px-6 py-3";
 export const tierPrice = "text-lead text-ink";
 export const tierLead = "text-small font-strong text-ink";
 export const tierGives = "grid gap-2 text-small text-quiet";
@@ -702,7 +713,7 @@ export const pricingAfter = "col-span-full max-w-read text-small text-note";
  * The page's end, one part of two halves sharing a top line: the closing call at the left, where
  * the name comes from at the right, on the reading measure.
  */
-export const closing = `closing ${grid12} items-start gap-y-16 border-t border-t-edge py-12`;
+export const closing = `closing ${grid12} items-start gap-y-16 border-t border-t-edge-soft py-12`;
 export const closingCall = `${HALF} grid justify-items-start content-start gap-4`;
 export const closingName = `${HALF_SECOND} grid max-w-read content-start gap-2`;
 export const closingTitle = "text-lead font-strong text-ink";
@@ -711,12 +722,12 @@ export const closingTitle = "text-lead font-strong text-ink";
  * small lockup at the left and plain links in a note's ink at the right.
  */
 export const foot =
-  "foot flex flex-wrap items-center justify-between gap-x-8 gap-y-4 border-t border-t-edge py-8";
+  "foot flex flex-wrap items-center justify-between gap-x-8 gap-y-4 border-t border-t-edge-soft py-8";
 export const footHome = "flex items-center rounded-sm text-ink hover:no-underline";
 export const footLinks =
   "flex flex-wrap items-center gap-x-8 gap-y-2 text-small text-note [&_a]:text-note [&_a:hover]:text-ink";
-/** A screenshot of the window: its own width, and a fine edge so its white keeps to itself. */
-export const shot = "shot block h-auto w-full rounded-lg border border-edge";
+/** A screenshot of the window: its own width, and a soft edge so it keeps to itself. */
+export const shot = "shot block h-auto w-full rounded-lg border border-edge-soft";
 /** A thing handed over: what it is, and the sentence that asks for it. */
 export const handed = "grid min-w-0 flex-1 gap-3";
 export const handedSay = "text-ink";
@@ -733,7 +744,7 @@ export const reportTest = "grid grid-cols-[6rem_minmax(0,1fr)] items-baseline ga
 
 /** A panel: a list, or what belongs together. Its soft edge, a corner of 8, its own ground. */
 export const panel =
-  "panel grid min-w-0 grid-cols-1 overflow-hidden rounded-lg border border-edge-soft bg-panel";
+  "panel grid min-w-0 grid-cols-1 overflow-hidden rounded-lg border border-edge-soft bg-canvas";
 /** A panel's first row, tinted: the list's name and counts, and how it stands at the right. */
 export const panelHead =
   "panel-head flex min-h-11 min-w-0 flex-wrap items-center gap-x-3 gap-y-1 border-b border-b-edge-soft bg-muted px-4 py-2 text-small text-quiet";
@@ -742,6 +753,12 @@ export const panelRow =
   "panel-row min-w-0 border-b border-b-edge-soft px-4 transition-colors last:border-b-0 hover:bg-hover";
 /** What opens in place inside a panel: a tinted inset under its row. */
 export const panelInset = "panel-inset border-b border-b-edge-soft bg-muted px-4 py-4";
+/** A panel's name in its head row. */
+export const panelTitle = "text-small font-medium text-ink";
+/** What a panel holds beneath its head row, with a row's room. */
+export const panelBody = "grid min-w-0 gap-4 px-4 py-4";
+/** What a panel says while it holds nothing yet. */
+export const panelEmpty = "px-4 py-4 text-quiet";
 /** A panel's last row: what began it, said quietly. */
 export const panelFoot = "panel-foot flex min-h-11 items-center gap-3 px-4 text-small text-note";
 
@@ -775,7 +792,7 @@ export const diffBefore = `${DIFF_ROW} goes border-b border-b-edge-soft bg-muted
 export const diffAfter: Record<"ok" | "warn" | "plain", string> = {
   ok: `${DIFF_ROW} comes bg-ok-pale`,
   warn: `${DIFF_ROW} comes bg-warn-pale`,
-  plain: `${DIFF_ROW} comes bg-panel`,
+  plain: `${DIFF_ROW} comes bg-canvas`,
 };
 /** A row's label in the diff: what a machine names, so mono. */
 export const diffLabel = "font-mono text-small text-note";

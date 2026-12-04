@@ -79,15 +79,25 @@ function Now() {
               const listed = each.model ? byId.get(each.model) : undefined;
               return (
                 <div key={each.id} className={L.homeOneAsked}>
-                  {listed ? <ModelRef listed={listed} me={name} /> : null}
-                  <Asking id={each.id} answers={[]} />
+                  {listed ? (
+                    <div className={L.panelHead}>
+                      <ModelRef listed={listed} me={name} />
+                    </div>
+                  ) : null}
+                  <div className={L.panelBody}>
+                    <Asking id={each.id} answers={[]} />
+                  </div>
                 </div>
               );
             })}
             {found.map((listed) => (
               <div key={listed.id} className={L.homeOneAsked}>
-                <ModelRef listed={listed} me={name} />
-                <FoundOn model={listed.id} />
+                <div className={L.panelHead}>
+                  <ModelRef listed={listed} me={name} />
+                </div>
+                <div className={L.panelBody}>
+                  <FoundOn model={listed.id} />
+                </div>
               </div>
             ))}
           </div>
@@ -144,9 +154,9 @@ function FoundOn({ model }: { model: Id<"models"> }) {
 function Latest({ models, me }: { models: Listed[]; me: string | null }) {
   const latest = useQuery(api.commits.latest, {});
   return (
-    <>
-      <div className={L.partHead}>
-        <h2 id="latest" className={L.partTitle}>
+    <div className={L.panel}>
+      <div className={L.panelHead}>
+        <h2 id="latest" className={L.panelTitle}>
           Latest changes
         </h2>
       </div>
@@ -176,12 +186,12 @@ function Latest({ models, me }: { models: Listed[]; me: string | null }) {
           })}
         </ol>
       ) : latest ? (
-        <p className={L.say}>
+        <p className={L.panelEmpty}>
           Nothing is committed yet. Each change your agent commits is told here, with how its tests
           went.
         </p>
       ) : null}
-    </>
+    </div>
   );
 }
 

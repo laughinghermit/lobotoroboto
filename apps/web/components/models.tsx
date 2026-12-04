@@ -85,16 +85,11 @@ export function Repositories() {
       <Head title="Models" />
       <nav aria-label="Your models" className={L.repos}>
         {groups.map((group, at) => (
-          <div key={group.owner} className={L.listGroup}>
-            {groups.length > 1 ? (
-              <p id={`owner-${at}`} className={L.listOwner}>
-                {group.owner}
-              </p>
-            ) : null}
-            <ul
-              aria-labelledby={groups.length > 1 ? `owner-${at}` : undefined}
-              className={L.repoList}
-            >
+          <div key={group.owner} className={L.panel}>
+            <p id={`owner-${at}`} className={L.panelHead}>
+              {groups.length > 1 ? group.owner : some(group.models.length, "model", "models")}
+            </p>
+            <ul aria-labelledby={`owner-${at}`} className={L.repoList}>
               {group.models.map((each) => {
                 const { mark, says } = markOf(each.stands);
                 const tests = testsWords(each.tests);
@@ -381,9 +376,11 @@ export function RepoBranches({ model }: { model: Id<"models"> }) {
   return (
     <div className={L.repoPartList}>
       {branches.length === 0 ? (
-        <p className={L.hint}>
-          No {GIT.branch}es yet. Ask your agent: <q>Start a branch of this model called try.</q>
-        </p>
+        <div className={L.panel}>
+          <p className={L.panelEmpty}>
+            No {GIT.branch}es yet. Ask your agent: <q>Start a branch of this model called try.</q>
+          </p>
+        </div>
       ) : (
         <div className={L.panel}>
           <div className={L.panelHead}>{some(branches.length, GIT.branch, `${GIT.branch}es`)}</div>

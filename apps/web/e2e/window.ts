@@ -276,6 +276,25 @@ export function readable(page: Page): Promise<void> {
   return page.waitForTimeout(800);
 }
 
+/**
+ * Watches every page a check visits, each load and each move within the window, and notes the
+ * address of any that scrolls sideways: the page is always as wide as the window, never wider.
+ */
+export function watchSideways(page: Page): string[] {
+  const strays: string[] = [];
+  const look = async () => {
+    await page.waitForTimeout(600).catch(() => {});
+    const wide = await page
+      .evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth)
+      .catch(() => false);
+    if (wide && !strays.includes(page.url())) strays.push(page.url());
+  };
+  page.on("framenavigated", (frame) => {
+    if (frame === page.mainFrame()) void look();
+  });
+  return strays;
+}
+
 /** Whether anything lies on top of the window: a box, a panel, or something that dims it. */
 export async function nothingOnTop(page: Page): Promise<boolean> {
   return (await page.locator("dialog, [role=dialog], [role=alertdialog]").count()) === 0;

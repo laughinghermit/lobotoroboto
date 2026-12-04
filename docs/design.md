@@ -346,9 +346,14 @@ say, oh wow, this is really nice ... kind of like a pseudo GitLab, pseudo GitHub
 one coherent system (the owner's word, 2026-12-03: "the colors look a little bit weird, like
 the white and then the lighter white and then the dark and the lighter dark ... I want
 coherence in colors and tones"; "how rounded ... how square ... how many icons ... as easy as
-possible for the user to understand"): two surface tones from one navy-tinted scale, the
-canvas (the page and the bar alike, the bar told apart by a soft rule) and the panel; inside a
-panel one muted tone and the grounds of pointing and picking; a soft edge for structure and a
+possible for the user to understand"; 2026-12-04: "why is this so white ... the white tones
+with even whiter tones are kind of like weird ... I need more like coherence and better
+practices"): one surface tone from one navy-tinted scale for the page, the bar and every panel
+alike, in the light and in the dark, as Primer keeps one default ground for a page and its
+boxes; a panel is told by its soft edge and its head row, never by a lighter ground, and no
+ground is pure white (the logo's face alone is). One muted tone, a step darker in the light and
+lighter in the dark, for a panel's head row, a chip, the "before" of a diff and what waits or
+runs at the head of a commit list; then the grounds of pointing and picking; a soft edge for structure and a
 firm one for what is pressed; three levels of words; each status a pale ground with its own
 ink; no shadows. A list, and what belongs together, sits in a panel with a head row. Corners
 are 4, 6, 8 and round, with the logo's own corner for a commit's square alone: round is a
