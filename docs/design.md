@@ -981,3 +981,43 @@ fit these tiers before it is turned on; see [adding-stripe.md](adding-stripe.md)
 - A copy a person runs themselves trains on that machine, by its own GPU or its processor,
   and rents no GPU: no price or cap is named there. There is no way yet from such a copy to a
   GPU job on Hugging Face.
+
+## 13. The next step: change control, with the changes made for you
+
+Written down on 2026-12-04, as the direction the owner chose ("this is a good north"), to be
+planned from Monday 2026-12-07. Nothing in this section is built, and nothing in it is
+decided as a rule yet: each point below that overturns a rule of sections 1 to 12 needs the
+owner's word and a plan of its own before any code.
+
+- **The north stays change control for model weights.** Fine-tuning by itself is sold by
+  many, by the token. What is rare is the place where a model lives and every change to it is
+  tested, approved, countersigned and revertible. The line: "Change control for your AI
+  models. Every change tested, approved, signed and revertible. We can make the changes for
+  you."
+- **What is sold is the outcome**, as an AI-native service: the person's model, changed as
+  they asked, with its countersigned report, in their own Hugging Face repository. A fixed
+  price for each change, by the model's size, said before the yes; the card is authorized at
+  the yes and charged when the change is committed, and released when it is thrown away.
+  Every job has a hard cap on what it may cost us. A monthly plan with changes included
+  comes later, for those who return. GPU minutes and tokens are never billed as such.
+- **A doctor of LobotoRoboto's own**, for those who bring no agent: an eve agent on the
+  hosted service, with one connection to the MCP server and the skills of `skills/` as they
+  are (skills for a general agent, never an agent built by hand). Its model is paid by us.
+  The person's own agent stays a way in, free, as today.
+- **A place to ask in the window**: the person says what they want, reads the plan and its
+  price, and gives their yes there. This is the first new thing to press since the rules of
+  use.
+- **The GPU on our account** for these jobs, on Hugging Face, inside the price, with a
+  model's own code kept away from what our account can reach. The person still signs in with
+  Hugging Face for their models and their repository.
+- **Payment** through Stripe, which is the owner's to add.
+
+What it would overturn: "LobotoRoboto has no doctor of its own" and "eve is not used"
+(section 2), "the window only shows" (section 7), and "the GPU is always paid to Hugging
+Face by the person, never to us" (sections 9 and 10).
+
+Not known yet: whether eve drives the MCP server and its client fits the window; how a
+model's own code is kept from our account; whether Hugging Face is content with customers'
+jobs on our account; what a job costs and what a person will pay for it; and whether those
+who buy fine-tuning want it with change control. The plan of Monday begins with the first
+two.
