@@ -22,6 +22,7 @@ vi.mock("@/lib/server/as-server", () => ({
 }));
 
 vi.mock("@/lib/server/oauth", () => import("./oauth"));
+vi.mock("@/lib/server/countersign", () => ({ countersignAfterAnswering: async () => {} }));
 vi.mock("@/lib/server/form-state", () => import("./form-state"));
 vi.mock("@/lib/server/skills.generated", () => import("./skills.generated"));
 vi.mock("@/lib/server/doctor", () => ({ theDoctor: vi.fn() }));

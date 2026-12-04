@@ -207,7 +207,10 @@ reads this file through `CLAUDE.md`.
   Face organization of the team's own (LobotoRoboto provides none and only reads who is in
   it), its GPU billed by Hugging Face to the organization, the fullest tier. Each hosted tier
   has 14 days free, after which models and the log stay readable and exportable but no new
-  change is made without a plan. There is no hosted free tier, but until the paid tiers open
+  change is made without a plan. What the hosted tiers add that a copy cannot is a third
+  party's word: each commit's hash countersigned by a key only the hosted service can use (Vercel's
+  KMS), shown on its report, while a self-run copy's report says it vouches only for itself
+  (`docs/design.md`, "Countersigned report"); all the code stays open. There is no hosted free tier, but until the paid tiers open
   (they say "Coming soon") the hosted service is free. The GPU is always paid to Hugging Face
   (by the person, or a team's organization), never to us. It sits behind a switch that is off
   (`PLAN_LIMIT`), with no Stripe code. Stripe is the owner's to add (`docs/adding-stripe.md`).

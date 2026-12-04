@@ -20,6 +20,7 @@ import { type Proof, ProofLine } from "@/components/chain";
 import * as L from "@/components/looks";
 import { Head, Page } from "@/components/page";
 import { SignedIn, Waiting } from "@/components/shell";
+import { type Checked, checkCountersignature } from "@/lib/countersignature";
 import { useQuery } from "@/lib/live";
 import { testsLine } from "@/lib/tests";
 
@@ -31,11 +32,16 @@ const TOKEN = /^[A-Za-z0-9_-]{43}$/;
 /** What a report is, said once under its name. */
 const SAYS = "A change report, read-only. It shows LobotoRoboto's records as they stand now.";
 
-export function Report({ address }: { address: string }) {
-  if (TOKEN.test(address)) return <ByLink token={address} />;
+/**
+ * `countersigns`: whether this service countersigns commits (the hosted service, with its KMS
+ * issuer set), so that a report it has not countersigned yet says so rather than speaking for a
+ * copy run by its owner.
+ */
+export function Report({ address, countersigns }: { address: string; countersigns: boolean }) {
+  if (TOKEN.test(address)) return <ByLink token={address} countersigns={countersigns} />;
   return (
     <SignedIn back={`/report/${address}`}>
-      <Owned report={address as Id<"reports">} />
+      <Owned report={address as Id<"reports">} countersigns={countersigns} />
     </SignedIn>
   );
 }
@@ -49,16 +55,16 @@ export function SampleReport({ view }: { view: View }) {
   return <Told view={view} off={null} sample />;
 }
 
-function ByLink({ token }: { token: string }) {
+function ByLink({ token, countersigns }: { token: string; countersigns: boolean }) {
   const view = useQuery(api.reports.read, { token });
   if (view === undefined) return <Waiting />;
-  return <Told view={view} off={null} />;
+  return <Told view={view} off={null} countersigns={countersigns} />;
 }
 
-function Owned({ report }: { report: Id<"reports"> }) {
+function Owned({ report, countersigns }: { report: Id<"reports">; countersigns: boolean }) {
   const view = useQuery(api.reports.one, { report });
   if (view === undefined) return <Waiting />;
-  return <Told view={view} off={view?.off ?? null} />;
+  return <Told view={view} off={view?.off ?? null} countersigns={countersigns} />;
 }
 
 /** A moment in UTC, as an audit reads it everywhere alike. */
@@ -104,10 +110,12 @@ function Told({
   view,
   off,
   sample = false,
+  countersigns = false,
 }: {
   view: View | null;
   off: number | null;
   sample?: boolean;
+  countersigns?: boolean;
 }) {
   const [computed, setComputed] = useState<string | null>(null);
   const hashed = view?.commit.hashed ?? null;
@@ -343,6 +351,13 @@ function Told({
           ) : (
             <p className={L.fine}>This commit was made before commits had a hash.</p>
           )}
+          {commit.hash && view.countersigned !== undefined ? (
+            <Countersigned
+              hash={commit.hash}
+              countersigned={view.countersigned}
+              countersigns={countersigns}
+            />
+          ) : null}
         </section>
 
         <section className={L.sectionPage}>
@@ -355,5 +370,62 @@ function Told({
         </section>
       </div>
     </Page>
+  );
+}
+
+/**
+ * The countersignature of the hosted service, under the hash (docs/design.md, "Countersigned
+ * report"): checked in the reader's browser, or why there is none. A record captured before it
+ * existed says nothing of it.
+ */
+function Countersigned({
+  hash,
+  countersigned,
+  countersigns,
+}: {
+  hash: string;
+  countersigned: View["countersigned"];
+  countersigns: boolean;
+}) {
+  const [checked, setChecked] = useState<Checked | null>(null);
+  const jwt = countersigned?.jwt ?? null;
+  const jwk = countersigned?.jwk ?? null;
+  useEffect(() => {
+    if (jwt === null) return;
+    void checkCountersignature(jwt, hash, jwk).then(setChecked);
+  }, [jwt, jwk, hash]);
+  if (!countersigned) {
+    return (
+      <p className={L.fine}>
+        {countersigns
+          ? "Not countersigned yet."
+          : "Not countersigned: this copy runs on its owner's computer, and its hash chain vouches only for itself."}
+      </p>
+    );
+  }
+  return (
+    <>
+      <p>
+        Its hash is countersigned by LobotoRoboto's hosted service: a JWT, signed by a key held at
+        Vercel's KMS, whose subject is the hash. Any JWT library checks it against its issuer's
+        public keys.
+      </p>
+      <pre className={L.codeSigned}>{countersigned.jwt}</pre>
+      <p className={L.proof}>
+        {checked === null ? (
+          "Checking it in your browser."
+        ) : checked.holds ? (
+          <span className={L.valGood}>
+            Countersigned by LobotoRoboto's hosted service on {utc(checked.at)}, checked in your
+            browser
+            {checked.retired
+              ? " with the key the record carries, which its issuer has since retired."
+              : ` against ${checked.issuer}.`}
+          </span>
+        ) : (
+          <span className={L.valOff}>The countersignature does not hold: {checked.why}.</span>
+        )}
+      </p>
+    </>
   );
 }

@@ -223,6 +223,9 @@ importers:
       '@ui-sdk/react':
         specifier: 0.1.0-beta.24
         version: 0.1.0-beta.24(@types/react@19.3.3)(@ui-sdk/core@0.1.0-beta.24)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      '@vercel/kms':
+        specifier: 0.3.14
+        version: 0.3.14
       better-auth:
         specifier: 1.7.28
         version: 1.7.28(next@16.4.6(@types/node@26.6.11)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(vitest@5.1.2(@edge-runtime/vm@5.0.0)(@types/node@26.6.11)(jsdom@31.0.1(@noble/hashes@2.4.0))(vite@8.3.8(@types/node@26.6.11)(esbuild@0.27.0)(jiti@2.7.0)))
@@ -1635,6 +1638,10 @@ packages:
     resolution: {integrity: sha512-g9XerViJ/paZujufXYcu5XYI2vU2rtB4sgdpjUHde5RnOkdmpu0ngH46LCFGHoPXO/C+qDPSczIHIRN+8Q2YKQ==}
     engines: {node: '>= 18'}
 
+  '@vercel/cli-exec@1.1.0':
+    resolution: {integrity: sha512-g7i9LUiBddzrXTi26DzMMbqcFGsKT++2f4ju+JjCVdpMFzVQz/K2eoossmvq0Ca7KryE4hpHcSAE2vY8fWct5Q==}
+    engines: {node: '>= 18'}
+
   '@vercel/functions@3.11.3':
     resolution: {integrity: sha512-WOOYeJXbA1CeqQzCu9JLCJQnNdisrGpNgS3K5qSTyMPsXlfs4y47S3EiRCyDPYw6vajPoqQffbFI05zgjYIJcQ==}
     engines: {node: '>= 20'}
@@ -1647,12 +1654,20 @@ packages:
       ws:
         optional: true
 
+  '@vercel/kms@0.3.14':
+    resolution: {integrity: sha512-LZiCBTG4MgNCg9JYvcjOHbBdjpxQd7X1xhfzLMZKkRCIZWItMo3SGYHhLQJ8Q8FTcdUH9vICmRX4/84ohj0fhA==}
+    engines: {node: '>= 20'}
+
   '@vercel/oidc@3.2.0':
     resolution: {integrity: sha512-UycprH3T6n3jH0k44NHMa7pnFHGu/N05MjojYr+Mc6I7obkoLIJujSWwin1pCvdy/eOxrI/l3uDLQsmcrOb4ug==}
     engines: {node: '>= 20'}
 
   '@vercel/oidc@4.0.9':
     resolution: {integrity: sha512-LBNEPlKHv3ZAhOX2Dcj1hrxdmqYrdzxukGltouKbyjU8IeJvAFSuOHn5X0ZWg0qG2huANcgrHAb03giWeUyubQ==}
+    engines: {node: '>= 20'}
+
+  '@vercel/oidc@5.0.1':
+    resolution: {integrity: sha512-AaJchX1vXUOJy8WsBFRqJ0nANcCzyPebYE5tu4Ld6WC0O4/bMQM9C5EmZrI0lrFXdcGcy2QyVmTma8GcncmTTw==}
     engines: {node: '>= 20'}
 
   '@vercel/queue@0.11.0':
@@ -4041,11 +4056,19 @@ snapshots:
     dependencies:
       execa: 5.1.1
 
+  '@vercel/cli-exec@1.1.0':
+    dependencies:
+      execa: 5.1.1
+
   '@vercel/functions@3.11.3(ws@8.23.0)':
     dependencies:
       '@vercel/oidc': 4.0.9
     optionalDependencies:
       ws: 8.23.0
+
+  '@vercel/kms@0.3.14':
+    dependencies:
+      '@vercel/oidc': 5.0.1
 
   '@vercel/oidc@3.2.0': {}
 
@@ -4054,6 +4077,11 @@ snapshots:
       '@vercel/cli-config': 0.4.0
       '@vercel/cli-exec': 1.0.1
       jose: 5.10.0
+
+  '@vercel/oidc@5.0.1':
+    dependencies:
+      '@vercel/cli-config': 0.4.0
+      '@vercel/cli-exec': 1.1.0
 
   '@vercel/queue@0.11.0':
     dependencies:

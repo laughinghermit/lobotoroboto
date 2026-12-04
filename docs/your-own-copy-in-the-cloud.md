@@ -36,6 +36,12 @@ models, data and GPUs at Hugging Face.
   so the app is set first. Nothing else is ticked: least access is part of what
   LobotoRoboto promises. A person who signed in before a scope was added holds it once they
   sign out and sign in again, and what needs it says so.
+- **The countersignature (the hosted service's own, optional).** With `KMS_ISSUER` set on the
+  Vercel project's production environment to the id of an issuer at Vercel's KMS, granted to
+  that project's production deployment, each commit's hash is countersigned after the door
+  answers (docs/design.md, "Countersigned report"). Left unset, which is the rule for any copy
+  that is not LobotoRoboto's own, nothing is signed and each report says its chain vouches only
+  for itself.
 - **The records' settings.** On Vercel the app holds no key for the records. It shows
   them the token Vercel signs for each function, and the records expect it by five
   settings of theirs: `SERVER_ISSUER` (`https://oidc.vercel.com/<team>`),

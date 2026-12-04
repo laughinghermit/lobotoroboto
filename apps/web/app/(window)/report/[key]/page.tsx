@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { Report } from "@/components/report";
+import { issuer } from "@/lib/server/countersign";
 
 // A change report (docs/design.md, "Git for weights"): read by whoever holds its link, or by
 // its owner from their window. It is no page to be found: search engines are told not to keep
@@ -11,5 +12,5 @@ export const metadata: Metadata = {
 
 export default async function ReportPage({ params }: { params: Promise<{ key: string }> }) {
   const { key } = await params;
-  return <Report address={key} />;
+  return <Report address={key} countersigns={issuer() !== null} />;
 }

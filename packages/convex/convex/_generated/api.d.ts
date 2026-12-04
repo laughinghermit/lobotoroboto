@@ -19,6 +19,7 @@ import type * as checkups from "../checkups.js";
 import type * as cleanUp from "../cleanUp.js";
 import type * as commits from "../commits.js";
 import type * as copies from "../copies.js";
+import type * as countersigned from "../countersigned.js";
 import type * as crons from "../crons.js";
 import type * as engines from "../engines.js";
 import type * as facts from "../facts.js";
@@ -69,6 +70,7 @@ declare const fullApi: ApiFromModules<{
   cleanUp: typeof cleanUp;
   commits: typeof commits;
   copies: typeof copies;
+  countersigned: typeof countersigned;
   crons: typeof crons;
   engines: typeof engines;
   facts: typeof facts;

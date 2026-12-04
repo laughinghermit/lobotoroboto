@@ -193,6 +193,10 @@ const BEFORE_AGREEING = [
   "huggingFace.ts: tokenFor",
   // A payment, as whoever takes it reports it.
   "subscriptions.ts: set",
+  // A commit's countersignature, across everyone's commits: it names no person and holds no
+  // one back (docs/design.md, "Countersigned report").
+  "countersigned.ts: pending",
+  "countersigned.ts: write",
 ].sort();
 
 describe("agreeing to the rules of use", () => {

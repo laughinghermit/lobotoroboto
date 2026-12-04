@@ -104,6 +104,12 @@ export type ReportView = {
   /** The commit that reverted it since, by its hash, or whether it can be reverted now. */
   reverted: { hash: string | null; at: number } | null;
   revertible: boolean;
+  /**
+   * Its hash countersigned by the hosted service (docs/design.md, "Countersigned report"): the
+   * JWT KMS made, and the public key it was made with as KMS published it then. Left out of a
+   * record captured before it existed; none where it is not countersigned.
+   */
+  countersigned?: { jwt: string; jwk: string | null } | null;
 };
 
 /** A report as its link shows it, made from the records as they stand. Nothing, where its
@@ -195,6 +201,18 @@ async function commitView(
     spend: change.spend ?? null,
     reverted: reverting ? { hash: reverting.hash, at: reverting.at } : null,
     revertible: !reverting && untouched && !model.table,
+    countersigned: commit.countersigned
+      ? {
+          jwt: commit.countersigned.jwt,
+          jwk:
+            (
+              await ctx.db
+                .query("signingKeys")
+                .withIndex("by_key", (q) => q.eq("key", commit.countersigned?.key ?? ""))
+                .first()
+            )?.jwk ?? null,
+        }
+      : null,
   };
 }
 

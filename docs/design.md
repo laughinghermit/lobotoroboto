@@ -196,6 +196,45 @@ from the Hub by name, never as a file sent to LobotoRoboto.
   words. The agent makes it, hands over its link once, and turns it off. The records keep only
   the link's fingerprint, so the window links to the same page opened as its owner, and the
   shareable link is the agent's to hand over again (a new one, with `report` again).
+- **Countersigned report** (hosted only; the owner's word, 2026-12-04, approving the plan to give
+  the hosted tiers what only a hosted service can give). A self-run copy's hash chain vouches
+  only for itself: whoever runs it could write any chain. On the hosted service each commit's
+  hash is also countersigned by a key that only the hosted service can use, held by Vercel's
+  Key Management Service (KMS), which never lets the private key out and publishes its public
+  keys for anyone. All the code stays open; only the key is the hosted service's.
+  - *What is signed, and when.* Soon after the records write a commit (each time the door has
+    answered an agent, it takes the newest commits that wait: a commit comes from a tool or a
+    job a tool started, and the agent comes back to follow it), a Vercel Function of the hosted
+    service reads its hash from the records and asks KMS to sign a JWT whose subject
+    is that hash and nothing else: no name, no model, no words (the hash already stands for the
+    whole commit and its parents). KMS sets the time it signed (`iat`), so the time is
+    Vercel's, not ours. The JWT is kept beside the commit in the records, written once. Signing
+    is allowed only to the hosted project's production deployment (KMS's project grant, by the
+    deployment's own OIDC token), so no key sits in a setting and no laptop can sign. One
+    issuer, for production alone, `RS256`, named by the setting `KMS_ISSUER`; with none set,
+    nothing is signed.
+  - *How a reader checks it, from the report alone.* The report shows the JWT under "How to
+    verify", beside the text the hash was made of, and the address of the issuer's public keys
+    (`https://kms.vercel.com/<issuer>/jwks.json`). The reader checks three things with any JWT
+    library or the page itself, in their browser: the hash of the text is the commit's hash (as
+    today); the JWT's subject is that hash; and its signature holds under a key at that
+    address, whose issuer is the one LobotoRoboto names in its README and on its site. The JWT
+    is a statement made at its time, so its expiry is not what is checked. The report says it in
+    one line: "Countersigned by LobotoRoboto's hosted service on <date>."
+  - *What a self-run copy shows instead.* It has no issuer, so its report says, in the same
+    place, "Not countersigned: this copy runs on its owner's computer, and its hash chain vouches
+    only for itself." A copy that someone runs on a Vercel team of their own may have a key of
+    its own; its issuer is not LobotoRoboto's, and a reader sees so.
+  - *If signing is unavailable.* A commit is never held back, delayed or refused for it. The
+    report says "Not countersigned yet", and the hosted service tries again until it is; a
+    commit made while signing was off stays "Not countersigned" if it never succeeds, said
+    plainly, never in red.
+  - *Keys.* The key is rotated only if it is ever exposed. KMS removes a retired key from its
+    published keys after a grace period, so the records keep each public key KMS signed with,
+    by its fingerprint, and the report of a commit signed by a retired key carries that key and
+    says it was retired.
+  - The report is the one place it shows: no button, nothing in the window's other pages, and no
+    second way in the tools (the agent hands over the report as today).
 - **Knowledge graph** (`log` with `as: "knowledge"`). The same records as a bundle of the
   Open Knowledge Format, for any kind of model (the owner's word, 2026-11-30): a page of the
   tests that stand (each sentence whole, its newest verdict), one for each commit and one for
@@ -852,7 +891,8 @@ tier, which is the running locally lobotoroboto"):
   Apache-2.0.
 - **Individual**, hosted, $29 a month, 14 days free: one person. Nothing to set up, any number
   of models, training on a GPU in their own Hugging Face account, a record held for them, and
-  report links that open anywhere.
+  report links that open anywhere, each commit countersigned by the hosted service (section 5,
+  "Countersigned report").
 - **Team**, hosted, $39 a seat a month, 14 days free: a Hugging Face organization of the team's
   own (they create it on Hugging Face and add their members; LobotoRoboto provides none and only
   reads who is in it). Everything in Individual, and the organization's models under one plan,
@@ -916,7 +956,9 @@ fit these tiers before it is turned on; see [adding-stripe.md](adding-stripe.md)
   needs the library's `kernels` package, exactly as the original does. The engine itself
   always reads such a model into plain numbers.
 - The log is not signed. The hash chain proves that records were not changed after the fact
-  against a copy; it does not prove who made them.
+  against a copy; it does not prove who made them. On the hosted service each commit's hash is
+  countersigned (section 5): that proves the hosted service saw the hash at that time, not that
+  what led to it was true. Built, and off until the owner makes the issuer.
 - The digests of the yes, tests and check cannot be verified from the sheet alone.
 - A hosted copy exists at https://lobotoroboto.com. It has had no outside users yet.
 - Where the person's app shows no forms, what is the person's alone (deleting the account,

@@ -39,7 +39,10 @@ on the Hugging Face Hub, in git's words: clone, branch, commit, merge, revert, l
 push, pull. A team is an organization on Hugging Face: each person branches and fine-tunes,
 sends a pull request with the log, and the team reviews and merges there. Every change is
 tested in plain words before and after, committed only under your yes, sealed with a hash
-chained to the commit before, and can be reverted exactly. It fine-tunes any AI that LoRA can
+chained to the commit before, and can be reverted exactly. On the hosted service each hash is
+also countersigned by a key only the hosted service can use, which anyone can check from the
+commit's report against the hosted issuer's public keys (**issuer to be filled in once it is
+made**; [how to check it](docs/the-audit-sheet.md#a-countersigned-report)). It fine-tunes any AI that LoRA can
 fine-tune, as Hugging Face names the categories: text (language models, translation,
 embeddings and classifiers of text); vision (models that read pictures, and those that make
 pictures and video); audio (speech to text, text to speech, and sound); multimodal (models

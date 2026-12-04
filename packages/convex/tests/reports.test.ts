@@ -112,6 +112,21 @@ async function shared(t: World, model: Id<"models">, more: { at?: string; words?
 }
 
 describe("a change report", () => {
+  it("carries its countersignature with the key it was made with, and none where there is none", async () => {
+    const t = world();
+    const { model, commit } = await aCommit(t);
+    const { token } = await shared(t, model);
+    expect((await t.query(api.reports.read, { token }))?.countersigned).toBeNull();
+    await t.run(async (ctx) => {
+      await ctx.db.patch(commit, { countersigned: { jwt: "a.b.c", key: "k1", at: 1 } });
+      await ctx.db.insert("signingKeys", { key: "k1", fingerprint: "SHA256:x", jwk: "{}" });
+    });
+    expect((await t.query(api.reports.read, { token }))?.countersigned).toEqual({
+      jwt: "a.b.c",
+      jwk: "{}",
+    });
+  });
+
   it("keeps the fingerprint of its link alone, and answers whoever holds the link", async () => {
     const t = world();
     const { model, commit } = await aCommit(t);

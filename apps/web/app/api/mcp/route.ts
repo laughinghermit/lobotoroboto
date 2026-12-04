@@ -56,6 +56,7 @@ import { ConvexError } from "convex/values";
 import { createMcpHandler, experimental_setToolOutcome, withMcpAuth } from "mcp-handler";
 import { z } from "zod";
 import { convexAsServer } from "@/lib/server/as-server";
+import { countersignAfterAnswering } from "@/lib/server/countersign";
 import { theDoctor } from "@/lib/server/doctor";
 import { EngineFailed, EngineRefused, EngineStarting, EngineStopped } from "@/lib/server/engine";
 import {
@@ -500,12 +501,16 @@ async function whose(request: Request, bearer?: string) {
 async function door(request: Request): Promise<Response> {
   const own = originsOf(request);
   if (!own) return elsewhere();
-  return await withMcpAuth(handler, whose, {
+  const answer = await withMcpAuth(handler, whose, {
     required: true,
     requiredScopes: [SCOPE],
     resourceMetadataPath: RESOURCE_METADATA_PATH,
     resourceUrl: own.issuer,
   })(request);
+  // The hosted service countersigns the commits that wait, once the agent is answered: a commit
+  // never waits on it (docs/design.md, "Countersigned report").
+  await countersignAfterAnswering();
+  return answer;
 }
 
 export { door as DELETE, door as GET, door as POST };

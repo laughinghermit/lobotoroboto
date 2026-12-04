@@ -1103,6 +1103,14 @@ export default defineSchema({
 
   // A model's history: every change that was kept, each with the yes that kept it. A
   // commit is written in one place only: where a person's yes is taken.
+  // Each public key the hosted service countersigned with, as KMS published it, by its key id:
+  // KMS drops a retired key from what it publishes, and a report signed by one still carries it.
+  signingKeys: defineTable({
+    key: v.string(),
+    fingerprint: v.string(),
+    jwk: v.string(),
+  }).index("by_key", ["key"]),
+
   commits: defineTable({
     person: v.string(),
     model: v.id("models"),
@@ -1191,6 +1199,11 @@ export default defineSchema({
     // the one yes, every attempt included, when it was committed, each in cents. No part of
     // the hash.
     spend: v.optional(v.object({ cap: v.number(), spent: v.number() })),
+    // On the hosted service (2026-12-04, docs/design.md, "Countersigned report"): its hash
+    // countersigned by the hosted service's key at Vercel's KMS, as the JWT KMS made (its
+    // subject the hash, its time KMS's own), the key it was made with, and that time. Written
+    // once, after the commit; never on a copy run by its owner. No part of the hash.
+    countersigned: v.optional(v.object({ jwt: v.string(), key: v.string(), at: v.number() })),
   })
     .index("by_model", ["model"])
     .index("by_model_and_hash", ["model", "hash"]),
