@@ -1,6 +1,6 @@
 "use client";
 
-// Agreeing to the rules of use (docs/design.md, "Consent"). After signing in, a person who
+// Agreeing to the rules of use (docs/spec.md, "Consent"). After signing in, a person who
 // has not agreed to the rules as they stand sees them in place of every page, under the bar
 // (which then holds no tab), with one checkbox and one button that cannot be pressed until
 // the box is ticked. Agreeing is theirs alone, here: no agent can do it. Once they have, the

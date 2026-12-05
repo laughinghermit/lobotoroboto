@@ -1,4 +1,4 @@
-// The log that travels with a model in its repository on Hugging Face (docs/design.md, "Git for weights",
+// The log that travels with a model in its repository on Hugging Face (docs/spec.md, "Git for weights",
 // 2026-11-27): a folder, `lobotoroboto-log/`, beside the
 // weights, with one small file for each commit, named by its hash.
 //

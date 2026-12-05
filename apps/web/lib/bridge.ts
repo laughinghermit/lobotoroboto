@@ -1,5 +1,5 @@
 // An agent in the person's browser may read the window and move through it, by the UI SDK's
-// bridge (docs/design.md, "The window"; the owner's word, 2026-12-02: "use UI SDK to its fullest
+// bridge (docs/spec.md, "The window"; the owner's word, 2026-12-02: "use UI SDK to its fullest
 // agentic potential"). It changes nothing there: the MCP server stays the one way to do
 // anything. This rule is the one both doors ask, the bridge's own and the browser's (WebMCP):
 // a step may move between tabs, follow a link of the window, open or close what opens in place,

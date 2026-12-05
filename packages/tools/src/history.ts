@@ -1032,7 +1032,7 @@ export function historyText(audit: Audit, options: SheetOptions = {}): string {
  */
 export function cardText(audit: Audit): string {
   const block = (lines: string[]) => `${lines.join("\n")}\n`;
-  // A model changed to refuse less says so before anything else (docs/design.md, "Consent").
+  // A model changed to refuse less says so before anything else (docs/spec.md, "Consent").
   const warned = refusesLess(audit);
   const warning =
     warned.length === 0 ? "" : block([...warned.map((each) => refusesLessLine(each, "model")), ""]);

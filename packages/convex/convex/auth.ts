@@ -1,5 +1,5 @@
 // Signing in: with Hugging Face, through Better Auth, run inside Convex
-// (docs/design.md, "Consent").
+// (docs/spec.md, "Consent").
 //
 // A sign-in says who a person is, and nothing more. It is never a yes by itself: a yes is
 // an answer to one request (requests.ts).

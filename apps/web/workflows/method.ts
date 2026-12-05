@@ -1,5 +1,5 @@
 // The job that makes a change of a kind, once the person said yes to it: a change of how a
-// model refuses, or a shrink for one use (docs/design.md, "The kinds of change").
+// model refuses, or a shrink for one use (docs/spec.md, "The kinds of change").
 //
 // It waits until the person answers, and holds no yes and can make none. On a yes it asks
 // Convex to use that yes up for this one job, and Convex makes the request's text again

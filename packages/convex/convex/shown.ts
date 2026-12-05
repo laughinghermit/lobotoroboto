@@ -2,13 +2,13 @@
 //
 // The window draws a request from this text and from nothing else, and it makes the digest
 // itself. If the digest it is handed is not the digest of the text, it offers no yes:
-// what is shown has to be what the yes is for (docs/design.md, "Consent").
+// what is shown has to be what the yes is for (docs/spec.md, "Consent").
 //
 // The text is written in yes.ts. This file is the other end, and it runs in the browser.
 
 import { digestOf } from "./canonical";
 
-// One yes for one change (docs/design.md, "Consent"). The yes to a change, or to a training,
+// One yes for one change (docs/spec.md, "Consent"). The yes to a change, or to a training,
 // says when what it allows is kept under it. These are its words, and they are part of
 // what the yes is for. yes.ts writes them, and the window knows no others: a request
 // that says anything else here is not shown as a question at all.

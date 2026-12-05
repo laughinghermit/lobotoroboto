@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { Beat, InHistory } from "./history";
 
-// Whom a line is from (docs/design.md, "The window"). The first column says it in text,
+// Whom a line is from (docs/spec.md, "The window"). The first column says it in text,
 // which is what a screen reader reads too, once. What stays on the page of a run of the
 // agent's lines is the stylesheet's, held by look.test.ts: here are the words and the order.
 

@@ -1,7 +1,7 @@
 // Packs the engine's code, so that the app can hand it to a job on a rented GPU.
 //
 // A job starts from the official PyTorch image, and the app hands it the engine's code as
-// it starts (docs/design.md, "The parts, and why each lives where it does"). This script makes
+// it starts (docs/spec.md, "The parts, and why each lives where it does"). This script makes
 // that code into something the app can carry: one packed archive, written as text, in
 // pieces that fit one setting of a job each, with the sha256 that the job checks before
 // it unpacks anything.

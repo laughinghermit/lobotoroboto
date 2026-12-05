@@ -3,7 +3,7 @@
 Python, and only Python. It opens an open model of any kind by a recipe, and changes its
 weights one way: fine-tuning with LoRA, to teach or to forget. It runs each test's input
 through the recipe's `show` before and after every change, measures the rows held back,
-keeps the weights and reverts them byte for byte. It only answers calls: it holds no rule and no record (`docs/design.md`, "The parts, and why each lives
+keeps the weights and reverts them byte for byte. It only answers calls: it holds no rule and no record (`docs/spec.md`, "The parts, and why each lives
 where it does").
 
 It runs on a laptop's processor with small models, and in a job on a rented GPU. The code

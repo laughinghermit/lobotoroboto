@@ -3,7 +3,7 @@
 // A yes is for one exact text, known by its digest. The digest is the sha256 of the text,
 // and the text is everything the request is for, written in one fixed way. The window
 // shows the request from that same text, so what a person reads is what their yes is for
-// (docs/design.md, "Consent").
+// (docs/spec.md, "Consent").
 //
 // The fixed way: JSON with every object's keys in order, no spaces, and no numbers that
 // could be written in two ways. A measured number, such as how sure a model is, is kept as
@@ -125,7 +125,7 @@ export type CommitParent =
   | { hub: string; revision: string }
   | { unhashed: string };
 
-/** Everything a commit's hash is made of (docs/design.md, "Git for weights"). */
+/** Everything a commit's hash is made of (docs/spec.md, "Git for weights"). */
 export type CommitHashed = {
   parents: CommitParent[];
   kind: string;

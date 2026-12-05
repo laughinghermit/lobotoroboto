@@ -6,7 +6,7 @@
 // the SDK protects nothing of its own. Its codec (`createRequestStateCodec`) signs it with
 // HMAC-SHA256, binds it to the person and the agent that hold the door, and lets it live
 // fifteen minutes. Signing proves only that the door minted it: a form is as trustworthy as
-// the person's own app, which is what shows it (docs/design.md, "Consent").
+// the person's own app, which is what shows it (docs/spec.md, "Consent").
 //
 // The key is a setting of the app's own, `FORM_STATE_KEY`: at least 32 random bytes, written
 // in base64url. On a laptop `pnpm run setup:local` makes it; in the cloud it is a secret of

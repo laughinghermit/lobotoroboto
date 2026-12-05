@@ -1,5 +1,5 @@
 // A pull: bringing a model the person holds up to a newer revision of its repository on the
-// Hub, as git's pull brings a branch up to its remote (docs/design.md, "Git for weights"). It closes the loop of a pull request: branch, commit, pull request,
+// Hub, as git's pull brings a branch up to its remote (docs/spec.md, "Git for weights"). It closes the loop of a pull request: branch, commit, pull request,
 // merge on Hugging Face, pull, go on.
 //
 // It is offered where it is true without mixing numbers: every file of the newer revision

@@ -3,7 +3,7 @@
 What is built around paying, and the three steps that are left.
 
 The plans are two hosted tiers, Individual at $29 a month and Team at $39 a seat a month, each
-with 14 days free (`docs/design.md`, section 10). Everything around paying is built for the
+with 14 days free (`docs/spec.md`, section 10). Everything around paying is built for the
 earlier plan (one model free, then $15 a month): the limit and its words are made to fit the
 tiers before the switch is turned on. No Stripe code, package or key is in the repository yet.
 

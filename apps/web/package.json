@@ -27,6 +27,7 @@
     "@vercel/kms": "0.3.14",
     "better-auth": "1.7.28",
     "convex": "1.51.0",
+    "eve": "1.9.0",
     "geist": "1.9.2",
     "jose": "6.2.18",
     "lucide-react": "1.86.0",

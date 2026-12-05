@@ -2,7 +2,7 @@
 // Hugging Face in that person's own account.
 //
 // A GPU costs the person money by the minute. So when one starts, which one, and how
-// many, is a rule, and the rule is here (docs/design.md, "The GPU", the owner's choice of
+// many, is a rule, and the rule is here (docs/spec.md, "The GPU", the owner's choice of
 // 2026-11-25, and of 2026-11-30 for what a yes may spend). The smallest that fits the
 // model. By itself only up to a price. Above it, only under a yes with a cap: the one yes
 // to a training's plan, which names its GPU and the most the whole plan may spend, its
@@ -121,7 +121,7 @@ const DENOISERS = ["unet/", "transformer/"];
 
 /**
  * A pipeline's weights as they compute on a GPU that computes in half precision itself, as
- * the engine opens one (docs/design.md, "Any size"): its denoiser as it is stored (its
+ * the engine opens one (docs/spec.md, "Any size"): its denoiser as it is stored (its
  * files' size, or before they are fetched, four bytes a parameter, the most it is stored
  * in), and every other part at two bytes a parameter (its parameters less the denoiser's,
  * both read from the files' headers). Nothing for any other model, or for a pipeline whose

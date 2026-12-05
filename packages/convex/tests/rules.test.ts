@@ -194,7 +194,7 @@ const BEFORE_AGREEING = [
   // A payment, as whoever takes it reports it.
   "subscriptions.ts: set",
   // A commit's countersignature, across everyone's commits: it names no person and holds no
-  // one back (docs/design.md, "Countersigned report").
+  // one back (docs/spec.md, "Countersigned report").
   "countersigned.ts: pending",
   "countersigned.ts: write",
 ].sort();
@@ -770,7 +770,7 @@ describe("what only a yes can write", () => {
   });
 
   it("a copy's first commit is written into a model made a moment before, and nowhere else in copies.ts", () => {
-    // Starting a copy changes no weights and asks no yes (docs/design.md, "Git for weights"). So it
+    // Starting a copy changes no weights and asks no yes (docs/spec.md, "Git for weights"). So it
     // may write a commit, and a model's head and tensors, only into the copy it makes in the
     // same step: never into a model that was there before.
     // Only the server's side starts one, for a person it names: their agent, through a tool.
@@ -860,7 +860,7 @@ describe("what only a yes can write", () => {
   });
 
   it("what is staged is kept only by the yes to keep it, or under the yes to the change", () => {
-    // One yes for one change (docs/design.md, "Consent"). Keeping is reached from two places.
+    // One yes for one change (docs/spec.md, "Consent"). Keeping is reached from two places.
     const all = written("requests.ts");
     const yes = whole("requests.ts", "async function sayYes(");
     const settle = whole("requests.ts", "export async function settle(");
@@ -1014,7 +1014,7 @@ describe("what only a yes can write", () => {
     expect(times(yes, "checked: true")).toBe(times(written("requests.ts"), "checked: true"));
     expect(times(yes, "checked: true")).toBe(3);
     // The one place beside it, and the reason: a fact the person states to their own agent
-    // is confirmed by those words, as a yes they write there is (docs/design.md,
+    // is confirmed by those words, as a yes they write there is (docs/spec.md,
     // "The life of one change"). It is written in `sayAsTheirs`, which
     // only `sayFor` reaches, for the server's side, after the words were made one plain
     // line, and with them.

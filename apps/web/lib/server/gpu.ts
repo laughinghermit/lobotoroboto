@@ -7,7 +7,7 @@
 //
 // A job starts from the official PyTorch image at the engine's exact version, keeps the
 // image's PyTorch, and is handed the engine's code in its own settings: it installs only
-// the packages that are left (docs/design.md, "The parts, and why each lives where it does").
+// the packages that are left (docs/spec.md, "The parts, and why each lives where it does").
 
 import { api } from "@lobotoroboto/convex/api";
 import type { Id } from "@lobotoroboto/convex/dataModel";

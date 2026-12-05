@@ -1,4 +1,4 @@
-// A commit's countersignature, checked in the reader's own browser (docs/design.md,
+// A commit's countersignature, checked in the reader's own browser (docs/spec.md,
 // "Countersigned report"): the JWT names the commit's hash as its subject, and its signature
 // holds under a key its issuer publishes at Vercel's KMS, or, where that key was retired since,
 // under the key the record carries. The JWT is a statement made at its time: its expiry is not

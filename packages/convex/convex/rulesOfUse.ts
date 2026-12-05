@@ -1,5 +1,5 @@
 // The rules of use, as words, and their version. The owner approved them on 2026-11-28
-// (docs/design.md, "Consent"). Every part is a heading and its lines:
+// (docs/spec.md, "Consent"). Every part is a heading and its lines:
 // a part with one line is shown as a paragraph, and one with more as a plain list.
 //
 // They live with the records because the records decide who has agreed to them: a person

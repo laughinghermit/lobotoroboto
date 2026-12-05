@@ -1,6 +1,6 @@
 # Contributing
 
-Thank you for looking. Before any work, read [`docs/design.md`](docs/design.md), the design
+Thank you for looking. Before any work, read [`docs/spec.md`](docs/spec.md), the design
 and the source of truth, and [`AGENTS.md`](AGENTS.md), the rules for whoever works here, a
 person or an AI agent.
 
@@ -28,7 +28,7 @@ laptop with no GPU. [docs/checks.md](docs/checks.md) says what else can be run b
 
 ## The rules that matter most
 
-- A change to the design is a change to `docs/design.md` first, and needs the owner's word.
+- A change to the design is a change to `docs/spec.md` first, and needs the owner's word.
   Open an issue to discuss one before writing code.
 - pnpm for TypeScript, uv for Python; no npm, yarn or pip.
 - Every version is pinned exactly.

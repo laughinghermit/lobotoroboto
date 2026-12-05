@@ -132,7 +132,7 @@ export const checkMark = "flex";
 // ---------------------------------------------------------------------------------------
 // A page, and what stands on it.
 
-// The one layout (docs/design.md, "The window"): one content width at the edges (px-edge),
+// The one layout (docs/spec.md, "The window"): one content width at the edges (px-edge),
 // one grid of twelve columns with a gap of 2 units from 1,100 wide, and four steps of room
 // (2, 4, 8, 16: words together, parts of one thing, rows and cells, sections).
 /** The one grid: twelve columns from 1,100 wide, one column below. */

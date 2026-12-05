@@ -781,7 +781,7 @@ export function youMoment(page: Page, words: string | RegExp): Locator {
 }
 
 /**
- * Holds the first column of a model's history to its rule (docs/design.md, "The window"):
+ * Holds the first column of a model's history to its rule (docs/spec.md, "The window"):
  * "You" before each of the person's lines, in sight; "Agent" before the agent's, in sight on
  * the first line of a run of them and out of sight (kept for a screen reader) on the ones that
  * follow, in sight again after a line of the person's or one that is neither's; nothing before a

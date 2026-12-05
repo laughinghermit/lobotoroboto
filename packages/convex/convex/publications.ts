@@ -1,5 +1,5 @@
 // Posting a model to a repository of the person's own on Hugging Face: the one way a
-// changed model leaves LobotoRoboto (docs/design.md, "Git for weights").
+// changed model leaves LobotoRoboto (docs/spec.md, "Git for weights").
 //
 // A posting begins under the person's yes, in the one place that yes is used
 // (requests.ts, `usePublish`). From then on the job that posts says how it goes, and how

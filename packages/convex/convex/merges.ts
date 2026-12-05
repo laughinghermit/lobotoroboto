@@ -1,4 +1,4 @@
-// Merging one model's commits into another, as git merges a branch (docs/design.md, "Git for weights",
+// Merging one model's commits into another, as git merges a branch (docs/spec.md, "Git for weights",
 // 2026-11-27).
 //
 // Two models can be merged where they are made from the same model on the Hub at the same

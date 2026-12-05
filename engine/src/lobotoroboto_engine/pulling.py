@@ -1,4 +1,4 @@
-"""A pull that brings in what others merged (docs/design.md, "Git for weights").
+"""A pull that brings in what others merged (docs/spec.md, "Git for weights").
 
 A model stands on one revision of its repository on the Hub, with its own commits laid over
 it. Others may merge their work into that repository since. A pull moves the model to the

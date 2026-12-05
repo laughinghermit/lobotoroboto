@@ -1,7 +1,7 @@
 import { defineSchema, defineTable } from "convex/server";
 import { v } from "convex/values";
 
-// Every record of lobotoroboto (docs/design.md, "What is kept, and what never is"). Convex holds records and
+// Every record of lobotoroboto (docs/spec.md, "What is kept, and what never is"). Convex holds records and
 // rules, and never a model's weights: only their names, sizes and hashes.
 //
 // Every record that belongs to a person carries `person`: the account's own name, as
@@ -219,7 +219,7 @@ export const trainingData = v.object({
 
 /**
  * A planned change of a kind that is neither an answer put right nor a teaching: its kind,
- * and the few settings that kind has (docs/design.md, "The kinds of change"). A kind to come adds a kind here and its settings, and nothing else.
+ * and the few settings that kind has (docs/spec.md, "The kinds of change"). A kind to come adds a kind here and its settings, and nothing else.
  *
  * - `refuse_less`: the direction that carries the model's refusing is taken out of the
  *   weights that write it. It is never kept by itself (yes.ts, `verdictOf`).
@@ -1199,7 +1199,7 @@ export default defineSchema({
     // the one yes, every attempt included, when it was committed, each in cents. No part of
     // the hash.
     spend: v.optional(v.object({ cap: v.number(), spent: v.number() })),
-    // On the hosted service (2026-12-04, docs/design.md, "Countersigned report"): its hash
+    // On the hosted service (2026-12-04, docs/spec.md, "Countersigned report"): its hash
     // countersigned by the hosted service's key at Vercel's KMS, as the JWT KMS made (its
     // subject the hash, its time KMS's own), the key it was made with, and that time. Written
     // once, after the commit; never on a copy run by its owner. No part of the hash.

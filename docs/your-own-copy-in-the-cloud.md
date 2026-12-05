@@ -4,7 +4,7 @@ How the hosted copy is set up and deployed: Vercel, Convex and Hugging Face's GP
 
 There the engine does not run beside the app. Each person has their own: a job on a GPU in
 their own Hugging Face account, one for their work on one model. The app starts it with the
-person's own sign-in when work needs it, and it ends itself when idle (`docs/design.md`,
+person's own sign-in when work needs it, and it ends itself when idle (`docs/spec.md`,
 "The GPU"; `apps/web/lib/server/gpu.ts`). The records decide whether one may start and
 which machine it is. The parts, and where each lives: the window, the door and the jobs on
 one Vercel project; every record and rule in Convex, which is made through Vercel
@@ -39,7 +39,7 @@ models, data and GPUs at Hugging Face.
 - **The countersignature (the hosted service's own, optional).** With `KMS_ISSUER` set on the
   Vercel project's production environment to the id of an issuer at Vercel's KMS, granted to
   that project's production deployment, each commit's hash is countersigned after the door
-  answers (docs/design.md, "Countersigned report"). Left unset, which is the rule for any copy
+  answers (docs/spec.md, "Countersigned report"). Left unset, which is the rule for any copy
   that is not LobotoRoboto's own, nothing is signed and each report says its chain vouches only
   for itself.
 - **The records' settings.** On Vercel the app holds no key for the records. It shows

@@ -374,7 +374,7 @@ function Told({
 }
 
 /**
- * The countersignature of the hosted service, under the hash (docs/design.md, "Countersigned
+ * The countersignature of the hosted service, under the hash (docs/spec.md, "Countersigned
  * report"): checked in the reader's browser, or why there is none. A record captured before it
  * existed says nothing of it.
  */

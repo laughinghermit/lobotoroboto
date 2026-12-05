@@ -808,7 +808,7 @@ def post(
 
 # ---------------------------------------------------------------------------------------
 # A pull request: the model's changed files sent to a repository of the Hub's, anyone's that takes
-# them, for its people to review and merge there (docs/design.md, "Git for weights"). Hugging Face
+# them, for its people to review and merge there (docs/spec.md, "Git for weights"). Hugging Face
 # holds the review, the comments and the merge. What it cannot check, this does, right before
 # anything is sent: that the repository holds the very model this one began from, and that none of
 # the files sent was changed there since. A pull request sends a file whole, so a file changed
@@ -1267,7 +1267,7 @@ def _made_ready(
 
 
 # ---------------------------------------------------------------------------------------
-# A pull: bringing a model up to a newer revision of its repository on the Hub (docs/design.md,
+# A pull: bringing a model up to a newer revision of its repository on the Hub (docs/spec.md,
 # "Git for weights"). Offered only where it is true without mixing numbers: every weights file of
 # the new revision is either the old revision's own, or exactly the file this model's history
 # makes of it (its pull request was merged). Then the model as its history has it is, byte for

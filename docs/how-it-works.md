@@ -16,7 +16,7 @@ The words this project uses in its own sense, what it can do to a model, and whi
 ## What it is
 
 LobotoRoboto is auditable fine-tuning with LoRA for open models of every kind LoRA can
-fine-tune from the Hugging Face Hub (the kinds are named in [design.md](design.md), section
+fine-tune from the Hugging Face Hub (the kinds are named in [spec.md](spec.md), section
 8), done by a person's own agent through one remote MCP server, which serves its tools and its
 skills. The agent examines a model, plans a change to its weights, tested against the
 person's own facts, and waits for the person's yes: picked in a form their own app shows
@@ -58,7 +58,7 @@ Any AI that can be fine-tuned with LoRA. Every training runs by a recipe that th
 agent writes from Hugging Face's own material (the model's card, the library's documentation
 and examples), and on the hosted service it runs only in the person's own GPU job (in a copy the person runs
 themselves, on that machine); no example ships
-([design.md](design.md), section 8). Of language models: if LoRA can fine-tune one, the
+([spec.md](spec.md), section 8). Of language models: if LoRA can fine-tune one, the
 engine's language opener, which a recipe may call, opens it: any language model that the standard library opens
 from safetensors (by its own class, or by the model's own code), with linear layers LoRA
 attaches to. There is no list of families:

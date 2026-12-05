@@ -217,7 +217,7 @@ def _own_code(index: Pipeline, files: Sequence[FileRecord]) -> bool:
     """Whether the model is opened with code of its own, as diffusers opens it: each part
     whose library is not diffusers' or transformers' from the file of that name in its
     folder, and a pipeline that is not one of diffusers' from the file its index names.
-    That code is run as it was published (`docs/design.md`, "Models and data"). A part or a
+    That code is run as it was published (`docs/spec.md`, "Models and data"). A part or a
     pipeline whose code is not among the records is refused."""
     named = {record.path for record in files}
     own = False

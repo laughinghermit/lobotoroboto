@@ -1,4 +1,4 @@
-// The countersigned report (docs/design.md, "Countersigned report"): on the hosted service, each
+// The countersigned report (docs/spec.md, "Countersigned report"): on the hosted service, each
 // commit's hash is countersigned by a key at Vercel's KMS that only the hosted service can use.
 // The server's side lists what waits to be countersigned and writes down what KMS made, once;
 // a commit never waits on it. A copy run by its owner has no key, and nothing here is called.

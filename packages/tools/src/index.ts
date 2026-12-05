@@ -1,4 +1,4 @@
-// The doctor's tools (docs/design.md, "What it is"). A tool parses what it is given, asks
+// The doctor's tools (docs/spec.md, "What it is"). A tool parses what it is given, asks
 // the records or the engine or starts a job, and shapes the answer. No rule lives in a
 // tool.
 //

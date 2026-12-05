@@ -1,6 +1,6 @@
 // The question that waits for the person's yes, as a form their own app shows them (MCP's
 // elicitation, form mode), where their app can show one. Their agent cannot fill it: what
-// they pick there is the answer, and the records keep it marked so (docs/design.md,
+// they pick there is the answer, and the records keep it marked so (docs/spec.md,
 // "Consent").
 //
 // The form holds the request's own text, as `models` reads it out (`asksOf`), and nothing

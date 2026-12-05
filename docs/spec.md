@@ -1003,7 +1003,13 @@ owner's word and a plan of its own before any code.
 - **A doctor of LobotoRoboto's own**, for those who bring no agent: an eve agent on the
   hosted service, with one connection to the MCP server and the skills of `skills/` as they
   are (skills for a general agent, never an agent built by hand). Its model is paid by us.
-  The person's own agent stays a way in, free, as today.
+  The owner's later word, the same day (said as what they are deciding, to be settled in
+  Monday's plan): everyone on the hosted service uses this doctor and our GPU, and the free
+  hosted way with the person's own agent and their own GPU is removed. The person may work in
+  the window themselves, and their own agent may still drive the service if they want. All
+  the code stays open, so a copy a person runs themselves remains possible: it has no
+  countersignature and none of our GPU. Open: whether the MCP server stays the way a person's
+  agent drives the service (recommended, since it is built and the doctor uses it too).
 - **A place to ask in the window**: the person says what they want, reads the plan and its
   price, and gives their yes there. This is the first new thing to press since the rules of
   use.
@@ -1012,9 +1018,26 @@ owner's word and a plan of its own before any code.
   Hugging Face for their models and their repository.
 - **Payment** through Stripe, which is the owner's to add.
 
+- **Keeping a job's cost under its price.** The card is committed before any GPU starts:
+  the whole price held at the yes, a small part of it kept as a deposit if the person
+  abandons the job or throws away a change that passed the tests they agreed to. The request
+  is screened before a price is said (the model opens, the data fits, the tests can be
+  answered), and the recipe is tried on a few rows before it trains. The tests are agreed
+  with the plan. A job has a set number of attempts inside its price. Only what a check
+  finds is looked at by a person of ours, and each correction becomes part of a skill. A
+  cheaper model does the routine steps. A card's hold lasts about a week (to be confirmed
+  with Stripe), so a job ends within it.
+- **What a job is thought to cost** (an estimate of 2026-12-04, not measured): a few dollars
+  to about fifteen for a small model, thirty to eighty-five for a large one, which would
+  leave 70 to 85 percent of a price of $99 or $499 after failures and retries. The prices are
+  placeholders. The first real jobs replace these numbers.
+
 What it would overturn: "LobotoRoboto has no doctor of its own" and "eve is not used"
 (section 2), "the window only shows" (section 7), and "the GPU is always paid to Hugging
 Face by the person, never to us" (sections 9 and 10).
+
+Done so far: `eve` 1.9.0 is installed in the web app, with the AI SDK it requires (2026-12-04,
+the owner's word). No agent is defined and nothing uses it.
 
 Not known yet: whether eve drives the MCP server and its client fits the window; how a
 model's own code is kept from our account; whether Hugging Face is content with customers'

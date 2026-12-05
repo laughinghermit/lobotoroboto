@@ -15,6 +15,7 @@ allowBuilds:
 minimumReleaseAgeExclude:
   - '@ui-sdk/core@0.1.0-beta.24'
   - '@ui-sdk/react@0.1.0-beta.24'
+  - eve@1.9.0
 
 # Patched versions of what a dependency pins exactly, for Dependabot's alerts of 2026-12-03.
 # Each can go once its parent's own newest release takes a patched version.

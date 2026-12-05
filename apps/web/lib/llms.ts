@@ -10,7 +10,7 @@ import { TIERS, UNTIL_THEN } from "./tiers";
 
 /** Documents of the public repository, with a line for each. */
 const DOCS: [file: string, name: string, note: string][] = [
-  ["design.md", "Design", "what LobotoRoboto is, and what it will not do"],
+  ["spec.md", "Design", "what LobotoRoboto is, and what it will not do"],
   ["how-it-works.md", "How it works", "the words used, what it can do, which models it opens"],
   [
     "connecting-your-agent.md",

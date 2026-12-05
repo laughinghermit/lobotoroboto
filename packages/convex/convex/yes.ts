@@ -2,7 +2,7 @@
 //
 // The exact text of what a person is asked, made from the records as they stand at that
 // moment. A yes is taken for that text and for no other: when it is given, the text is
-// made again, and has to read the same word for word (docs/design.md, "Consent").
+// made again, and has to read the same word for word (docs/spec.md, "Consent").
 //
 // Nothing in this file can give a yes. It says what one would be for.
 
@@ -522,7 +522,7 @@ export function foundNothing(checked: string): boolean {
 }
 
 /**
- * How a staged change stands against the check that the yes to it named (docs/design.md,
+ * How a staged change stands against the check that the yes to it named (docs/spec.md,
  * "Consent", one approval for one change).
  *
  * After an edit of one fact, the job's own quick check decides, the moment the change is

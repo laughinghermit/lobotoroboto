@@ -1,6 +1,6 @@
 // A person's own sign-in with Hugging Face, for the server's side to act with.
 //
-// The engine runs in the person's own account on Hugging Face (docs/design.md, "The parts, and why each lives where it does"). So the app starts it and reaches it as that person: with the token their sign-in
+// The engine runs in the person's own account on Hugging Face (docs/spec.md, "The parts, and why each lives where it does"). So the app starts it and reaches it as that person: with the token their sign-in
 // gave. Better Auth keeps that token, encrypted, and renews it where Hugging Face lets
 // it. Here it is handed to the server's side, for one piece of work. It goes to nobody
 // else: never to a window, and never to an agent.

@@ -7,7 +7,7 @@
 // form (the owner's word, 2026-11-30, `formOnly`): deleting the account, and committing a
 // change whose tests that must refuse moved, or one made to refuse less. A yes is taken
 // here, in the same step that writes whatever it allows: a commit is written nowhere else
-// (docs/design.md, "Consent").
+// (docs/spec.md, "Consent").
 //
 // A yes is for the exact text the person was shown: it is made again from the records
 // when the yes is given, and has to read the same word for word. Through what the answer
@@ -486,7 +486,7 @@ const rewrite = v.object({
 /**
  * Asks whether some of a person's facts are to read otherwise, or to go: the way a fact
  * the person confirmed is changed or taken away, since the window no longer shows the
- * list (docs/design.md, "The life of one change", 2026-11-26). Only a question, and only the doctor's
+ * list (docs/spec.md, "The life of one change", 2026-11-26). Only a question, and only the doctor's
  * side asks it: the person's yes, taken in `sayYes`, is what changes them. The new words
  * are made proper here, as a fact is that is written down.
  */
@@ -1337,7 +1337,7 @@ async function keepStaged(
 }
 
 /**
- * One yes for one change (docs/design.md, "Consent"). Called when a change has been staged
+ * One yes for one change (docs/spec.md, "Consent"). Called when a change has been staged
  * with the job's own check, and again when a check-up of it has been written onto the
  * table.
  *
@@ -1661,7 +1661,7 @@ function agentNameOf(name: string | undefined): string | null {
  * cannot fill, the answer is the choice they picked there, and it is marked so (`form`). It
  * then carries the digest of the text the form showed, and is taken only while the request
  * still reads exactly so. Elsewhere LobotoRoboto cannot tell the person's word from their
- * agent's: the owner chose it so, knowing it (docs/design.md, "Consent"). What it holds to
+ * agent's: the owner chose it so, knowing it (docs/spec.md, "Consent"). What it holds to
  * is the rest. The request is the person's own, it still waits, and it still asks what the
  * records say, word for word. One yes is for one change, and is used once. What is the
  * person's alone to answer (`formOnly`) takes a yes only from that form: a typed one is

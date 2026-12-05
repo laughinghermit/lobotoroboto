@@ -3,7 +3,7 @@
 // The window shows a question that waits for the person exactly as its text says it, and is
 // answered in the person's own agent: nothing in the window is a yes (2026-11-30). Before a
 // question is shown, the request's digest is made again here, from that very text. If the
-// two differ, it is not shown as a question (docs/design.md, "Consent").
+// two differ, it is not shown as a question (docs/spec.md, "Consent").
 
 import { read, type Shown } from "@lobotoroboto/convex/shown";
 

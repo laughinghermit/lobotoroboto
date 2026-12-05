@@ -8,7 +8,7 @@
 // What it learned is then merged into the weights and staged on the operating table, or
 // it is kept beside the weights, and the model stays as it is. Merged, it waits there for
 // the full check-up, and Convex keeps it under the person's one yes if that finds nothing
-// (docs/design.md, "Consent"). The job keeps nothing. Which of the two, how many steps, and on which text: all of that is the
+// (docs/spec.md, "Consent"). The job keeps nothing. Which of the two, how many steps, and on which text: all of that is the
 // training as the records have it, and as the person said yes to it. Nothing of it
 // comes from what a tool or this job was told.
 //

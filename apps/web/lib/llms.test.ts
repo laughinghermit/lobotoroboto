@@ -15,7 +15,7 @@ describe("llms.txt", () => {
     for (const part of ["## Docs", "## For agents", "## Optional"]) expect(text).toContain(part);
     expect(text).toContain("https://lobotoroboto.example/api/mcp");
     expect(text).toContain("https://lobotoroboto.example/guide");
-    expect(text).toContain("https://github.com/owner/lobotoroboto/blob/main/docs/design.md");
+    expect(text).toContain("https://github.com/owner/lobotoroboto/blob/main/docs/spec.md");
     expect(text).toContain(
       "claude mcp add --transport http lobotoroboto https://lobotoroboto.example/api/mcp",
     );
@@ -61,7 +61,7 @@ describe("the kinds LobotoRoboto fine-tunes", () => {
     readFileSync(join(process.cwd(), "../..", path), "utf8").replace(/\s+/g, " ");
 
   it("are named in the same words and order wherever they are named in full", () => {
-    for (const path of ["AGENTS.md", "README.md", "docs/design.md", "skills/train/SKILL.md"]) {
+    for (const path of ["AGENTS.md", "README.md", "docs/spec.md", "skills/train/SKILL.md"]) {
       expect(read(path), path).toContain(KINDS_SAID);
     }
     expect(llmsText(SITE, undefined, all)).toContain(KINDS_SAID);

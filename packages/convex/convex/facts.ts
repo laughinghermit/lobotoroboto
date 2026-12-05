@@ -294,7 +294,7 @@ async function sayAsTheirs(
  * Facts the person stated to their own agent in their own words, which the agent passes
  * on: each with those words, word for word, and the fact's parts as the agent read them out
  * of the words. Each is written down as the person's own, and checked by those words, which
- * the records keep with the moment, as they keep the words of a yes (docs/design.md,
+ * the records keep with the moment, as they keep the words of a yes (docs/spec.md,
  * "The life of one change").
  *
  * As with a yes passed on by an agent, LobotoRoboto cannot tell the person's words from

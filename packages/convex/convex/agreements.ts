@@ -1,4 +1,4 @@
-// Agreeing to the rules of use (docs/design.md, "Consent"). It is the
+// Agreeing to the rules of use (docs/spec.md, "Consent"). It is the
 // person's own, in the window: no function of the server's side agrees, and so no agent
 // can agree for them. The records keep which version they agreed to, and when.
 

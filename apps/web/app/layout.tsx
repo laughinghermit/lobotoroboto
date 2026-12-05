@@ -5,7 +5,7 @@ import type { ReactNode } from "react";
 import "./globals.css";
 import { Providers } from "./providers";
 
-// The window is set in two faces, Vercel's own, each with one role (docs/design.md, "The
+// The window is set in two faces, Vercel's own, each with one role (docs/spec.md, "The
 // window"): Geist Sans for every word, Geist Mono for what a machine names or compares. Their
 // files are in the package and ship with the app, so neither a build nor a browser asks
 // anybody else for them.

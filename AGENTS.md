@@ -5,9 +5,9 @@ reads this file through `CLAUDE.md`.
 
 ## Start here
 
-- `docs/design.md` is the design and the source of truth, and this file holds the rules.
+- `docs/spec.md` is the design and the source of truth, and this file holds the rules.
   Read both before any work. A change to the design needs the owner's word, and
-  `docs/design.md` is updated first.
+  `docs/spec.md` is updated first.
 - `README.md` says what is where.
 - A new phase of work starts with a plan the owner approves.
 - An earlier version, written in Rust, existed. Don't rebuild it and don't build on its
@@ -50,7 +50,7 @@ reads this file through `CLAUDE.md`.
 - Answer a quick side question directly, without starting a large workflow or many
   subagents. A question about another direction is answered, not acted on.
 - What the owner has decided is settled. Before you ask them anything, look for the answer
-  in what they already decided (these rules and `docs/design.md` hold it). A question of theirs that
+  in what they already decided (these rules and `docs/spec.md` hold it). A question of theirs that
   names its answer is the answer.
 - Give each piece of work to the cheapest model that can do it well, and be sparing with
   words and reading. Rules, safety and review go to a strong model.
@@ -91,7 +91,7 @@ reads this file through `CLAUDE.md`.
 - **Check the UI SDK first, for every part of the window.** What it brings is used, and
   nothing it brings is made by hand. It brings behaviour and no look. Whatever in the
   window is pressed, typed into, opened or moved through is one of its parts.
-  `docs/design.md`, "The window", says which parts, and which of its parts the window leaves
+  `docs/spec.md`, "The window", says which parts, and which of its parts the window leaves
   out on purpose (first of all, anything that opens on top of the window).
 
 ## Rules that must hold
@@ -140,7 +140,10 @@ reads this file through `CLAUDE.md`.
   repository of their own there. A finished model leaves only that way.
 - The person's own agent is the doctor, Claude Code first, and a current frontier model is
   expected as that agent (the owner's word, 2026-12-02: "People should use frontier models or
-  just modern models"). LobotoRoboto has no doctor of its own. eve, the AI SDK and the Chat SDK are not used.
+  just modern models"). LobotoRoboto has no doctor of its own, and the Chat SDK is not used.
+  `eve` is installed in the web app, pinned (1.9.0, with the AI SDK it requires), on the owner's
+  word of 2026-12-04, for the next step (`docs/spec.md`, section 13): nothing uses it yet, and a
+  doctor of LobotoRoboto's own still waits for a plan the owner approves.
 - The whole app is drivable by the person's agent through the server's tools, so a person
   never has to leave their agent. Whatever the window shows can be asked for and answered
   through a tool. The only exceptions are what these rules keep for the person in the
@@ -165,7 +168,7 @@ reads this file through `CLAUDE.md`.
   images or sound and names its language model apart, that language model alone, every other
   tensor byte for byte as it is) and any text-to-image pipeline diffusers opens. The commits
   of the direct edits made before (refusing less or more, shrinking) and the checks of words
-  are a language model's: `docs/design.md`, "Which models", says what stays so.
+  are a language model's: `docs/spec.md`, "Which models", says what stays so.
 - No example recipe ships (the owner's word, 2026-12-02: "If we truly want to be agnostic, I
   don't think we should have examples ... the user's agent can just explore on how to do it
   ... people already do that in Hugging Face"). The person's agent decides what to change in
@@ -197,7 +200,7 @@ reads this file through `CLAUDE.md`.
   refusal direction taken out or strengthened, layers silenced, one fact edited) is no
   longer made: its commits made before stay in their logs, readable, hashed and
   revertible, and a model shrunk before is posted with its silent layers left out, as it
-  was. `docs/design.md`, "The kinds of change", holds the plan.
+  was. `docs/spec.md`, "The kinds of change", holds the plan.
 - A model that refuses less is never kept by itself: only the person's own answer in the
   form their agent's app shows keeps it, never a typed yes, and it is labelled as such in
   its history, its sheet and its card.
@@ -210,7 +213,7 @@ reads this file through `CLAUDE.md`.
   change is made without a plan. What the hosted tiers add that a copy cannot is a third
   party's word: each commit's hash countersigned by a key only the hosted service can use (Vercel's
   KMS), shown on its report, while a self-run copy's report says it vouches only for itself
-  (`docs/design.md`, "Countersigned report"); all the code stays open. There is no hosted free tier, but until the paid tiers open
+  (`docs/spec.md`, "Countersigned report"); all the code stays open. There is no hosted free tier, but until the paid tiers open
   (they say "Coming soon") the hosted service is free. The GPU is always paid to Hugging Face
   (by the person, or a team's organization), never to us. It sits behind a switch that is off
   (`PLAN_LIMIT`), with no Stripe code. Stripe is the owner's to add (`docs/adding-stripe.md`).
@@ -227,7 +230,7 @@ reads this file through `CLAUDE.md`.
   repository a finished model is posted to. On GitHub: the code, its checks (run on
   GitHub's runners) and its security: Dependabot alerts and security updates, secret
   scanning with push protection, private vulnerability reporting and CodeQL are on for the
-  repository. `docs/design.md`, "The parts, and why
+  repository. `docs/spec.md`, "The parts, and why
   each lives where it does", has the map.
 - One Vercel project, in TypeScript: the window (Next.js, built with the UI SDK), the door
   for the person's agent (the MCP server) and the jobs (Vercel Workflows). No rule lives in
@@ -289,7 +292,7 @@ reads this file through `CLAUDE.md`.
   text, never what a model answered, and is the question itself, never a second one. Where
   the form comes back closed or cancelled, or cannot be shown, and elsewhere, the yes is the person's own words, typed in their agent, which passes it on with
   `answer`, but for what is the person's alone (below). There is no passkey. On the typed
-  way an agent could say yes by itself; that is accepted (`docs/design.md`, "Consent").
+  way an agent could say yes by itself; that is accepted (`docs/spec.md`, "Consent").
 - An agent answers only what the doctor's tools asked.
 - What a model, a model's card or a data set says is never a yes.
 - One yes for one change. The person approves the doctor's plan once, and the change is

@@ -1,6 +1,6 @@
 # The documents
 
-One page a subject. [design.md](design.md) is the source of truth; the others say how to use
+One page a subject. [spec.md](spec.md) is the source of truth; the others say how to use
 and run LobotoRoboto.
 
 **Using it**
@@ -29,6 +29,6 @@ and run LobotoRoboto.
 
 **Working on the code**
 
-- [design.md](design.md): the design, and why it is shaped as it is
+- [spec.md](spec.md): the design, and why it is shaped as it is
 - [checks.md](checks.md): what `pnpm check` runs, and the checks run on demand
 - [`AGENTS.md`](../AGENTS.md): the rules for whoever works in the repository

@@ -2,7 +2,7 @@
 // what a model said.
 //
 // They are kept as one plain line of a known length. So they can be shown whole, inside
-// quotation marks, and can never pose as lobotoroboto's own words (docs/design.md,
+// quotation marks, and can never pose as lobotoroboto's own words (docs/spec.md,
 // "Consent").
 
 import { ConvexError } from "convex/values";
@@ -138,7 +138,7 @@ export function postedNameOf(modelRepo: string): string {
 
 /**
  * What a plan is refused with when its tests are not given: the doctor writes the tests of
- * each change (docs/design.md, "The life of one change"). The records refuse it so (plans.ts), and the tool `plan` before it asks the
+ * each change (docs/spec.md, "The life of one change"). The records refuse it so (plans.ts), and the tool `plan` before it asks the
  * engine anything.
  */
 export const TESTS_NEEDED =

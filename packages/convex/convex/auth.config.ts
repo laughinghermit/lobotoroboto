@@ -2,7 +2,7 @@ import { getAuthConfigProvider } from "@convex-dev/better-auth/auth-config";
 import type { AuthConfig } from "convex/server";
 
 // Two kinds of caller hold a token that Convex accepts, and nobody else does
-// (docs/design.md, "Consent"):
+// (docs/spec.md, "Consent"):
 //
 // - a person, signed in to the window. Better Auth issues that token;
 // - the server's side: the doctor's tools and the jobs.

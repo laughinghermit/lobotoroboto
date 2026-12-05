@@ -1,4 +1,4 @@
-// A name for one point of a model's log, as git's tag (docs/design.md, "Git for weights",
+// A name for one point of a model's log, as git's tag (docs/spec.md, "Git for weights",
 // 2026-11-27). The person gives it through their agent,
 // with the tool `log`. It changes no weights and asks no yes: it is a name, and a commit is
 // what it names. It then stands wherever a commit is named: a branch's `at`, `diff`,

@@ -1,4 +1,4 @@
-// The hosted service's countersignature of each commit's hash (docs/design.md, "Countersigned
+// The hosted service's countersignature of each commit's hash (docs/spec.md, "Countersigned
 // report"): a JWT whose subject is the hash, made by Vercel's KMS with a key only this
 // deployment may use, written down beside the commit. With no issuer set, which is every copy
 // run by its owner, nothing here does anything. A commit never waits on it: what fails is

@@ -4,7 +4,7 @@
 // it signs that token with a key of its own. On Vercel no key is stored: it shows the
 // token Vercel signs for each function, which names this project and its environment,
 // and Convex checks it against Vercel's own public keys and expects that name
-// (docs/design.md, "The parts, and why each lives where it does"; packages/convex/convex/callers.ts).
+// (docs/spec.md, "The parts, and why each lives where it does"; packages/convex/convex/callers.ts).
 //
 // As the server's side, Convex lets a caller ask on an account's behalf and write down
 // what a job found. It never lets it approve, check a fact or write a commit.

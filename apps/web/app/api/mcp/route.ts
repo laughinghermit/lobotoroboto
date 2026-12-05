@@ -16,7 +16,7 @@
 // - the question that waits for the person's yes as a form their own app shows them
 //   (elicitation), which their agent cannot fill. Where their app shows no form, the agent
 //   passes on the person's own words, and LobotoRoboto cannot tell those from the agent's:
-//   the owner chose it so, knowing it (docs/design.md, "Consent"). What is the person's
+//   the owner chose it so, knowing it (docs/spec.md, "Consent"). What is the person's
 //   alone (deleting the account; committing a change whose tests that must refuse moved, or
 //   that refuses less) is answered only in that form: no typed yes counts for it.
 
@@ -508,7 +508,7 @@ async function door(request: Request): Promise<Response> {
     resourceUrl: own.issuer,
   })(request);
   // The hosted service countersigns the commits that wait, once the agent is answered: a commit
-  // never waits on it (docs/design.md, "Countersigned report").
+  // never waits on it (docs/spec.md, "Countersigned report").
   await countersignAfterAnswering();
   return answer;
 }

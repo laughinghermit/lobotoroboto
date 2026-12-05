@@ -1,4 +1,4 @@
-// What LobotoRoboto costs, in one place (docs/design.md, section 10; the owner's word,
+// What LobotoRoboto costs, in one place (docs/spec.md, section 10; the owner's word,
 // 2026-12-02: "the team hosted pricing tier should be the best one that has the best features.
 // There should be an individual hosted pricing tier ... And the free tier, which is the running
 // locally lobotoroboto"). The landing page's Pricing, Settings and `/llms.txt` read it, so it is

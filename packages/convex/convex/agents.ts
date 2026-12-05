@@ -1,5 +1,5 @@
 // Who was let in: the agents a person allowed to work for them, and every rule of how an
-// agent's program is let in (docs/design.md, "Consent").
+// agent's program is let in (docs/spec.md, "Consent").
 //
 // The app's addresses under /oauth read a request, check its form and ask here; what is a
 // rule is decided here and nowhere else. Whatever opens the door (a code, an access token,

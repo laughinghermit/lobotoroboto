@@ -48,7 +48,7 @@ export const OWN_CODE_ONLY_IN_YOUR_ACCOUNT =
  * Whether a model of this access may be begun here. A public one may, everywhere. A gated
  * or private one only where the engine runs as a job in the person's own account: there
  * the job mounts it from the Hub with the person's own access, each time it starts, and
- * it is never copied (docs/design.md, "What is kept, and what never is").
+ * it is never copied (docs/spec.md, "What is kept, and what never is").
  */
 export function mayBegin(access: Access): boolean {
   return access === "public" || engineIsAJob();

@@ -55,7 +55,7 @@ export async function takeAnswer(
  * app shows forms, the door asks them there, and their pick is the answer
  * (app/api/mcp/route.ts). Elsewhere LobotoRoboto cannot tell the person's word from their
  * agent's, so everything rests on what this description asks of the agent, and on the
- * records keeping the words that were passed on (docs/design.md, "Consent").
+ * records keeping the words that were passed on (docs/spec.md, "Consent").
  */
 export const answer = tool({
   name: "answer",

@@ -1,5 +1,5 @@
 """Two changes to one tensor, added onto what the two last shared: what a merge makes of a
-tensor both of its sides changed (docs/design.md, "Git for weights", 2026-12-02).
+tensor both of its sides changed (docs/spec.md, "Git for weights", 2026-12-02).
 
 Each tensor comes in three states, each named by its sha256 or by nothing (as the model's
 own files have it): `shared`, where the two sides last met; `ours`, the model merged into as

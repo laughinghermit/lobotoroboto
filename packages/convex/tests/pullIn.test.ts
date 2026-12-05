@@ -1,4 +1,4 @@
-// A pull that brings in what others merged (docs/design.md, "Git for weights"):
+// A pull that brings in what others merged (docs/spec.md, "Git for weights"):
 // asked with what comes in, answered with the person's yes, staged by its job, decided by the
 // full check-up with this model's own edits asked again, committed with the Hub's revision as
 // its second parent, and reverted as one change. Tensor names of three differently built

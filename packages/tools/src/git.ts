@@ -1,4 +1,4 @@
-// Git's own words, in one place (docs/design.md, "What it is",
+// Git's own words, in one place (docs/spec.md, "What it is",
 // 2026-11-27): "use git words so developers are familiar". The tools, the window,
 // the sheet and the card take their words from here, so that none of them can call one
 // thing by two names. What git has no word for keeps the product's own plain word: the yes,
@@ -75,9 +75,9 @@ export function kindWord(kind: CommitKind, forgot = false): string {
 }
 
 /**
- * Which of the four verbs of `docs/design.md` a commit falls under: an edit, a fine-tuning, a
+ * Which of the four verbs of `docs/spec.md` a commit falls under: an edit, a fine-tuning, a
  * change of how it refuses, a shrink and a merge update the weights; a revert and a
- * forgetting delete (`docs/design.md`, "What it is"). A branch is created.
+ * forgetting delete (`docs/spec.md`, "What it is"). A branch is created.
  */
 export function verbOf(kind: CommitKind, forgot = false): "update" | "delete" | "create" {
   if (forgot || kind === "undo") return "delete";

@@ -1,4 +1,4 @@
-// A copy of a model, to work on apart (docs/design.md, "Git for weights").
+// A copy of a model, to work on apart (docs/spec.md, "Git for weights").
 //
 // A copy is a model of its own in the person's list, with a name they give it. It begins
 // where the other model stands: the same model from the Hub at the same revision, with the

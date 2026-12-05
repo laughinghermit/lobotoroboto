@@ -118,7 +118,7 @@ export function testedText(text: string): boolean {
  * How the tests of a change went, as counts: how many were asked, and how many passed.
  * Nothing where none were written down: a change from before 2026-11-26, an undo, or a
  * training, whose check-up keeps counts of its own. The window shows these, and never the
- * tests themselves (docs/design.md, "The life of one change").
+ * tests themselves (docs/spec.md, "The life of one change").
  */
 export function testCounts(
   tested: string | undefined,

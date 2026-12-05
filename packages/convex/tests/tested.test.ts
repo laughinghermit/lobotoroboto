@@ -1,4 +1,4 @@
-// A person's facts are the tests of a change (docs/design.md, "The life of one change", 2026-11-26): every
+// A person's facts are the tests of a change (docs/spec.md, "The life of one change", 2026-11-26): every
 // test is written down with the change, kept with it, and told in the audit, with the
 // person's facts as they stand and how each was confirmed. And a fact the person confirmed
 // is changed or removed only under their yes, through their agent.

@@ -1,4 +1,4 @@
-// Change reports (docs/design.md, "Git for weights", the owner's word, 2026-11-30): one
+// Change reports (docs/spec.md, "Git for weights", the owner's word, 2026-11-30): one
 // commit's proof, for a client or an auditor, at a link nobody can guess.
 //
 // The person's agent makes one (`log` with `report`), hands its link over once, and turns it
@@ -105,7 +105,7 @@ export type ReportView = {
   reverted: { hash: string | null; at: number } | null;
   revertible: boolean;
   /**
-   * Its hash countersigned by the hosted service (docs/design.md, "Countersigned report"): the
+   * Its hash countersigned by the hosted service (docs/spec.md, "Countersigned report"): the
    * JWT KMS made, and the public key it was made with as KMS published it then. Left out of a
    * record captured before it existed; none where it is not countersigned.
    */

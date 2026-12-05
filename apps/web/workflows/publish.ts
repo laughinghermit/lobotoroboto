@@ -4,7 +4,7 @@
 // It starts when the question is asked, and until the person answers it only waits. It
 // holds no yes and can make none. On a yes it asks Convex to use that yes up for this one
 // job, and Convex makes the request's text again from the records before it agrees: the
-// model's history has to stand where it stood when the person said yes (docs/design.md,
+// model's history has to stand where it stood when the person said yes (docs/spec.md,
 // "Consent"). Only then is anything sent.
 //
 // The engine makes the model as its history has it and posts it, with its card: the record

@@ -1,5 +1,5 @@
 // A fine-tuning can wear an earlier change away: the yes to a merged training says that
-// what was kept before it is asked again with it laid over (docs/design.md, "The life of
+// what was kept before it is asked again with it laid over (docs/spec.md, "The life of
 // one change"). The check-ups that asked so, before 2026-11-30, are read as they were.
 
 import { describe, expect, it } from "vitest";

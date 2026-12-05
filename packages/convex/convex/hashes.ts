@@ -1,4 +1,4 @@
-// A commit's hash, as in git (docs/design.md, "Git for weights",
+// A commit's hash, as in git (docs/spec.md, "Git for weights",
 // 2026-11-27): what makes a model's log auditable. Each commit's hash is the sha256 of
 // one fixed text of its parents' hashes, its kind, the tensors it changed with their sha256
 // after, the digests of what its yes said, of its tests and of what its check found, and its

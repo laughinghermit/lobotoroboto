@@ -22,7 +22,7 @@ check `branches` computes the chain again from a sheet (see [checks.md](checks.m
 ## A countersigned report
 
 On the hosted service, a commit's change report also carries its hash countersigned by the
-hosted service (docs/design.md, "Countersigned report"): a JWT made by Vercel's KMS with a key
+hosted service (docs/spec.md, "Countersigned report"): a JWT made by Vercel's KMS with a key
 only the hosted service can use. The report checks it in the reader's browser. To check it by
 hand, with any JWT library (for example `jose`'s `compactVerify`):
 

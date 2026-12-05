@@ -5,7 +5,7 @@
 //   pnpm run setup:local
 //
 // On a laptop the parts trust each other through keys kept in files that git ignores,
-// where the cloud uses Vercel's own signed token (docs/design.md, "The parts, and why each lives where it does"). This script makes those keys once, writes each part the few values it needs, and
+// where the cloud uses Vercel's own signed token (docs/spec.md, "The parts, and why each lives where it does"). This script makes those keys once, writes each part the few values it needs, and
 // hands Convex's local deployment its own. It prints names and never values.
 
 import { spawnSync } from "node:child_process";

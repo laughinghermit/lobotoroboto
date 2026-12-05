@@ -1416,7 +1416,7 @@ describe("the classes of the window", () => {
   });
 });
 
-// The window only shows (docs/design.md, "The window"). Whatever is asked or answered is done
+// The window only shows (docs/spec.md, "The window"). Whatever is asked or answered is done
 // in the person's own agent, so the window has a button only for what is the person's alone
 // (the owner's word, 2026-11-30): signing in and out, agreeing to the rules of use, letting an
 // agent in and removing one, and the plan. A new `<Button` anywhere in the window fails this

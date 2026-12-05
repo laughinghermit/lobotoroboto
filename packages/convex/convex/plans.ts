@@ -282,7 +282,7 @@ export type Tests = {
 };
 
 /**
- * The tests of a change, from its plan and from the person's own facts (docs/design.md,
+ * The tests of a change, from its plan and from the person's own facts (docs/spec.md,
  * "The life of one change"):
  *
  * - `rewordings`: other ways of asking what the change changes, which have to give the new

@@ -9,7 +9,7 @@ one entry for each family and size class, from the makers' own repositories, plu
 ## Any model, by a recipe
 
 Every training runs by a recipe the person's agent writes, in the person's own GPU job or
-on the machine of a copy they run themselves (`docs/design.md`, "Which models"); no example ships. The engine's openers, which a recipe may
+on the machine of a copy they run themselves (`docs/spec.md`, "Which models"); no example ships. The engine's openers, which a recipe may
 call, open what this page lists: its language opener the language models, its image opener
 the text-to-image pipelines. Any other model the Hugging Face libraries load from
 safetensors is opened by the recipe itself. A model that is not a language model or a

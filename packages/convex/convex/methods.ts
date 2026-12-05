@@ -1,5 +1,5 @@
 // Changes of a kind: a planned change that is neither an answer put right nor a teaching
-// (docs/design.md, "The kinds of change"). Each kind is a
+// (docs/spec.md, "The kinds of change"). Each kind is a
 // method with a few settings (`methodSettings` in schema.ts), made by a job of the
 // engine's that hands back changed tensors, and decided by the full check-up.
 //

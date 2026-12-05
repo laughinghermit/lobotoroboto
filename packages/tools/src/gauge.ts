@@ -1,4 +1,4 @@
-// A gauge of how much of a model a commit touched (docs/design.md, "The window"). It is a picture of what the records hold of
+// A gauge of how much of a model a commit touched (docs/spec.md, "The window"). It is a picture of what the records hold of
 // the change and nothing more: how it was done, one cell for each of the model's layers,
 // and a few words of breadth. Which layer it was is a mechanic's: the words never give a
 // number, and no tensor is named.
