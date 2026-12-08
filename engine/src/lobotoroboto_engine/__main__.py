@@ -13,6 +13,8 @@ is told three things more:
   `owner/name@revision=/folder`. It is read where it is and never copied.
 - `LOBOTOROBOTO_IDLE_EXIT`: after how many seconds without work the engine ends itself,
   so that nobody pays for a GPU that does nothing.
+- `LOBOTOROBOTO_HOSTED`: `on` where the engine is the hosted service's, set from the records:
+  then the outputs a test is judged by are the engine's own, never a recipe's (`fixed.py`).
 
 It computes on a GPU of NVIDIA's where there is one, and on the processor otherwise.
 `LOBOTOROBOTO_DEVICE=cpu` leaves a GPU alone.
@@ -30,6 +32,7 @@ from typing import Any, cast
 import torch
 import uvicorn
 
+from lobotoroboto_engine.fixed import hosted_here
 from lobotoroboto_engine.idle import Idleness
 from lobotoroboto_engine.language.opening import device_to_use
 from lobotoroboto_engine.refusal import Refused
@@ -83,7 +86,7 @@ def main() -> None:
     try:
         idleness = idleness_from(os.environ.get("LOBOTOROBOTO_IDLE_EXIT"))
         store = LocalStore.at(address, os.environ.get("LOBOTOROBOTO_MOUNTED", ""))
-        app = create_app(store, key, idleness)
+        app = create_app(store, key, idleness, hosted=hosted_here())
         sys.stderr.write(f"{computes_on(device_to_use())}\n")
     except (Refused, ValueError) as error:
         sys.stderr.write(f"{error}\n")

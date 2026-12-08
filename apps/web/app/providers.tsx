@@ -5,7 +5,6 @@ import { ConvexReactClient } from "convex/react";
 import { type ReactNode, useState } from "react";
 import { Caught } from "@/components/caught";
 import { Lockup } from "@/components/lockup";
-import * as L from "@/components/looks";
 import { authClient } from "@/lib/auth-client";
 
 const address = process.env.NEXT_PUBLIC_CONVEX_URL;
@@ -20,12 +19,15 @@ export function Providers({ children }: { children: ReactNode }) {
   );
   if (!convex) {
     return (
-      <main className={L.alone}>
+      <main className="flex min-h-svh flex-col items-center justify-center gap-6 bg-background px-6 text-center">
         <title>Not set up · LobotoRoboto</title>
         <Lockup large />
-        <p className={L.aloneSays}>
-          This computer is not set up yet. Run <code>pnpm run setup:local</code>, then start it
-          again.
+        <p className="max-w-[68ch] text-muted-foreground">
+          This computer is not set up yet. Run{" "}
+          <code className="rounded-sm border bg-muted px-1 font-mono text-[0.875em]">
+            pnpm run setup:local
+          </code>
+          , then start it again.
         </p>
       </main>
     );

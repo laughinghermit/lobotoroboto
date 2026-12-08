@@ -6,7 +6,6 @@ import { api } from "../convex/_generated/api";
 import type { Id } from "../convex/_generated/dataModel";
 import { COPY } from "../convex/copies";
 import { read, type ShownRemoveModel } from "../convex/shown";
-import { ONE_IS_FREE } from "../convex/subscriptions";
 import { COPY_NOT_UNDONE, WORK_UNDER_WAY } from "../convex/yes";
 import {
   aChange,
@@ -33,6 +32,7 @@ afterEach(() => {
   vi.useRealTimers();
   Reflect.deleteProperty(process.env, "PLAN_LIMIT");
   Reflect.deleteProperty(process.env, "ENGINE_ON");
+  Reflect.deleteProperty(process.env, "PLAN_LIMIT");
 });
 
 /** The doctor's tools start a copy, for a person. */
@@ -384,10 +384,6 @@ describe("what a copy is refused with", () => {
     await expect(copyOf(deployment, source, "legal")).rejects.toThrow(
       "One person holds at most 50 models.",
     );
-    process.env.PLAN_LIMIT = "on";
-    const other = world();
-    const hers = await aModel(other);
-    await expect(copyOf(other, hers, "legal")).rejects.toThrow(ONE_IS_FREE);
   });
 
   it("nothing for a person whose account is being deleted", async () => {
@@ -483,6 +479,8 @@ describe("removing a model that a copy shares with", () => {
 
   it("where the engine is a job in the person's account, holds the same", async () => {
     process.env.ENGINE_ON = "huggingface";
+    // Where jobs run, the switch of charging is set by name (place.ts).
+    process.env.PLAN_LIMIT = "off";
     const { ada, server, source } = await copied();
     const request = await server.mutation(api.requests.askRemoveModelFor, {
       person: "ada",

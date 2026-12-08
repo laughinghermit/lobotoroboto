@@ -7,8 +7,8 @@
 // model. By itself only up to a price. Above it, only under a yes with a cap: the one yes
 // to a training's plan, which names its GPU and the most the whole plan may spend, its
 // retries included; or a yes to a GPU for work on the model that changes nothing. Under a
-// cap any price starts, and nothing more starts once the cap is spent. At most two at once
-// for one person. An idle one ends itself.
+// cap any price starts, and nothing more starts once the cap is spent. One at a time for one
+// person (docs/spec.md, section 9). An idle one ends itself.
 //
 // The app asks, Convex decides, and the app starts what Convex said. Convex also holds
 // the key that was made for a job: the engine answers nobody without it, and it is
@@ -19,31 +19,38 @@
 // word in their agent. There is no press in the window for a GPU any more (2026-11-30).
 //
 // No record of a GPU is ended without its job being cancelled, or written down to be
-// (`end`): a job that may still run is never forgotten, and it counts toward the two at
-// once until it is cancelled or could no longer be running.
+// (`end`): a job that may still run is never forgotten, and it counts toward the one at
+// a time until it is cancelled or could no longer be running.
 
 import { ConvexError, v } from "convex/values";
 import type { Doc, Id } from "./_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "./_generated/server";
 import {
+  forTheDoctor,
   personQuery,
   serverMutation,
   serverMutationBeforeAgreeing,
   serverQuery,
   serverQueryBeforeAgreeing,
 } from "./callers";
+import { NOT_PAID, paidAndOpen } from "./hosted";
+import { scopesFor } from "./hubAccess";
 import { refuseLeaving } from "./leaving";
 import { stopLooking } from "./models";
+import { engineIsAJob, isHosted } from "./place";
 import { BY_ITSELF_UP_TO, dollarsOf, priceOf } from "./shown";
-import { ENDED_WAITS, mayWorkOn } from "./subscriptions";
 import { stopWorking } from "./table";
 import { cleaned } from "./words";
 import { firstYesOf } from "./yes";
 
 export { priceOf };
 
-/** The most GPUs that run at once for one person. */
-export const MOST_AT_ONCE = 2;
+/**
+ * The most GPUs that run at once for one person: one job at a time (docs/spec.md, section 9).
+ * Engines are jobs on Hugging Face, which a copy a person runs themselves never starts, so
+ * the limit holds wherever there are any.
+ */
+export const MOST_AT_ONCE = 1;
 /** After this long without work an engine ends itself, in seconds. */
 export const IDLE_FOR = 5 * 60;
 /**
@@ -174,6 +181,17 @@ function soundMachines(machines: Machine[]): void {
   }
 }
 
+/** Why nothing is started where a GPU runs for the person already. */
+export const ONE_AT_A_TIME =
+  "A GPU runs for you already, and one runs at a time. It has to stop first: it does by itself after five idle minutes.";
+
+/** Hugging Face's permission to start a job in the person's own account. */
+export const JOBS = "jobs";
+
+/** Why no GPU starts in the person's own account where their sign-in cannot start one. */
+export const NO_JOBS =
+  "No GPU job starts in your own Hugging Face account: LobotoRoboto no longer asks for the permission to start one. On the hosted service the work runs on LobotoRoboto's own GPUs, inside the change's price; a copy you run yourself trains on its own machine.";
+
 /** Why nothing is started where no machine has room. */
 const NO_ROOM = "No machine on Hugging Face has room for this model.";
 
@@ -196,7 +214,12 @@ export function spentBy(engine: Doc<"engines">, now: number): number {
   return Math.ceil((engine.cents * Math.max(0, until - engine.claimedAt)) / 3_600_000);
 }
 
-/** What the GPUs started under one yes spent, in cents, every attempt of its plan included. */
+/**
+ * What was spent under one yes, in cents, every attempt of its plan included: what its GPUs
+ * spent, at the price Hugging Face listed for each when it was claimed (an estimate of our
+ * cost, never measured), and on the hosted service what the doctor's model spent in tokens
+ * for its plan (`tokenSpend`), as the gateway reported it.
+ */
 export async function spentUnder(
   ctx: QueryCtx,
   root: Id<"requests">,
@@ -206,7 +229,23 @@ export async function spentUnder(
     .query("engines")
     .withIndex("by_request", (q) => q.eq("request", root))
     .take(MOST_UNDER);
-  return engines.reduce((sum, each) => sum + spentBy(each, now), 0);
+  const tokens = await ctx.db
+    .query("tokenSpend")
+    .withIndex("by_request", (q) => q.eq("request", root))
+    .take(MOST_UNDER);
+  return (
+    engines.reduce((sum, each) => sum + spentBy(each, now), 0) +
+    tokens.reduce((sum, each) => sum + each.cents, 0)
+  );
+}
+
+/**
+ * Whether a cap is reached: what is left of it, at a GPU's price an hour in cents, buys less
+ * than the least a GPU is started for (`LEAST_LEFT`). Nothing more starts under it then.
+ */
+export function capReached(cap: number, spent: number, cents: number): boolean {
+  const left = cap - spent;
+  return left <= 0 || Math.floor((left * 3600) / cents) < LEAST_LEFT;
 }
 
 /**
@@ -375,6 +414,9 @@ function forTheServer(engine: Doc<"engines">) {
     // started under a cap ends where the rest of the cap ran out at its price.
     idleFor: IDLE_FOR,
     atMostFor: engine.atMostFor ?? AT_MOST_FOR,
+    // Whether the engine is the hosted service's: then it runs each test itself, never by a
+    // recipe's `show` (docs/spec.md, section 3, step 5). Set on the job, never by a call.
+    hosted: isHosted(),
   };
 }
 
@@ -437,40 +479,43 @@ async function spendOf(
  * how it stands, which machine it is, what it costs, since when, and where it runs under a
  * cap, that cap and what was spent under it. Never its key.
  */
-export const shownFor = serverQuery({
-  args: { person: v.string(), model: v.id("models") },
-  handler: async (ctx, args) => {
-    const model = await theirModel(ctx, args.person, args.model);
-    const now = Date.now();
-    const engine = (await live(ctx, { model: args.model })).find((each) => standing(each, now));
-    if (!engine) {
-      // None runs: where the last one's job failed lately, why, for the agent to act on.
-      const [last] = await ctx.db
-        .query("engines")
-        .withIndex("by_model", (q) => q.eq("model", args.model).eq("state", "ended"))
-        .order("desc")
-        .take(1);
-      if (!last?.failed || (last.endedAt ?? 0) + FAILED_TOLD_FOR < now) return null;
+export const shownFor = forTheDoctor(
+  serverQuery({
+    args: { person: v.string(), model: v.id("models") },
+    handler: async (ctx, args) => {
+      const model = await theirModel(ctx, args.person, args.model);
+      const now = Date.now();
+      const engine = (await live(ctx, { model: args.model })).find((each) => standing(each, now));
+      if (!engine) {
+        // None runs: where the last one's job failed lately, why, for the agent to act on.
+        const [last] = await ctx.db
+          .query("engines")
+          .withIndex("by_model", (q) => q.eq("model", args.model).eq("state", "ended"))
+          .order("desc")
+          .take(1);
+        if (!last?.failed || (last.endedAt ?? 0) + FAILED_TOLD_FOR < now) return null;
+        return {
+          engine: last._id,
+          state: "failed" as const,
+          machine: last.machine,
+          price: priceOf(last.cents),
+          since: last.claimedAt,
+          failed: last.failed,
+        };
+      }
+      const { engine: id, state, machine, price, since } = shown(engine);
       return {
-        engine: last._id,
-        state: "failed" as const,
-        machine: last.machine,
-        price: priceOf(last.cents),
-        since: last.claimedAt,
-        failed: last.failed,
+        engine: id,
+        state,
+        machine,
+        price,
+        since,
+        ...(await spendOf(ctx, engine, model, now)),
       };
-    }
-    const { engine: id, state, machine, price, since } = shown(engine);
-    return {
-      engine: id,
-      state,
-      machine,
-      price,
-      since,
-      ...(await spendOf(ctx, engine, model, now)),
-    };
-  },
-});
+    },
+  }),
+  "model",
+);
 
 /**
  * The person's GPUs that run or are on their way, for the window: for which model, which
@@ -511,22 +556,24 @@ export const mine = personQuery({
  * account: the smallest machine that fits, of `machines`, which is what Hugging Face offers
  * right now as the app read it there. A training's plan names it, with its price.
  */
-export const machineFor = serverQuery({
-  args: { person: v.string(), model: v.id("models"), machines: v.array(machine) },
-  handler: async (ctx, args) => {
-    const model = await theirModel(ctx, args.person, args.model);
-    soundMachines(args.machines);
-    const chosen = smallestThatFits(model, args.machines);
-    if (!chosen) throw new ConvexError(NO_ROOM);
-    return { flavor: chosen.flavor, machine: namedOf(chosen), cents: chosen.cents };
-  },
-});
+export const machineFor = forTheDoctor(
+  serverQuery({
+    args: { person: v.string(), model: v.id("models"), machines: v.array(machine) },
+    handler: async (ctx, args) => {
+      const model = await theirModel(ctx, args.person, args.model);
+      soundMachines(args.machines);
+      const chosen = smallestThatFits(model, args.machines);
+      if (!chosen) throw new ConvexError(NO_ROOM);
+      return { flavor: chosen.flavor, machine: namedOf(chosen), cents: chosen.cents };
+    },
+  }),
+  "model",
+);
 
 /** The engine that runs for a model, or is on its way, for the server's side. */
 export const forModel = serverQuery({
   args: { person: v.string(), model: v.id("models") },
   handler: async (ctx, args) => {
-    await refuseWaiting(ctx, await theirModel(ctx, args.person, args.model));
     const now = Date.now();
     const engine = (await live(ctx, { model: args.model })).find((each) => standing(each, now));
     if (!engine) return null;
@@ -551,22 +598,6 @@ function runsUnder(engine: Doc<"engines">, capped: { root: Doc<"requests"> } | n
 /** Why a GPU was ended to give its place to one started under a cap. */
 const OUTSIDE_THE_CAP =
   "The work on this model goes on under a yes with a cap, which this GPU was not started under: one is started under that yes in its place.";
-
-/**
- * Refuses an engine for a model that waits for the person to subscribe again. What was
- * begun before still ends: the fetching of a model, and a posting of it.
- */
-async function refuseWaiting(ctx: QueryCtx, model: Doc<"models">): Promise<void> {
-  if (model.state === "fetching") return;
-  if (await mayWorkOn(ctx, model.person, model._id)) return;
-  const [posting] = await ctx.db
-    .query("publications")
-    .withIndex("by_model", (q) => q.eq("model", model._id))
-    .order("desc")
-    .take(1);
-  if (posting?.state === "posting") return;
-  throw new ConvexError(ENDED_WAITS);
-}
 
 /** A job on Hugging Face, by the account it runs in and its own name. */
 export type Job = { job: string; namespace: string };
@@ -796,12 +827,10 @@ export const claim = serverMutation({
     await refuseLeaving(ctx, args.person);
     const model = await theirModel(ctx, args.person, args.model);
     if (model.state === "failed") throw new ConvexError(`The model is not ready: ${model.line}`);
-    // No GPU for a model that waits for the person to subscribe again.
-    await refuseWaiting(ctx, model);
     const now = Date.now();
 
     // A claim that nobody followed up is over. It had no job to cancel. Nor has a GPU whose
-    // job reached its limit: it ended by itself, and no longer counts toward the two at once.
+    // job reached its limit: it ended by itself, and no longer counts toward the one at a time.
     for (const each of await live(ctx, { person: args.person })) {
       if (lapsed(each, now)) await end(ctx, each, "It was never started.", "may run");
       else if (outlived(each, now)) await endOutlived(ctx, each);
@@ -809,6 +838,21 @@ export const claim = serverMutation({
     // The yes the model's work runs under, where it has a cap. Under it any price starts,
     // for as long as the rest of the cap buys at that price, and never once it is spent.
     const capped = await capFor(ctx, model, now);
+    // On the hosted service a GPU starts only for a change that was paid for and is still
+    // open, whoever asks: the GPU is ours, inside its price (docs/spec.md, sections 9 and 10).
+    if (isHosted()) {
+      const paid =
+        capped !== null &&
+        capped.root.action === "train" &&
+        (await paidAndOpen(ctx, capped.root._id));
+      if (!paid) throw new ConvexError(NOT_PAID);
+    }
+    // A job in the person's own Hugging Face account is started with their own permission to
+    // start one (`jobs`), which signing in no longer asks for (auth.ts): a sign-in that holds
+    // it still may, and one that does not is refused here, in a sentence, before anything runs.
+    if (engineIsAJob() && !(await scopesFor(ctx, args.person)).includes(JOBS)) {
+      throw new ConvexError(NO_JOBS);
+    }
     const there = (await live(ctx, { model: model._id }))[0];
     if (there && runsUnder(there, capped)) {
       return { is: "there" as const, engine: forTheServer(there) };
@@ -824,12 +868,7 @@ export const claim = serverMutation({
       else await ctx.db.delete(each._id);
     }
     const others = (await live(ctx, { person: args.person })).length - (there ? 1 : 0);
-    if (others + owed >= MOST_AT_ONCE) {
-      throw new ConvexError(
-        `${MOST_AT_ONCE} GPUs run for you already. One has to stop first: it does by ` +
-          "itself after five idle minutes.",
-      );
-    }
+    if (others + owed >= MOST_AT_ONCE) throw new ConvexError(ONE_AT_A_TIME);
 
     soundMachines(args.machines);
     const chosen = smallestThatFits(model, args.machines);

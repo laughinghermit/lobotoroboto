@@ -19,7 +19,6 @@ import {
   ASKED,
   aChrome,
   atTheModel,
-  bridgeActs,
   bridgeFollows,
   bridgeSees,
   call,
@@ -29,6 +28,8 @@ import {
   later,
   letAgentIn,
   MODEL,
+  modelRows,
+  moment,
   must,
   nothingOnTop,
   onlyButtons,
@@ -139,7 +140,7 @@ try {
 
   say("The window says it once, in amber, and has no button to answer");
   await page.goto(`${SITE}/models`);
-  const row = page.locator("a.repo", { hasText: SHORT }).first();
+  const row = modelRows(page).filter({ hasText: SHORT }).first();
   await row.getByText("1 finding").waitFor({ timeout: 60_000 });
   must(true, "the list of models says “1 finding” beside the model");
   await onlyButtons(page, "a finding", []);
@@ -147,7 +148,7 @@ try {
   await picture(page, "model-finding");
   // On the model's page it is one block, as its commit row will say it, within 60 words.
   await atTheModel(page);
-  const finding = page.locator(".moment.found section.matter");
+  const finding = moment(page, /\S/, "found").locator("section");
   await finding.first().waitFor({ timeout: 60_000 });
   must((await finding.count()) === 1, "what was found is told once, in one block");
   must(
@@ -190,9 +191,10 @@ try {
     history?.text?.some((each) => /\btests? pass(es)?\b|\b\d+ of \d+ pass\b/.test(each)) === true,
     "and how the commit's tests went, as counts",
   );
-  const moved = await bridgeActs(page, [{ ref: "Pages", action: "setValue", args: ["guide"] }]);
+  // The shell's pages are links drawn by the Button (shadcn's sidebar): the bridge follows one.
+  const moved = await bridgeFollows(page, (each) => each.label === "Guide");
   await page.waitForURL(/\/guide$/);
-  must(moved.ok, `it moves to the guide by the bar's tabs: ${moved.error?.message ?? ""}`);
+  must(moved.ok, `it moves to the guide by the sidebar's link: ${moved.error?.message ?? ""}`);
   await page.goto(`${SITE}/`);
   const home = page.url();
   const reached = await bridgeFollows(page, (each) => each.label === SHORT);

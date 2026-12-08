@@ -64,9 +64,17 @@ export function lookAt(repo: string, token: string | null = null): Promise<Look>
 
 /**
  * What the tools are handed when they act for one person. The engine they reach is that
- * person's own: in the cloud, a GPU in their account, one for each of their models.
+ * person's own: in the cloud, a GPU in their account, one for each of their models. `through`
+ * names the grant a call came through the door with, where it did.
  */
-export function theDoctor(person: string): Doctor {
+export function theDoctor(person: string, through: { agentGrant?: string } = {}): Doctor {
+  /**
+   * Convex, as the server's side, for this caller: where the call came through the door, each
+   * call names the grant of the agent it came from, and the records hold their rules by its
+   * kind (a person's own agent, or LobotoRoboto's doctor). Every call of the records below
+   * goes through here.
+   */
+  const server = () => convexAsServer(through);
   /**
    * Whose engine a call is for. A tool does not wait for a GPU: no call does, and a tool
    * says that one is starting (`EngineStarting`).
@@ -81,11 +89,11 @@ export function theDoctor(person: string): Doctor {
   return {
     records: {
       async model(person, repo) {
-        const convex = await convexAsServer();
+        const convex = await server();
         return await convex.query(api.models.named, { person, repo });
       },
       async beginModel(person, seen) {
-        const convex = await convexAsServer();
+        const convex = await server();
         return await convex.mutation(api.models.begin, {
           person,
           repo: seen.repo,
@@ -107,7 +115,7 @@ export function theDoctor(person: string): Doctor {
         });
       },
       async recordLook(person, model, asked) {
-        const convex = await convexAsServer();
+        const convex = await server();
         // What was asked by a recipe's `show`, and what came: its words, or that it was a
         // picture (2026-11-30). The window reads it as what was asked and how it went on.
         await convex.mutation(api.looks.record, {
@@ -121,14 +129,14 @@ export function theDoctor(person: string): Doctor {
         });
       },
       async say(person, model, by, text) {
-        const convex = await convexAsServer();
+        const convex = await server();
         await convex.mutation(api.looks.say, { person, model: model as Id<"models">, by, text });
       },
 
       async gpu(person, model) {
         // On a laptop the engine is this computer's own: no GPU is rented for anyone.
         if (!engineIsAJob()) return null;
-        const convex = await convexAsServer();
+        const convex = await server();
         const shown = await convex.query(api.engines.shownFor, {
           person,
           model: model as Id<"models">,
@@ -148,14 +156,14 @@ export function theDoctor(person: string): Doctor {
           : null;
       },
       async checkUp(person, model) {
-        const convex = await convexAsServer();
+        const convex = await server();
         return await convex.query(api.checkups.latestFor, {
           person,
           model: model as Id<"models">,
         });
       },
       async judge(person, model, verdicts, agent) {
-        const convex = await convexAsServer();
+        const convex = await server();
         return await convex.mutation(api.checkups.judge, {
           person,
           model: model as Id<"models">,
@@ -164,14 +172,18 @@ export function theDoctor(person: string): Doctor {
         });
       },
       async training(person, model) {
-        const convex = await convexAsServer();
+        const convex = await server();
         return await convex.query(api.trainings.latestFor, {
           person,
           model: model as Id<"models">,
         });
       },
+      async mode(person) {
+        const convex = await server();
+        return await convex.query(api.payments.modeFor, { person });
+      },
       async writeTraining(person, model, training) {
-        const convex = await convexAsServer();
+        const convex = await server();
         const { tests, ...rest } = training;
         return await convex.mutation(api.trainings.write, {
           person,
@@ -188,7 +200,7 @@ export function theDoctor(person: string): Doctor {
         });
       },
       async askTrain(person, training, again) {
-        const convex = await convexAsServer();
+        const convex = await server();
         return await convex.mutation(api.requests.askTrainFor, {
           person,
           training: training as Id<"trainings">,
@@ -196,7 +208,7 @@ export function theDoctor(person: string): Doctor {
         });
       },
       async retryTraining(person, model, how) {
-        const convex = await convexAsServer();
+        const convex = await server();
         return await convex.mutation(api.trainings.retry, {
           person,
           model: model as Id<"models">,
@@ -204,7 +216,7 @@ export function theDoctor(person: string): Doctor {
         });
       },
       async askGpu(person, model, gpu, cap, again) {
-        const convex = await convexAsServer();
+        const convex = await server();
         return await convex.mutation(api.requests.askGpuFor, {
           person,
           model: model as Id<"models">,
@@ -214,18 +226,18 @@ export function theDoctor(person: string): Doctor {
         });
       },
       async askDeleteAccount(person) {
-        const convex = await convexAsServer();
+        const convex = await server();
         return await convex.mutation(api.requests.askDeleteAccountFor, { person });
       },
       async method(person, model) {
-        const convex = await convexAsServer();
+        const convex = await server();
         return await convex.query(api.methods.latestFor, {
           person,
           model: model as Id<"models">,
         });
       },
       async planMerge(person, model, from, goal, spending) {
-        const convex = await convexAsServer();
+        const convex = await server();
         return await convex.mutation(api.merges.planFor, {
           person,
           model: model as Id<"models">,
@@ -235,7 +247,7 @@ export function theDoctor(person: string): Doctor {
         });
       },
       async askMethod(person, method, again) {
-        const convex = await convexAsServer();
+        const convex = await server();
         return await convex.mutation(api.requests.askMethodFor, {
           person,
           method: method as Id<"methods">,
@@ -243,18 +255,18 @@ export function theDoctor(person: string): Doctor {
         });
       },
       async stopTraining(person, model) {
-        const convex = await convexAsServer();
+        const convex = await server();
         return await convex.mutation(api.trainings.stopFor, {
           person,
           model: model as Id<"models">,
         });
       },
       async models(person) {
-        const convex = await convexAsServer();
+        const convex = await server();
         return await convex.query(api.models.listFor, { person });
       },
       async copyModel(person, model, name, at) {
-        const convex = await convexAsServer();
+        const convex = await server();
         return await convex.mutation(api.copies.startFor, {
           person,
           model: model as Id<"models">,
@@ -263,7 +275,7 @@ export function theDoctor(person: string): Doctor {
         });
       },
       async tag(person, model, name, at) {
-        const convex = await convexAsServer();
+        const convex = await server();
         return await convex.mutation(api.tags.tagFor, {
           person,
           model: model as Id<"models">,
@@ -272,7 +284,7 @@ export function theDoctor(person: string): Doctor {
         });
       },
       async shareReport(person, model, fingerprint, at, words) {
-        const convex = await convexAsServer();
+        const convex = await server();
         return await convex.mutation(api.reports.shareFor, {
           person,
           model: model as Id<"models">,
@@ -282,31 +294,27 @@ export function theDoctor(person: string): Doctor {
         });
       },
       async reportsOff(person, model, at) {
-        const convex = await convexAsServer();
+        const convex = await server();
         return await convex.mutation(api.reports.offFor, {
           person,
           model: model as Id<"models">,
           ...(at === undefined ? {} : { at }),
         });
       },
-      async subscription(person) {
-        const convex = await convexAsServer();
-        return await convex.query(api.subscriptions.mineFor, { person });
-      },
       async sayFacts(person, facts) {
-        const convex = await convexAsServer();
+        const convex = await server();
         return await convex.mutation(api.facts.sayFor, { person, facts });
       },
       async changeFact(person, fact, to) {
-        const convex = await convexAsServer();
+        const convex = await server();
         await convex.mutation(api.facts.changeFor, { person, fact: fact as Id<"facts">, ...to });
       },
       async removeFact(person, fact) {
-        const convex = await convexAsServer();
+        const convex = await server();
         await convex.mutation(api.facts.removeFor, { person, fact: fact as Id<"facts"> });
       },
       async askFacts(person, facts, again) {
-        const convex = await convexAsServer();
+        const convex = await server();
         return await convex.mutation(api.requests.askFactsFor, {
           person,
           facts: facts as Id<"facts">[],
@@ -314,7 +322,7 @@ export function theDoctor(person: string): Doctor {
         });
       },
       async askFactChanges(person, rewrites, again) {
-        const convex = await convexAsServer();
+        const convex = await server();
         return await convex.mutation(api.requests.askFactChangesFor, {
           person,
           rewrites: rewrites.map((each) => ({
@@ -325,34 +333,34 @@ export function theDoctor(person: string): Doctor {
         });
       },
       async auditOf(person, model) {
-        const convex = await convexAsServer();
+        const convex = await server();
         return await convex.query(api.cases.historyFor, { person, model: model as Id<"models"> });
       },
       async facts(person) {
-        const convex = await convexAsServer();
+        const convex = await server();
         return await convex.query(api.facts.listFor, { person });
       },
       async standing(person, model) {
-        const convex = await convexAsServer();
+        const convex = await server();
         return await convex.query(api.checkups.standingFor, {
           person,
           model: model as Id<"models">,
         });
       },
       async recipeOf(person, model) {
-        const convex = await convexAsServer();
+        const convex = await server();
         return await convex.query(api.checkups.recipeOfFor, {
           person,
           model: model as Id<"models">,
         });
       },
       async writeFact(person, fact) {
-        const convex = await convexAsServer();
+        const convex = await server();
         return await convex.mutation(api.facts.writeFor, { person, ...fact });
       },
       // Each asking call hands on the person's words asking again (`again`), where given.
       async askKeep(person, model, again) {
-        const convex = await convexAsServer();
+        const convex = await server();
         return await convex.mutation(api.requests.askKeepFor, {
           person,
           model: model as Id<"models">,
@@ -360,7 +368,7 @@ export function theDoctor(person: string): Doctor {
         });
       },
       async askUndo(person, commit, model, again) {
-        const convex = await convexAsServer();
+        const convex = await server();
         return await convex.mutation(api.requests.askUndoFor, {
           person,
           commit,
@@ -369,7 +377,7 @@ export function theDoctor(person: string): Doctor {
         });
       },
       async askRemoveModel(person, model, again) {
-        const convex = await convexAsServer();
+        const convex = await server();
         return await convex.mutation(api.requests.askRemoveModelFor, {
           person,
           model: model as Id<"models">,
@@ -377,7 +385,7 @@ export function theDoctor(person: string): Doctor {
         });
       },
       async askPublish(person, model, name, again) {
-        const convex = await convexAsServer();
+        const convex = await server();
         // Whether the model can be posted at all is asked first, before the person's
         // sign-in is read: they are told the real reason, and not that it ran out.
         const not = await convex.query(api.requests.whyNotPostedFor, {
@@ -401,7 +409,7 @@ export function theDoctor(person: string): Doctor {
         });
       },
       async askPull(person, model, pulled, again) {
-        const convex = await convexAsServer();
+        const convex = await server();
         const { request } = await convex.mutation(api.requests.askPullFor, {
           person,
           model: model as Id<"models">,
@@ -413,7 +421,7 @@ export function theDoctor(person: string): Doctor {
         return request;
       },
       async askPullIn(person, model, pulled, again, spending) {
-        const convex = await convexAsServer();
+        const convex = await server();
         return await convex.mutation(api.requests.askPullInFor, {
           person,
           model: model as Id<"models">,
@@ -427,7 +435,7 @@ export function theDoctor(person: string): Doctor {
         });
       },
       async askPullRequest(person, model, to, again) {
-        const convex = await convexAsServer();
+        const convex = await server();
         // As for a push: the real reason it cannot go is said first.
         const not = await convex.query(api.requests.whyNotPostedFor, {
           person,
@@ -448,7 +456,7 @@ export function theDoctor(person: string): Doctor {
         return { ...asked, public: target.public };
       },
       async publication(person, model) {
-        const convex = await convexAsServer();
+        const convex = await server();
         const found = await convex.query(api.publications.latestFor, {
           person,
           model: model as Id<"models">,
@@ -466,15 +474,15 @@ export function theDoctor(person: string): Doctor {
           : null;
       },
       async waiting(person) {
-        const convex = await convexAsServer();
+        const convex = await server();
         return await convex.query(api.requests.waitingFor, { person });
       },
       async requests(person, model) {
-        const convex = await convexAsServer();
+        const convex = await server();
         return await convex.query(api.requests.aboutFor, { person, model: model as Id<"models"> });
       },
       async answer(person, request, yes, words, agent, form) {
-        const convex = await convexAsServer();
+        const convex = await server();
         // The records read the request's name themselves, and refuse one that is no
         // request's in a sentence that says what to send.
         const said = await convex.mutation(api.requests.answerFor, {
@@ -510,23 +518,23 @@ export function theDoctor(person: string): Doctor {
       },
 
       async table(person, model) {
-        const convex = await convexAsServer();
+        const convex = await server();
         return await convex.query(api.table.onFor, { person, model: model as Id<"models"> });
       },
       async throwAway(person, model) {
-        const convex = await convexAsServer();
+        const convex = await server();
         return await convex.mutation(api.table.throwAwayFor, {
           person,
           model: model as Id<"models">,
         });
       },
       async history(person, model) {
-        const convex = await convexAsServer();
+        const convex = await server();
         return await convex.query(api.commits.listFor, { person, model: model as Id<"models"> });
       },
 
       async between(person, model, from, to) {
-        const convex = await convexAsServer();
+        const convex = await server();
         return await convex.query(api.commits.betweenFor, {
           person,
           model: model as Id<"models">,
@@ -536,7 +544,7 @@ export function theDoctor(person: string): Doctor {
       },
 
       async openCase(person, model, complaint) {
-        const convex = await convexAsServer();
+        const convex = await server();
         return await convex.mutation(api.cases.openFor, {
           person,
           model: model as Id<"models">,
@@ -544,7 +552,7 @@ export function theDoctor(person: string): Doctor {
         });
       },
       async caseOf(person, model) {
-        const convex = await convexAsServer();
+        const convex = await server();
         return await convex.query(api.cases.briefFor, { person, model: model as Id<"models"> });
       },
     },
@@ -648,7 +656,7 @@ export function theDoctor(person: string): Doctor {
       runs: engineIsAJob() ? "hugging face" : "here",
       async stop(person, model) {
         if (!engineIsAJob()) return { stopped: false, why: "No GPU is rented here." };
-        const convex = await convexAsServer();
+        const convex = await server();
         const shown = await convex.query(api.engines.shownFor, {
           person,
           model: model as Id<"models">,
@@ -666,7 +674,7 @@ export function theDoctor(person: string): Doctor {
           if (error instanceof HuggingFaceRefused) throw new EngineRefused(error.reason);
           throw error;
         }
-        const convex = await convexAsServer();
+        const convex = await server();
         return await convex.query(api.engines.machineFor, {
           person,
           model: model as Id<"models">,
@@ -694,7 +702,7 @@ export function theDoctor(person: string): Doctor {
       data: async (repo) => await dataOnTheHub(repo, await personsToken(person)),
       // The person's name on Hugging Face, as Hugging Face says it to their own sign-in.
       name: async () => {
-        const convex = await convexAsServer();
+        const convex = await server();
         return await nameOf((await convex.action(api.huggingFace.tokenFor, { person })).token);
       },
     },

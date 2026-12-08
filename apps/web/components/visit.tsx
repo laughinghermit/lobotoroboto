@@ -13,18 +13,27 @@ import { api } from "@lobotoroboto/convex/api";
 import { dollarsOf } from "@lobotoroboto/convex/shown";
 import { type CommitKind, GIT, kindWord, shortHash } from "@lobotoroboto/tools/git";
 import { toldLine } from "@lobotoroboto/tools/told";
-import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "@ui-sdk/react/collapsible";
 import { Timeline, TimelineTime, TimelineTitle } from "@ui-sdk/react/timeline";
+import { cn } from "cn";
 import type { FunctionReturnType } from "convex/server";
-import Link from "next/link";
+import { ChevronRight, Circle } from "lucide-react";
 import { createContext, Fragment, type ReactNode, useContext, useState } from "react";
-import { CommitNode } from "@/components/chain";
+import { CommitNode, State } from "@/components/chain";
 import { BesideEvent, CopiedEvent, Failed, Getting, PostedEvent } from "@/components/events";
 import { GaugeLine, LaidBack, LayersOfModel } from "@/components/gauge";
 import { Goes } from "@/components/goes";
-import { Beat, FoldWords, InHistory, Live, Moment } from "@/components/history";
-import { Chevron } from "@/components/icons";
-import * as L from "@/components/looks";
+import {
+  Bare,
+  Beat,
+  FoldWords,
+  INSIDE,
+  InHistory,
+  LINES,
+  Live,
+  Moment,
+  OPENS,
+  TURNS,
+} from "@/components/history";
 import {
   Answer,
   type Asked,
@@ -39,8 +48,10 @@ import {
   TestsWords,
   Working,
 } from "@/components/sheets";
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
+import { Skeleton } from "@/components/ui/skeleton";
 import { fromOf } from "@/lib/access";
-import { mergeWords, openedBy, revertedWords, statusOf, toneOf } from "@/lib/commits";
+import { mergeWords, openedBy, partsWords, revertedWords, statusOf, toneOf } from "@/lib/commits";
 import { useQuery } from "@/lib/live";
 import { useHeldMove } from "@/lib/moves";
 import { checkedOf, parsed, some } from "@/lib/signed";
@@ -49,6 +60,20 @@ import { askedFor, type Item, storyOf, turnsOf } from "@/lib/visit";
 import { clock, fromEngine, type Listed, megabytes, short, whole } from "@/lib/words";
 
 type Commit = FunctionReturnType<typeof api.commits.mine>[number];
+
+/** An opened commit's labels and values, and those of its details. */
+const NAME = "text-[0.8125rem] font-medium text-muted-foreground";
+const VALUE = "min-w-0 wrap-anywhere text-foreground";
+const PAIR = "grid grid-cols-[6rem_minmax(0,1fr)] items-baseline gap-x-4 gap-y-2";
+const PAIR_NAME = "text-[0.8125rem] text-muted-foreground";
+const PAIR_VALUE = "min-w-0 wrap-anywhere";
+/** A commit's whole hash, and a recipe's: the mono, broken anywhere. */
+const FULL_HASH = "font-mono text-[0.8125rem] wrap-anywhere";
+/** Whom a line of how a change went is from. */
+const WHO = "font-medium text-foreground";
+/** A picture before or after: its square, on a hairline. */
+const SQUARE = "aspect-square w-full rounded-xl border border-border";
+const WITHHELD = "grid place-items-center p-2 text-center text-[0.8125rem] text-muted-foreground";
 
 /** The agent's verdict of the test an opened commit shows, as the line under it begins. */
 const VERDICT = {
@@ -176,9 +201,14 @@ export function Commits({ listed, open }: { listed: Listed; open?: string | unde
     <InHistory.Provider value>
       <LayersOfModel.Provider value={one?.layers ?? null}>
         <CommitsOfModel.Provider value={commits ?? []}>
-          <div className={L.panel}>
+          <div className="flex flex-col text-base">
             <CommitsHead listed={listed} commits={commits} />
-            <Timeline className={L.commitList} busy={arriving} aria-label="Commits" loop={false}>
+            <Timeline
+              className="grid grid-cols-1"
+              busy={arriving}
+              aria-label="Commits"
+              loop={false}
+            >
               {/* What waits and what runs: one inset block at the head of the list. */}
               <Live.Provider value>
                 {listed.stands.is === "getting" ? (
@@ -233,7 +263,7 @@ export function Commits({ listed, open }: { listed: Listed; open?: string | unde
             </Timeline>
           </div>
           {ready && !table && asked.length === 0 ? (
-            <p className={L.nextStep}>
+            <p className="mt-6 text-muted-foreground">
               To change this model, tell your agent what to teach it, from a data set on the Hub.
             </p>
           ) : null}
@@ -250,8 +280,10 @@ export function Commits({ listed, open }: { listed: Listed; open?: string | unde
 function CommitsHead({ listed, commits }: { listed: Listed; commits: Commit[] | undefined }) {
   const made = (commits ?? []).filter((each) => each.kind !== "copy").length;
   return (
-    <div className={L.panelHead}>
-      <span className={L.chip}>{listed.name ?? "main"}</span>
+    <div className="flex min-h-11 flex-wrap items-center gap-x-3 gap-y-1 border-b px-4 py-2 text-sm text-muted-foreground">
+      <span className="rounded-sm border border-border bg-background px-1.5 font-mono text-[0.8125rem] text-foreground">
+        {listed.name ?? "main"}
+      </span>
       <span>
         {commits === undefined
           ? "\u00a0"
@@ -308,7 +340,7 @@ function Pending({ items }: { items: Item[] }) {
                     }
                     at={item.at}
                   >
-                    <div className={L.lines}>
+                    <div className={LINES}>
                       {asks.map((said) => (
                         <Answer key={said.key} said={said} />
                       ))}
@@ -384,14 +416,16 @@ function PendingFold({
   return (
     <Moment>
       <Collapsible>
-        <TimelineTitle className={L.rowTitle}>
-          <CollapsibleTrigger className={L.rowTrigger}>
-            <span className={L.rowSentence}>
-              <span className={`${L.did} ${L.rowDid}`}>{title}</span>
-              <Chevron className={L.turnsAfter} />
+        <TimelineTitle className="block min-w-0">
+          <CollapsibleTrigger className="group/fold flex h-12 w-full min-w-0 items-center gap-4 rounded-sm text-left transition-colors focus-visible:outline-2 focus-visible:outline-offset-3 focus-visible:outline-ring">
+            <span className="flex min-w-0 flex-1 items-center">
+              <span className="min-w-0 truncate font-medium text-foreground group-hover/fold:underline [&_q]:font-mono">
+                {title}
+              </span>
+              <ChevronRight aria-hidden="true" className={cn(TURNS, "ml-2")} />
             </span>
             <TimelineTime
-              className={L.whenRow}
+              className="w-24 flex-none text-right text-[0.8125rem] whitespace-nowrap text-muted-foreground tabular-nums"
               dateTime={new Date(at).toISOString()}
               title={whole(at)}
             >
@@ -399,7 +433,11 @@ function PendingFold({
             </TimelineTime>
           </CollapsibleTrigger>
         </TimelineTitle>
-        <CollapsiblePanel className={`${L.opens} ${L.rowOpen}`}>{children}</CollapsiblePanel>
+        <CollapsibleContent
+          className={cn(OPENS, "-mr-4 -ml-12 grid gap-4 border-t border-border py-4 pr-4 pl-12")}
+        >
+          {children}
+        </CollapsibleContent>
       </Collapsible>
     </Moment>
   );
@@ -417,7 +455,7 @@ function Said({
 }) {
   return (
     <>
-      <span className={L.lineWho}>{who === "you" ? "You" : "Agent"} </span>
+      <span className={WHO}>{who === "you" ? "You" : "Agent"} </span>
       {quoted ? <q>{children}</q> : children}
     </>
   );
@@ -551,7 +589,9 @@ function Opened({
   const reports = useQuery(api.reports.mine, { model });
   const commits = useContext(CommitsOfModel);
   // Its room held while its record arrives, so the rows under it do not jump.
-  if (view === undefined) return <span className={L.openedWaits} aria-busy="true" />;
+  if (view === undefined) {
+    return <Skeleton className="block min-h-60 animate-none bg-transparent" aria-busy="true" />;
+  }
   const you = turn.find((each) => each.is === "you");
   // What the person asked, in their words: as their turn tells it, or as the commit's record.
   const asked = you?.text ?? view?.approved.asked ?? null;
@@ -565,17 +605,17 @@ function Opened({
   const merged = kept?.method?.settings.kind === "merge" ? kept : undefined;
   return (
     <>
-      <dl className={L.commitPairs}>
+      <dl className="grid grid-cols-1 items-baseline gap-x-4 gap-y-3 md:grid-cols-[8.5rem_minmax(0,70ch)]">
         {asked ? (
           <>
-            <dt className={L.commitName}>You asked</dt>
-            <dd className={L.commitValue}>
+            <dt className={NAME}>You asked</dt>
+            <dd className={VALUE}>
               <q>{asked}</q>
             </dd>
           </>
         ) : null}
-        <dt className={L.commitName}>What changed</dt>
-        <dd className={L.commitValue}>
+        <dt className={NAME}>What changed</dt>
+        <dd className={VALUE}>
           {merged ? (
             <Measured item={merged} commit={commit} brief />
           ) : kept ? (
@@ -586,8 +626,8 @@ function Opened({
         </dd>
         {kept && !merged ? (
           <>
-            <dt className={L.commitName}>Before and after</dt>
-            <dd className={L.commitValue}>
+            <dt className={NAME}>Before and after</dt>
+            <dd className={VALUE}>
               {view?.shown ? (
                 <>
                   <Change
@@ -604,20 +644,18 @@ function Opened({
                     }
                   />
                   {view.shown.sentence ? (
-                    <p className={L.shownVerdict}>
-                      <span
-                        className={
-                          L.pill[
-                            view.shown.verdict === "passes"
-                              ? "ok"
-                              : view.shown.verdict
-                                ? "warn"
-                                : "plain"
-                          ]
+                    <p className="mt-3 flex flex-wrap items-baseline gap-x-2 gap-y-1 text-[0.8125rem] text-muted-foreground">
+                      <State
+                        mark={
+                          view.shown.verdict === "passes"
+                            ? "ok"
+                            : view.shown.verdict
+                              ? "warn"
+                              : null
                         }
                       >
                         {VERDICT[view.shown.verdict ?? "none"]}
-                      </span>
+                      </State>
                       <q>{view.shown.sentence}</q>
                       {view.shown.why ? <span>{view.shown.why}</span> : null}
                     </p>
@@ -629,8 +667,8 @@ function Opened({
             </dd>
           </>
         ) : null}
-        <dt className={L.commitName}>Tests</dt>
-        <dd className={L.commitValue}>
+        <dt className={NAME}>Tests</dt>
+        <dd className={VALUE}>
           {tests
             ? testsLine(tests)
             : commit.kind === "undo"
@@ -639,46 +677,46 @@ function Opened({
         </dd>
         {view?.approved.anyway ? (
           <>
-            <dt className={L.commitName}>Found</dt>
-            <dd className={L.commitValue}>{foundWords(view.approved.found)}</dd>
+            <dt className={NAME}>Found</dt>
+            <dd className={VALUE}>{foundWords(view.approved.found)}</dd>
           </>
         ) : null}
-        <dt className={L.commitName}>Approved</dt>
-        <dd className={L.commitValue}>{view ? approvedWords(view.approved) : "By you."}</dd>
-        <dt className={L.commitName}>Revert</dt>
-        <dd className={L.commitValue}>
+        <dt className={NAME}>Approved</dt>
+        <dd className={VALUE}>{view ? approvedWords(view.approved) : "By you."}</dd>
+        <dt className={NAME}>Revert</dt>
+        <dd className={VALUE}>
           {reverted
             ? `Reverted in ${reverted}.`
             : commit.canUndo
-              ? `Can be reverted. Ask your agent: “Revert ${shortHash(commit.hash) ?? "this commit"}.”`
+              ? "Can be reverted. To undo this change, ask your agent to put it back. Undoing is free."
               : "Cannot be reverted now: a later commit changed what it changed."}
         </dd>
       </dl>
       <Collapsible>
-        <CollapsibleTrigger className={L.foldRow}>
-          <Chevron className={L.turnsInHistory} />
+        <CollapsibleTrigger className="group/fold inline-flex items-center gap-2 self-start rounded-md text-[0.8125rem] font-medium text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-3 focus-visible:outline-ring">
+          <ChevronRight aria-hidden="true" className={TURNS} />
           Details
         </CollapsibleTrigger>
-        <CollapsiblePanel className={`${L.opens} ${L.inside}`}>
-          <dl className={L.pair}>
-            <dt className={L.pairName}>Commit</dt>
-            <dd className={`${L.pairValue} ${L.fullHash}`}>
+        <CollapsibleContent className={cn(OPENS, INSIDE)}>
+          <dl className={PAIR}>
+            <dt className={PAIR_NAME}>Commit</dt>
+            <dd className={cn(PAIR_VALUE, FULL_HASH)}>
               {commit.hash ?? "Made before commits were hashed."}
             </dd>
-            <dt className={L.pairName}>Parent</dt>
-            <dd className={`${L.pairValue} ${L.fullHash}`}>
+            <dt className={PAIR_NAME}>Parent</dt>
+            <dd className={cn(PAIR_VALUE, FULL_HASH)}>
               {commit.parentHash ??
                 (parent ? "written before hashes" : "the model as it was cloned from the Hub")}
             </dd>
             {view?.commit.data ? (
               <>
-                <dt className={L.pairName}>Trained on</dt>
-                <dd className={L.pairValue}>
+                <dt className={PAIR_NAME}>Trained on</dt>
+                <dd className={PAIR_VALUE}>
                   <q>{view.commit.data.repo}</q>
                   {view.commit.recipe ? (
                     <>
                       , by its recipe{" "}
-                      <span className={L.fullHash}>{view.commit.recipe.slice(0, 12)}</span>
+                      <span className={FULL_HASH}>{view.commit.recipe.slice(0, 12)}</span>
                     </>
                   ) : null}
                 </dd>
@@ -686,31 +724,39 @@ function Opened({
             ) : null}
             {taught && taught.aim !== "forget" ? (
               <>
-                <dt className={L.pairName}>Learned</dt>
-                <dd className={L.pairValue}>{learnedWords(taught.before, taught.after)}</dd>
+                <dt className={PAIR_NAME}>Learned</dt>
+                <dd className={PAIR_VALUE}>{learnedWords(taught.before, taught.after)}</dd>
               </>
             ) : null}
             {kept ? (
               <>
-                <dt className={L.pairName}>Where</dt>
-                <dd className={L.pairValue}>
-                  <GaugeLine kind={commit.kind} tensors={commit.tensors} method={kept.method} />
+                <dt className={PAIR_NAME}>Where</dt>
+                <dd className={PAIR_VALUE}>
+                  <GaugeLine
+                    words
+                    kind={commit.kind}
+                    tensors={commit.tensors}
+                    method={kept.method}
+                  />
                 </dd>
               </>
             ) : null}
             {commit.spend ? (
               <>
-                <dt className={L.pairName}>Spent</dt>
-                <dd className={L.pairValue}>
+                <dt className={PAIR_NAME}>Spent</dt>
+                <dd className={PAIR_VALUE}>
                   {dollarsOf(commit.spend.spent)} of a cap of {dollarsOf(commit.spend.cap)}
                 </dd>
               </>
             ) : null}
             {report ? (
               <>
-                <dt className={L.pairName}>Report</dt>
-                <dd className={L.pairValue}>
-                  <Goes className={L.way} href={`/report/${report.id}`}>
+                <dt className={PAIR_NAME}>Report</dt>
+                <dd className={PAIR_VALUE}>
+                  <Goes
+                    className="font-medium text-info underline-offset-4 hover:underline"
+                    href={`/report/${report.id}`}
+                  >
                     Open the change report
                   </Goes>
                 </dd>
@@ -723,7 +769,7 @@ function Opened({
             <CheckedRows commit={commit} checked={checked} />
           ) : null}
           {turn.length > 0 ? <HowItWent turn={ownPart(turn, commit)} /> : null}
-        </CollapsiblePanel>
+        </CollapsibleContent>
       </Collapsible>
     </>
   );
@@ -737,7 +783,7 @@ function learnedWords(before: number, after: number): ReactNode {
     <>
       Fits its data {much ? `${much} ` : ""}
       {share >= 0 ? "better" : "worse"}
-      <small className={L.diffSmall}>
+      <small className="text-[0.8125rem] text-muted-foreground">
         {" "}
         (error on rows held back, {before.toFixed(2)} to {after.toFixed(2)})
       </small>
@@ -763,13 +809,13 @@ function BeforeAfter({ item, commit }: { item: Kept; commit: Commit }) {
   const picture = item.taught?.pictures?.[0];
   if (picture) {
     return (
-      <div className={L.pictures}>
-        <span className={L.picturesHead}>before</span>
-        <span className={L.picturesHead}>after</span>
+      <div className="grid grid-cols-[7rem_7rem_minmax(0,1fr)] items-center gap-x-6 gap-y-3 wrap-anywhere">
+        <span className="text-center text-[0.8125rem] text-muted-foreground">before</span>
+        <span className="text-center text-[0.8125rem] text-muted-foreground">after</span>
         <span />
         <Pictured address={picture.before} sound={picture.audio !== undefined} />
         <Pictured address={picture.after} sound={picture.audio !== undefined} />
-        <p className={L.ask}>
+        <p className="mb-1 wrap-anywhere text-sm text-muted-foreground">
           <q>{picture.caption}</q>
         </p>
       </div>
@@ -811,10 +857,16 @@ function ownPart(turn: Item[], commit: Commit): Item[] {
 /** One line of how a change went: "You" or "Agent" before it, in the page's words. */
 function Line({ who, children }: { who?: "you" | "agent"; children: ReactNode }) {
   return (
-    <p className={L.event}>
-      <span className={who === "you" ? L.nayYou : L.nay} aria-hidden="true" />
+    <p className="relative flex items-start gap-3 text-muted-foreground [&>span]:min-w-0 [&>span]:wrap-anywhere">
+      <Circle
+        aria-hidden="true"
+        className={cn(
+          "mt-2 size-2 flex-none text-muted-foreground",
+          who === "you" && "fill-current",
+        )}
+      />
       <span>
-        {who ? <span className={L.lineWho}>{who === "you" ? "You" : "Agent"} </span> : null}
+        {who ? <span className={WHO}>{who === "you" ? "You" : "Agent"} </span> : null}
         {children}
       </span>
     </p>
@@ -824,8 +876,8 @@ function Line({ who, children }: { who?: "you" | "agent"; children: ReactNode })
 /** How a change went, told as a chat: the request, the agent's steps, the question, the answer. */
 function HowItWent({ turn }: { turn: Item[] }) {
   return (
-    <div className={L.lines}>
-      <p className={L.pairName}>How it went</p>
+    <div className={LINES}>
+      <p className={PAIR_NAME}>How it went</p>
       {turn.map((item) => {
         switch (item.is) {
           case "you":
@@ -1038,11 +1090,10 @@ function Measured({
     const combined = method.settings.combined ?? [];
     return (
       <Collapsible>
-        <FoldWords>
-          {mergeWords(came.length, short(called), tensors.length, combined.length)}
-        </FoldWords>
-        <CollapsiblePanel className={`${L.opens} ${L.more}`}>
-          <div className={L.lines}>
+        <FoldWords>{mergeWords(came.length, short(called))}</FoldWords>
+        <CollapsibleContent className={cn(OPENS, "mt-4 grid gap-4 border-t border-border pt-4")}>
+          <div className={LINES}>
+            <p>{partsWords(tensors.length, combined.length)}</p>
             {came.map((each) => (
               <p key={`${each.commit}`}>
                 {shortHash(each.hash) ? `Commit ${shortHash(each.hash)} · ` : ""}
@@ -1051,7 +1102,7 @@ function Measured({
               </p>
             ))}
           </div>
-        </CollapsiblePanel>
+        </CollapsibleContent>
       </Collapsible>
     );
   }
@@ -1065,8 +1116,8 @@ function Measured({
           Brought in {some(tensors.length, "part", "parts")} of <q>{repo}</q> whole, in{" "}
           {some(layers, "layer", "layers")}. {toldLine(told)}
         </FoldWords>
-        <CollapsiblePanel className={`${L.opens} ${L.more}`}>
-          <div className={L.lines}>
+        <CollapsibleContent className={cn(OPENS, "mt-4 grid gap-4 border-t border-border pt-4")}>
+          <div className={LINES}>
             {(told ?? []).map((each) => (
               <p key={each.hash}>
                 Commit {shortHash(each.hash)} · {kindWord(each.kind as CommitKind)}, by{" "}
@@ -1075,7 +1126,7 @@ function Measured({
               </p>
             ))}
           </div>
-        </CollapsiblePanel>
+        </CollapsibleContent>
       </Collapsible>
     );
   }
@@ -1114,7 +1165,7 @@ function Measured({
           from={{ says: method.made.before.toFixed(2), when: "before" }}
           to={{ says: method.made.after.toFixed(2), when: now }}
         />
-        <div className={L.lines}>
+        <div className={LINES}>
           <p>Posted, it is {megabytes(method.made.smallerBy)} smaller.</p>
         </div>
       </>
@@ -1164,7 +1215,8 @@ function Cloned({ listed, revision }: { listed: Listed; revision: string | undef
       title={
         <>
           Cloned from Hugging Face{revision ? ` at ${shortHash(revision)}` : ""}.
-          {access ? ` ${access}` : ""} Every commit's hash chains back to here.
+          {access ? ` ${access}` : ""} Every change since is written down from here, each linked to
+          the one before.
         </>
       }
     />
@@ -1184,11 +1236,11 @@ function fitsBetter(before: number, after: number): number {
  */
 function Pictured({ address, sound }: { address: string | null; sound?: boolean }) {
   if (address === null) {
-    return <span className={L.pictureWithheld}>Withheld by the model's safety filter</span>;
+    return <span className={cn(SQUARE, WITHHELD)}>Withheld by the model's safety filter</span>;
   }
-  if (sound) return <span className={L.pictureWithheld}>A sound, kept as it is</span>;
+  if (sound) return <span className={cn(SQUARE, WITHHELD)}>A sound, kept as it is</span>;
   // biome-ignore lint/performance/noImgElement: a small JPEG of the records' own, shown as it is kept; no optimizer stands between
-  return <img className={L.picture} src={address} alt="" />;
+  return <img className={cn(SQUARE, "block object-cover")} src={address} alt="" />;
 }
 
 /** How a change on the table is tested, in one line of words. Nothing where it has none. */
@@ -1219,26 +1271,31 @@ export function LatestCommit({ listed, commit: id }: { listed: Listed; commit: s
   const reverted = revertedBy(commits, commit.id);
   return (
     <InHistory.Provider value>
-      <CommitsOfModel.Provider value={commits}>
-        <Timeline className={L.historyBare} aria-label="The latest change">
-          <CommitNode
-            row
-            hash={shortHash(commit.hash)}
-            did={
-              commit.hash ? (
-                <Goes className={L.rowLink} href={`/models/${model}/commits/${commit.hash}`}>
-                  {sentenceOf(commit, item, commits)}
-                </Goes>
-              ) : (
-                sentenceOf(commit, item, commits)
-              )
-            }
-            tags={commit.tags}
-            proof={statusOf(commit, anyway, reverted)}
-            tone={toneOf(commit, anyway)}
-          />
-        </Timeline>
-      </CommitsOfModel.Provider>
+      <Bare.Provider value>
+        <CommitsOfModel.Provider value={commits}>
+          <Timeline className="grid min-w-0 grid-cols-1" aria-label="The latest change">
+            <CommitNode
+              row
+              hash={shortHash(commit.hash)}
+              did={
+                commit.hash ? (
+                  <Goes
+                    className="text-foreground hover:underline"
+                    href={`/models/${model}/commits/${commit.hash}`}
+                  >
+                    {sentenceOf(commit, item, commits)}
+                  </Goes>
+                ) : (
+                  sentenceOf(commit, item, commits)
+                )
+              }
+              tags={commit.tags}
+              proof={statusOf(commit, anyway, reverted)}
+              tone={toneOf(commit, anyway)}
+            />
+          </Timeline>
+        </CommitsOfModel.Provider>
+      </Bare.Provider>
     </InHistory.Provider>
   );
 }

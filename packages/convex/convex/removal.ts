@@ -26,6 +26,7 @@ import { serverMutationBeforeAgreeing, serverQueryBeforeAgreeing } from "./calle
 import { forgetCheckupsOf } from "./checkups";
 import { CANCEL_WITHIN } from "./cleanUp";
 import { cancelsLeft, endGpusOf, forgetGpusOf, forgetGpusOfPerson, type Job } from "./engines";
+import { keepWhatIsOwed, oweBackOpenOf, oweBackOpenOfPerson } from "./payments";
 import { engineIsAJob } from "./place";
 import { letTheTrainingsPicturesGo } from "./trainings";
 
@@ -395,6 +396,8 @@ export async function beginRemovingModel(
   const why = "The model was removed.";
   await withdrawAbout(ctx, model._id, spare, why);
   const cancel = await endGpusOf(ctx, { model: model._id }, why);
+  // A paid change of it that is still open is delivered never: its price is owed back.
+  await oweBackOpenOf(ctx, model);
   // What its working copies left in the engine's store, for the app to have forgotten.
   await oweForgetting(ctx, model.person, [model], false);
   await ctx.scheduler.runAfter(0, internal.removal.sweep, {
@@ -428,6 +431,8 @@ export async function beginDeletingAccount(
     if (model.going === undefined) await ctx.db.patch(model._id, { going: now, work: undefined });
   }
   const cancel = await endGpusOf(ctx, { person }, why);
+  // A paid change of theirs that is still open is delivered never: its price is owed back.
+  await oweBackOpenOfPerson(ctx, person);
   await endAgentsOf(ctx, person, BATCH * 2);
   const waiting = await ctx.db
     .query("requests")
@@ -624,11 +629,32 @@ async function clearPerson(
           .query("agentSpent")
           .withIndex("by_person", (q) => q.eq("person", person))
           .take(n),
-      // What the records knew of their subscription. Whoever takes the payment keeps
-      // their own record of it.
+      // A subscription, from before 2026-12-07 (schema.ts).
       async (n) =>
         await ctx.db
           .query("subscriptions")
+          .withIndex("by_person", (q) => q.eq("person", person))
+          .take(n),
+      // What they paid for changes, what was given back, the payment service's reports of it,
+      // and what their changes' work spent in tokens. The payment service keeps its own record.
+      // A price owed back and not given back yet is kept apart first, as only what giving it
+      // back takes (payments.ts, `keepWhatIsOwed`), until it is given back.
+      async (n) => {
+        const rows = await ctx.db
+          .query("payments")
+          .withIndex("by_person", (q) => q.eq("person", person))
+          .take(n);
+        for (const row of rows) await keepWhatIsOwed(ctx, row);
+        return rows;
+      },
+      async (n) =>
+        await ctx.db
+          .query("paymentEvents")
+          .withIndex("by_person", (q) => q.eq("person", person))
+          .take(n),
+      async (n) =>
+        await ctx.db
+          .query("tokenSpend")
           .withIndex("by_person", (q) => q.eq("person", person))
           .take(n),
       // Which version of the rules of use they agreed to, and when.

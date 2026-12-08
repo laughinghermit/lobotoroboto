@@ -32,7 +32,7 @@ describe("before a person has agreed", () => {
     const server = asServerAlone(deployment);
     await expect(ada.query(api.window.models, {})).rejects.toThrow(NOT_AGREED);
     await expect(ada.query(api.agents.mine, {})).rejects.toThrow(NOT_AGREED);
-    await expect(ada.query(api.subscriptions.mine, {})).rejects.toThrow(NOT_AGREED);
+    await expect(ada.query(api.engines.mine, {})).rejects.toThrow(NOT_AGREED);
     await expect(server.query(api.models.listFor, { person: "ada" })).rejects.toThrow(NOT_AGREED);
     await expect(server.query(api.facts.listFor, { person: "ada" })).rejects.toThrow(NOT_AGREED);
     await expect(server.mutation(api.facts.sayFor, { person: "ada", facts: [] })).rejects.toThrow(

@@ -140,6 +140,9 @@ export const testRun = v.object({
   moved: v.optional(v.boolean()),
   verdict: v.optional(verdict),
   why: v.optional(v.string()),
+  // On the hosted service, the model of the judge apart that gave the verdict, as its answer
+  // named it (apps/web/lib/server/judge.ts). None where the person's agent judged.
+  judge: v.optional(v.string()),
 });
 
 /** The parts of a check-up. The fast part is always asked. All five make the full one. */
@@ -792,6 +795,10 @@ export default defineSchema({
     // training from before.
     gpu: v.optional(plannedGpu),
     cap: v.optional(v.number()),
+    // On the hosted service (2026-12-07): the price of the change in cents, by the model's
+    // size (prices.ts), said in its plan and paid at its yes. Its cap is then three tenths of
+    // it, set by the records. Left out off the hosted service.
+    price: v.optional(v.number()),
     // The tensors a merged adapter would change.
     tensors: v.array(v.string()),
     state: v.union(
@@ -1331,7 +1338,10 @@ export default defineSchema({
     .index("by_expires", ["expires"])
     .index("by_person", ["person"]),
 
-  // An agent a person let in, with the one pair of tokens it holds now.
+  // An agent a person let in, with the one pair of tokens it holds now. Or, of the kind
+  // "doctor", LobotoRoboto's own doctor on the hosted service, let in by the app for one
+  // change on one model: an access token alone, for ten minutes, with no refresh token
+  // (agents.ts, `doctorGrant`).
   agentGrants: defineTable({
     person: v.string(),
     client: v.string(),
@@ -1342,7 +1352,12 @@ export default defineSchema({
     renewedAt: v.number(),
     access: v.string(),
     accessUntil: v.number(),
-    refresh: v.string(),
+    // None for the doctor's grant: it is never renewed.
+    refresh: v.optional(v.string()),
+    // The doctor's grant: its kind, and the model of the change it is for. Left out: a
+    // person's own agent.
+    kind: v.optional(v.literal("doctor")),
+    model: v.optional(v.id("models")),
     // The refresh token the last renewal replaced, which may be shown once more within a
     // minute of it.
     replaced: v.optional(v.string()),
@@ -1353,7 +1368,11 @@ export default defineSchema({
   })
     .index("by_access", ["access"])
     .index("by_refresh", ["refresh"])
-    .index("by_person", ["person"]),
+    .index("by_person", ["person"])
+    // A person's own agents, apart from the doctor's grants (agents.ts, `liveAgents`), and
+    // the doctor's grants that ran out, for the daily pruning (agents.ts, `prune`).
+    .index("by_kind_person", ["kind", "person"])
+    .index("by_kind_until", ["kind", "accessUntil"]),
 
   // Refresh tokens that open nothing any more, so that a second use of one is known.
   agentSpent: defineTable({
@@ -1507,10 +1526,9 @@ export default defineSchema({
     at: v.number(),
   }).index("by_person", ["person"]),
 
-  // A person's subscription to the hosted service, as whoever takes the payment reports
-  // it: one row for a person, and the newest report wins. Written by one function of the
-  // server's side alone, which a payment webhook calls (subscriptions.ts, `set`). It counts
-  // only where the plan's limit is turned on (place.ts, `planLimitOn`).
+  // From before 2026-12-07, when a subscription was what the hosted service would charge:
+  // nothing writes or reads it any more, and nothing was ever charged. It is here so that a
+  // row written before still reads, and it goes with the account (removal.ts).
   subscriptions: defineTable({
     person: v.string(),
     state: v.union(v.literal("paid"), v.literal("ended")),
@@ -1521,6 +1539,99 @@ export default defineSchema({
     // When what it reports happened, as that service says: an older report changes nothing.
     at: v.number(),
   }).index("by_person", ["person"]),
+
+  // A payment of a plan on the hosted service, as the payment service reported it
+  // (2026-12-07, payments.ts): the yes to that plan where it was taken as one, and what became
+  // of it, delivered or given back. Written by payments.ts alone; rows are added and filled
+  // in, never taken back, until the account goes.
+  payments: defineTable({
+    // Who paid and so approved: the person whose plan it is.
+    person: v.string(),
+    // The plan's yes, the first one: a training's request, whose text is the plan.
+    request: v.id("requests"),
+    model: v.id("models"),
+    training: v.id("trainings"),
+    // Who asked for the change: the person the request was made for.
+    askedBy: v.string(),
+    // The price paid, in cents, as the payment service reported it.
+    amount: v.number(),
+    // The payment service's own id for the payment: a plain line, never a secret.
+    reference: v.string(),
+    at: v.number(),
+    // Whether it was taken as the yes to the plan. Not taken (the plan had moved or lapsed,
+    // it was paid twice, another job of the person's runs), it is owed back at once.
+    taken: v.boolean(),
+    // Where taken: the digest of the plan's tests, locked by the yes. A change whose tests
+    // read otherwise is never delivered under it.
+    tests: v.optional(v.string()),
+    // The change that passed, once it was delivered. Nothing is given back after.
+    delivered: v.optional(v.object({ commit: v.id("commits"), at: v.number() })),
+    // What is owed back, and why (payments.ts, `RefundWhy`), from when; once the payment
+    // service gave it back, its id for the refund and when. Written once.
+    refund: v.optional(
+      v.object({
+        why: v.union(
+          v.literal("tests"),
+          v.literal("must_refuse"),
+          v.literal("cap"),
+          v.literal("no_change"),
+          v.literal("not_taken"),
+        ),
+        owedAt: v.number(),
+        reference: v.optional(v.string()),
+        at: v.optional(v.number()),
+      }),
+    ),
+  })
+    .index("by_request", ["request"])
+    .index("by_person", ["person"])
+    // What is owed back and not given back yet: a refund with no reference of its own, and a
+    // moment it was owed from (a payment that owes nothing has neither). `owedBackFor`.
+    .index("by_person_and_owed", ["person", "refund.reference", "refund.owedAt"])
+    .index("by_reference", ["reference"]),
+
+  // A payment owed back that belongs to no payment row (2026-12-07, payments.ts): money that
+  // came for nothing the person could pay for, or for a person whose account is being deleted,
+  // and what a deleted account still had owed back. Only what giving it back takes: the
+  // payment service's id for the payment, its amount and why. Written by payments.ts alone,
+  // and deleted once the payment service gave it back; the account's sweep leaves it.
+  refundsOwed: defineTable({
+    person: v.string(),
+    reference: v.string(),
+    amount: v.number(),
+    why: v.union(
+      v.literal("tests"),
+      v.literal("must_refuse"),
+      v.literal("cap"),
+      v.literal("no_change"),
+      v.literal("not_taken"),
+    ),
+    owedAt: v.number(),
+  })
+    .index("by_person", ["person"])
+    .index("by_reference", ["reference"]),
+
+  // Each report of the payment service's that the records took, by its own id: a report sent
+  // again is ignored (payments.ts).
+  paymentEvents: defineTable({
+    person: v.string(),
+    event: v.string(),
+    at: v.number(),
+  })
+    .index("by_event", ["event"])
+    .index("by_person", ["person"]),
+
+  // What the doctor's model spent in tokens for a plan's work on the hosted service, in cents,
+  // as the gateway reported it, against the plan's first yes (2026-12-07): counted with its
+  // GPUs against its one cap (engines.ts, `spentUnder`). Rows are added, never changed.
+  tokenSpend: defineTable({
+    person: v.string(),
+    request: v.id("requests"),
+    cents: v.number(),
+    at: v.number(),
+  })
+    .index("by_request", ["request"])
+    .index("by_person", ["person"]),
 
   // A person whose account is being deleted, from their yes on: nothing of theirs is
   // read or written for them any more (callers.ts). It holds nothing but their account's

@@ -29,9 +29,11 @@ import { serverMutation } from "./callers";
 import { type Audit, auditOf, beganWith, MOST_CHANGES } from "./cases";
 import { recipeOfModel } from "./checkups";
 import { overlayAt } from "./commits";
+import { NOT_ON_HOSTED } from "./hosted";
 import { refuseLeaving } from "./leaving";
 import { keepPlan, refusesLessBy } from "./methods";
 import { calledOf, theirModel } from "./models";
+import { isHosted } from "./place";
 import { plannedGpu } from "./schema";
 import { MOST_TENSORS } from "./table";
 import { spendingOf } from "./trainings";
@@ -379,6 +381,8 @@ export const planFor = serverMutation({
     cap: v.optional(v.number()),
   },
   handler: async (ctx, args) => {
+    // Not offered on the hosted service in its first version (docs/spec.md, section 10).
+    if (isHosted()) throw new ConvexError(NOT_ON_HOSTED.merge);
     await refuseLeaving(ctx, args.person);
     const spending = spendingOf(args.gpu, args.cap);
     const into = await theirModel(ctx, args.person, args.model);

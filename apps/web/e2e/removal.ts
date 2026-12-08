@@ -25,6 +25,7 @@ import {
   call as callTool,
   gotThroughTheDoor,
   MODEL,
+  modelRows,
   must,
   nothingOnTop,
   onlyButtons,
@@ -168,11 +169,13 @@ try {
   const yesAt = Date.now() - 2000;
   const yes = await passedOn(door, second.request, true, "Yes, remove it.");
   must(yes.answered === "yes", "the person's yes is passed on");
-  await page.locator("section.repo-head").waitFor({ state: "detached", timeout: 60_000 });
+  await page
+    .getByRole("region", { name: "This model" })
+    .waitFor({ state: "detached", timeout: 60_000 });
   await page.goto(`${SITE}/models`);
-  await page.getByRole("heading", { name: "Models", level: 1 }).waitFor();
+  await page.getByRole("heading", { name: /^(Models|No models yet)$/, level: 1 }).waitFor();
   must(
-    (await page.locator("a.repo", { hasText: SHORT }).count()) === 0,
+    (await modelRows(page).filter({ hasText: SHORT }).count()) === 0,
     "its row is gone from the list of models",
   );
   const gone = (await call("models", {})).models ?? [];

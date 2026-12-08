@@ -25,6 +25,9 @@ playwright-report
 # scripts, and the checks that run in a browser.
 /scripts
 .github
+DESIGN-WEB.md
+answers.md
+logo.md
 AGENTS.md
 CLAUDE.md
 CONTRIBUTING.md

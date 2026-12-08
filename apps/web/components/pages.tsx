@@ -1,21 +1,21 @@
 "use client";
 
-// Settings: the agents the person let in, the plan, and the account. The window
-// only shows, so these are what is pressed here: what an agent cannot do, or must not.
+// Settings: the agents the person let in, the plan, and the account. The window only shows, so
+// these are what is pressed here: what an agent cannot do, or must not. Each part stands in two
+// halves, its heading and why at the left, its rows at the right, parted by hairlines.
 
 import { api } from "@lobotoroboto/convex/api";
 import type { Id } from "@lobotoroboto/convex/dataModel";
-import { Button } from "@ui-sdk/react/button";
 import { useMutation } from "convex/react";
+import { ChevronRightIcon } from "lucide-react";
 import Link from "next/link";
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 import { AgreedVersion } from "@/components/agree";
-import { Chevron } from "@/components/icons";
-import * as L from "@/components/looks";
-import { Head, Page } from "@/components/page";
+import { Head, InText, Page } from "@/components/page";
 import { DeleteAccount } from "@/components/removal";
-import { Trouble } from "@/components/sheets";
 import { Title, useWindow, Waiting } from "@/components/shell";
+import { Button } from "@/components/ui/button";
+import { Item, ItemActions, ItemContent, ItemDescription, ItemTitle } from "@/components/ui/item";
 import { authClient } from "@/lib/auth-client";
 import { THE_PERSONS } from "@/lib/bridge";
 import { useQuery } from "@/lib/live";
@@ -25,6 +25,12 @@ import { sentence } from "@/lib/yes";
 
 const NOT_THROUGH = "That did not go through. Nothing changed.";
 
+/** The rows of a part of Settings, one under another. */
+const ROWS = "flex flex-col";
+
+/** One row of a part of Settings: a hairline over it, as the landing page's rows. */
+const ROW = "rounded-none border-t-border px-0";
+
 // ---------------------------------------------------------------------------------------
 // Settings: one page, with everything on it.
 
@@ -33,50 +39,70 @@ export function Settings() {
   // Each part's rows come from the records: the page waits for them all, holding its room, so
   // nothing moves once they come.
   const agents = useQuery(api.agents.mine);
-  const plan = useQuery(api.subscriptions.mine);
   const agreed = useQuery(api.agreements.mine);
-  if (agents === undefined || plan === undefined || agreed === undefined) return <Waiting />;
+  if (agents === undefined || agreed === undefined) return <Waiting />;
   return (
     <Page>
       <Title where="Settings" />
       <Head title="Settings">
-        <p className={L.headSays}>Only you can change what is here.</p>
+        <p>Only you can change what is here.</p>
       </Head>
-      <div className={L.settings}>
+      <div className="flex flex-col gap-12">
         <Agent />
         <Plan />
-        <section className={L.set}>
-          <div className={L.setHead}>
-            <h2 className={L.setTitle}>Account</h2>
-          </div>
-          <div className={L.setBody}>
-            <div className={L.group}>
-              <div className={L.row}>
-                <span className={L.grow}>
+        <Part title="Account">
+          <ul className={ROWS}>
+            <Item render={<li />} className={ROW}>
+              <ItemContent>
+                <ItemTitle className="font-normal">
                   {name ? `${name}, signed in` : "Signed in"} with Hugging Face
-                </span>
+                </ItemTitle>
+              </ItemContent>
+              <ItemActions>
                 <Button
-                  className={L.btnPlainSmall}
+                  variant="outline"
                   data-agent-confirm={THE_PERSONS.signOut}
                   onClick={() => authClient.signOut()}
                 >
                   Sign out
                 </Button>
-              </div>
-              <Link href="/rules" className={L.rowGo}>
-                <span className={L.grow}>
-                  Rules of use
-                  <AgreedVersion />
-                </span>
-                <Chevron />
-              </Link>
-              <DeleteAccount.Row />
-            </div>
-            <DeleteAccount.Question />
-          </div>
-        </section>
+              </ItemActions>
+            </Item>
+            <li>
+              <Item
+                className={`${ROW} h-auto justify-start font-normal whitespace-normal`}
+                render={<Button variant="ghost" render={<Link href="/rules" />} />}
+              >
+                <ItemContent>
+                  <ItemTitle className="font-normal">Rules of use</ItemTitle>
+                  <ItemDescription>
+                    <AgreedVersion />
+                  </ItemDescription>
+                </ItemContent>
+                <ItemActions>
+                  <ChevronRightIcon aria-hidden="true" />
+                </ItemActions>
+              </Item>
+            </li>
+            <DeleteAccount.Row />
+          </ul>
+          <DeleteAccount.Question />
+        </Part>
       </div>
     </Page>
+  );
+}
+
+/** A part of Settings: its heading and why at the left, its rows at the right. */
+function Part({ title, why, children }: { title: string; why?: string; children: ReactNode }) {
+  return (
+    <section className="grid grid-cols-1 gap-6 md:grid-cols-12">
+      <div className="flex flex-col gap-2 md:col-span-4">
+        <h2 className="text-xl/[1.625rem] font-title tracking-heading">{title}</h2>
+        {why ? <p className="text-sm text-muted-foreground">{why}</p> : null}
+      </div>
+      <div className="flex flex-col gap-4 md:col-span-8">{children}</div>
+    </section>
   );
 }
 
@@ -100,132 +126,82 @@ function Agent() {
   }
 
   return (
-    <section className={L.set}>
-      <div className={L.setHead}>
-        <h2 className={L.setTitle}>Your agents</h2>
-        <p className={L.setWhy}>
-          An agent you let in works on your models for you, and passes on your yes when you write
-          that you approve.
-        </p>
-      </div>
-      <div className={L.setBody}>
-        {agents === undefined ? null : agents.length > 0 ? (
-          <div className={L.group}>
-            {agents.map((agent) => (
-              <div key={agent.id} className={L.row}>
-                <span className={L.grow}>
+    <Part
+      title="Your agents"
+      why="An agent you let in works on your models for you, and passes on your yes when you write that you approve."
+    >
+      {agents === undefined ? null : agents.length > 0 ? (
+        <ul className={ROWS}>
+          {agents.map((agent) => (
+            <Item key={agent.id} render={<li />} className={ROW}>
+              <ItemContent>
+                <ItemTitle className="font-normal">
                   <q>{agent.name}</q>
-                  <small className={L.rowSmall}>
-                    let in {clock(agent.letInAt)}
-                    {agent.usedAt === null ? null : `, last used ${clock(agent.usedAt)}`}
-                  </small>
-                </span>
+                </ItemTitle>
+                <ItemDescription>
+                  let in {clock(agent.letInAt)}
+                  {agent.usedAt === null ? null : `, last used ${clock(agent.usedAt)}`}
+                </ItemDescription>
+              </ItemContent>
+              <ItemActions>
                 <Button
-                  className={L.btnPlainSmall}
+                  variant="outline"
                   aria-label={`Remove “${agent.name}”`}
                   data-agent-confirm={THE_PERSONS.remove}
                   onClick={() => take(agent.id)}
                 >
                   Remove
                 </Button>
-              </div>
-            ))}
-          </div>
-        ) : (
-          <p className={L.fine}>None yet. In Claude Code, run /mcp and choose lobotoroboto.</p>
-        )}
-        <Trouble>{trouble}</Trouble>
-        <p className={L.fine}>
-          Whatever your agent reads here is sent to the company that makes it.
+              </ItemActions>
+            </Item>
+          ))}
+        </ul>
+      ) : (
+        <ul className={ROWS}>
+          <Item render={<li />} className={ROW}>
+            <ItemContent>
+              <ItemDescription className="line-clamp-none">
+                None yet. <InText href="/">Home</InText> says how to connect your agent.
+              </ItemDescription>
+            </ItemContent>
+          </Item>
+        </ul>
+      )}
+      {trouble ? (
+        <p className="text-sm text-muted-foreground" role="alert">
+          {trouble}
         </p>
-      </div>
-    </section>
+      ) : null}
+      <p className="text-sm text-muted-foreground">
+        Whatever your agent reads here is sent to the company that makes it.
+      </p>
+    </Part>
   );
 }
 
-/** The plan, and what a team is: an organization on Hugging Face, kept there. */
+/** What the hosted service will cost, and what a team is: an organization on Hugging Face, kept there. */
 function Plan() {
-  const plan = useQuery(api.subscriptions.mine);
-  const [trouble, setTrouble] = useState<string | null>(null);
-
-  async function subscribe() {
-    setTrouble(null);
-    try {
-      const answer = await fetch("/api/subscribe", { method: "POST" });
-      const body = (await answer.json().catch(() => ({}))) as { url?: unknown; refused?: unknown };
-      if (answer.ok && typeof body.url === "string") {
-        window.location.assign(body.url);
-        return;
-      }
-      setTrouble(
-        typeof body.refused === "string" && body.refused
-          ? body.refused
-          : "That did not go through. Nothing changed.",
-      );
-    } catch {
-      setTrouble("That did not go through. Nothing changed.");
-    }
-  }
-
   return (
-    <section className={L.set}>
-      <div className={L.setHead}>
-        <h2 className={L.setTitle}>Plan and team</h2>
-      </div>
-      <div className={L.setBody}>
-        <div className={L.group}>
-          {plan?.limited && plan.paid ? (
-            <div className={L.row}>
-              <span className={L.grow}>
-                Subscribed: {plan.price}.
-                {plan.until !== null ? (
-                  <small className={L.rowSmall}>
-                    Paid until{" "}
-                    {new Date(plan.until).toLocaleDateString(undefined, {
-                      year: "numeric",
-                      month: "long",
-                      day: "numeric",
-                    })}
-                    .
-                  </small>
-                ) : null}
-              </span>
-            </div>
-          ) : plan?.limited ? (
-            <div className={L.row}>
-              <span className={L.grow}>
-                Free: {plan.free === 1 ? "one model" : `${plan.free} models`}.
-              </span>
-              <Button
-                className={L.btnPlainSmall}
-                data-agent-confirm={THE_PERSONS.subscribe}
-                onClick={subscribe}
-              >
-                Subscribe for {plan.price}
-              </Button>
-            </div>
-          ) : (
-            <div className={L.row}>
-              <span className={L.grow}>
-                Free for now
-                <small className={L.rowSmall}>
-                  Paid plans are coming soon: {HOSTED.map((each) => each.name).join(" and ")}.
-                </small>
-              </span>
-            </div>
-          )}
-          <div className={L.row}>
-            <span className={L.grow}>
-              Teams
-              <small className={L.rowSmall}>
-                A team is an organization on Hugging Face, with its members, roles and reviews.
-                Models from its repositories are listed under its name.
-              </small>
-            </span>
-          </div>
-        </div>
-        <Trouble>{trouble}</Trouble>
-      </div>
-    </section>
+    <Part title="Plan and team">
+      <ul className={ROWS}>
+        <Item render={<li />} className={ROW}>
+          <ItemContent>
+            <ItemTitle className="font-normal">Price</ItemTitle>
+            <ItemDescription className="line-clamp-none">
+              {HOSTED.map((each) => `${each.name} is coming soon: ${each.price}.`).join(" ")}
+            </ItemDescription>
+          </ItemContent>
+        </Item>
+        <Item render={<li />} className={ROW}>
+          <ItemContent>
+            <ItemTitle className="font-normal">Teams</ItemTitle>
+            <ItemDescription className="line-clamp-none">
+              A team is an organization on Hugging Face, with its members, roles and reviews. Models
+              from its repositories are listed under its name.
+            </ItemDescription>
+          </ItemContent>
+        </Item>
+      </ul>
+    </Part>
   );
 }

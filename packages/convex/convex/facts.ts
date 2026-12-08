@@ -17,8 +17,9 @@ import { ConvexError, v } from "convex/values";
 import type { Doc, Id } from "./_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "./_generated/server";
 import { internalQuery } from "./_generated/server";
-import { serverMutation, serverQuery } from "./callers";
+import { doctorsModel, forTheDoctor, NAMES_NO_MODEL, serverMutation, serverQuery } from "./callers";
 import { refuseLeaving } from "./leaving";
+import { MOST_MODELS } from "./models";
 import { askedWith, MOST_WORDS, plain, plainLine } from "./words";
 
 // The most facts one person's list holds.
@@ -194,11 +195,78 @@ function seenFor(fact: Doc<"facts">) {
   };
 }
 
-/** A person's fact list, for the doctor's tools: each fact says whether it was checked. */
-export const listFor = serverQuery({
-  args: { person: v.string() },
-  handler: async (ctx, args) => (await theirFacts(ctx, args.person)).map(seenFor),
-});
+// The most plans, and the most trainings, read of one model to say which facts it stands on.
+const MOST_PER_MODEL = 30;
+
+/**
+ * The facts a model's changes stand on: those its newest plans are toward, and those its
+ * newest trainings' tests are made of.
+ */
+async function factsOfModel(ctx: QueryCtx, model: Id<"models">): Promise<Set<string>> {
+  const named = new Set<string>();
+  const plans = await ctx.db
+    .query("plans")
+    .withIndex("by_model", (q) => q.eq("model", model))
+    .order("desc")
+    .take(MOST_PER_MODEL);
+  for (const plan of plans) named.add(plan.fact);
+  const trainings = await ctx.db
+    .query("trainings")
+    .withIndex("by_model", (q) => q.eq("model", model))
+    .order("desc")
+    .take(MOST_PER_MODEL);
+  for (const training of trainings) {
+    for (const test of training.tests ?? []) if (test.fact !== undefined) named.add(test.fact);
+  }
+  return named;
+}
+
+/**
+ * Which of a person's facts LobotoRoboto's doctor, let in for one model, is shown: those the
+ * changes of that model stand on, and those no change of another model of theirs stands on
+ * yet, which the person may have said for this one. A fact only another model's changes stand
+ * on is not shown. Every function opened to the doctor that tells the person's facts narrows
+ * them by this (`listFor` here, `cases.historyFor`).
+ */
+export async function factsForTheDoctor(
+  ctx: QueryCtx,
+  person: string,
+  model: Id<"models">,
+  facts: Doc<"facts">[],
+): Promise<Doc<"facts">[]> {
+  const here = await factsOfModel(ctx, model);
+  const elsewhere = new Set<string>();
+  const models = await ctx.db
+    .query("models")
+    .withIndex("by_person", (q) => q.eq("person", person))
+    .order("desc")
+    .take(MOST_MODELS);
+  for (const other of models) {
+    if (other._id === model) continue;
+    for (const fact of await factsOfModel(ctx, other._id)) elsewhere.add(fact);
+  }
+  return facts.filter((fact) => here.has(fact._id) || !elsewhere.has(fact._id));
+}
+
+/**
+ * A person's fact list, for the doctor's tools: each fact says whether it was checked.
+ * LobotoRoboto's doctor is shown only the facts of its one model (callers.ts, `doctorsModel`;
+ * `factsForTheDoctor`).
+ */
+export const listFor = forTheDoctor(
+  serverQuery({
+    args: { person: v.string() },
+    handler: async (ctx, args) => {
+      const facts = await theirFacts(ctx, args.person);
+      const only = doctorsModel(ctx);
+      if (only === undefined) return facts.map(seenFor);
+      const id = only === null ? null : ctx.db.normalizeId("models", only);
+      if (id === null) return [];
+      return (await factsForTheDoctor(ctx, args.person, id, facts)).map(seenFor);
+    },
+  }),
+  NAMES_NO_MODEL,
+);
 
 /** What a person's list says about one thing, such as the capital of Tanzania, or nothing. */
 // History only (2026-11-29): a change of one fact can no longer be planned, asked for or
@@ -301,27 +369,30 @@ async function sayAsTheirs(
  * their agent's: the owner chose it so, knowing it. The words are kept, so that the record
  * says what was said in the person's name.
  */
-export const sayFor = serverMutation({
-  args: { person: v.string(), facts: v.array(v.object({ words: v.string(), ...said })) },
-  handler: async (ctx, args) => {
-    await refuseLeaving(ctx, args.person);
-    if (args.facts.length === 0) throw new ConvexError("Give at least one fact the person said.");
-    if (args.facts.length > MOST_SAID) {
-      throw new ConvexError(`Give at most ${MOST_SAID} facts the person said at a time.`);
-    }
-    // Every fact is made proper before any is written: all of them are written, or none.
-    const at = Date.now();
-    const made = args.facts.map(({ words, ...fact }) => ({
-      words: plainLine(words, MOST_WORDS, "What the person wrote"),
-      fact: proper(fact),
-    }));
-    const ids: Id<"facts">[] = [];
-    for (const each of made) {
-      ids.push(await sayAsTheirs(ctx, args.person, each.fact, { words: each.words, at }));
-    }
-    return ids;
-  },
-});
+export const sayFor = forTheDoctor(
+  serverMutation({
+    args: { person: v.string(), facts: v.array(v.object({ words: v.string(), ...said })) },
+    handler: async (ctx, args) => {
+      await refuseLeaving(ctx, args.person);
+      if (args.facts.length === 0) throw new ConvexError("Give at least one fact the person said.");
+      if (args.facts.length > MOST_SAID) {
+        throw new ConvexError(`Give at most ${MOST_SAID} facts the person said at a time.`);
+      }
+      // Every fact is made proper before any is written: all of them are written, or none.
+      const at = Date.now();
+      const made = args.facts.map(({ words, ...fact }) => ({
+        words: plainLine(words, MOST_WORDS, "What the person wrote"),
+        fact: proper(fact),
+      }));
+      const ids: Id<"facts">[] = [];
+      for (const each of made) {
+        ids.push(await sayAsTheirs(ctx, args.person, each.fact, { words: each.words, at }));
+      }
+      return ids;
+    },
+  }),
+  NAMES_NO_MODEL,
+);
 
 /**
  * The doctor changes a fact the person has not confirmed, at their asking. The changed

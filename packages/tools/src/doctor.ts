@@ -22,12 +22,24 @@ import type {
 /** A file of one revision as the Hub records it: git's name, and an LFS file's sha256. */
 export type HubFile = { path: string; size: number; sha256: string | null; blob: string };
 
-/** Who a tool acts for: one person, through one agent of theirs. */
+/**
+ * Who a tool acts for: one person, through one agent of theirs, or through LobotoRoboto's own
+ * doctor on the hosted service, let in by the app for one change on one model.
+ */
 export type Caller = {
   /** The account's own name in the records. */
   person: string;
   /** The name the agent's program gave itself when it was let in, such as "Claude Code". */
   agent: string;
+  /** A person's own agent, or LobotoRoboto's doctor. Left out: a person's own agent. */
+  kind?: "agent" | "doctor";
+  /** The model of the doctor's change, by its name in the records. */
+  model?: string | null;
+  /**
+   * The grant it came through the door with, which every call to the records names: the
+   * records read its kind from it, and hold their rules by it.
+   */
+  grant?: string;
 };
 
 /** A person's model, as the records have it. */
@@ -518,7 +530,8 @@ export type TrainingToWrite = {
   refuses?: "less" | "more";
   /**
    * Where a GPU is rented: the one it would run on, and the most in cents the whole plan may
-   * spend on GPUs, its retries included (2026-11-30). Both, or neither.
+   * spend on GPUs, its retries included (2026-11-30). Both, or neither; on the hosted service
+   * the GPU alone, and the records set what it may spend.
    */
   gpu?: PlannedGpu;
   cap?: number;
@@ -820,7 +833,7 @@ export type TestRecord = {
   sentence?: string;
   verdict?: "passes" | "fails" | "changed";
   why?: string | null;
-  by?: "agent" | "records";
+  by?: "agent" | "judge" | "records";
   of?: "change" | "standing";
   mustRefuse?: boolean;
 };
@@ -843,23 +856,6 @@ export type PublicationRecord = {
   draft?: boolean | null;
   /** Whether what was posted is the model as its history stands now. */
   current: boolean;
-};
-
-/**
- * How a person's plan stands: one model free, more for those who subscribe. `limited`
- * says whether the plan's limit holds here at all.
- */
-export type SubscriptionRecord = {
-  limited: boolean;
-  paid: boolean;
-  /** When what was paid for ends, in milliseconds, or nothing. */
-  until: number | null;
-  /** How many models the free plan holds. */
-  free: number;
-  /** How many models the person holds. */
-  models: number;
-  /** What a subscription costs, as a person reads it. */
-  price: string;
 };
 
 /** What a tool may ask of the records, for one person. */
@@ -899,6 +895,12 @@ export interface Records {
   training(person: string, model: string): Promise<TrainingRecord | null>;
   /** Writes a training's plan down. Nothing is trained. Answers with its name in the records. */
   writeTraining(person: string, model: string, training: TrainingToWrite): Promise<string>;
+  /**
+   * Which way in this deployment is: the hosted service, where the records price a plan and set
+   * what it may spend, or a copy a person runs themselves. Left out: a copy a person runs
+   * themselves.
+   */
+  mode?(person: string): Promise<"hosted" | "self-run">;
   /**
    * Asks the person for their yes to a planned training. Answers with the request. Every
    * asking method takes `again`: where the person said no to the same before, and now asks
@@ -1014,8 +1016,6 @@ export interface Records {
    * or all of them. Answers with how many were turned off.
    */
   reportsOff(person: string, model: string, at?: string): Promise<number>;
-  /** How the person's plan stands. */
-  subscription(person: string): Promise<SubscriptionRecord>;
   /**
    * Writes down facts the person stated to their agent, as theirs and confirmed by their
    * words: what the list said about the same things gives way. All of them, or none.

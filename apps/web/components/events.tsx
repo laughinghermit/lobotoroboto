@@ -11,8 +11,7 @@ import { GIT, shortHash } from "@lobotoroboto/tools/git";
 import { TimelineTime, TimelineTitle } from "@ui-sdk/react/timeline";
 import type { FunctionReturnType } from "convex/server";
 import { BesideLine } from "@/components/gauge";
-import { Beat, Heading, Moment } from "@/components/history";
-import * as L from "@/components/looks";
+import { Beat, Heading, LINES, MATTER, Moment, WHEN } from "@/components/history";
 import { some } from "@/lib/signed";
 import { clock, fromEngine, megabytes, short, whole } from "@/lib/words";
 
@@ -58,8 +57,8 @@ export function PostedEvent({ posted }: { posted: Posted }) {
   if (posted.state === "failed") return <Beat title={fromEngine(posted.line)} at={posted.at} />;
   return (
     <Moment kind={posted.current ? "ok" : "plain"} who="agent">
-      <div className={L.entry}>
-        <TimelineTitle className={L.entryTitle}>
+      <div className="flex min-w-0 items-baseline gap-4">
+        <TimelineTitle className="min-w-0 flex-1 wrap-anywhere text-muted-foreground">
           {posted.pullRequest === null ? (
             <>
               {GIT.pushed} to <q>{posted.repo}</q>.{" "}
@@ -73,7 +72,12 @@ export function PostedEvent({ posted }: { posted: Posted }) {
             </>
           )}
           {posted.url ? (
-            <a className={L.way} href={posted.url} target="_blank" rel="noreferrer">
+            <a
+              className="font-medium text-info underline-offset-4 hover:underline"
+              href={posted.url}
+              target="_blank"
+              rel="noreferrer"
+            >
               Open it on Hugging Face
             </a>
           ) : null}
@@ -84,7 +88,7 @@ export function PostedEvent({ posted }: { posted: Posted }) {
               : " The model has new commits since: open another pull request to bring them."}
         </TimelineTitle>
         <time
-          className={L.when}
+          className={WHEN}
           dateTime={new Date(posted.at).toISOString()}
           title={whole(posted.at)}
         >
@@ -102,13 +106,13 @@ export function PostedEvent({ posted }: { posted: Posted }) {
 export function BesideEvent({ each }: { each: Beside }) {
   return (
     <Moment who="agent">
-      <div className={L.entry}>
-        <TimelineTitle className={L.entryTitle}>
+      <div className="flex min-w-0 items-baseline gap-4">
+        <TimelineTitle className="min-w-0 flex-1 wrap-anywhere text-muted-foreground">
           <q>{each.name}</q>: {some(each.taken, "step", "steps")} on text from{" "}
           <q>{each.data.repo}</q>.
         </TimelineTitle>
         <TimelineTime
-          className={L.when}
+          className={WHEN}
           dateTime={new Date(each.plannedAt).toISOString()}
           title={whole(each.plannedAt)}
         >
@@ -127,9 +131,9 @@ export function BesideEvent({ each }: { each: Beside }) {
 export function Getting({ line }: { line: string }) {
   return (
     <Moment kind="runs">
-      <section className={L.matter}>
+      <section className={MATTER}>
         <Heading>Getting the model</Heading>
-        <div className={L.lines}>
+        <div className={LINES}>
           <p>{line}. Every file is checked as it arrives.</p>
         </div>
       </section>
@@ -141,9 +145,9 @@ export function Getting({ line }: { line: string }) {
 export function Failed({ line }: { line: string }) {
   return (
     <Moment>
-      <section className={L.matter}>
+      <section className={MATTER}>
         <Heading>The model could not be fetched</Heading>
-        <div className={L.lines}>
+        <div className={LINES}>
           <p>{line}</p>
         </div>
       </section>

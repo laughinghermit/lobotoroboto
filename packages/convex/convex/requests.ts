@@ -20,6 +20,9 @@ import type { MutationCtx, QueryCtx } from "./_generated/server";
 import { internalMutation } from "./_generated/server";
 import { hasAgreed, refuseUnlessDeleting } from "./agreed";
 import {
+  doctorsModel,
+  forTheDoctor,
+  NAMES_NO_MODEL,
   personQueryBeforeAgreeing,
   serverMutation,
   serverMutationBeforeAgreeing,
@@ -32,16 +35,24 @@ import { commitNamed, NAMED } from "./commits";
 import { spentUnder } from "./engines";
 import { type Said as FactSaid, proper as properFact } from "./facts";
 import { sealFor } from "./hashes";
+import {
+  HOSTED_YES,
+  markDelivered,
+  NOT_ON_HOSTED,
+  NOT_PAID,
+  openPaymentOf,
+  paidAndOpen,
+  underTheYes,
+} from "./hosted";
 import { scopesFor } from "./hubAccess";
 import { refuseLeaving } from "./leaving";
 import { aDirectEdit, keepPlan, madeToRefuseLess } from "./methods";
 import { calledOf, theirModel } from "./models";
-import { canPost, engineIsAJob, mayOpenPullRequestsWith } from "./place";
+import { canPost, engineIsAJob, isHosted, mayOpenPullRequestsWith } from "./place";
 import { testsAsAsked } from "./plans";
 import { beginDeletingAccount, beginRemovingModel, type Leftovers } from "./removal";
 import { plannedGpu, toldCommit } from "./schema";
 import { shortHash } from "./shown";
-import { ENDED_WAITS, mayWorkOn, refuseWaiting } from "./subscriptions";
 import { MOST_TENSORS } from "./table";
 import { spendingOf } from "./trainings";
 import {
@@ -66,6 +77,7 @@ import {
   firstYesOf,
   formOnly,
   type Kept,
+  lostARefusal,
   MOST_SHOWN,
   Moved,
   overlaysOf,
@@ -180,13 +192,6 @@ async function raise(
 ): Promise<Id<"requests">> {
   // Nothing is asked of a person whose account is being deleted.
   await refuseLeaving(ctx, asking.person);
-  // A change or a teaching is asked only of a model the person's plan lets them work on.
-  // Keeping, undoing, posting and removing are asked of any.
-  const work =
-    asking.action === "change" || asking.action === "train" || asking.action === "method";
-  if (work && asking.model !== undefined) {
-    await refuseWaiting(ctx, asking.person, asking.model);
-  }
   const now = Date.now();
   const asked = await questionNow(ctx, asking);
   if ("moved" in asked) throw new ConvexError(asked.moved);
@@ -297,7 +302,6 @@ export async function retryUnder(
     throw new Error("An attempt was tried again under no yes.");
   }
   await refuseLeaving(ctx, first.person);
-  if (first.model !== undefined) await refuseWaiting(ctx, first.person, first.model);
   const asking: Asked = {
     person: first.person,
     action: "train",
@@ -588,10 +592,13 @@ export const askChangeFor = internalMutation({
 });
 
 /** Asks for a yes to run a planned training on a working copy of the model. */
-export const askTrainFor = serverMutation({
-  args: { person: v.string(), training: v.id("trainings"), again: v.optional(v.string()) },
-  handler: async (ctx, args) => await raiseTrain(ctx, args.person, args.training, args.again),
-});
+export const askTrainFor = forTheDoctor(
+  serverMutation({
+    args: { person: v.string(), training: v.id("trainings"), again: v.optional(v.string()) },
+    handler: async (ctx, args) => await raiseTrain(ctx, args.person, args.training, args.again),
+  }),
+  "training",
+);
 
 /**
  * Asks for the one yes of a planned change of a kind: to make it on a working copy, and to
@@ -601,21 +608,30 @@ export const askTrainFor = serverMutation({
  */
 export const askMethodFor = serverMutation({
   args: { person: v.string(), method: v.id("methods"), again: v.optional(v.string()) },
-  handler: async (ctx, args) => await raiseMethod(ctx, args.person, args.method, args.again),
+  handler: async (ctx, args) => {
+    if (isHosted()) throw new ConvexError(NOT_ON_HOSTED.method);
+    return await raiseMethod(ctx, args.person, args.method, args.again);
+  },
 });
 
-/** Asks for a yes to keep what is on a model's operating table. */
+/**
+ * Asks for a yes to keep what is on a model's operating table, where a check found something:
+ * to commit it anyway. Never on the hosted service, where a change its tests did not pass is
+ * not delivered and its price is given back (payments.ts, `endFor`).
+ */
 export const askKeepFor = serverMutation({
   args: { person: v.string(), model: v.id("models"), again: v.optional(v.string()) },
-  handler: async (ctx, args) =>
-    await raise(ctx, {
+  handler: async (ctx, args) => {
+    if (isHosted()) throw new ConvexError(NOT_ON_HOSTED.keep);
+    return await raise(ctx, {
       person: args.person,
       action: "keep",
       model: args.model,
       about: {},
       askedBy: "doctor",
       again: args.again,
-    }),
+    });
+  },
 });
 
 /** Asks for a yes to undo one kept change. */
@@ -726,6 +742,7 @@ export const askPullFor = serverMutation({
     again: v.optional(v.string()),
   },
   handler: async (ctx, args) => {
+    if (isHosted()) throw new ConvexError(NOT_ON_HOSTED.pull);
     const found = await ctx.db.get(args.model);
     if (!found || found.person !== args.person || found.going !== undefined) {
       throw new ConvexError("That model is not here. `models` lists the person's models by name.");
@@ -837,6 +854,7 @@ export const askPullInFor = serverMutation({
     cap: v.optional(v.number()),
   },
   handler: async (ctx, args) => {
+    if (isHosted()) throw new ConvexError(NOT_ON_HOSTED.pull);
     await refuseLeaving(ctx, args.person);
     const spending = spendingOf(args.gpu, args.cap);
     const found = await ctx.db.get(args.model);
@@ -1002,6 +1020,7 @@ export const askGpuFor = serverMutation({
     again: v.optional(v.string()),
   },
   handler: async (ctx, args) => {
+    if (isHosted()) throw new ConvexError(NOT_ON_HOSTED.gpu);
     const found = await ctx.db.get(args.model);
     if (!found || found.person !== args.person || found.going !== undefined) {
       throw new ConvexError("That model is not here. `models` lists the person's models by name.");
@@ -1084,34 +1103,41 @@ export const waiting = personQueryBeforeAgreeing({
  * their pick in that form (`formOnly`). Before the person agreed to the rules of use as they
  * stand, only deleting the account is theirs to answer.
  */
-export const waitingFor = serverQueryBeforeAgreeing({
-  args: { person: v.string() },
-  handler: async (ctx, args) => {
-    const requests = await ctx.db
-      .query("requests")
-      .withIndex("by_person_and_state", (q) => q.eq("person", args.person).eq("state", "waiting"))
-      .take(MOST_WAITING * 4);
-    const now = Date.now();
-    const agreed = await hasAgreed(ctx, args.person);
-    return await Promise.all(
-      requests
-        .filter((request) => request.expiresAt >= now && request.askedBy === "doctor")
-        .filter((request) => agreed || request.action === "delete_account")
-        .map(async (request) => {
-          const model = request.model ? await ctx.db.get(request.model) : null;
-          return {
-            id: request._id,
-            action: request.action,
-            // What the model is called in every tool: a copy by its own name.
-            model: model ? calledOf(model) : null,
-            shown: request.shown,
-            digest: request.digest,
-            answeredIn: (await formOnly(ctx, request)) ? ("form" as const) : ("agent" as const),
-          };
-        }),
-    );
-  },
-});
+export const waitingFor = forTheDoctor(
+  serverQueryBeforeAgreeing({
+    args: { person: v.string() },
+    handler: async (ctx, args) => {
+      const requests = await ctx.db
+        .query("requests")
+        .withIndex("by_person_and_state", (q) => q.eq("person", args.person).eq("state", "waiting"))
+        .take(MOST_WAITING * 4);
+      const now = Date.now();
+      const agreed = await hasAgreed(ctx, args.person);
+      // LobotoRoboto's doctor is shown what waits about the one model of its change alone
+      // (callers.ts, `doctorsModel`).
+      const only = doctorsModel(ctx);
+      return await Promise.all(
+        requests
+          .filter((request) => request.expiresAt >= now && request.askedBy === "doctor")
+          .filter((request) => only === undefined || (only !== null && request.model === only))
+          .filter((request) => agreed || request.action === "delete_account")
+          .map(async (request) => {
+            const model = request.model ? await ctx.db.get(request.model) : null;
+            return {
+              id: request._id,
+              action: request.action,
+              // What the model is called in every tool: a copy by its own name.
+              model: model ? calledOf(model) : null,
+              shown: request.shown,
+              digest: request.digest,
+              answeredIn: (await formOnly(ctx, request)) ? ("form" as const) : ("agent" as const),
+            };
+          }),
+      );
+    },
+  }),
+  NAMES_NO_MODEL,
+);
 
 /** One request, with the exact text it asks about. */
 export const one = personQueryBeforeAgreeing({
@@ -1123,19 +1149,22 @@ export const one = personQueryBeforeAgreeing({
 });
 
 /** How a request stands, for the tool or the job that waits on it. */
-export const state = serverQuery({
-  args: { person: v.string(), request: v.id("requests") },
-  handler: async (ctx, args) => {
-    const request = await theirRequest(ctx, args.person, args.request);
-    const late = request.state === "waiting" && request.expiresAt < Date.now();
-    return {
-      action: request.action,
-      model: request.model ?? null,
-      state: late ? ("withdrawn" as const) : request.state,
-      why: late ? "Nobody answered in time." : (request.why ?? null),
-    };
-  },
-});
+export const state = forTheDoctor(
+  serverQuery({
+    args: { person: v.string(), request: v.id("requests") },
+    handler: async (ctx, args) => {
+      const request = await theirRequest(ctx, args.person, args.request);
+      const late = request.state === "waiting" && request.expiresAt < Date.now();
+      return {
+        action: request.action,
+        model: request.model ?? null,
+        state: late ? ("withdrawn" as const) : request.state,
+        why: late ? "Nobody answered in time." : (request.why ?? null),
+      };
+    },
+  }),
+  "request",
+);
 
 /**
  * What became of the work that a yes to a change, or to a training, allowed. Nothing is
@@ -1184,32 +1213,35 @@ export const became = serverQuery({
 });
 
 /** The newest requests about a model and how each stands, for the doctor's tools. */
-export const aboutFor = serverQuery({
-  args: { person: v.string(), model: v.id("models") },
-  handler: async (ctx, args) => {
-    const requests = await ctx.db
-      .query("requests")
-      .withIndex("by_model", (q) => q.eq("model", args.model))
-      .order("desc")
-      .take(10);
-    const now = Date.now();
-    return await Promise.all(
-      requests
-        .filter((request) => request.person === args.person)
-        .map(async (request) => {
-          const late = request.state === "waiting" && request.expiresAt < now;
-          return {
-            id: request._id,
-            action: request.action,
-            state: late ? ("withdrawn" as const) : request.state,
-            why: late ? "Nobody answered in time." : (request.why ?? null),
-            // For a yes that a job used: what became of the change it allowed.
-            became: await becameOf(ctx, request),
-          };
-        }),
-    );
-  },
-});
+export const aboutFor = forTheDoctor(
+  serverQuery({
+    args: { person: v.string(), model: v.id("models") },
+    handler: async (ctx, args) => {
+      const requests = await ctx.db
+        .query("requests")
+        .withIndex("by_model", (q) => q.eq("model", args.model))
+        .order("desc")
+        .take(10);
+      const now = Date.now();
+      return await Promise.all(
+        requests
+          .filter((request) => request.person === args.person)
+          .map(async (request) => {
+            const late = request.state === "waiting" && request.expiresAt < now;
+            return {
+              id: request._id,
+              action: request.action,
+              state: late ? ("withdrawn" as const) : request.state,
+              why: late ? "Nobody answered in time." : (request.why ?? null),
+              // For a yes that a job used: what became of the change it allowed.
+              became: await becameOf(ctx, request),
+            };
+          }),
+      );
+    },
+  }),
+  "model",
+);
 
 // ---------------------------------------------------------------------------------------
 // Answering. Only the person: in the form their agent's app shows, or in their own words
@@ -1222,8 +1254,11 @@ export const aboutFor = serverQuery({
  * out of the engine's store.
  */
 type Answer = ({ approved: true } & Partial<Leftovers>) | { approved: false; why: string };
-/** Through what an answer came, and the person's words where an agent passed them on. */
-type Said = { through: "agent"; words: string; form?: true };
+/**
+ * Through what an answer came, and the person's words where an agent passed them on. In the
+ * window only the payment of a plan on the hosted service answers (`sayYesByPaying`).
+ */
+type Said = { through: "agent"; words: string; form?: true } | { through: "window" };
 
 /**
  * Makes what is staged on a model's table part of the model: the commit, the model's new
@@ -1367,6 +1402,10 @@ export async function settle(
   // find: only the person keeps it, by their own answer in the form their agent's app shows
   // (`sayYes`, `formOnly`). Asked here again, so that this rule stands by itself.
   if (await madeToRefuseLess(ctx, table)) return "asks";
+  // On the hosted service a change after which what the model gives to a test that must refuse
+  // moved is never committed: it counts as failed, and its price is given back (payments.ts).
+  // Asked here again, so that this rule stands by itself.
+  if (isHosted() && (lostARefusal(table.checked) || lostARefusal(table.found))) return "asks";
   // The yes this change was made under: a yes to exactly this plan or this training, on
   // this model, that the person gave (`said` is written where their answer is taken, and
   // copied from there only onto a retry that stands under that one yes, `retryUnder`) and
@@ -1395,7 +1434,29 @@ export async function settle(
   // person has not changed it or taken it away since. A change may wait a long time for
   // the full check-up, and their yes was to this fact as it stood.
   if (plan && (await factOfPlan(ctx, person, plan))?.checked !== true) return "asks";
-  await keepStaged(ctx, model, yes._id);
+  // On the hosted service a change is committed only while its payment is open, and only the
+  // change that payment's yes was for, with the tests it locked: never once its price is owed
+  // back. Committed, it is delivered under that yes, in this same step, and nothing is given
+  // back after (payments.ts). Everything is asked before anything is written.
+  let paid: Awaited<ReturnType<typeof openPaymentOf>> = null;
+  if (isHosted()) {
+    const root = await firstYesOf(ctx, table.request);
+    paid = root ? await openPaymentOf(ctx, root._id) : null;
+    if (
+      !paid ||
+      !(await underTheYes(ctx, paid, {
+        person,
+        model: model._id,
+        kind: method ? method.settings.kind : training ? "train" : "edit_fact",
+        request: table.request,
+        training: training?._id,
+      }))
+    ) {
+      return "asks";
+    }
+  }
+  const commit = await keepStaged(ctx, model, yes._id);
+  if (paid) await markDelivered(ctx, paid, commit);
   return "kept";
 }
 
@@ -1635,6 +1696,20 @@ async function sayYes(
 }
 
 /** Takes a person's no to one request. Nothing changes, and the no is kept. */
+/**
+ * The person's yes to a plan on the hosted service, which is their payment of its price, made
+ * signed in, in the window, with no agent between (docs/spec.md, "Consent"): taken as every
+ * yes is taken, through the window's door. Reached only from payments.ts, where a payment is
+ * written down; what moved since it was asked refuses it there as everywhere.
+ */
+export async function sayYesByPaying(
+  ctx: MutationCtx,
+  person: string,
+  id: Id<"requests">,
+): Promise<Answer> {
+  return await sayYes(ctx, person, id, { through: "window" });
+}
+
 async function sayNo(ctx: MutationCtx, person: string, id: Id<"requests">, said: Said) {
   const request = await theirRequest(ctx, person, id);
   if (request.state !== "waiting") return false;
@@ -1700,6 +1775,20 @@ export const answerFor = serverMutationBeforeAgreeing({
     // agreed to the rules as they stand, only deleting the account.
     await refuseLeaving(ctx, args.person);
     await refuseUnlessDeleting(ctx, args.person, asked._id);
+    // On the hosted service the yes is the person's payment, in the window: no yes passed on
+    // by an agent counts there, typed or in a form, whatever it is to. A no is still taken.
+    // Deleting the account never waits on the switch: where it is not set as it must be, that
+    // one yes goes on as a copy a person runs themselves takes it, and every other refuses.
+    if (args.yes) {
+      let hosted: boolean;
+      try {
+        hosted = isHosted();
+      } catch (error) {
+        if (asked.action !== "delete_account") throw error;
+        hosted = false;
+      }
+      if (hosted) return no(HOSTED_YES);
+    }
     let words: string;
     try {
       words = plainLine(args.words, MOST_WORDS, "`words`");
@@ -1808,9 +1897,6 @@ async function takeTheTable<Work>(
     await withdraw(ctx, request, "The yes waited too long to be used.");
     return no("The yes waited too long to be used. It has to be asked again.");
   }
-  // A yes given before the person's subscription ended is not used on a model that now
-  // waits for one. It is left as it is: it may still be used once they subscribe again.
-  if (!(await mayWorkOn(ctx, request.person, model._id))) return no(ENDED_WAITS);
   // After the yes, a change's tests are the ones it froze: the person's facts may move.
   const still = await stillSo(ctx, request, "after");
   if (!still.so) {
@@ -1902,6 +1988,12 @@ export const useForTraining = serverMutation({
     const training = await ctx.db.get(request.about.training);
     const model = await ctx.db.get(request.model);
     if (!training || !model) return no("What this yes was for is no longer there.");
+    // On the hosted service a training starts, and goes on, only under a change that was
+    // paid for and is still open: whoever asks, the payment is the yes (docs/spec.md, "Consent").
+    if (isHosted()) {
+      const root = await firstYesOf(ctx, request._id);
+      if (!root || !(await paidAndOpen(ctx, root._id))) return no(NOT_PAID);
+    }
     const work = {
       ok: true as const,
       model: forTheJob(model),

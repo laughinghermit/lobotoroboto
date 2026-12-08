@@ -5,7 +5,6 @@
 
 import { type CSSProperties, createContext, useContext } from "react";
 import { type Gauge as Drawn, gaugeOf, type Kind, laidBack } from "../lib/gauge";
-import * as L from "./looks";
 
 /** How many layers the model whose page it is has, where the records say. */
 export const LayersOfModel = createContext<number | null>(null);
@@ -51,11 +50,15 @@ export function drawnFor(change: Change | undefined, layers: number | null): Dra
   });
 }
 
-/** The line of one change that was made, or nothing where it is no layer's. */
-export function GaugeLine(change: Change) {
+/**
+ * The line of one change that was made, or nothing where it is no layer's. With `words`, the
+ * words alone, no strip: where it is read as a sentence among others (a commit's Details).
+ */
+export function GaugeLine({ words, ...change }: Change & { words?: boolean }) {
   const layers = useContext(LayersOfModel);
   const drawn = drawnFor(change, layers);
   if (!drawn) return null;
+  if (words) return <>{[drawn.way, drawn.breadth].filter(Boolean).join(", ")}</>;
   return <Reading drawn={drawn} />;
 }
 
@@ -74,15 +77,23 @@ export function BesideLine() {
   return <Reading drawn={gaugeOf({ kind: "beside", tensors: [], layers: null })} />;
 }
 
+/** A layer's cell, by how the change touched it: written whole, tuned, left out, or as it was. */
+const CELL: Record<string, string> = {
+  edited: "bg-foreground",
+  tuned: "bg-muted-foreground",
+  left: "border border-border bg-background",
+  plain: "bg-border",
+};
+
 /** How it was done, the strip where the records can say which layers, and the breadth. */
 export function Reading({ drawn }: { drawn: Drawn }) {
   const { cells, breadth } = drawn;
   return (
-    <div className={L.gauge}>
-      <span className={L.how}>{drawn.way}</span>
+    <div className="mb-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-muted-foreground">
+      <span className="text-foreground">{drawn.way}</span>
       {cells && breadth ? (
         <span
-          className={L.strip}
+          className="grid w-[min(100%,24rem,calc(var(--n)*1rem))] grid-cols-[repeat(var(--n),minmax(0,1fr))] gap-px"
           // The words beside it say what it draws: a screen reader reads them, not the strip.
           aria-hidden="true"
           style={{ "--n": cells.length } as CSSProperties}
@@ -90,11 +101,11 @@ export function Reading({ drawn }: { drawn: Drawn }) {
           {cells.map((state, layer) => (
             // A layer is told by its place, which is its only name here.
             // biome-ignore lint/suspicious/noArrayIndexKey: one cell for each layer, in order
-            <span key={layer} className={L.cell[state]} />
+            <span key={layer} data-cell={state} className={`h-3 ${CELL[state]}`} />
           ))}
         </span>
       ) : null}
-      {breadth ? <span className={L.reach}>{breadth}</span> : null}
+      {breadth ? <span>{breadth}</span> : null}
     </div>
   );
 }

@@ -7,8 +7,8 @@
 // person's agent too: its question shows on the model's page, once.)
 
 import { api } from "@lobotoroboto/convex/api";
-import * as L from "@/components/looks";
 import { Asking } from "@/components/sheets";
+import { Item, ItemContent, ItemDescription, ItemTitle } from "@/components/ui/item";
 import { useQuery } from "@/lib/live";
 
 /** The request to delete the account that waits, if one does. */
@@ -20,12 +20,13 @@ function useWaiting() {
 /** In Settings: one line that says how the account is deleted. */
 function DeleteRow() {
   return (
-    <div className={L.row}>
-      <span className={L.grow}>
-        <span className={L.cannotUndo}>Delete this account</span>
-        <small className={L.rowSmall}>Ask your agent: its app asks you in a form.</small>
-      </span>
-    </div>
+    <Item render={<li />} className="rounded-none border-t-border px-0">
+      <ItemContent>
+        {/* Red: what cannot be taken back. */}
+        <ItemTitle className="font-normal text-destructive">Delete this account</ItemTitle>
+        <ItemDescription>Ask your agent: its app asks you in a form.</ItemDescription>
+      </ItemContent>
+    </Item>
   );
 }
 

@@ -125,7 +125,7 @@ function starting(gpu: boolean): { command: string[]; secrets: Record<string, st
 
 /** The job for one engine: the machine the records chose, the model, and the storage. */
 export function jobFor(
-  engine: { flavor: string; key: string; idleFor: number; atMostFor: number },
+  engine: { flavor: string; key: string; idleFor: number; atMostFor: number; hosted: boolean },
   model: { repo: string; revision: string },
   storage: string,
 ): JobAsked {
@@ -151,6 +151,9 @@ export function jobFor(
       LOBOTOROBOTO_ENGINE_PORT: String(PORT),
       LOBOTOROBOTO_MOUNTED: mounted.join(";"),
       LOBOTOROBOTO_IDLE_EXIT: String(engine.idleFor),
+      // Set by the records alone: on the hosted service the engine runs each test itself,
+      // never by a recipe's `show` (docs/spec.md, section 3, step 5).
+      LOBOTOROBOTO_HOSTED: engine.hosted ? "on" : "off",
     },
     // The key is the job's own. The engine answers nobody without it.
     secrets: { ...secrets, LOBOTOROBOTO_ENGINE_KEY: engine.key },
@@ -164,13 +167,15 @@ export function jobFor(
 /** An engine as the records hand it to the server's side: where it is, and its key. */
 type Engine = NonNullable<FunctionReturnType<typeof api.engines.forModel>>;
 
-/** What a person and their agent are told while a GPU comes up: always with its price. */
-function onItsWay(engine: { machine: string; price: string }): EngineStarting {
+/**
+ * What a person and their agent are told while a GPU comes up: its machine, and never a price
+ * by the hour (on the hosted service the GPU is inside the change's price).
+ */
+function onItsWay(engine: { machine: string }): EngineStarting {
   return new EngineStarting(
-    `A GPU is starting for this model: ${engine.machine}, ${engine.price}, billed by ` +
-      "Hugging Face to you. It stops by itself after five idle minutes. Ask again in a " +
-      "minute or two.",
-    `Starting a GPU: ${engine.machine}, ${engine.price}`,
+    `A GPU is starting for this model: ${engine.machine}. It stops by itself after five idle ` +
+      "minutes. Ask again in a minute or two.",
+    `Starting a GPU: ${engine.machine}`,
   );
 }
 
@@ -256,7 +261,7 @@ export async function reach(who: Whose): Promise<Reached> {
   try {
     engine = await convex.query(api.engines.forModel, at);
     if (!engine) {
-      // A job whose cancel is still owed counts toward the two at once: it is tried again
+      // A job whose cancel is still owed counts toward the one at a time: it is tried again
       // first, so that what was stopped makes room.
       await cancelLeftJobs(who.person).catch(() => undefined);
       const claimed = await convex.mutation(api.engines.claim, {

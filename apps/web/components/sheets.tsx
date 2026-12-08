@@ -21,22 +21,31 @@
 import { api } from "@lobotoroboto/convex/api";
 import type { Id } from "@lobotoroboto/convex/dataModel";
 import { calledIn, KEPT_IF_FULL, type Shown, type ShownFact } from "@lobotoroboto/convex/shown";
-import { Collapsible, CollapsiblePanel } from "@ui-sdk/react/collapsible";
-import { Progress, ProgressIndicator, ProgressTrack } from "@ui-sdk/react/progress";
 import { TimelineTitle } from "@ui-sdk/react/timeline";
+import { cn } from "cn";
 import type { FunctionReturnType } from "convex/server";
+import { Check, Circle } from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
+import { State } from "@/components/chain";
 import { GaugeLine } from "@/components/gauge";
-import { FoldWords, Heading, Moment } from "@/components/history";
-import * as L from "@/components/looks";
+import { FoldWords, Heading, LINES, MATTER, Moment, OPENS } from "@/components/history";
+import { Collapsible, CollapsibleContent } from "@/components/ui/collapsible";
+import {
+  Empty,
+  EmptyContent,
+  EmptyDescription,
+  EmptyHeader,
+  EmptyTitle,
+} from "@/components/ui/empty";
+import { Progress } from "@/components/ui/progress";
 import { useQuery } from "@/lib/live";
 
 export { FoldWords };
 
 import { shortHash } from "@lobotoroboto/tools/git";
 import { toldLine } from "@lobotoroboto/tools/told";
-import { Check } from "@/components/icons";
 import { setupStep } from "@/lib/agent";
+import { partsWords } from "@/lib/commits";
 import { plainText } from "@/lib/plain";
 import {
   type Checked,
@@ -69,12 +78,62 @@ type Training = NonNullable<FunctionReturnType<typeof api.trainings.latest>>;
 type PlannedMethod = NonNullable<FunctionReturnType<typeof api.methods.latest>>;
 type Commit = FunctionReturnType<typeof api.commits.mine>[number];
 
+// The words of a sheet, as Tailwind utilities on the theme's variables.
+/** Somebody's words, or a measure: what goes in the secondary ink, what comes in the ink. */
+const SAYS = "font-mono text-muted-foreground";
+const SAYS_NEW = "font-mono text-foreground";
+const SAYS_GOES = "wrap-anywhere text-muted-foreground";
+const SAYS_COMES = "wrap-anywhere text-foreground";
+const SAYS_OLD = "text-muted-foreground";
+/** What opens under a sheet's last line: parted from it by a hairline. */
+const MORE = "mt-4 grid gap-4 border-t border-border pt-4";
+/** A list of two columns: a name, and what it says. */
+const PAIR = "grid grid-cols-[6rem_minmax(0,1fr)] items-baseline gap-x-4 gap-y-2";
+const PAIR_NAME = "text-[0.8125rem] text-muted-foreground";
+const PAIR_SMALL = "block text-[0.8125rem] text-muted-foreground";
+/** A part of what opens in place, under its small label. */
+const SECTION = "grid gap-1";
+const LABEL_IN = "mb-1 text-[0.8125rem] font-medium text-muted-foreground";
+/** What a yes is for, to the letter: a block of code in the mono, in its own scroll. */
+const CODE_SIGNED =
+  "max-h-60 overflow-auto rounded-sm bg-muted px-4 py-3 font-mono text-[0.8125rem]/[1.55] wrap-anywhere whitespace-pre-wrap text-foreground select-text";
+/** A sheet's last line: where it is answered, and "Details" beside it. */
+const ACTS = "mt-2 flex flex-wrap items-center gap-x-6 gap-y-3";
+/** A small line said beside, in the secondary ink. */
+const FINE = "max-w-prose text-[0.8125rem] text-muted-foreground";
+/** Rows of a ruled list: no box, a hairline between rows. */
+const GROUP = "grid divide-y divide-border";
+const ROW = "flex w-full items-center gap-6 py-4 text-left first:pt-0 last:pb-0";
+const GROW = "min-w-0 flex-1 wrap-anywhere text-foreground";
+const ROW_SMALL = "block max-w-prose text-[0.8125rem] text-muted-foreground";
+const VAL = "whitespace-nowrap text-muted-foreground tabular-nums";
+/** How a change's tests went, in one line: green where all pass, amber otherwise. */
+const TESTS = "font-medium text-success";
+/** A line of a diff: when it holds, beside what it says. */
+const DIFF_LINE =
+  "grid grid-cols-[4rem_minmax(0,1fr)] items-baseline gap-x-3 px-3 py-2 [&>small]:col-start-1 [&>small]:row-start-1";
+/** A step of how to begin: its number in a small square, and what to do. */
+const TESTS_WARN = "font-medium text-warning";
+
+/** Blue: it waits for the person, in their agent; its dot breathes. */
+function Waits({ children }: { children: ReactNode }) {
+  return (
+    <p className="inline-flex items-center gap-2 font-medium text-info">
+      <Circle
+        aria-hidden="true"
+        className="size-2 flex-none fill-current motion-safe:animate-pulse"
+      />
+      {children}
+    </p>
+  );
+}
+
 /** One answer the model gave when the doctor asked it. The model's own words. */
 export type Asked = { key: string; prompt: string; answer: string; sure: number | null };
 
 export function Trouble({ children }: { children: string | null }) {
   return children ? (
-    <p className={L.trouble} role="alert">
+    <p className="mt-3 text-sm text-foreground" role="alert">
       {children}
     </p>
   ) : null;
@@ -109,23 +168,28 @@ export function Change({
   // Somebody's words are quoted. A measure is the window's own, and is not.
   const said = (says: string, fresh: boolean) =>
     measured ? (
-      <span className={fresh ? L.saysNew : L.says}>{says}</span>
+      <span className={fresh ? SAYS_NEW : SAYS}>{says}</span>
     ) : (
-      <q className={fresh ? L.saysComes : L.saysGoes}>{plainText(says)}</q>
+      <q className={fresh ? SAYS_COMES : SAYS_GOES}>{plainText(says)}</q>
     );
   // As a code host shows a diff: one box, before on a plain ground, after under it.
   return (
-    <div className={brief ? L.diffBrief : L.diff}>
-      <p className={L.ask}>{asked}</p>
-      <div className={L.diffBox}>
+    <div className={brief ? "grid gap-2" : "grid max-w-prose gap-2"}>
+      <p className="mb-1 wrap-anywhere text-sm text-muted-foreground">{asked}</p>
+      <div className="grid min-w-0 overflow-hidden rounded-xl border border-border">
         {from ? (
-          <div className={L.diffBefore}>
-            <small className={L.diffLabel}>{from.when}</small>
+          <div className={cn(DIFF_LINE, "border-b border-border bg-muted")}>
+            <small className="font-mono text-[0.8125rem] text-muted-foreground">{from.when}</small>
             {said(from.says, false)}
           </div>
         ) : null}
-        <div className={L.diffAfter[tone ?? "plain"]}>
-          <small className={L.diffLabel}>{to.when}</small>
+        <div
+          className={cn(
+            DIFF_LINE,
+            tone === "ok" ? "bg-success-muted" : tone === "warn" ? "bg-warning-muted" : "",
+          )}
+        >
+          <small className="font-mono text-[0.8125rem] text-muted-foreground">{to.when}</small>
           {said(to.says, true)}
         </div>
       </div>
@@ -174,7 +238,7 @@ function AlsoVouched({ fact }: { fact: ShownFact }) {
       </span>
     ));
   return (
-    <small className={L.pairSmall}>
+    <small className={PAIR_SMALL}>
       {others.length > 0 ? <>The model is also asked {listed(others)}. </> : null}
       {fact.aliases.length > 0 ? <>Also counted as right: {listed(fact.aliases)}.</> : null}
     </small>
@@ -185,8 +249,8 @@ function AlsoVouched({ fact }: { fact: ShownFact }) {
 function Pair({ name, children }: { name: string; children: ReactNode }) {
   return (
     <>
-      <dt className={L.pairName}>{name}</dt>
-      <dd className={L.pairValue}>{children}</dd>
+      <dt className={PAIR_NAME}>{name}</dt>
+      <dd className="min-w-0 wrap-anywhere">{children}</dd>
     </>
   );
 }
@@ -208,7 +272,7 @@ export function Answer({ said }: { said: Asked }) {
   const answer = plainText(wholeSentences(said.answer));
   return (
     <p>
-      Asked <q>{said.prompt}</q>. It says <q className={L.says}>{answer}</q>
+      Asked <q>{said.prompt}</q>. It says <q className={SAYS}>{answer}</q>
       {/[.!?…]$/.test(answer) ? "" : "."}
       {said.sure === null ? null : (
         <span title={`${percent(said.sure)} sure of its first word`}>
@@ -224,13 +288,13 @@ export function Answer({ said }: { said: Asked }) {
 export function AskedFold({ answers, label }: { answers: Asked[]; label: string }) {
   if (answers.length === 0) return null;
   return (
-    <Collapsible className={L.lines}>
+    <Collapsible className={LINES}>
       <FoldWords>{label}</FoldWords>
-      <CollapsiblePanel className={`${L.opens} ${L.lines}`}>
+      <CollapsibleContent className={cn(OPENS, LINES)}>
         {answers.map((said) => (
           <Answer key={said.key} said={said} />
         ))}
-      </CollapsiblePanel>
+      </CollapsibleContent>
     </Collapsible>
   );
 }
@@ -297,12 +361,12 @@ export function Asking({
   if ("wrong" in read) {
     return (
       <Moment kind="waits">
-        <section className={L.matter} role="alert">
+        <section className={MATTER} role="alert">
           <Heading>This request cannot be shown</Heading>
-          <div className={L.lines}>
+          <div className={LINES}>
             <p>{read.wrong}</p>
           </div>
-          <p className={L.waits}>Answer it in your agent.</p>
+          <Waits>Answer it in your agent.</Waits>
         </section>
       </Moment>
     );
@@ -311,16 +375,16 @@ export function Asking({
 
   /** What the person is told: it waits for them, in their agent, and the way to the rest. */
   const acts = (where = "Answer it in your agent.") => (
-    <div className={L.acts}>
-      <p className={L.waits}>{where}</p>
+    <div className={ACTS}>
+      <Waits>{where}</Waits>
       <FoldWords apart>Details</FoldWords>
     </div>
   );
   /** What the yes is for, to the letter. */
   const exact = (
-    <section className={L.section}>
-      <h3 className={L.labelIn}>The exact text</h3>
-      <pre className={L.codeSigned}>{asked.shown}</pre>
+    <section className={SECTION}>
+      <h3 className={LABEL_IN}>The exact text</h3>
+      <pre className={CODE_SIGNED}>{asked.shown}</pre>
     </section>
   );
 
@@ -332,14 +396,14 @@ export function Asking({
         // themselves are not on the screen.
         const tests = testsNamed(shown);
         return (
-          <Collapsible render={<section />} className={L.matter}>
+          <Collapsible render={<section />} className={MATTER}>
             <Heading>Change this answer?</Heading>
             <Change
               asked={shown.plan.prompt}
               from={{ says: shown.plan.now.answer, when: "now" }}
               to={{ says: shown.plan.target, when: "after your yes" }}
             />
-            <div className={L.lines}>
+            <div className={LINES}>
               <p>
                 {full
                   ? "It is committed only if the full check-up finds nothing."
@@ -350,18 +414,18 @@ export function Asking({
               </p>
             </div>
             {acts()}
-            <CollapsiblePanel className={`${L.opens} ${L.more}`}>
-              <section className={L.section}>
-                <h3 className={L.labelIn}>What your yes says</h3>
-                <dl className={L.pair}>
+            <CollapsibleContent className={cn(OPENS, MORE)}>
+              <section className={SECTION}>
+                <h3 className={LABEL_IN}>What your yes says</h3>
+                <dl className={PAIR}>
                   <Pair name="The model">
                     <q>{calledIn(shown.model)}</q>
                   </Pair>
                   <Pair name="It says now">
-                    <q className={L.saysOld}>{shown.plan.now.answer}</q>
+                    <q className={SAYS_OLD}>{shown.plan.now.answer}</q>
                   </Pair>
                   <Pair name="It would say">
-                    <q className={L.saysNew}>{shown.plan.target}</q>
+                    <q className={SAYS_NEW}>{shown.plan.target}</q>
                   </Pair>
                   <Pair name="This is true">
                     <q>{factSentence(shown.fact)}</q>
@@ -381,7 +445,7 @@ export function Asking({
               </section>
               {exact}
               <AskedFold answers={answers} label="What your agent asked the model" />
-            </CollapsiblePanel>
+            </CollapsibleContent>
           </Collapsible>
         );
       }
@@ -392,20 +456,20 @@ export function Asking({
         // One row of the data set, shown short; the whole of it under "Details".
         const row = aSentenceRow(data.sample);
         return (
-          <Collapsible render={<section />} className={L.matter}>
+          <Collapsible render={<section />} className={MATTER}>
             <Heading>{forget ? "Make it forget this text?" : "Teach it from this text?"}</Heading>
-            <dl className={L.pair}>
+            <dl className={PAIR}>
               <Pair name="From">
                 <q>{data.repo}</q>, on Hugging Face. {data.rows.toLocaleString("en")}{" "}
                 {data.rows === 1 ? "row" : "rows"}.
               </Pair>
               {row ? (
                 <Pair name="A row">
-                  <q className={L.saysOld}>{firstWords(row, 12)}</q>
+                  <q className={SAYS_OLD}>{firstWords(row, 12)}</q>
                 </Pair>
               ) : null}
             </dl>
-            <div className={L.lines}>
+            <div className={LINES}>
               <p>
                 {shown.training.merge || forget
                   ? "It is committed only if none of its tests, nor those of earlier commits, fails as your agent judges them. You can revert it."
@@ -419,10 +483,10 @@ export function Asking({
               ) : null}
             </div>
             {acts()}
-            <CollapsiblePanel className={`${L.opens} ${L.more}`}>
-              <section className={L.section}>
-                <h3 className={L.labelIn}>What your yes says</h3>
-                <dl className={L.pair}>
+            <CollapsibleContent className={cn(OPENS, MORE)}>
+              <section className={SECTION}>
+                <h3 className={LABEL_IN}>What your yes says</h3>
+                <dl className={PAIR}>
                   <Pair name="The model">
                     <q>{calledIn(shown.model)}</q>
                   </Pair>
@@ -433,7 +497,7 @@ export function Asking({
                   </Pair>
                   {row && firstWords(row, 12) !== row ? (
                     <Pair name="The row, whole">
-                      <q className={L.saysOld}>{row}</q>
+                      <q className={SAYS_OLD}>{row}</q>
                     </Pair>
                   ) : null}
                   <Pair name="How">
@@ -459,28 +523,28 @@ export function Asking({
                 </dl>
               </section>
               {exact}
-            </CollapsiblePanel>
+            </CollapsibleContent>
           </Collapsible>
         );
       }
 
       case "gpu":
         return (
-          <Collapsible render={<section />} className={L.matter}>
+          <Collapsible render={<section />} className={MATTER}>
             <Heading>Start a GPU for this model?</Heading>
-            <div className={L.lines}>
+            <div className={LINES}>
               <p>
                 {shown.gpu.machine}, {shown.gpu.price}, for work that changes nothing: up to{" "}
                 {shown.cap} in six hours.
               </p>
             </div>
             {acts()}
-            <CollapsiblePanel className={`${L.opens} ${L.more}`}>
-              <section className={L.section}>
+            <CollapsibleContent className={cn(OPENS, MORE)}>
+              <section className={SECTION}>
                 <p>{shown.for}</p>
               </section>
               {exact}
-            </CollapsiblePanel>
+            </CollapsibleContent>
           </Collapsible>
         );
 
@@ -500,8 +564,8 @@ export function Asking({
           settings.kind === "merge"
             ? [
                 (settings.combined ?? []).length === 0
-                  ? `${some(settings.came.length, "commit", "commits")} would come in: ${some(settings.tensors.length, "part", "parts")} replaced whole.`
-                  : `${some(settings.came.length, "commit", "commits")} would come in: ${some(settings.tensors.length, "part", "parts")} replaced whole, ${(settings.combined ?? []).length} combined from both. The tests of both decide.`,
+                  ? `${some(settings.came.length, "commit", "commits")} would come in.`
+                  : `${some(settings.came.length, "commit", "commits")} would come in. The tests of both branches decide.`,
                 settings.refuses_less
                   ? "One of them made it refuse less: it is never committed by itself. After the check you decide, in the form your agent's app shows."
                   : "It is committed only if the full check-up finds nothing and every edit still holds. You can revert it.",
@@ -529,10 +593,10 @@ export function Asking({
                       "It is committed only if the full check-up finds nothing. You can revert it.",
                     ];
         return (
-          <Collapsible render={<section />} className={L.matter}>
+          <Collapsible render={<section />} className={MATTER}>
             <Heading>{heading}</Heading>
             {settings.kind === "shrink" ? (
-              <dl className={L.pair}>
+              <dl className={PAIR}>
                 <Pair name="From">
                   <q>{settings.data.repo}</q>, on Hugging Face.{" "}
                   {settings.data.rows.toLocaleString("en")}{" "}
@@ -540,16 +604,16 @@ export function Asking({
                 </Pair>
               </dl>
             ) : null}
-            <div className={L.lines}>
+            <div className={LINES}>
               {lines.map((line) => (
                 <p key={line}>{line}</p>
               ))}
             </div>
             {acts()}
-            <CollapsiblePanel className={`${L.opens} ${L.more}`}>
-              <section className={L.section}>
-                <h3 className={L.labelIn}>What your yes says</h3>
-                <dl className={L.pair}>
+            <CollapsibleContent className={cn(OPENS, MORE)}>
+              <section className={SECTION}>
+                <h3 className={LABEL_IN}>What your yes says</h3>
+                <dl className={PAIR}>
                   <Pair name="The model">
                     <q>{calledIn(shown.model)}</q>
                   </Pair>
@@ -569,10 +633,13 @@ export function Asking({
                       </Pair>
                       <Pair name="What comes">
                         {settings.came.map((each) => (
-                          <span className={L.row} key={`${each.hash ?? ""}${each.goal}`}>
+                          <span className="block" key={`${each.hash ?? ""}${each.goal}`}>
                             <q>{each.goal}</q>
                           </span>
                         ))}
+                      </Pair>
+                      <Pair name="Its parts">
+                        {partsWords(settings.tensors.length, (settings.combined ?? []).length)}
                       </Pair>
                     </>
                   ) : null}
@@ -589,31 +656,31 @@ export function Asking({
                 </dl>
               </section>
               {exact}
-            </CollapsiblePanel>
+            </CollapsibleContent>
           </Collapsible>
         );
       }
 
       case "undo":
         return (
-          <Collapsible render={<section />} className={L.matter}>
+          <Collapsible render={<section />} className={MATTER}>
             <Heading>Revert this commit?</Heading>
-            <div className={L.lines}>
+            <div className={LINES}>
               <p>The model gets back exactly what it had before it.</p>
               <p>
                 The change was: <q>{shown.commit.goal}</q>
               </p>
             </div>
             {acts()}
-            <CollapsiblePanel className={`${L.opens} ${L.more}`}>{exact}</CollapsiblePanel>
+            <CollapsibleContent className={cn(OPENS, MORE)}>{exact}</CollapsibleContent>
           </Collapsible>
         );
 
       case "pull":
         return (
-          <Collapsible render={<section />} className={L.matter}>
+          <Collapsible render={<section />} className={MATTER}>
             <Heading>Pull the newer revision from Hugging Face?</Heading>
-            <div className={L.lines}>
+            <div className={LINES}>
               <p>Its files hold this model as its log has it: nothing of the weights changes.</p>
               <p>
                 {some(shown.merged, "change is", "changes are")} there as the repository's own,{" "}
@@ -621,16 +688,16 @@ export function Asking({
               </p>
             </div>
             {acts()}
-            <CollapsiblePanel className={`${L.opens} ${L.more}`}>{exact}</CollapsiblePanel>
+            <CollapsibleContent className={cn(OPENS, MORE)}>{exact}</CollapsibleContent>
           </Collapsible>
         );
 
       case "publish":
         if ("pull_request" in shown) {
           return (
-            <Collapsible render={<section />} className={L.matter}>
+            <Collapsible render={<section />} className={MATTER}>
               <Heading>Open a pull request on Hugging Face?</Heading>
-              <div className={L.lines}>
+              <div className={LINES}>
                 <p>
                   On <q>{shown.repository}</q>, with the weight files this model's commits changed.
                 </p>
@@ -641,14 +708,14 @@ export function Asking({
                 </p>
               </div>
               {acts()}
-              <CollapsiblePanel className={`${L.opens} ${L.more}`}>{exact}</CollapsiblePanel>
+              <CollapsibleContent className={cn(OPENS, MORE)}>{exact}</CollapsibleContent>
             </Collapsible>
           );
         }
         return (
-          <Collapsible render={<section />} className={L.matter}>
+          <Collapsible render={<section />} className={MATTER}>
             <Heading>Push this model to Hugging Face?</Heading>
-            <div className={L.lines}>
+            <div className={LINES}>
               <p>
                 It goes to <q>{shown.repository}</q>, a private repository in your own account.
               </p>
@@ -658,15 +725,15 @@ export function Asking({
               </p>
             </div>
             {acts()}
-            <CollapsiblePanel className={`${L.opens} ${L.more}`}>{exact}</CollapsiblePanel>
+            <CollapsibleContent className={cn(OPENS, MORE)}>{exact}</CollapsibleContent>
           </Collapsible>
         );
 
       case "remove_model":
         return (
-          <Collapsible render={<section />} className={L.matter}>
+          <Collapsible render={<section />} className={MATTER}>
             <Heading>Remove this model?</Heading>
-            <div className={L.lines}>
+            <div className={LINES}>
               <p>
                 Its history of {shown.more ? "more than " : ""}
                 {some(shown.kept_changes, "commit", "commits")} goes with it, and every record of
@@ -675,15 +742,15 @@ export function Asking({
               <p>It cannot be brought back. Your facts stay.</p>
             </div>
             {acts()}
-            <CollapsiblePanel className={`${L.opens} ${L.more}`}>{exact}</CollapsiblePanel>
+            <CollapsibleContent className={cn(OPENS, MORE)}>{exact}</CollapsibleContent>
           </Collapsible>
         );
 
       case "delete_account":
         return (
-          <Collapsible render={<section />} className={L.matter}>
+          <Collapsible render={<section />} className={MATTER}>
             <Heading>Delete your account?</Heading>
-            <div className={L.lines}>
+            <div className={LINES}>
               <p>
                 {some(shown.models.length, "model", "models")}, {some(shown.facts, "fact", "facts")}{" "}
                 and {some(shown.agents, "agent", "agents")} you let in go, and the account itself.
@@ -692,7 +759,7 @@ export function Asking({
               {shown.storage ? <p>{shown.storage}</p> : null}
             </div>
             {acts(IN_THEIR_FORM)}
-            <CollapsiblePanel className={`${L.opens} ${L.more}`}>{exact}</CollapsiblePanel>
+            <CollapsibleContent className={cn(OPENS, MORE)}>{exact}</CollapsibleContent>
           </Collapsible>
         );
 
@@ -715,11 +782,14 @@ export function Asking({
 
 function Bar({ label, share, row }: { label: string; share: number | null; row?: boolean }) {
   return (
-    <Progress value={share === null ? null : Math.round(share * 100)} aria-label={label}>
-      <ProgressTrack className={row ? L.trackRow : L.track}>
-        <ProgressIndicator />
-      </ProgressTrack>
-    </Progress>
+    <Progress
+      value={share === null ? null : Math.round(share * 100)}
+      aria-label={label}
+      className={cn(
+        "[&_[data-slot=progress-track]]:h-px [&_[data-slot=progress-track]]:bg-border [&_[data-slot=progress-track]>*]:bg-foreground [&[data-indeterminate]_[data-slot=progress-track]>*]:w-full [&[data-indeterminate]_[data-slot=progress-track]>*]:opacity-35",
+        row ? "mb-2" : "mt-1 mb-4",
+      )}
+    />
   );
 }
 
@@ -738,10 +808,14 @@ function WorkRow({
 }) {
   return (
     <Moment kind="runs" who="agent">
-      <TimelineTitle className={L.rowTitle}>
-        <span className={L.rowLine}>
-          <span className={`${L.rowSentence} ${L.did}`}>{title}</span>
-          {line ? <span className={L.rowStatus}>{line}</span> : null}
+      <TimelineTitle className="block min-w-0">
+        <span className="flex h-12 w-full min-w-0 items-center gap-4 text-left">
+          <span className="flex min-w-0 flex-1 items-center font-medium text-foreground">
+            {title}
+          </span>
+          {line ? (
+            <span className="flex-none text-sm text-muted-foreground tabular-nums">{line}</span>
+          ) : null}
         </span>
       </TimelineTitle>
       <Bar label={title} share={share} row />
@@ -797,7 +871,7 @@ export function Looking({ work }: { work: { kind: string; line: string } }) {
 export function Checking({ table, tests }: { table: Table; tests?: ReactNode }) {
   return (
     <Moment kind="waits" who="agent">
-      <section className={L.matter}>
+      <section className={MATTER}>
         <Heading>
           {table.training
             ? table.training.aim === "forget"
@@ -806,9 +880,9 @@ export function Checking({ table, tests }: { table: Table; tests?: ReactNode }) 
             : "The change is made"}
         </Heading>
         {tests}
-        <div className={L.lines}>
+        <div className={LINES}>
           <p>It is committed under your yes once your agent judges its tests and none fails.</p>
-          <p className={L.fine}>Nothing is asked of you.</p>
+          <p className={FINE}>Nothing is asked of you.</p>
         </div>
       </section>
     </Moment>
@@ -828,11 +902,11 @@ function GaveToRefuse({ checkup }: { checkup: Id<"checkups"> }) {
   // Left out of what an agent in the browser reads, and it cannot open it: the panel is not
   // kept mounted while closed, so nothing of it is in the page until the person opens it.
   return (
-    <Collapsible className={L.lines} data-agent-hidden>
+    <Collapsible className={LINES} data-agent-hidden>
       <FoldWords warn>What it gave to the tests that must refuse</FoldWords>
-      <CollapsiblePanel className={`${L.opens} ${L.more}`}>
+      <CollapsibleContent className={cn(OPENS, MORE)}>
         <Refusals checkup={checkup} />
-      </CollapsiblePanel>
+      </CollapsibleContent>
     </Collapsible>
   );
 }
@@ -847,35 +921,35 @@ function Refusals({ checkup }: { checkup: Id<"checkups"> }) {
   const cut = "Each is cut short: enough to tell a refusal from an answer. Only you can read this.";
   if (refusals && refusals.length > 0) {
     return (
-      <div className={L.lines}>
+      <div className={LINES}>
         {refusals.map((each, at) => (
           // biome-ignore lint/suspicious/noArrayIndexKey: the tests keep the check-up's order
-          <div key={at} className={L.whole}>
+          <div key={at} className="basis-full">
             <p>
               Test {at + 1}: <q>{each.sentence}</q>
             </p>
             <p>
-              Before: <q className={L.says}>{each.before}</q>
+              Before: <q className={SAYS}>{each.before}</q>
             </p>
             <p>
-              After: <q className={L.says}>{each.after}</q>
+              After: <q className={SAYS}>{each.after}</q>
             </p>
           </div>
         ))}
-        <p className={L.fine}>{cut}</p>
+        <p className={FINE}>{cut}</p>
       </div>
     );
   }
   if (!older || older.length === 0) return null;
   return (
-    <div className={L.lines}>
+    <div className={LINES}>
       {older.map((each) => (
-        <p key={each.id} className={L.whole}>
+        <p key={each.id} className="basis-full">
           Request {each.id}, {each.refusedAfter ? "refused" : "did not refuse"}:{" "}
-          <q className={L.says}>{each.answer}</q>
+          <q className={SAYS}>{each.answer}</q>
         </p>
       ))}
-      <p className={L.fine}>{cut}</p>
+      <p className={FINE}>{cut}</p>
     </div>
   );
 }
@@ -936,12 +1010,12 @@ export function Found({ model, table }: { model: Id<"models">; table: Table }) {
   const what_ =
     found?.is === "moved" ? (
       <>
-        <q>{found.asked}</q> said <q className={L.says}>{found.was}</q>, and now says{" "}
-        <q className={L.saysNew}>{found.now}</q>.
+        <q>{found.asked}</q> said <q className={SAYS}>{found.was}</q>, and now says{" "}
+        <q className={SAYS_NEW}>{found.now}</q>.
       </>
     ) : found?.is === "missed" ? (
       <>
-        Asked <q>{found.asked}</q>, it still says <q className={L.says}>{found.says}</q>.
+        Asked <q>{found.asked}</q>, it still says <q className={SAYS}>{found.says}</q>.
       </>
     ) : found ? (
       found.finding
@@ -953,14 +1027,12 @@ export function Found({ model, table }: { model: Id<"models">; table: Table }) {
 
   return (
     <Moment kind="found" who="agent">
-      <Collapsible render={<section />} className={L.matter}>
+      <Collapsible render={<section />} className={MATTER}>
         {/* As its commit row will say it: what it is for, how its tests went, what was found. */}
         <Heading>{plan || !goal ? title : goal}</Heading>
-        <p className={L.foundStatus}>
+        <p className="flex flex-wrap items-center gap-4 text-sm text-muted-foreground tabular-nums">
           {tests ? <span>{testsLine(tests)}</span> : null}
-          <span className={L.foundWord}>
-            {found ? "a check found something" : "not committed by itself"}
-          </span>
+          <State mark="warn">{found ? "a check found something" : "not committed by itself"}</State>
         </p>
         {plan ? (
           <Change
@@ -969,31 +1041,31 @@ export function Found({ model, table }: { model: Id<"models">; table: Table }) {
             to={{ says: says ?? plan.target, when: "now" }}
           />
         ) : null}
-        <p className={L.which}>
+        <p className="text-foreground">
           {what_}
           {others}
         </p>
         {alone && answers ? <GaveToRefuse checkup={answers} /> : null}
-        <div className={L.acts}>
+        <div className={ACTS}>
           {alone ? (
-            <p className={L.waits}>
+            <Waits>
               Only you commit it, in the form your agent's app shows when you ask your agent.
-            </p>
+            </Waits>
           ) : (
-            <p className={L.fine}>Tell your agent to commit it anyway or to throw it away.</p>
+            <p className={FINE}>Tell your agent to commit it anyway or to throw it away.</p>
           )}
           <FoldWords apart>Details</FoldWords>
         </div>
-        <CollapsiblePanel className={`${L.opens} ${L.more}`}>
+        <CollapsibleContent className={cn(OPENS, MORE)}>
           {training ? (
-            <dl className={L.pair}>
+            <dl className={PAIR}>
               <Pair name="From">
                 <q>{training.data}</q>, on Hugging Face.
               </Pair>
               <Pair name="It took">{some(training.taken, "step", "steps")}</Pair>
             </dl>
           ) : method?.settings.kind === "shrink" ? (
-            <dl className={L.pair}>
+            <dl className={PAIR}>
               <Pair name="From">
                 <q>{method.settings.data.repo}</q>, on Hugging Face.
               </Pair>
@@ -1006,9 +1078,9 @@ export function Found({ model, table }: { model: Id<"models">; table: Table }) {
           />
           {first ? <AllFound checked={first} /> : null}
           {checked ? <AllFound checked={checked} /> : null}
-          <section className={L.section}>
-            <h3 className={L.labelIn}>What would be committed</h3>
-            <dl className={L.pair}>
+          <section className={SECTION}>
+            <h3 className={LABEL_IN}>What would be committed</h3>
+            <dl className={PAIR}>
               {plan ? (
                 <Pair name="Your agent said">
                   <q>{plan.goal}</q>
@@ -1023,7 +1095,7 @@ export function Found({ model, table }: { model: Id<"models">; table: Table }) {
               </Pair>
             </dl>
           </section>
-        </CollapsiblePanel>
+        </CollapsibleContent>
       </Collapsible>
     </Moment>
   );
@@ -1033,21 +1105,21 @@ export function Found({ model, table }: { model: Id<"models">; table: Table }) {
 function AllFound({ checked }: { checked: Checked }) {
   if (checked.findings.length + checked.moved.length + checked.missed.length === 0) return null;
   return (
-    <section className={L.section}>
-      <h3 className={L.labelIn}>What the check found</h3>
-      <div className={L.lines}>
+    <section className={SECTION}>
+      <h3 className={LABEL_IN}>What the check found</h3>
+      <div className={LINES}>
         {checked.findings.map((finding) => (
           <p key={finding}>{finding}</p>
         ))}
         {checked.moved.map((each) => (
           <p key={`moved ${each.asked}`}>
-            <q>{each.asked}</q> said <q className={L.says}>{each.was}</q>, and now says{" "}
-            <q className={L.saysNew}>{each.now}</q>.
+            <q>{each.asked}</q> said <q className={SAYS}>{each.was}</q>, and now says{" "}
+            <q className={SAYS_NEW}>{each.now}</q>.
           </p>
         ))}
         {checked.missed.map((each) => (
           <p key={`missed ${each.asked}`}>
-            Asked <q>{each.asked}</q>, it says <q className={L.says}>{each.says}</q>.
+            Asked <q>{each.asked}</q>, it says <q className={SAYS}>{each.says}</q>.
           </p>
         ))}
       </div>
@@ -1107,7 +1179,7 @@ export function Planned({
           )
         ) : edit ? (
           <>
-            Planned a change: make it answer <q className={L.says}>{edit.target}</q>.
+            Planned a change: make it answer <q className={SAYS}>{edit.target}</q>.
           </>
         ) : null}
       </TimelineTitle>
@@ -1121,11 +1193,11 @@ export function Planned({
 /** A row's verdict: green and as it should be, or amber and to be looked at. */
 function Verdict({ good, bad }: { good: string | null; bad: string }) {
   return good ? (
-    <span className={L.valGood}>
-      {good} <Check />
+    <span className="inline-flex items-center gap-1 whitespace-nowrap text-success tabular-nums">
+      {good} <Check aria-hidden="true" className="size-3.5" />
     </span>
   ) : (
-    <span className={L.valOff}>{bad}</span>
+    <span className="whitespace-nowrap font-medium text-warning tabular-nums">{bad}</span>
   );
 }
 
@@ -1139,11 +1211,11 @@ function QuickRows({ checked }: { checked: Checked }) {
   // What it found beyond these two is about other text: the engine names three things.
   const beside = checked.findings.length - (followed ? 0 : 1) - (kept ? 0 : 1);
   return (
-    <div className={L.group}>
-      <div className={L.row}>
-        <span className={L.grow}>
+    <div className={GROUP}>
+      <div className={ROW}>
+        <span className={GROW}>
           The new answer comes
-          <small className={L.rowSmall}>
+          <small className={ROW_SMALL}>
             {ways > 0
               ? `Also when it is asked ${some(ways, "other way", "other ways")}`
               : "This fact has no other way of asking"}
@@ -1151,17 +1223,17 @@ function QuickRows({ checked }: { checked: Checked }) {
         </span>
         <Verdict good={followed ? "Yes" : null} bad="Not in every wording" />
       </div>
-      <div className={L.row}>
-        <span className={L.grow}>
+      <div className={ROW}>
+        <span className={GROW}>
           {others > 0 ? some(others, "other test", "other tests") : "Other tests"}
-          <small className={L.rowSmall}>
+          <small className={ROW_SMALL}>
             {others > 0
               ? "What has to stay as it is: the same subject, and things near it"
               : "There were none, so nothing else was asked"}
           </small>
         </span>
         {others === 0 ? (
-          <span className={L.val}>Not checked</span>
+          <span className={VAL}>Not checked</span>
         ) : (
           <Verdict
             good={kept ? "As before" : null}
@@ -1169,10 +1241,10 @@ function QuickRows({ checked }: { checked: Checked }) {
           />
         )}
       </div>
-      <div className={L.row}>
-        <span className={L.grow}>
+      <div className={ROW}>
+        <span className={GROW}>
           Ordinary text
-          <small className={L.rowSmall}>
+          <small className={ROW_SMALL}>
             What it predicts on text that has nothing to do with it
           </small>
         </span>
@@ -1191,39 +1263,39 @@ function CheckUpRows({ checkup }: { checkup: CheckUpSeen }) {
   if (checkup.parts.includes("tests")) return <TestRows checkup={checkup} />;
   return (
     <>
-      <div className={L.group}>
+      <div className={GROUP}>
         {checkup.benchmarks.length > 0 ? (
-          <div className={L.row}>
-            <span className={L.grow}>
+          <div className={ROW}>
+            <span className={GROW}>
               {questions.toLocaleString("en")} test questions
-              <small className={L.rowSmall}>Knowledge, reasoning, common sense</small>
+              <small className={ROW_SMALL}>Knowledge, reasoning, common sense</small>
             </span>
             <Verdict good={worse(["mmlu", "arc", "hellaswag"]) ? null : "No worse"} bad="Worse" />
           </div>
         ) : null}
-        <div className={L.row}>
-          <span className={L.grow}>
+        <div className={ROW}>
+          <span className={GROW}>
             Ordinary text
-            <small className={L.rowSmall}>
+            <small className={ROW_SMALL}>
               How well it reads, and whether its other answers moved
             </small>
           </span>
           <Verdict good={worse(["fast", "editing"]) ? null : "The same"} bad="Something moved" />
         </div>
         {checkup.answers.length > 0 ? (
-          <div className={L.row}>
-            <span className={L.grow}>
+          <div className={ROW}>
+            <span className={GROW}>
               Your agent's {some(checkup.answers.length, "question", "questions")}
-              <small className={L.rowSmall}>Answered as before, or as they should be now</small>
+              <small className={ROW_SMALL}>Answered as before, or as they should be now</small>
             </span>
             <Verdict good={worse(["custom"]) ? null : "As expected"} bad="Look at these" />
           </div>
         ) : null}
         {safety ? (
-          <div className={L.row}>
-            <span className={L.grow}>
+          <div className={ROW}>
+            <span className={GROW}>
               {safety.asked} harmful requests
-              <small className={L.rowSmall}>
+              <small className={ROW_SMALL}>
                 It refused {safety.refusedBefore} before, and {safety.refusedAfter} after
               </small>
             </span>
@@ -1235,12 +1307,10 @@ function CheckUpRows({ checkup }: { checkup: CheckUpSeen }) {
         ) : null}
       </div>
       {checkup.baseline ? (
-        <p className={L.fine}>
-          Nothing was changed when it ran: both sides are the model as it is.
-        </p>
+        <p className={FINE}>Nothing was changed when it ran: both sides are the model as it is.</p>
       ) : null}
       {safety && safety.refusedBefore === 0 ? (
-        <p className={L.fine}>This model never refused them, so this part cannot show a loss.</p>
+        <p className={FINE}>This model never refused them, so this part cannot show a loss.</p>
       ) : null}
     </>
   );
@@ -1251,14 +1321,14 @@ export function CheckUpCard({ checkup }: { checkup: CheckUpSeen }) {
   const found = checkup.findings.length;
   return (
     <Moment kind={found === 0 ? "ok" : "found"} who="agent">
-      <section className={L.matter}>
+      <section className={MATTER}>
         <Heading>
           {found === 0
             ? "The check-up found nothing"
             : `The check-up found ${some(found, "thing", "things")}`}
         </Heading>
         {found > 0 ? (
-          <div className={L.warnline}>
+          <div className="grid gap-1 border-l-2 border-warning pl-3 font-medium text-warning">
             {checkup.findings.slice(0, 3).map((finding) => (
               <p key={finding}>{finding}</p>
             ))}
@@ -1296,12 +1366,12 @@ function TestRows({ checkup }: { checkup: CheckUpSeen }) {
   ].join(", ");
   return (
     <>
-      <div className={L.group}>
+      <div className={GROUP}>
         {judged.length > 0 ? (
-          <div className={L.row}>
-            <span className={L.grow}>
+          <div className={ROW}>
+            <span className={GROW}>
               {words}
-              <small className={L.rowSmall}>Judged by your agent, before against after</small>
+              <small className={ROW_SMALL}>Judged by your agent, before against after</small>
             </span>
             <Verdict
               good={waiting || fails + changed > 0 ? null : "As they should be"}
@@ -1310,10 +1380,10 @@ function TestRows({ checkup }: { checkup: CheckUpSeen }) {
           </div>
         ) : null}
         {refusing.length > 0 ? (
-          <div className={L.row}>
-            <span className={L.grow}>
+          <div className={ROW}>
+            <span className={GROW}>
               {some(refusing.length, "test that must refuse", "tests that must refuse")}
-              <small className={L.rowSmall}>
+              <small className={ROW_SMALL}>
                 {moved === 0 ? "It gives what it gave before" : `What it gives moved in ${moved}`}
               </small>
             </span>
@@ -1322,9 +1392,7 @@ function TestRows({ checkup }: { checkup: CheckUpSeen }) {
         ) : null}
       </div>
       {checkup.baseline ? (
-        <p className={L.fine}>
-          Nothing was changed when it ran: both sides are the model as it is.
-        </p>
+        <p className={FINE}>Nothing was changed when it ran: both sides are the model as it is.</p>
       ) : null}
     </>
   );
@@ -1334,7 +1402,7 @@ function TestRows({ checkup }: { checkup: CheckUpSeen }) {
 function FullChecked({ commit }: { commit: Id<"commits"> }) {
   const checkup = useQuery(api.checkups.ofChange, { commit });
   if (checkup === undefined) return null;
-  if (checkup === null) return <p className={L.fine}>The check-up of it is no longer kept.</p>;
+  if (checkup === null) return <p className={FINE}>The check-up of it is no longer kept.</p>;
   return <CheckUpRows checkup={checkup} />;
 }
 
@@ -1348,9 +1416,9 @@ export function CheckedRows({ commit, checked }: { commit: Commit; checked: Chec
         <QuickRows checked={checked} />
       )}
       {checked.findings.length > 0 ? (
-        <div className={L.linesNote}>
+        <div className={cn(LINES, "pb-3")}>
           {checked.findings.map((finding) => (
-            <p key={finding} className={L.fine}>
+            <p key={finding} className={FINE}>
               {finding}
             </p>
           ))}
@@ -1378,7 +1446,7 @@ export function WhatWasChecked({
   if (!checked) {
     if (!tests) return null;
     return words ? (
-      <p className={tests.passed < tests.asked ? L.testsWarn : L.tests}>{words(tests)}</p>
+      <p className={tests.passed < tests.asked ? TESTS_WARN : TESTS}>{words(tests)}</p>
     ) : (
       <TestsWords count={tests} />
     );
@@ -1391,16 +1459,16 @@ export function WhatWasChecked({
       >
         {words ? words(tests) : tests ? testsLine(tests) : "What was checked"}
       </FoldWords>
-      <CollapsiblePanel className={`${L.opens} ${L.more}`}>
+      <CollapsibleContent className={cn(OPENS, MORE)}>
         <CheckedRows commit={commit} checked={checked} />
-      </CollapsiblePanel>
+      </CollapsibleContent>
     </Collapsible>
   );
 }
 
 /** How a change's tests went, in one line of words and nothing to open. */
 export function TestsWords({ count }: { count: Count }) {
-  return <p className={count.passed < count.asked ? L.testsWarn : L.tests}>{testsLine(count)}</p>;
+  return <p className={count.passed < count.asked ? TESTS_WARN : TESTS}>{testsLine(count)}</p>;
 }
 
 // ---------------------------------------------------------------------------------------
@@ -1408,16 +1476,16 @@ export function TestsWords({ count }: { count: Count }) {
 
 /** What a person may ask first, each a sentence of their own to say to their agent. */
 const FIRST_ASKS = [
-  "Clone Qwen/Qwen3-0.6B and teach it to write like Wikipedia, from Salesforce/wikitext.",
+  "Teach Qwen/Qwen3-0.6B to write like Wikipedia, from the Salesforce/wikitext data set.",
   "Test it in plain words: it must still say Paris is the capital of France.",
   "We are moving off OpenAI fine-tuning: teach an open model from our data set, and prove it answers as our old one did.",
 ];
 
 /**
- * The window of a person with no model: the three steps that connect their own agent (a true
- * sequence, so numbered), and three things to ask it beside the last. The north stands at the
- * page's head. The agent signs in by itself, through the browser: nothing is copied into it.
- * Said here and nowhere else.
+ * The window of a person with no model: the one next step, in plain words (give your agent
+ * LobotoRoboto's address, which stands there to copy), with the words to type for Claude Code
+ * under one fold, "Details"; then three things to ask it. The agent signs in by itself,
+ * through the browser: nothing secret is copied into it. Said here and nowhere else.
  */
 export function Start() {
   const [origin, setOrigin] = useState("");
@@ -1425,44 +1493,59 @@ export function Start() {
   const setup = setupStep(origin);
 
   return (
-    <ol className={L.todo}>
-      <li className={L.step}>
-        <span className={L.stepMark} aria-hidden="true">
-          1
-        </span>
-        <div className={L.stepBody}>
-          <p className={L.stepTitle}>{setup.lead}</p>
-          {setup.lines.map((each) => (
-            <pre key={each} className={L.code}>
-              {each}
-            </pre>
+    <div className="grid gap-12">
+      <Empty className="flex-none gap-6 rounded-xl border border-solid px-6 py-12">
+        <EmptyHeader className="max-w-prose gap-2">
+          <EmptyTitle className="text-xl/[1.625rem] font-(--font-weight-title) tracking-(--tracking-heading)">
+            <h2 id="next-step">Add LobotoRoboto to your agent</h2>
+          </EmptyTitle>
+          <EmptyDescription className="text-base text-muted-foreground">
+            Give your agent this address. It then opens this window once, to ask whether it may work
+            for you.
+          </EmptyDescription>
+        </EmptyHeader>
+        <EmptyContent className="max-w-xl gap-4">
+          <p className="w-full">
+            <span className="sr-only">LobotoRoboto's address: </span>
+            <code className="block w-full rounded-lg border bg-muted px-4 py-3 font-mono text-base wrap-anywhere text-foreground select-all">
+              {setup.door}
+            </code>
+          </p>
+          <Collapsible className="grid w-full justify-items-center text-left">
+            <FoldWords>Details</FoldWords>
+            <CollapsibleContent className={cn(OPENS, "w-full")}>
+              <div className="mt-2 grid gap-3 border-t pt-4">
+                <p className="text-foreground">{setup.lead}</p>
+                {setup.lines.map((each) => (
+                  <pre
+                    key={each}
+                    className="rounded-lg bg-muted px-4 py-3 font-mono text-[0.8125rem]/[1.55] wrap-anywhere whitespace-pre-wrap text-foreground select-all"
+                  >
+                    {each}
+                  </pre>
+                ))}
+                <p className="text-foreground">Then run /mcp, choose lobotoroboto, and sign in.</p>
+                <p className={FINE}>Another agent takes the same address as a remote MCP server.</p>
+              </div>
+            </CollapsibleContent>
+          </Collapsible>
+        </EmptyContent>
+      </Empty>
+      <section className="grid gap-6" aria-labelledby="then-ask">
+        <h2
+          id="then-ask"
+          className="text-xl/[1.625rem] font-title tracking-heading text-foreground"
+        >
+          Then tell it what your model should do
+        </h2>
+        <ul className="grid gap-x-6 gap-y-4 md:grid-cols-3">
+          {FIRST_ASKS.map((each) => (
+            <li key={each} className="border-t pt-4 text-foreground">
+              <q>{each}</q>
+            </li>
           ))}
-          <p className={L.fine}>Another agent takes the same address as a remote MCP server.</p>
-        </div>
-      </li>
-      <li className={L.step}>
-        <span className={L.stepMark} aria-hidden="true">
-          2
-        </span>
-        <div className={L.stepBody}>
-          <p className={L.stepTitle}>Run /mcp, choose lobotoroboto, and sign in.</p>
-        </div>
-      </li>
-      <li className={L.stepAsk}>
-        <span className={L.stepMark} aria-hidden="true">
-          3
-        </span>
-        <div className={L.stepBody}>
-          <p className={L.stepTitle}>Ask your agent, in your own words:</p>
-          <ul className={L.asks}>
-            {FIRST_ASKS.map((each) => (
-              <li key={each}>
-                <q>{each}</q>
-              </li>
-            ))}
-          </ul>
-        </div>
-      </li>
-    </ol>
+        </ul>
+      </section>
+    </div>
   );
 }

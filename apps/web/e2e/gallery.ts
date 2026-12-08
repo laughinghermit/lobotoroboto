@@ -57,17 +57,6 @@ export async function pictured(page: Page, name: string): Promise<void> {
       await page.screenshot({ path: `${GALLERY}/${name}-${width}${end}.png`, fullPage: true });
     }
     await page.emulateMedia({ colorScheme: "light" });
-    // Where a page has a heading, it should start at the bar's lockup: said where it does not.
-    const edges = await page.evaluate(() => {
-      const lockup = document.querySelector("header.topbar a.home")?.getBoundingClientRect();
-      const h1 = document.querySelector("main h1")?.getBoundingClientRect();
-      return lockup && h1 ? { lockup: Math.round(lockup.left), h1: Math.round(h1.left) } : null;
-    });
-    if (edges && Math.abs(edges.lockup - edges.h1) > 1) {
-      say(
-        `  ! ${name} at ${width}: the heading starts at ${edges.h1}, the lockup at ${edges.lockup}`,
-      );
-    }
   }
   if (was) await page.setViewportSize(was);
   say(`  pictured ${name}`);

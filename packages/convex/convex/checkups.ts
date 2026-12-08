@@ -16,9 +16,11 @@
 import { ConvexError, v } from "convex/values";
 import type { Doc, Id } from "./_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "./_generated/server";
-import { personQuery, serverMutation, serverQuery } from "./callers";
+import { forTheDoctor, personQuery, serverMutation, serverQuery } from "./callers";
 import { type Writable, written } from "./canonical";
+import { HOSTED_VERDICTS, JUDGE_ONLY_HOSTED } from "./hosted";
 import { theirModel } from "./models";
+import { isHosted } from "./place";
 import { settle } from "./requests";
 import { TESTS_PART, verdict } from "./schema";
 import { MOST_TENSORS, MOST_TEXT, proper, sameSet } from "./table";
@@ -791,12 +793,34 @@ export const judge = serverMutation({
   args: {
     person: v.string(),
     model: v.id("models"),
-    verdicts: v.array(v.object({ test: v.number(), verdict, why: v.string() })),
+    // Where the judge apart judged, each verdict names the model that answered it.
+    verdicts: v.array(
+      v.object({ test: v.number(), verdict, why: v.string(), model: v.optional(v.string()) }),
+    ),
     agent: v.optional(v.string()),
+    // The judge apart, on the hosted service, and the check-up it read (`forTheJudge`). Only
+    // the server's own call names it, never one through the door.
+    judge: v.optional(v.object({ checkup: v.id("checkups") })),
   },
   handler: async (ctx, args) => {
+    // On the hosted service no agent gives the verdicts, a person's own or LobotoRoboto's
+    // doctor: a judge apart from whoever made the change does (docs/spec.md, "Consent"). It
+    // is the server's own call, and names itself; any other is refused there.
+    if (ctx.door !== null && args.judge !== undefined) throw new ConvexError(HOSTED_VERDICTS);
+    if (isHosted() && (ctx.door !== null || args.judge === undefined)) {
+      throw new ConvexError(HOSTED_VERDICTS);
+    }
+    if (!isHosted() && args.judge !== undefined) throw new ConvexError(JUDGE_ONLY_HOSTED);
     const model = await theirModel(ctx, args.person, args.model);
     const [checkup] = await newestOf(ctx, model._id, 1);
+    // The judge apart judged a check-up that is no longer the one waiting (judged already, by
+    // a step that ran twice, or run again since): nothing is written.
+    if (args.judge !== undefined && checkup?._id !== args.judge.checkup) {
+      return { findings: 0, onTheTable: false, kept: false, written: false };
+    }
+    if (args.judge !== undefined && checkup?.state === "done") {
+      return { findings: 0, onTheTable: false, kept: false, written: false };
+    }
     if (checkup?.state !== "judging") {
       throw new ConvexError(
         "No check-up of this model waits for verdicts. `job` says how it stands; `evaluate` reads the tests once they ran.",
@@ -809,7 +833,10 @@ export const judge = serverMutation({
       );
     }
     const runs = checkup.tests ?? [];
-    const given = new Map<number, { verdict: TestRun["verdict"]; why: string }>();
+    const given = new Map<
+      number,
+      { verdict: TestRun["verdict"]; why: string; model: string | undefined }
+    >();
     for (const each of args.verdicts) {
       const run = runs[each.test];
       if (!Number.isSafeInteger(each.test) || run === undefined) {
@@ -821,9 +848,17 @@ export const judge = serverMutation({
         );
       }
       if (given.has(each.test)) throw new ConvexError(`Test ${each.test} is judged twice.`);
+      // The model is the judge apart's to name, and it names one for every verdict.
+      if ((each.model !== undefined) !== (args.judge !== undefined)) {
+        throw new ConvexError(HOSTED_VERDICTS);
+      }
       given.set(each.test, {
         verdict: each.verdict,
         why: plainLine(each.why, 300, `Why test ${each.test} ${each.verdict}`),
+        model:
+          each.model === undefined
+            ? undefined
+            : plainLine(each.model, 80, `The judge of test ${each.test}`),
       });
     }
     const missing = runs.flatMap((run, at) => (run.mustRefuse || given.has(at) ? [] : [at]));
@@ -834,15 +869,66 @@ export const judge = serverMutation({
     }
     const judged = runs.map((run, at) => {
       const said = given.get(at);
-      return said ? { ...run, verdict: said.verdict, why: said.why } : run;
+      return said
+        ? {
+            ...run,
+            verdict: said.verdict,
+            why: said.why,
+            ...(said.model !== undefined ? { judge: said.model } : {}),
+          }
+        : run;
     });
+    const judges = [...new Set([...given.values()].flatMap(({ model }) => model ?? []))];
     await ctx.db.patch(checkup._id, {
       tests: judged,
       state: "done",
-      judged: { by: cleaned(args.agent ?? "the person's agent", 80), at: Date.now() },
+      judged: {
+        by:
+          args.judge !== undefined
+            ? cleaned(`the judge apart${judges.length > 0 ? ` (${judges.join(", ")})` : ""}`, 80)
+            : cleaned(args.agent ?? "the person's agent", 80),
+        at: Date.now(),
+      },
     });
     const ended = await decided(ctx, args.person, checkup._id);
-    return { findings: ended.findings, onTheTable: ended.onTheTable, kept: ended.kept };
+    return {
+      findings: ended.findings,
+      onTheTable: ended.onTheTable,
+      kept: ended.kept,
+      written: true,
+    };
+  },
+});
+
+/**
+ * What the judge apart is shown of the check-up that waits for its verdicts, on the hosted
+ * service, for the job's step that judges (apps/web/workflows/judge.ts): of each test its
+ * sentence and what the model gave before and after, and nothing else. A test that must refuse
+ * is named by its number alone: what the model gave to it is kept apart and never read here. A
+ * test whose outputs are pictures or sounds is named as such. Nothing off the hosted service
+ * (the person's agent judges there), and no check-up where none of what is staged now waits. Never
+ * through the door: neither the doctor nor a person's own agent reads it.
+ */
+export const forTheJudge = serverQuery({
+  args: { person: v.string(), model: v.id("models") },
+  handler: async (ctx, args) => {
+    if (ctx.door !== null) throw new ConvexError(HOSTED_VERDICTS);
+    if (!isHosted()) return null;
+    const model = await theirModel(ctx, args.person, args.model);
+    const [checkup] = await newestOf(ctx, model._id, 1);
+    const nothing = { checkup: null, tests: [] };
+    if (checkup?.state !== "judging") return nothing;
+    if ((model.head ?? null) !== checkup.at || !sameSet(stagedOn(model), checkup.staged)) {
+      return nothing;
+    }
+    const tests = (checkup.tests ?? []).map((run, test) => {
+      if (run.mustRefuse) return { test, mustRefuse: true as const };
+      if (run.beforePicture !== undefined || run.afterPicture !== undefined) {
+        return { test, media: true as const };
+      }
+      return { test, sentence: run.sentence, before: run.before ?? "", after: run.after ?? "" };
+    });
+    return { checkup: checkup._id, tests };
   },
 });
 
@@ -978,14 +1064,17 @@ export const ofChange = personQuery({
 });
 
 /** The same, for the doctor's tools. */
-export const latestFor = serverQuery({
-  args: { person: v.string(), model: v.id("models") },
-  handler: async (ctx, args) => {
-    const model = await theirModel(ctx, args.person, args.model);
-    const [checkup] = await newestOf(ctx, model._id, 1);
-    return checkup ? await seen(ctx, checkup, model) : null;
-  },
-});
+export const latestFor = forTheDoctor(
+  serverQuery({
+    args: { person: v.string(), model: v.id("models") },
+    handler: async (ctx, args) => {
+      const model = await theirModel(ctx, args.person, args.model);
+      const [checkup] = await newestOf(ctx, model._id, 1);
+      return checkup ? await seen(ctx, checkup, model) : null;
+    },
+  }),
+  "model",
+);
 
 /**
  * The tests that stand on a model, for the doctor's tools (2026-11-30): each sentence whole,
@@ -993,44 +1082,50 @@ export const latestFor = serverQuery({
  * judged, and the commit it came with where that is one of this model's own; and how many
  * more stand than a check-up runs. Never what a model gave to a test.
  */
-export const standingFor = serverQuery({
-  args: { person: v.string(), model: v.id("models") },
-  handler: async (ctx, args) => {
-    const model = await theirModel(ctx, args.person, args.model);
-    const { tests, notRun } = await standingTests(ctx, model._id);
-    const commits = await ctx.db
-      .query("commits")
-      .withIndex("by_model", (q) => q.eq("model", model._id))
-      .order("desc")
-      .take(500);
-    // A test is keyed by its training and its place: the commit that kept that training.
-    const byTraining = new Map(
-      commits.flatMap((each) => (each.training ? [[each.training as string, each._id]] : [])),
-    );
-    return {
-      tests: tests.map((test) => ({
-        sentence: test.sentence,
-        input: test.input,
-        mustRefuse: test.mustRefuse === true,
-        verdict: test.was ?? "passes",
-        commit: byTraining.get(test.key.split(":")[0] ?? "") ?? null,
-      })),
-      notRun,
-    };
-  },
-});
+export const standingFor = forTheDoctor(
+  serverQuery({
+    args: { person: v.string(), model: v.id("models") },
+    handler: async (ctx, args) => {
+      const model = await theirModel(ctx, args.person, args.model);
+      const { tests, notRun } = await standingTests(ctx, model._id);
+      const commits = await ctx.db
+        .query("commits")
+        .withIndex("by_model", (q) => q.eq("model", model._id))
+        .order("desc")
+        .take(500);
+      // A test is keyed by its training and its place: the commit that kept that training.
+      const byTraining = new Map(
+        commits.flatMap((each) => (each.training ? [[each.training as string, each._id]] : [])),
+      );
+      return {
+        tests: tests.map((test) => ({
+          sentence: test.sentence,
+          input: test.input,
+          mustRefuse: test.mustRefuse === true,
+          verdict: test.was ?? "passes",
+          commit: byTraining.get(test.key.split(":")[0] ?? "") ?? null,
+        })),
+        notRun,
+      };
+    },
+  }),
+  "model",
+);
 
 /**
  * The recipe a model's tests run by, for the doctor's tools: its own newest training's, or
  * what it came with as a branch or by a merge. Nothing, where none is kept.
  */
-export const recipeOfFor = serverQuery({
-  args: { person: v.string(), model: v.id("models") },
-  handler: async (ctx, args) => {
-    const found = await recipeOfModel(ctx, await theirModel(ctx, args.person, args.model));
-    return found?.recipe ? { text: found.recipe.text, sha256: found.recipe.sha256 } : null;
-  },
-});
+export const recipeOfFor = forTheDoctor(
+  serverQuery({
+    args: { person: v.string(), model: v.id("models") },
+    handler: async (ctx, args) => {
+      const found = await recipeOfModel(ctx, await theirModel(ctx, args.person, args.model));
+      return found?.recipe ? { text: found.recipe.text, sha256: found.recipe.sha256 } : null;
+    },
+  }),
+  "model",
+);
 
 /**
  * What the model answered to the safety sample's harmful requests, after the change. For

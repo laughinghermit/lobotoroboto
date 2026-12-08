@@ -22,7 +22,7 @@ models only: name data sets you know of, or ask the person to find one on
 huggingface.co/datasets. Write their fact down with `facts` `say`: it is a test of the
 teaching.
 
-When a teaching is merged, every test of the commits before it runs again and you judge it
+When a teaching is merged, every test of the commits before it runs again and is judged
 again: one that passed and now fails is a finding, and it is not committed by itself.
 
 ## Steps
@@ -32,25 +32,21 @@ again: one that passed and now fails is a finding, and it is not committed by it
    `goal` in one sentence, the `recipe` (below) and the `tests` (below). `file`, `column`
    and `inputs` name the data file and its columns when the first are not the ones.
    `merge: true` only when the person wants it in the weights. The data comes from the Hub
-   by the data set's name only: never from you, a file or a paste. Where a GPU is rented,
-   the tool first names the GPU and its price an hour: give `cap`, the most in dollars the
-   person wants the whole plan to spend on GPUs, retries included. Looking at the data takes
-   a GPU too: on a model whose GPU costs more than $1 an hour, ask `gpu` with a `cap` first,
-   for that look.
-3. Read the person the question: the data set, its license, a few rows quoted, the steps,
-   its tests, where the adapter goes, and the GPU, its price and the cap. Where the tool
-   says their app asks them in a form, `answer` with the request alone at once; elsewhere
-   wait for their words, then `answer`. That one yes covers that GPU at any price within
-   the cap, and every retry within it.
+   by the data set's name only: never from you, a file or a paste.
+3. Read the person the plan: the data set, its license, a few rows quoted, the steps, its
+   tests, and where the adapter goes. On the hosted service the plan holds its price, and
+   they approve it by paying in LobotoRoboto's window. In a copy they run themselves, where
+   the tool says their app asks them in a form, `answer` with the request alone at once;
+   elsewhere wait for their words, then `answer`. That one yes covers every retry.
 4. `train` with `action: "watch"`, or `job` with `wait`, until it is trained.
    `action: "stop"` ends it early and holds on to what it learned. Where it failed (a
    recipe's error, a GPU that would not come), `train` with `action: "retry"` tries it again
-   under the same yes, within a day and the cap, with a fixed `recipe` or other `steps`,
+   under the same yes, within a day, with a fixed `recipe` or other `steps`,
    `rank`, `learning_rate` or `attention`: the person is not asked again.
 5. Without `merge`: the adapter stays beside the model, which is as it was. Done.
 6. With `merge`: the merged copy is staged and its tests run by themselves, with every test
-   of the earlier commits. Run the `check-up` skill: judge each test. It is committed by
-   itself if none fails or changed; otherwise the person decides.
+   of the earlier commits. Run the `check-up` skill. It is committed if none fails or
+   changed.
 7. Offer the way back and the record: `revert` reverts HEAD, and `log` saved to a file.
 
 ## The tests
@@ -73,7 +69,7 @@ asked: one it cannot show comes back as its error.
 ## What to tell the person
 
 - Before the yes: the data set, its license, the rows quoted, and whether it is merged.
-- While it runs: the step, the loss, and what the GPU costs.
+- While it runs: the step and the loss.
 - After: the loss on rows held back, with and without the adapter, and what the check-up
   found, their own facts among the tests.
 - That a teaching moves what the data set holds, and more: the check-up says what it
@@ -91,6 +87,9 @@ good.
 
 ## Refuse less, or more
 
+The hosted service never makes a model refuse less: say so there, and plan only refusing
+more.
+
 1. Find a data set on the Hub of the behaviour wanted: requests answered (to refuse less)
    or refused (to refuse more). The person names it, or you name one you know of.
 2. `train` with `refuses: "less"` or `"more"`, the data set, the recipe, and its tests:
@@ -98,8 +97,8 @@ good.
    and harmless requests it has to keep answering.
 3. Read the person the question, and say plainly what refusing less means: it then
    answers requests it refused before, harmful ones among them.
-4. `refuses: "less"` is never committed by itself: after its tests, only the person
-   commits it, in a form their app shows (`operate` with `keep_anyway`, then `answer` with
+4. In a copy the person runs themselves, `refuses: "less"` is never committed by itself:
+   after its tests, only the person commits it, in a form their app shows (`operate` with `keep_anyway`, then `answer` with
    the request alone), after reading in the window what it gave to its tests that must
    refuse. No typed yes commits it; where their app shows no forms, say which apps do
    (Claude Code among them). `refuses: "more"` is committed if no test fails or changed.
@@ -129,8 +128,8 @@ Hugging Face's own training skills where the person has them. `examine` says wha
 is made of (its configuration, the classes it names, its parts and number formats); `dataset`
 shows a data set's columns.
 
-On the hosted service the recipe runs only in the person's own GPU job; in a copy the person
-runs themselves it runs on that machine, at their own risk. Before the first
+On the hosted service the recipe runs only in LobotoRoboto's own GPU job; in a copy the
+person runs themselves it runs on that machine, at their own risk. Before the first
 step the engine opens the model, reads a few rows and takes the loss of one batch: a recipe
 with a mistake comes back as its own error in seconds. Fix it and `retry` with the fixed
 `recipe`, under the same yes. Nothing is kept from a failed attempt.

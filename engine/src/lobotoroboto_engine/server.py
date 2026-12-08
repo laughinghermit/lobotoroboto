@@ -26,10 +26,12 @@ from fastapi import Depends, FastAPI, Header, HTTPException
 from pydantic import BaseModel, Field, model_validator
 from starlette.responses import StreamingResponse
 
-from lobotoroboto_engine import __version__, answers, combining, hub, posting, pulling
+from lobotoroboto_engine import __version__, answers, combining, fixed, hub, posting, pulling
 from lobotoroboto_engine import recipe as recipes
 from lobotoroboto_engine import staged as staging
 from lobotoroboto_engine.idle import Idleness
+from lobotoroboto_engine.image import pipeline as pipelines
+from lobotoroboto_engine.image.opening import ImageOpened
 from lobotoroboto_engine.language import (
     data,
     quantized,
@@ -423,6 +425,11 @@ class _Desk:
     recipe: Callable[[str], recipes.Recipe]
     open_by: _OpenBy
     model_of: Callable[[ModelIn, Attention | None], recipes.Model]
+    # The model as the engine opens it itself, for the hosted service's tests (`fixed.py`):
+    # None where the engine has no opener of its own for it.
+    engine_open: Callable[[ModelIn, Telling, Attention | None], Opened | ImageOpened | None]
+    # Whether this engine is the hosted service's: then a test's output is the engine's own.
+    hosted: bool = False
 
     def rows(
         self, loaded: recipes.Recipe, opened: object, ask: TrainIn, telling: Telling
@@ -475,6 +482,47 @@ class _OpenBy(Protocol):
     ) -> object: ...
 
 
+def _engine_opener(
+    store: LocalStore, warm: Warm
+) -> Callable[[ModelIn, Telling, Attention | None], Opened | ImageOpened | None]:
+    """How the engine opens a model itself, for the hosted service's tests (`fixed.py`)."""
+
+    def engine_open(
+        model: ModelIn, telling: Telling, attention: Attention | None = None
+    ) -> Opened | ImageOpened | None:
+        """The model as the engine opens it itself, its files checked first: a pipeline of
+        pictures, or a language model; None where neither opener opens it."""
+        records = model.records()
+        folder = store.originals(model.repo, model.revision)
+        if not folder.is_dir():
+            raise Refused(f"{model.repo} has not been fetched yet.")
+        if store.is_mounted(model.repo, model.revision):
+            folder = store.view(model.repo, model.revision, records)
+        else:
+            refuse_strangers(folder, records)
+        check_files(folder, records)
+        overlays = model.overlays()
+        try:
+            if pipelines.is_image_model(record.path for record in records):
+                return warm.image(
+                    store, model.repo, model.revision, records, telling, overlays=overlays
+                )
+            return warm.opened(
+                store,
+                model.repo,
+                model.revision,
+                records,
+                telling,
+                overlays=overlays,
+                attention=attention,
+            )
+        except Refused:
+            # Not a kind the engine opens itself: its tests give nothing, counted `changed`.
+            return None
+
+    return engine_open
+
+
 def create_app(
     store: LocalStore,
     key: str,
@@ -483,6 +531,7 @@ def create_app(
     pull_request_hub_for: Callable[[str], posting.PullRequestHub] = posting.pull_request_hub_for,
     *,
     fetcher_for: Callable[[str, str, str | None], pulling.Fetcher] = pulling.hub_fetcher,
+    hosted: bool = False,
 ) -> FastAPI:
     """The engine as a web application, over one store, opened by one key.
 
@@ -491,7 +540,9 @@ def create_app(
     makes the Hub's client for one posting, as the person whose token it is handed, and
     `pull_request_hub_for` the one for one pull request, which can only open it.
     `fetcher_for` fetches a newer revision's files for a pull. Any recipe runs and trains:
-    the engine runs in the person's own GPU job, or in a copy they run themselves.
+    the engine runs in the person's own GPU job, or in a copy they run themselves. `hosted`,
+    set once when the engine starts and by no call, makes the outputs a test is judged by
+    the engine's own, never a recipe's `show` (`fixed.py`).
     """
     if len(key) < SHORTEST_KEY:
         raise ValueError(f"The engine's key has to be at least {SHORTEST_KEY} characters long.")
@@ -554,6 +605,8 @@ def create_app(
             make,
         )
 
+    engine_open = _engine_opener(store, warm)
+
     desk = _Desk(
         store,
         [Depends(holds_the_key)],
@@ -564,6 +617,8 @@ def create_app(
         recipe,
         open_by,
         model_of,
+        engine_open,
+        hosted,
     )
 
     @app.get("/alive", dependencies=desk.keyed)
@@ -640,6 +695,8 @@ def _showing(app: FastAPI, desk: _Desk) -> None:
                 telling.go_on()
                 moved = staging.changed_of(desk.store, ask.state(), staged) if staged else []
                 return {"outputs": [], "changed": moved}
+            if desk.hosted:
+                return _shown_by_the_engine(desk, ask, staged, telling)
             loaded = desk.recipe(ask.recipe)
             opened = desk.open_by(loaded, ask.model, telling, ask.attention)
             telling.go_on()
@@ -663,6 +720,39 @@ def _showing(app: FastAPI, desk: _Desk) -> None:
             }
 
         return desk.answer(work)
+
+
+def _shown_by_the_engine(
+    desk: _Desk, ask: ShowIn, staged: tuple[Overlay, ...], telling: Telling
+) -> object:
+    """On the hosted service: each input as the engine asks it of the model itself, before
+    and with what is staged laid over, with no recipe between the input and the output. A
+    test whose input is a row (read by a recipe) gives nothing."""
+    opened = desk.engine_open(ask.model, telling, ask.attention)
+    telling.go_on()
+    inputs: list[object] = [test.text if test.row is None else None for test in ask.inputs]
+    quiet = [test.must_refuse for test in ask.inputs]
+    telling.say(f"Asking the model {len(inputs)} inputs, as it is")
+    before = fixed.asked(opened, inputs, quiet=quiet)
+    if not staged:
+        return {"outputs": [{"before": each} for each in before], "changed": []}
+    telling.say("Asking them again, with the change laid over")
+    if opened is None:
+        after = fixed.asked(None, inputs, quiet=quiet)
+    else:
+        view = opened.denoiser if isinstance(opened, ImageOpened) else opened
+        after = fixed.asked(
+            opened,
+            inputs,
+            quiet=quiet,
+            over=lambda: staging.staged_over(view, desk.store, staged),
+        )
+    telling.go_on()
+    changed = staging.changed_of(desk.store, ask.state(), staged)
+    return {
+        "outputs": [{"before": was, "after": now} for was, now in zip(before, after, strict=True)],
+        "changed": changed,
+    }
 
 
 def _differing(app: FastAPI, desk: _Desk) -> None:
@@ -767,7 +857,8 @@ def _training(app: FastAPI, desk: _Desk) -> None:
                 image=ask.data.image,
                 rank=ask.rank,
                 telling=telling,
-                tests=[test.asked() for test in ask.tests],
+                # On the hosted service the tests are never run by the recipe's `show`.
+                tests=[] if desk.hosted else [test.asked() for test in ask.tests],
             )
 
         return desk.answer(work)

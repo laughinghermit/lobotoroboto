@@ -20,6 +20,7 @@ import { ConvexError } from "convex/values";
 import type { Doc, Id } from "./_generated/dataModel";
 import type { QueryCtx } from "./_generated/server";
 import { isWritten, type Writable, written } from "./canonical";
+import { factsForTheDoctor } from "./facts";
 import { askedWith, cleaned, isPlain, plainLine } from "./words";
 
 /** The most tests a change's plan writes, and the most that stand that a check-up runs again. */
@@ -50,22 +51,37 @@ export function factWords(fact: Doc<"facts">): string {
  * A plan's tests, made proper to be kept, or a refusal that says what is wrong. Each sentence
  * and each text is one plain line; a row is a place among the rows its recipe reads (the
  * engine checks that it is there, before anyone is asked). A test of a fact takes the
- * person's own words for its sentence: only a fact they confirmed is theirs.
+ * person's own words for its sentence: only a fact they confirmed is theirs. Where
+ * LobotoRoboto's doctor writes the tests (`doctorsModel`), `forModel` names its one model, and
+ * a fact it is not shown (facts.ts, `factsForTheDoctor`) is as a fact not here.
  */
 export async function properTests(
   ctx: QueryCtx,
   person: string,
   given: TestSpec[],
+  forModel?: Id<"models">,
 ): Promise<TestSpec[]> {
   if (given.length > MOST_OWN) {
     throw new ConvexError(`A change has ${MOST_OWN} tests of its own at most.`);
+  }
+  const named = new Map<string, Doc<"facts">>();
+  for (const test of given) {
+    if (test.fact === undefined) continue;
+    const fact = await ctx.db.get(test.fact);
+    if (fact && fact.person === person) named.set(fact._id, fact);
+  }
+  if (forModel !== undefined) {
+    const shown = new Set<string>(
+      (await factsForTheDoctor(ctx, person, forModel, [...named.values()])).map((f) => f._id),
+    );
+    for (const id of [...named.keys()]) if (!shown.has(id)) named.delete(id);
   }
   const made: TestSpec[] = [];
   for (const test of given) {
     let sentence: string;
     if (test.fact !== undefined) {
-      const fact = await ctx.db.get(test.fact);
-      if (!fact || fact.person !== person) throw new ConvexError("A test names a fact not here.");
+      const fact = named.get(test.fact);
+      if (!fact) throw new ConvexError("A test names a fact not here.");
       if (!fact.checked) {
         throw new ConvexError(
           "A test names a fact the person has not confirmed: only their own facts are their words.",
@@ -150,7 +166,9 @@ type Kept = {
   must_refuse?: true;
   verdict: Verdict;
   why: string | null;
-  by: "agent" | "records";
+  by: "agent" | "judge" | "records";
+  // The judge apart's model, where it gave the verdict (on the hosted service).
+  judge?: string;
   was: string | null;
   now: string | null;
 };
@@ -173,7 +191,13 @@ export function testedOfRuns(runs: TestRun[]): string {
     ...(run.mustRefuse ? { must_refuse: true as const } : {}),
     verdict: run.verdict ?? (run.moved ? "changed" : "passes"),
     why: run.why ?? null,
-    by: run.mustRefuse ? ("records" as const) : ("agent" as const),
+    by: run.mustRefuse
+      ? ("records" as const)
+      : run.judge !== undefined
+        ? ("judge" as const)
+        : ("agent" as const),
+    // Written only where the judge apart judged, so that what was kept before reads the same.
+    ...(!run.mustRefuse && run.judge !== undefined ? { judge: run.judge } : {}),
     was: run.mustRefuse ? null : (run.before ?? (run.beforePicture ? "a picture" : null)),
     now: run.mustRefuse ? null : (run.after ?? (run.afterPicture ? "a picture" : null)),
   }));
@@ -403,14 +427,14 @@ export function findingsOfRuns(runs: TestRun[]): string[] {
         : "";
     found.push(
       cleaned(
-        `In the agent's judgment a test ${SAID[run.verdict as Verdict]}: "${run.sentence}" ${run.why ?? ""}${standing}`,
+        `In ${run.judge !== undefined ? "the judgment of the judge apart" : "the agent's judgment"} a test ${SAID[run.verdict as Verdict]}: "${run.sentence}" ${run.why ?? ""}${standing}`,
         LONGEST_SENTENCE,
       ),
     );
   }
   if (judged.length > MOST_NAMED) {
     found.push(
-      `And ${judged.length - MOST_NAMED} more tests failed or changed, in the agent's judgment.`,
+      `And ${judged.length - MOST_NAMED} more tests failed or changed, in ${judged.some((run) => run.judge !== undefined) ? "the judgment of the judge apart" : "the agent's judgment"}.`,
     );
   }
   const moved = runs.filter((run) => run.mustRefuse && run.moved === true).length;
@@ -433,7 +457,9 @@ export function testsCountOf(runs: TestRun[], notRun: number): Writable {
     passes: count("passes"),
     fails: count("fails"),
     changed: count("changed"),
-    judged_by: "the agent",
+    // The judge apart, where it gave the verdicts (on the hosted service); else the agent, as
+    // every text from before says.
+    judged_by: judged.some((run) => run.judge !== undefined) ? "the judge apart" : "the agent",
     standing: {
       asked: standing.length,
       passed_before_fail_now: standing.filter(

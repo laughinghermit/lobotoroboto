@@ -100,14 +100,13 @@ describe("what a sign-in asks Hugging Face for", () => {
     const { askedOfHuggingFace, engineIsAJob } = await settings();
     process.env.ENGINE_ON = "huggingface";
     expect(engineIsAJob()).toBe(true);
-    // To start a GPU there, to open the gated models whose makers let the person in, to
-    // read their own private models (asked here, once, since 2026-11-28), to open a pull
-    // request in the person's name (2026-11-27), and to keep working copies in a place of
-    // the app's own making.
+    // To open the gated models whose makers let the person in, to read their own private
+    // models (asked here, once, since 2026-11-28), to open a pull request in the person's
+    // name (2026-11-27), and to keep working copies in a place of the app's own making.
+    // Never to start a job in their account (asked until 2026-12-07): the person runs none.
     expect(askedOfHuggingFace()).toEqual([
       "openid",
       "profile",
-      "jobs",
       "gated-repos",
       "read-repos",
       "write-discussions",
@@ -116,6 +115,7 @@ describe("what a sign-in asks Hugging Face for", () => {
     // Never to write to or manage the person's other repositories, to ask for access to a
     // gated model in their name, their email, what they are billed, or anything else.
     for (const never of [
+      "jobs",
       "write-repos",
       "manage-repos",
       "request-gated-repos",

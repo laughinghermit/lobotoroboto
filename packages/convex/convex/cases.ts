@@ -12,8 +12,9 @@
 import { v } from "convex/values";
 import type { Doc, Id } from "./_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "./_generated/server";
-import { personQuery, serverMutation, serverQuery } from "./callers";
+import { doctorsModel, forTheDoctor, personQuery, serverMutation, serverQuery } from "./callers";
 import { findingsOf, tensorsFingerprint } from "./canonical";
+import { factsForTheDoctor } from "./facts";
 import { hashedOf } from "./hashes";
 import { theirModel } from "./models";
 import { keptTests, shownInput } from "./tests";
@@ -453,26 +454,32 @@ async function close(ctx: MutationCtx, found: Doc<"cases">) {
  * case at a time: a new complaint closes the case before, and the same complaint again
  * goes on with the one that is open.
  */
-export const openFor = serverMutation({
-  args: { person: v.string(), model: v.id("models"), complaint: v.string() },
-  handler: async (ctx, args) => {
-    const model = await theirModel(ctx, args.person, args.model);
-    const complaint = plainLine(args.complaint, 300, "The complaint");
-    const open = await openCaseOf(ctx, model._id);
-    if (open) {
-      if (open.complaint === complaint) return open._id;
-      await close(ctx, open);
-    }
-    return await ctx.db.insert("cases", { person: args.person, model: model._id, complaint });
-  },
-});
+export const openFor = forTheDoctor(
+  serverMutation({
+    args: { person: v.string(), model: v.id("models"), complaint: v.string() },
+    handler: async (ctx, args) => {
+      const model = await theirModel(ctx, args.person, args.model);
+      const complaint = plainLine(args.complaint, 300, "The complaint");
+      const open = await openCaseOf(ctx, model._id);
+      if (open) {
+        if (open.complaint === complaint) return open._id;
+        await close(ctx, open);
+      }
+      return await ctx.db.insert("cases", { person: args.person, model: model._id, complaint });
+    },
+  }),
+  "model",
+);
 
 /** A model's case and its latest entries, for the doctor's tools. */
-export const briefFor = serverQuery({
-  args: { person: v.string(), model: v.id("models") },
-  handler: async (ctx, args) =>
-    await briefOf(ctx, await theirModel(ctx, args.person, args.model), 30, false),
-});
+export const briefFor = forTheDoctor(
+  serverQuery({
+    args: { person: v.string(), model: v.id("models") },
+    handler: async (ctx, args) =>
+      await briefOf(ctx, await theirModel(ctx, args.person, args.model), 30, false),
+  }),
+  "model",
+);
 
 /** A model's case and its record, for the person. */
 export const mine = personQuery({
@@ -703,7 +710,7 @@ export type Tested = {
   sentence?: string;
   verdict?: "passes" | "fails" | "changed";
   why?: string | null;
-  by?: "agent" | "records";
+  by?: "agent" | "judge" | "records";
   of?: "change" | "standing";
   mustRefuse?: boolean;
 };
@@ -966,11 +973,27 @@ async function lookedAt(ctx: QueryCtx, model: Doc<"models">) {
   };
 }
 
-/** A model's whole history of kept changes, for the doctor's tools. */
-export const historyFor = serverQuery({
-  args: { person: v.string(), model: v.id("models") },
-  handler: async (ctx, args): Promise<Audit> => {
-    const model = await theirModel(ctx, args.person, args.model);
-    return { ...(await auditOf(ctx, model)), looked: await lookedAt(ctx, model) };
-  },
-});
+/**
+ * A model's whole history of kept changes, for the doctor's tools. LobotoRoboto's doctor is
+ * told only the facts of its one model, as `facts.listFor` narrows them (callers.ts,
+ * `doctorsModel`; facts.ts, `factsForTheDoctor`).
+ */
+export const historyFor = forTheDoctor(
+  serverQuery({
+    args: { person: v.string(), model: v.id("models") },
+    handler: async (ctx, args): Promise<Audit> => {
+      const model = await theirModel(ctx, args.person, args.model);
+      const told = { ...(await auditOf(ctx, model)), looked: await lookedAt(ctx, model) };
+      if (doctorsModel(ctx) === undefined) return told;
+      const listed = await ctx.db
+        .query("facts")
+        .withIndex("by_person", (q) => q.eq("person", model.person))
+        .take(MOST_FACTS);
+      const shown = new Set<string>(
+        (await factsForTheDoctor(ctx, model.person, model._id, listed)).map((each) => each._id),
+      );
+      return { ...told, facts: told.facts.filter((each) => shown.has(each.fact)) };
+    },
+  }),
+  "model",
+);

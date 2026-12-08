@@ -13,7 +13,7 @@
 import { ConvexError, v } from "convex/values";
 import type { Doc, Id } from "./_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "./_generated/server";
-import { personQuery, serverMutation, serverQuery } from "./callers";
+import { forTheDoctor, personQuery, serverMutation, serverQuery } from "./callers";
 import { theirModel } from "./models";
 import { methodMade } from "./schema";
 
@@ -114,10 +114,13 @@ export const latest = personQuery({
 });
 
 /** The same, for the doctor's tools. */
-export const latestFor = serverQuery({
-  args: { person: v.string(), model: v.id("models") },
-  handler: async (ctx, args) => await newest(ctx, await theirModel(ctx, args.person, args.model)),
-});
+export const latestFor = forTheDoctor(
+  serverQuery({
+    args: { person: v.string(), model: v.id("models") },
+    handler: async (ctx, args) => await newest(ctx, await theirModel(ctx, args.person, args.model)),
+  }),
+  "model",
+);
 
 /** Whether a job holds a model's operating table for this change, at work on it. */
 function heldBy(model: Doc<"models"> | null, method: Doc<"methods">, run: string) {

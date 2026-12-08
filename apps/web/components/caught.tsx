@@ -3,7 +3,7 @@
 import { BEING_DELETED } from "@lobotoroboto/convex/words";
 import { Component, type ReactNode } from "react";
 import { Lockup } from "@/components/lockup";
-import * as L from "@/components/looks";
+import { InText } from "@/components/page";
 import { authClient } from "@/lib/auth-client";
 import { stopAsking } from "@/lib/live";
 import { sentence } from "@/lib/yes";
@@ -37,12 +37,14 @@ export class Caught extends Component<{ children: ReactNode }, { said: string | 
     // The window's shell may be what failed, so this stands alone: the lockup, the records'
     // sentence, and a link that loads the same address again. Nothing is pressed.
     return (
-      <main className={L.alone}>
+      <main className="flex min-h-svh flex-col items-center justify-center gap-6 bg-background px-6 text-center">
         <Lockup large />
-        <div className={L.aloneSays}>
+        <div className="flex max-w-[68ch] flex-col gap-2 text-muted-foreground">
           <p>{this.state.said}</p>
           <p>
-            <a href={window.location.pathname}>Reload the page</a>
+            <InText href={window.location.pathname} outside>
+              Reload the page
+            </InText>
           </p>
         </div>
       </main>

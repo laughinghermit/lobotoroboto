@@ -29,7 +29,6 @@ import { sealFor } from "./hashes";
 import { refuseLeaving } from "./leaving";
 import { refusesLessBy } from "./methods";
 import { calledAlike, calledOf, refuseMoreModels, theirModel } from "./models";
-import { refuseBeyondFree } from "./subscriptions";
 import { standingAt } from "./tests";
 import { latestPosting, underWay, WORK_UNDER_WAY } from "./yes";
 
@@ -136,7 +135,6 @@ export const startFor = serverMutation({
     await refuseWorkedOn(ctx, source);
     const name = await nameFor(ctx, args.person, args.name);
     // A copy is a model wherever models are counted.
-    await refuseBeyondFree(ctx, args.person);
     await refuseMoreModels(ctx, args.person);
 
     // What the other model's history holds now, as its audit tells it: the copy's own

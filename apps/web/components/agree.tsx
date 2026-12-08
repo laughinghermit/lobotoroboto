@@ -1,8 +1,8 @@
 "use client";
 
 // Agreeing to the rules of use (docs/spec.md, "Consent"). After signing in, a person who
-// has not agreed to the rules as they stand sees them in place of every page, under the bar
-// (which then holds no tab), with one checkbox and one button that cannot be pressed until
+// has not agreed to the rules as they stand sees them in place of every page, under a plain
+// header (no sidebar), with one checkbox and one button that cannot be pressed until
 // the box is ticked. Agreeing is theirs alone, here: no agent can do it. Once they have, the
 // page they were going to stands where the rules stood, at the same address.
 //
@@ -12,15 +12,12 @@
 
 import { api } from "@lobotoroboto/convex/api";
 import { RULES_VERSION } from "@lobotoroboto/convex/rulesOfUse";
-import { Button } from "@ui-sdk/react/button";
-import { Checkbox, CheckboxIndicator } from "@ui-sdk/react/checkbox";
-import { Label } from "@ui-sdk/react/label";
 import { Authenticated, useMutation } from "convex/react";
 import { useId, useState } from "react";
-import { Check } from "@/components/icons";
-import * as L from "@/components/looks";
 import { RulesDocument, VERSION_LINE } from "@/components/rules";
-import { Trouble } from "@/components/sheets";
+import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Field, FieldDescription, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { authClient } from "@/lib/auth-client";
 import { THE_PERSONS } from "@/lib/bridge";
 import { useQuery } from "@/lib/live";
@@ -67,44 +64,46 @@ export function Agree() {
     <RulesDocument
       says={`${VERSION_LINE} Read them, and agree to them to go on.`}
       agree={
-        <section className={L.agreeBlock} aria-label="Agree">
-          {/* The UI SDK's checkbox, in its Label: the words beside it tick it too. */}
-          <Label className={L.agreeLine}>
-            <Checkbox
-              className={L.check}
-              checked={ticked}
-              disabled={going}
-              data-agent-confirm={THE_PERSONS.tick}
-              onCheckedChange={(next) => setTicked(next === true)}
-            >
-              <CheckboxIndicator className={L.checkMark}>
-                <Check />
-              </CheckboxIndicator>
-            </Checkbox>
-            <span id={words}>{AGREE_WORDS}</span>
-          </Label>
-          <div className={L.acts}>
-            {/* Until the box is ticked it can still be reached, and says why it waits. */}
-            <Button
-              className={L.btnBlue}
-              disabled={!ticked}
-              focusableWhenDisabled
-              aria-describedby={words}
-              data-agent-confirm={THE_PERSONS.agree}
-              onClick={press}
-            >
-              Agree and continue
-            </Button>
-            {/* The way out for someone who will not agree: nobody is held here. */}
-            <Button
-              className={L.btnPlain}
-              data-agent-confirm={THE_PERSONS.signOut}
-              onClick={() => authClient.signOut()}
-            >
-              Sign out
-            </Button>
-          </div>
-          <Trouble>{trouble}</Trouble>
+        <section aria-label="Agree" className="border-t pt-6">
+          <FieldGroup>
+            {/* The checkbox in its label: the words beside it tick it too. */}
+            <Field orientation="horizontal">
+              <FieldLabel>
+                <Checkbox
+                  checked={ticked}
+                  disabled={going}
+                  data-agent-confirm={THE_PERSONS.tick}
+                  onCheckedChange={(next) => setTicked(next === true)}
+                />
+                <span id={words} className="font-normal">
+                  {AGREE_WORDS}
+                </span>
+              </FieldLabel>
+            </Field>
+            <Field orientation="horizontal">
+              {/* Until the box is ticked it can still be reached, and says why it waits. */}
+              <Button
+                size="lg"
+                disabled={!ticked}
+                focusableWhenDisabled
+                aria-describedby={words}
+                data-agent-confirm={THE_PERSONS.agree}
+                onClick={press}
+              >
+                Agree and continue
+              </Button>
+              {/* The way out for someone who will not agree: nobody is held here. */}
+              <Button
+                size="lg"
+                variant="outline"
+                data-agent-confirm={THE_PERSONS.signOut}
+                onClick={() => authClient.signOut()}
+              >
+                Sign out
+              </Button>
+            </Field>
+            {trouble ? <FieldDescription role="alert">{trouble}</FieldDescription> : null}
+          </FieldGroup>
         </section>
       }
     />
@@ -130,5 +129,5 @@ function When() {
 export function AgreedVersion() {
   const mine = useQuery(api.agreements.mine);
   if (!mine?.agreedTo) return null;
-  return <small className={L.rowSmall}>You agreed to version {mine.agreedTo}.</small>;
+  return <>You agreed to version {mine.agreedTo}.</>;
 }

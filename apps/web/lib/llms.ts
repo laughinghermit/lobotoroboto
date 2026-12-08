@@ -6,7 +6,8 @@ import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { KINDS_SAID } from "@lobotoroboto/tools/kinds";
 import { setupStep } from "./agent";
-import { TIERS, UNTIL_THEN } from "./tiers";
+import { IDENTITY, LIKE } from "./guide";
+import { GUARANTEE, GUARANTEE_NAME, TIERS } from "./tiers";
 
 /** Documents of the public repository, with a line for each. */
 const DOCS: [file: string, name: string, note: string][] = [
@@ -23,8 +24,6 @@ const DOCS: [file: string, name: string, note: string][] = [
     "branch, pull request, review and merge on Hugging Face",
   ],
   ["the-audit-sheet.md", "The audit sheet", "what `log` hands over, and how to check its hashes"],
-  ["measured.md", "Measured results", "what was measured on real models"],
-  ["models.md", "Which models open", "the open models most used now, and why some are refused"],
 ];
 
 /**
@@ -42,15 +41,15 @@ export function llmsText(
   const lines: string[] = [
     "# LobotoRoboto",
     "",
-    "> Work on AI models like a repo: a team fine-tunes a model's weights with LoRA the way it works on code (branch, commit, review, merge, revert), under change control, with a record anyone can audit. Your own AI agent teaches a model from a data set on the Hugging Face Hub by a recipe, or makes it forget one; every change is tested in plain words before and after, committed under your yes, hashed, and can be reverted.",
+    `> ${IDENTITY} ${LIKE} A team fine-tunes a model's weights with LoRA the way it works on code (branch, commit, review, merge, revert), under change control, with a record anyone can audit. Your own AI agent teaches a model from a data set on the Hugging Face Hub by a recipe, or makes it forget one; every change is tested in plain words before and after, committed under your yes, hashed, and can be reverted.`,
     "",
-    `LobotoRoboto is one remote MCP server, at ${base}/api/mcp, used by your own agent (Claude Code first): it serves its tools and its skills, and signs in through the browser. It needs a Hugging Face account and a way to pay there for GPU time. It fine-tunes any AI that can be fine-tuned with LoRA, from what the Hugging Face libraries load from safetensors: ${KINDS_SAID}. The agent writes each recipe from Hugging Face's own material, and it runs only in the person's own GPU job. A copy the person runs themselves, on their own computer or server, is free and trains on that machine. It speaks git's words: clone, commit, revert, log, diff, branch, tag, merge, push, pull. A team is an organization on Hugging Face: each member branches and fine-tunes, sends a pull request with the log, and the team reviews and merges there.`,
+    `LobotoRoboto is one remote MCP server, at ${base}/api/mcp, used by your own agent (Claude Code first): it serves its tools and its skills, and signs in through the browser. It needs a Hugging Face account. It fine-tunes any AI that can be fine-tuned with LoRA, from what the Hugging Face libraries load from safetensors: ${KINDS_SAID}. The agent writes each recipe from Hugging Face's own material, and on the hosted service it runs only in LobotoRoboto's own GPU job, inside the change's price. A copy the person runs themselves, on their own computer or server, is free and trains on that machine. It speaks git's words: clone, commit, revert, log, diff, branch, tag, merge, push, pull. A team is an organization on Hugging Face: each member branches and fine-tunes, sends a pull request with the log, and the team reviews and merges there.`,
     "",
-    `Pricing: ${TIERS.map((tier) => `${tier.name}, ${tier.price}${tier.soon ? " (coming soon)" : ""}`).join("; ")}. ${UNTIL_THEN}`,
+    `Pricing: ${TIERS.map((tier) => `${tier.name}, ${tier.price}${tier.soon ? " (coming soon)" : ""}`).join("; ")}. ${GUARANTEE_NAME}: ${GUARANTEE}`,
     "",
     "## Docs",
     "",
-    `- [Guide](${base}/guide): what you can say to your agent, like git's commands`,
+    `- [Guide](${base}/guide): how a change goes, what it costs and what you get`,
     `- [Rules of use](${base}/rules): what you agree to before you start`,
   ];
   if (repo) {

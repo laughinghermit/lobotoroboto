@@ -1,12 +1,12 @@
 "use client";
 
 // The rules of use's contents: "On this page", the sections as links, with the one being read
-// marked (the design system: NN/g on tables of contents). It stays in view beside the text and
-// opens nothing; the mark follows the reading, never the other way round.
+// marked (NN/g on tables of contents). It stays in view beside the text and opens nothing; the
+// mark follows the reading, never the other way round. shadcn has no table of contents, so it
+// is a list of Buttons drawn as links, which the UI SDK's bridge can follow (lib/bridge.ts).
 
 import { useEffect, useState } from "react";
-import { Goes } from "@/components/goes";
-import * as L from "@/components/looks";
+import { Button } from "@/components/ui/button";
 
 export function Contents({ parts }: { parts: { id: string; heading: string }[] }) {
   const [current, setCurrent] = useState(parts[0]?.id ?? "");
@@ -18,7 +18,7 @@ export function Contents({ parts }: { parts: { id: string; heading: string }[] }
         const first = parts.find((part) => seen.get(part.id));
         if (first) setCurrent(first.id);
       },
-      // The band under the bar where a section is being read.
+      // The band of the window where a section is being read.
       { rootMargin: "-15% 0px -60% 0px" },
     );
     for (const part of parts) {
@@ -28,20 +28,22 @@ export function Contents({ parts }: { parts: { id: string; heading: string }[] }
     return () => watch.disconnect();
   }, [parts]);
   return (
-    <nav aria-labelledby="on-this-page" className={L.rulesContents}>
-      <p id="on-this-page" className={L.rulesContentsTitle}>
+    <nav aria-labelledby="on-this-page" className="flex flex-col gap-2">
+      <p id="on-this-page" className="text-sm font-medium">
         On this page
       </p>
-      <ol className={L.rulesContentsList}>
+      <ol className="flex flex-col border-l">
         {parts.map((part) => (
           <li key={part.id}>
-            <Goes
-              href={`#${part.id}`}
-              className={L.rulesContentsLink}
-              current={part.id === current ? "location" : undefined}
+            <Button
+              variant="ghost"
+              size="sm"
+              className="-ml-px h-auto w-full justify-start rounded-none border-0 border-l border-transparent py-1.5 text-left font-normal whitespace-normal text-muted-foreground aria-[current=location]:border-foreground aria-[current=location]:text-foreground"
+              aria-current={part.id === current ? "location" : undefined}
+              render={<a href={`#${part.id}`} />}
             >
               {part.heading}
-            </Goes>
+            </Button>
           </li>
         ))}
       </ol>

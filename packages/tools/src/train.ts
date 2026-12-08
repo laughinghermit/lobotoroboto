@@ -56,6 +56,13 @@ export function testOf(test: z.infer<typeof testInput>): TestToWrite {
 /** The most a plan may spend on GPUs, in dollars. */
 const MOST_CAP = 10_000;
 
+/**
+ * What a tool that has just asked tells the agent on the hosted service: the yes is the person's
+ * payment of the plan, in the window, and no yes is passed on.
+ */
+export const PAY_IN_THE_WINDOW =
+  "Tell the person the plan and its price. They approve it by paying in LobotoRoboto's window, and that payment is the yes: pass on no yes. A no they write to you may be passed on with `answer`.";
+
 export const train = tool({
   name: "train",
   title: "Fine-tune a model with LoRA, by a recipe",
@@ -63,10 +70,9 @@ export const train = tool({
     "Fine-tune any model with LoRA from a Hub data set.",
     "`start`: `dataset`, `goal`, `recipe` (Python: `open`, `loss`, `show`; from Hugging Face's own material), `file`/`column`/`inputs` where needed.",
     "`tests` (up to 20): a plain `sentence` that must hold, with `input` (text) or `row` (from 0): other wordings, nearby things that stay, the person's facts (`fact`); `must_refuse` where it must refuse.",
-    "`merge`: committed if none of its tests, or earlier commits', fails as you judge them (`evaluate`).",
+    "`merge`: committed if none of its tests, or earlier commits', fails (`evaluate`).",
     '`aim: "forget"` with `retain` (data it keeps doing). `refuses` "less" or "more": taught from data of that behaviour, with a `must_refuse` test.',
-    "`cap`: dollars the plan may spend on GPUs, retries included; needed where a GPU is rented.",
-    "`retry`: a failed one under the same yes, in a day and the cap; may change `recipe`, `steps`, `rank`, `learning_rate`, `attention`.",
+    "`retry`: a failed one under the same yes, within a day; may change `recipe`, `steps`, `rank`, `learning_rate`, `attention`.",
     THE_YES,
     AGAIN,
     "`watch` gives the loss at each step; `stop` ends it.",
@@ -186,12 +192,16 @@ export const train = tool({
       doctor.gpus.runs === "hugging face"
         ? await doctor.gpus.machineFor(caller.person, model.id)
         : null;
-    if (gpu && input.cap === undefined) {
+    // On the hosted service the GPU is LobotoRoboto's, inside the change's price: the records
+    // price the plan and set what it may spend, and no cap is asked for or named.
+    const hosted = (await doctor.records.mode?.(caller.person)) === "hosted";
+    if (gpu && !hosted && input.cap === undefined) {
       return no(
         `This training would run on ${gpu.machine}, at ${priceOf(gpu.cents)}. Give \`cap\`: the most, in dollars, the whole plan may spend on GPUs, its retries included. The person's one yes is to it.`,
       );
     }
-    const cap = gpu && input.cap !== undefined ? Math.max(1, Math.round(input.cap * 100)) : null;
+    const cap =
+      gpu && !hosted && input.cap !== undefined ? Math.max(1, Math.round(input.cap * 100)) : null;
     const rank = input.rank ?? RANK;
     const looked = await doctor.engine.lookAtTraining(
       model,
@@ -268,7 +278,7 @@ export const train = tool({
         : {}),
       ...(input.refuses ? { refuses: input.refuses } : {}),
       ...(input.attention ? { attention: input.attention } : {}),
-      ...(gpu && cap !== null ? { gpu, cap } : {}),
+      ...(gpu && cap !== null ? { gpu, cap } : gpu && hosted ? { gpu } : {}),
     });
     const request = await doctor.records.askTrain(caller.person, training, input.again);
     // The job only waits until the person has answered. It can do nothing before a yes.
@@ -341,7 +351,9 @@ export const train = tool({
             },
           }
         : {}),
-      next: `${ASK_THEM} Then \`train\` with \`watch\` says how the training stands.`,
+      next: hosted
+        ? `${PAY_IN_THE_WINDOW} Then \`train\` with \`watch\` says how the training stands.`
+        : `${ASK_THEM} Then \`train\` with \`watch\` says how the training stands.`,
     };
   },
 });

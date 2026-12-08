@@ -1,4 +1,3 @@
-import { dollarsOf } from "@lobotoroboto/convex/shown";
 import { z } from "zod";
 import { type Caller, calledOf, type Doctor, REAL_CLOCK, tool } from "./doctor";
 import { modelName } from "./examine";
@@ -75,8 +74,8 @@ export async function standing(doctor: Doctor, caller: Caller, name: string) {
       known: true as const,
       state: model.state,
       line: lineFromOne(model.line),
-      // The GPU in the person's own Hugging Face account, with what it costs, and where it
-      // runs under a yes with a cap, the cap and what was spent under it. Nothing, where none
+      // The GPU that runs for the model, and since when: never its price, a cap or what was
+      // spent (on the hosted service it is inside the change's price). Nothing, where none
       // runs, and on a person's own computer.
       gpu: gpu
         ? {
@@ -90,14 +89,7 @@ export async function standing(doctor: Doctor, caller: Caller, name: string) {
                 }
               : {}),
             machine: gpu.machine,
-            price: gpu.price,
             since: gpu.since,
-            ...(gpu.cap === undefined || gpu.cap === null
-              ? {}
-              : {
-                  cap: dollarsOf(gpu.cap),
-                  spent: dollarsOf(gpu.spent ?? 0),
-                }),
           }
         : null,
       // A job that only looks at the model, such as a check-up, while it is at it.
@@ -152,15 +144,13 @@ export const job = tool({
     "Give `model`. Give `wait`, up to 50 seconds, to have the answer come as soon as",
     "something changes: use it in place of asking again and again, and tell the person what",
     "`line` says while you wait.",
-    "Back come the model's `state` and `line`, the `gpu` with its machine, price and since",
-    "when, and under a yes with a cap the `cap` and what was `spent` (tell the person; `gpu` stops it), what",
+    "Back come the model's `state` and `line`, the `gpu` and since when, what",
     "lies on the operating `table` (its `tests` as counts, what was `measured`, with layers counted from 1 as the window counts them, and the",
     "`check` it got, and what it `waits_for`), each newest `request` with what `became` of",
     'the work, and with `wait`, `changed`. `became` is "working", "waits" (for the full',
     'check-up), "asks" (a check found something: nothing is committed until the person decides),',
     '"kept" (committed), or "off" (stopped or thrown away). Follow `next` where it is given.',
-    "While a GPU starts, a tool answers that it is starting: tell the person its price, and",
-    "ask again in a minute or two.",
+    "While a GPU starts, a tool answers that it is starting: ask again in a minute or two.",
   ].join(" "),
   input: z.strictObject({
     model: modelName,

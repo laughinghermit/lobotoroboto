@@ -2,8 +2,9 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { KINDS_BRIEF, KINDS_SAID } from "@lobotoroboto/tools/kinds";
 import { describe, expect, it } from "vitest";
-import { guide } from "./guide";
+import { GETS, IDENTITY, LIKE, QUESTIONS, REQUEST, STEPS } from "./guide";
 import { llmsText } from "./llms";
+import { PER_CHANGE } from "./tiers";
 
 const SITE = "https://lobotoroboto.example/";
 const all = () => true;
@@ -11,7 +12,7 @@ const all = () => true;
 describe("llms.txt", () => {
   it("has the name, a summary, key facts and each section", () => {
     const text = llmsText(SITE, "owner/lobotoroboto", all);
-    expect(text.startsWith("# LobotoRoboto\n\n> ")).toBe(true);
+    expect(text.startsWith(`# LobotoRoboto\n\n> ${IDENTITY} ${LIKE}`)).toBe(true);
     for (const part of ["## Docs", "## For agents", "## Optional"]) expect(text).toContain(part);
     expect(text).toContain("https://lobotoroboto.example/api/mcp");
     expect(text).toContain("https://lobotoroboto.example/guide");
@@ -34,25 +35,32 @@ describe("llms.txt", () => {
     expect(text).toContain("/guide");
   });
 
-  it("links the measured results only where the file exists", () => {
-    expect(llmsText(SITE, "owner/x", all)).toContain("docs/measured.md");
-    expect(llmsText(SITE, "owner/x", (file) => file !== "measured.md")).not.toContain(
-      "measured.md",
-    );
+  it("links a document only where the file exists, and never what was measured", () => {
+    expect(llmsText(SITE, "owner/x", all)).toContain("docs/spec.md");
+    expect(llmsText(SITE, "owner/x", (file) => file !== "spec.md")).not.toContain("spec.md");
+    expect(llmsText(SITE, "owner/x", all)).not.toContain("measured");
   });
 });
 
 describe("the guide", () => {
-  const sections = guide();
-  const entries = sections.flatMap((each) => each.entries);
+  const lines = [...STEPS, ...GETS].map((each) => each.says).concat(QUESTIONS.map((q) => q.answer));
 
-  it("is a cheat sheet: short sayings, short lines, no entry twice", () => {
-    expect(entries.length).toBeGreaterThan(20);
-    for (const entry of entries) {
-      expect(entry.say.split(/\s+/).length, entry.say).toBeLessThanOrEqual(12);
-      expect(entry.does.split(/\s+/).length, entry.does).toBeLessThanOrEqual(16);
+  it("is a short explainer of the service: three steps, three gains, a few plain questions", () => {
+    expect(STEPS).toHaveLength(3);
+    expect(GETS).toHaveLength(3);
+    expect(QUESTIONS.length).toBeGreaterThanOrEqual(3);
+    expect(QUESTIONS.length).toBeLessThanOrEqual(6);
+    for (const line of [...lines, REQUEST]) {
+      expect(line.split(/\s+/).length, line).toBeLessThanOrEqual(45);
     }
-    expect(new Set(entries.map((each) => each.say)).size).toBe(entries.length);
+  });
+
+  it("names no command to say, and its prices are the ones lib/tiers.ts says", () => {
+    for (const line of [...lines, REQUEST]) {
+      expect(line, line).not.toMatch(/\b(clone|branch|merge|push|pull|tag|diff)\b/i);
+    }
+    expect(STEPS[1]?.says).toContain(PER_CHANGE);
+    expect(QUESTIONS.find((q) => q.asks === "What does it cost?")?.answer).toContain(PER_CHANGE);
   });
 });
 
@@ -61,7 +69,7 @@ describe("the kinds LobotoRoboto fine-tunes", () => {
     readFileSync(join(process.cwd(), "../..", path), "utf8").replace(/\s+/g, " ");
 
   it("are named in the same words and order wherever they are named in full", () => {
-    for (const path of ["AGENTS.md", "README.md", "docs/spec.md", "skills/train/SKILL.md"]) {
+    for (const path of ["AGENTS.md", "docs/spec.md", "skills/train/SKILL.md"]) {
       expect(read(path), path).toContain(KINDS_SAID);
     }
     expect(llmsText(SITE, undefined, all)).toContain(KINDS_SAID);

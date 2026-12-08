@@ -2,6 +2,7 @@
 
 import betterAuthTest from "@convex-dev/better-auth/test";
 import { convexTest } from "convex-test";
+import { components } from "../convex/_generated/api";
 import { RULES_VERSION } from "../convex/rulesOfUse";
 import schema from "../convex/schema";
 
@@ -112,4 +113,35 @@ export function asServerAlone(deployment: World) {
 /** The deployment as someone who holds a real token from somewhere else. */
 export function asStranger(deployment: World) {
   return deployment.withIdentity({ issuer: "https://elsewhere.invalid", subject: "ada" });
+}
+
+/** A person's account with Hugging Face, as Better Auth writes it, with these permissions. */
+const signedInIn = new WeakMap<World, Set<string>>();
+
+export async function signedIn(
+  deployment: ReturnType<typeof world>,
+  person: string,
+  scope: string,
+) {
+  // Once for a person in a deployment: a person holds one account with Hugging Face.
+  const done = signedInIn.get(deployment) ?? new Set<string>();
+  signedInIn.set(deployment, done);
+  if (done.has(person)) return;
+  done.add(person);
+  await deployment.run(async (ctx) => {
+    await ctx.runMutation(components.betterAuth.adapter.create, {
+      input: {
+        model: "account",
+        data: {
+          accountId: `hf-${person}`,
+          providerId: "huggingface",
+          userId: person,
+          accessToken: "kept-encrypted",
+          scope,
+          createdAt: 0,
+          updatedAt: 0,
+        },
+      },
+    });
+  });
 }

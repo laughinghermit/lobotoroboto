@@ -12,17 +12,15 @@ export const models = tool({
   description: [
     "Start here: list the person's models, every question that waits for their answer, and what to do first. Call it at the start of a session, and to find a request again when the session that asked is gone.",
     "Give nothing.",
-    'Back come `models` (each by its name on the Hub, or a branch by its own name with `branch_of`, with `state` "fetching", "ready" or "failed", `access` "public", "gated" or "private", and a `line` where there is more to say), `waiting` (each `request` with its `model` and `asks`, one sentence that says what is asked), `subscription` where LobotoRoboto\'s plan holds, and `next`.',
+    'Back come `models` (each by its name on the Hub, or a branch by its own name with `branch_of`, with `state` "fetching", "ready" or "failed", `access` "public", "gated" or "private", and a `line` where there is more to say), `waiting` (each `request` with its `model` and `asks`, one sentence that says what is asked), and `next`.',
     "Read a question's `asks` to the person before you pass on their answer with `answer`. One with `pass_on: false` is the person's alone, in a form their app shows: `answer` with its `request` alone.",
-    "Subscribing is the person's own, in a browser: in Settings in the window. No tool subscribes.",
   ].join(" "),
   input: z.strictObject({}),
   onlyLooks: true,
   alwaysLoad: true,
   async run(doctor, caller) {
-    const [found, subscription, requests] = await Promise.all([
+    const [found, requests] = await Promise.all([
       doctor.records.models(caller.person),
-      doctor.records.subscription(caller.person),
       doctor.records.waiting(caller.person),
     ]);
     const waiting = await waitingOf(doctor, requests);
@@ -50,17 +48,6 @@ export const models = tool({
           }
         : {}),
       waiting,
-      // Where the plan's limit is off, nothing about plans is said.
-      ...(subscription.limited
-        ? {
-            subscription: {
-              paid: subscription.paid,
-              free: subscription.free,
-              models: subscription.models,
-              price: subscription.price,
-            },
-          }
-        : {}),
       next,
     };
   },

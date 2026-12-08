@@ -16,6 +16,7 @@ import type { Id } from "@lobotoroboto/convex/dataModel";
 import { convexAsServer } from "@/lib/server/as-server";
 import { EngineStopped, type Starting } from "@/lib/server/engine";
 import { LOST, type Lost, letGo, lookingAs } from "@/lib/server/looking";
+import { judgeApart, judgedSaid } from "./judge";
 import { runTests, type TestsHanded } from "./tests";
 import { untilUp } from "./until-up";
 
@@ -86,7 +87,7 @@ async function finish(
   job: CheckUp,
   checkup: string | null,
   outcome: "done" | "failed" | { refused: string },
-): Promise<void> {
+): Promise<"judging" | undefined> {
   "use step";
   if (typeof outcome === "object") {
     await letGo(job, `The check-up was not begun. ${outcome.refused}`);
@@ -106,10 +107,7 @@ async function finish(
     await letGo(job, "The check-up could not be finished. Nothing was changed.");
     return;
   }
-  if ("judging" in ended && ended.judging) {
-    await letGo(job, "The tests ran. They wait for the agent to judge each one.");
-    return;
-  }
+  if ("judging" in ended && ended.judging) return "judging";
   const found =
     ended.findings === 0
       ? "It found nothing that broke"
@@ -133,6 +131,25 @@ async function finish(
   await letGo(job, `The check-up is done. ${found}.${then}`);
 }
 
+/**
+ * The tests ran and wait for their verdicts. On the hosted service the judge apart gives them,
+ * in this step of its own (judge.ts), and the records decide; elsewhere the agent judges.
+ */
+async function judged(job: CheckUp): Promise<void> {
+  "use step";
+  const apart = await judgeApart(job.person, job.model).catch(() => "not judged" as const);
+  if (apart === "not judged") {
+    await letGo(job, "The tests ran. The judge apart could not judge them: nothing is committed.");
+    return;
+  }
+  await letGo(
+    job,
+    apart
+      ? judgedSaid("The tests ran", apart)
+      : "The tests ran. They wait for the agent to judge each one.",
+  );
+}
+
 export async function checkUp(job: CheckUp): Promise<void> {
   "use workflow";
   // A job that finds the model given to another job ends without a word.
@@ -144,7 +161,7 @@ export async function checkUp(job: CheckUp): Promise<void> {
   }
   try {
     if ((await untilUp((starting) => tests(job, handed, starting))) === LOST) return;
-    await finish(job, handed.checkup, "done");
+    if ((await finish(job, handed.checkup, "done")) === "judging") await judged(job);
   } catch {
     await finish(job, handed.checkup, "failed");
   }

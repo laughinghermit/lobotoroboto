@@ -11,7 +11,7 @@
 import { api } from "@lobotoroboto/convex/api";
 import type { Id } from "@lobotoroboto/convex/dataModel";
 import { dollarsOf } from "@lobotoroboto/convex/shown";
-import * as L from "@/components/looks";
+import { Circle } from "lucide-react";
 import { useQuery } from "@/lib/live";
 
 /**
@@ -25,11 +25,14 @@ export function WhereItRuns({ model }: { model: Id<"models"> }) {
   const engine = engines?.find((each) => each.model === model);
   if (!engine) return null;
   return (
-    <aside className={L.aside} aria-label="GPU">
-      <p className={L.asideName}>GPU</p>
-      <p className={L.gpuLine}>
-        <span className={L.gpuDot} aria-hidden="true" />
-        <span className="gpu">
+    <aside className="grid gap-1" aria-label="GPU">
+      <p className="text-[0.8125rem] font-medium text-muted-foreground">GPU</p>
+      <p className="flex items-baseline gap-2 text-sm text-muted-foreground">
+        <Circle
+          aria-hidden="true"
+          className="size-2 flex-none fill-current motion-safe:animate-pulse"
+        />
+        <span>
           {engine.state === "running" ? "Running on" : "Starting"} a GPU in your Hugging Face
           account: {engine.machine}, {engine.price}.
           {engine.cap === null ? null : (

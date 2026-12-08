@@ -198,15 +198,14 @@ try {
   await page.goto(SITE);
 
   say("The person has no agent yet");
-  const steps = page.locator("ol.todo");
-  await steps.waitFor();
+  const steps = page.getByRole("main");
+  await steps.getByText(`${SITE}/api/mcp`, { exact: true }).waitFor();
+  await steps.getByRole("button", { name: "Details" }).click();
   hold(
     (await steps.getByText("Add LobotoRoboto to Claude Code, in a terminal:").count()) === 1 &&
-      (await steps.getByText("Run /mcp, choose lobotoroboto, and sign in.").count()) === 1 &&
-      (await steps
-        .locator("pre.code", { hasText: "claude mcp add --transport http lobotoroboto " })
-        .count()) === 1,
-    "the first steps: add the MCP server with one line, run /mcp and sign in",
+      (await steps.getByText("Then run /mcp, choose lobotoroboto, and sign in.").count()) === 1 &&
+      (await steps.getByText(/^claude mcp add --transport http lobotoroboto /).count()) === 1,
+    "the first steps: the address in plain words, and under Details the one line for Claude Code, then /mcp",
   );
   hold(
     (await page.getByText(/LOBOTOROBOTO_KEY|lbt_/).count()) === 0 &&
@@ -327,12 +326,10 @@ try {
   await page.goto(`${SITE}/settings`);
   await page.getByRole("heading", { name: "Settings", level: 1 }).waitFor();
   await page
-    .getByText("None yet. In Claude Code, run /mcp and choose lobotoroboto.")
+    .getByText("None yet. Home says how to connect your agent.")
     .waitFor({ timeout: 15_000 });
   hold(
-    (await page
-      .getByText("None yet. In Claude Code, run /mcp and choose lobotoroboto.")
-      .count()) === 1,
+    (await page.getByText("None yet. Home says how to connect your agent.").count()) === 1,
     "after a no, Settings still says that no agent was let in",
   );
 
@@ -370,10 +367,10 @@ try {
   say("Settings says who was let in, and removes the agent");
   await page.goto(`${SITE}/settings`);
   await page.getByRole("heading", { name: "Settings", level: 1 }).waitFor();
-  const your = page.locator("section.set", {
+  const your = page.locator("section", {
     has: page.getByRole("heading", { name: "Your agents", level: 2 }),
   });
-  const row = your.locator(".row", { hasText: "Test agent" });
+  const row = your.getByRole("listitem").filter({ hasText: "Test agent" });
   await row.first().waitFor();
   hold(
     (await row.count()) === 1 && /let in /.test(await row.first().innerText()),

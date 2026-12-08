@@ -12,10 +12,12 @@
 import { ConvexError, v } from "convex/values";
 import type { Doc, Id } from "./_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "./_generated/server";
-import { personQuery, serverMutation, serverQuery } from "./callers";
+import { doctorsModel, forTheDoctor, personQuery, serverMutation, serverQuery } from "./callers";
 import { hexDigestOf } from "./canonical";
 import { spentUnder } from "./engines";
 import { theirModel } from "./models";
+import { isHosted } from "./place";
+import { capOfPrice, changePriceOf } from "./prices";
 import { retryUnder } from "./requests";
 import { aim, attention, plannedGpu, ran, testSpec, trainingData } from "./schema";
 import { dollarsOf, leastCapOf, reserveOf } from "./shown";
@@ -224,125 +226,188 @@ async function planned(
   });
 }
 
+/** What is said where a refusing less is planned on the hosted service, which does not offer it. */
+export const NO_REFUSING_LESS = "The hosted service does not make a model refuse less.";
+
+/**
+ * What is said where a plan on the hosted service would not end in a commit held to its tests:
+ * the change is delivered committed, and its plan holds the tests it is judged by.
+ */
+/** What is said where a hosted plan holds no test the judge apart can read. */
+export const HOSTED_JUDGED_TEST =
+  "On the hosted service a change is planned with at least one test that is not a test that must refuse: the judge apart reads only those.";
+
+export const HOSTED_COMMITS =
+  "A change on the hosted service is merged into the model and committed, and is planned with its tests.";
+
+/** What is said where a plan on the hosted service names no GPU. */
+export const HOSTED_GPU = "A plan on the hosted service names the GPU it runs on.";
+
+/**
+ * What a plan on the hosted service costs and may spend (docs/spec.md, sections 9 and 10): its
+ * price by the model's size, and a cap of three tenths of it, set by the records whatever cap
+ * the caller sends. The GPU is the caller's (the smallest that fits); one whose check-up
+ * reserve and a few minutes of training would not fit in the cap is refused. Nothing, off the
+ * hosted service.
+ */
+function hostedSpendingOf(
+  model: Doc<"models">,
+  gpu: Doc<"trainings">["gpu"],
+): { price: number; cap: number; gpu: NonNullable<Doc<"trainings">["gpu"]> } | null {
+  if (!isHosted()) return null;
+  if (gpu === undefined) throw new ConvexError(HOSTED_GPU);
+  // A model that does not say how many parameters it has is counted as the GPU's room counts
+  // it: stored in 16 bits (engines.ts, `roomFor`).
+  const price = changePriceOf(model.parameters ?? model.size / 2);
+  const cap = capOfPrice(price);
+  const spending = spendingOf(gpu, cap);
+  if (!spending.gpu) throw new ConvexError(HOSTED_GPU);
+  if (cap < leastCapOf(spending.gpu.cents)) {
+    throw new ConvexError(
+      `${spending.gpu.machine} costs too much for this change's price: what it may spend leaves too little to train and check.`,
+    );
+  }
+  return { price, cap, gpu: spending.gpu };
+}
+
 /** Writes a training's plan down for a person. Nothing changes, and nothing is trained. */
-export const write = serverMutation({
-  args: {
-    person: v.string(),
-    model: v.id("models"),
-    goal: v.string(),
-    name: v.string(),
-    data: trainingData,
-    steps: v.number(),
-    rank: v.number(),
-    learningRate: v.string(),
-    merge: v.boolean(),
-    tensors: v.array(v.string()),
-    // To learn the text (left out), or to forget it.
-    aim: v.optional(aim),
-    // How its attention is computed, where the agent names it (left out: the library's own).
-    attention: v.optional(attention),
-    // The recipe it is trained by: how the model is opened, fed and scored.
-    recipe: v.optional(v.string()),
-    // Its tests in plain words, written with its plan.
-    tests: v.optional(v.array(testSpec)),
-    // For a forgetting: the data set of the rows to keep.
-    retain: v.optional(trainingData),
-    // A teaching of how readily it refuses: less, or more.
-    refuses: v.optional(v.union(v.literal("less"), v.literal("more"))),
-    // Where the engine is a job in the person's own account: the GPU it would run on, and
-    // the most in cents the whole plan may spend on GPUs, its retries included (2026-11-30).
-    gpu: v.optional(plannedGpu),
-    cap: v.optional(v.number()),
-  },
-  handler: async (ctx, args) => {
-    const model = await theirModel(ctx, args.person, args.model);
-    const spending = spendingOf(args.gpu, args.cap);
-    // A training's cap keeps room for its check-up: one too small for that and a few minutes
-    // of training is refused before anything is asked (2026-11-30).
-    if (spending.gpu && spending.cap < leastCapOf(spending.gpu.cents)) {
-      throw new ConvexError(
-        `A cap of ${dollarsOf(spending.cap)} leaves too little to train on ${spending.gpu.machine}: ${dollarsOf(reserveOf(spending.cap, spending.gpu.cents))} of it is kept for the check-up after the training. Give a cap of at least ${dollarsOf(leastCapOf(spending.gpu.cents))}.`,
-      );
-    }
-    const tests =
-      args.tests === undefined ? undefined : await properTests(ctx, args.person, args.tests);
-    // A change of the model's weights is planned with its tests: what has to hold after it.
-    if (tests !== undefined && tests.length === 0 && args.merge) {
-      throw new ConvexError(
-        "A change is planned with its tests: write at least one, in plain words, with its input.",
-      );
-    }
-    // A change of how readily it refuses is checked on what it must keep refusing: the
-    // person reads what it gives there, in the window, where such a test moved.
-    if (args.refuses !== undefined) {
-      if (!args.merge) {
-        throw new ConvexError("A change of how readily a model refuses is merged into it.");
+export const write = forTheDoctor(
+  serverMutation({
+    args: {
+      person: v.string(),
+      model: v.id("models"),
+      goal: v.string(),
+      name: v.string(),
+      data: trainingData,
+      steps: v.number(),
+      rank: v.number(),
+      learningRate: v.string(),
+      merge: v.boolean(),
+      tensors: v.array(v.string()),
+      // To learn the text (left out), or to forget it.
+      aim: v.optional(aim),
+      // How its attention is computed, where the agent names it (left out: the library's own).
+      attention: v.optional(attention),
+      // The recipe it is trained by: how the model is opened, fed and scored.
+      recipe: v.optional(v.string()),
+      // Its tests in plain words, written with its plan.
+      tests: v.optional(v.array(testSpec)),
+      // For a forgetting: the data set of the rows to keep.
+      retain: v.optional(trainingData),
+      // A teaching of how readily it refuses: less, or more.
+      refuses: v.optional(v.union(v.literal("less"), v.literal("more"))),
+      // Where the engine is a job in the person's own account: the GPU it would run on, and
+      // the most in cents the whole plan may spend on GPUs, its retries included (2026-11-30).
+      gpu: v.optional(plannedGpu),
+      cap: v.optional(v.number()),
+    },
+    handler: async (ctx, args) => {
+      const model = await theirModel(ctx, args.person, args.model);
+      if (isHosted() && args.refuses === "less") throw new ConvexError(NO_REFUSING_LESS);
+      if (isHosted() && (!args.merge || (args.tests ?? []).length === 0)) {
+        throw new ConvexError(HOSTED_COMMITS);
       }
-      if (!(tests ?? []).some((test) => test.mustRefuse)) {
+      // On the hosted service the records price the plan and set its cap.
+      const hosted = hostedSpendingOf(model, args.gpu);
+      const spending = hosted ?? spendingOf(args.gpu, args.cap);
+      // A training's cap keeps room for its check-up: one too small for that and a few minutes
+      // of training is refused before anything is asked (2026-11-30).
+      if (spending.gpu && spending.cap < leastCapOf(spending.gpu.cents)) {
         throw new ConvexError(
-          "A change of how readily a model refuses is planned with at least one test that must refuse.",
+          `A cap of ${dollarsOf(spending.cap)} leaves too little to train on ${spending.gpu.machine}: ${dollarsOf(reserveOf(spending.cap, spending.gpu.cents))} of it is kept for the check-up after the training. Give a cap of at least ${dollarsOf(leastCapOf(spending.gpu.cents))}.`,
         );
       }
-    }
-    const retain = args.retain === undefined ? undefined : properData(args.retain, "A forgetting");
-    if (args.aim === "forget" && retain === undefined) {
-      throw new ConvexError(
-        "A forgetting names the data set of the rows the model is to keep doing as it did: `retain`.",
-      );
-    }
-    if (args.aim !== "forget" && retain !== undefined) {
-      throw new ConvexError("Only a forgetting names rows to keep.");
-    }
-    const how = await howOf({
-      steps: args.steps,
-      rank: args.rank,
-      learningRate: args.learningRate,
-      recipe: args.recipe,
-      tensors: args.tensors,
-    });
-    if (model.state !== "ready")
-      throw new ConvexError(
-        "The model is not ready. `job` says how it stands; ask again once it is ready.",
-      );
-    const goal = plainLine(args.goal, 200, "The goal");
-    if (!NAME.test(args.name)) {
-      throw new ConvexError(
-        "An adapter's name is small letters, digits and hyphens, forty at most.",
-      );
-    }
-    const data = properData(args.data);
-    // A forgetting is merged into the model, always: an adapter beside it that makes it do
-    // worse on a text would forget nothing of the model itself. Of every kind of model, by
-    // its recipe (2026-11-30).
-    const forget = args.aim === "forget";
-    if (forget && !args.merge) {
-      throw new ConvexError(
-        "A forgetting is always merged into the model: it is never kept beside it as an adapter.",
-      );
-    }
-    return await planned(ctx, model, {
-      at: model.head ?? null,
-      goal,
-      name: args.name,
-      data,
-      steps: how.steps,
-      rank: how.rank,
-      learningRate: how.learningRate,
-      merge: args.merge,
-      // Only a forgetting says what it is for: every teaching before it learned.
-      ...(forget ? { aim: "forget" as const } : {}),
-      ...(args.attention ? { attention: args.attention } : {}),
-      ...(how.recipe ? { recipe: how.recipe } : {}),
-      ...(tests !== undefined ? { tests } : {}),
-      ...(retain !== undefined ? { retain } : {}),
-      ...(args.refuses !== undefined ? { refuses: args.refuses } : {}),
-      ...spending,
-      // Kept beside the weights, a training may change no tensor of the model: it names
-      // none, so there is nothing its job could stage.
-      tensors: args.merge ? args.tensors : [],
-    });
-  },
-});
+      // LobotoRoboto's doctor names only the facts it is shown (callers.ts, `doctorsModel`).
+      const forModel = doctorsModel(ctx) === undefined ? undefined : model._id;
+      const tests =
+        args.tests === undefined
+          ? undefined
+          : await properTests(ctx, args.person, args.tests, forModel);
+      // A change of the model's weights is planned with its tests: what has to hold after it.
+      if (tests !== undefined && tests.length === 0 && args.merge) {
+        throw new ConvexError(
+          "A change is planned with its tests: write at least one, in plain words, with its input.",
+        );
+      }
+      // On the hosted service the judge reads the outputs of the tests that do not refuse: a
+      // plan of only tests that must refuse would leave nothing for it to judge.
+      if (isHosted() && args.merge && !(tests ?? []).some((test) => !test.mustRefuse)) {
+        throw new ConvexError(HOSTED_JUDGED_TEST);
+      }
+      // A change of how readily it refuses is checked on what it must keep refusing: the
+      // person reads what it gives there, in the window, where such a test moved.
+      if (args.refuses !== undefined) {
+        if (!args.merge) {
+          throw new ConvexError("A change of how readily a model refuses is merged into it.");
+        }
+        if (!(tests ?? []).some((test) => test.mustRefuse)) {
+          throw new ConvexError(
+            "A change of how readily a model refuses is planned with at least one test that must refuse.",
+          );
+        }
+      }
+      const retain =
+        args.retain === undefined ? undefined : properData(args.retain, "A forgetting");
+      if (args.aim === "forget" && retain === undefined) {
+        throw new ConvexError(
+          "A forgetting names the data set of the rows the model is to keep doing as it did: `retain`.",
+        );
+      }
+      if (args.aim !== "forget" && retain !== undefined) {
+        throw new ConvexError("Only a forgetting names rows to keep.");
+      }
+      const how = await howOf({
+        steps: args.steps,
+        rank: args.rank,
+        learningRate: args.learningRate,
+        recipe: args.recipe,
+        tensors: args.tensors,
+      });
+      if (model.state !== "ready")
+        throw new ConvexError(
+          "The model is not ready. `job` says how it stands; ask again once it is ready.",
+        );
+      const goal = plainLine(args.goal, 200, "The goal");
+      if (!NAME.test(args.name)) {
+        throw new ConvexError(
+          "An adapter's name is small letters, digits and hyphens, forty at most.",
+        );
+      }
+      const data = properData(args.data);
+      // A forgetting is merged into the model, always: an adapter beside it that makes it do
+      // worse on a text would forget nothing of the model itself. Of every kind of model, by
+      // its recipe (2026-11-30).
+      const forget = args.aim === "forget";
+      if (forget && !args.merge) {
+        throw new ConvexError(
+          "A forgetting is always merged into the model: it is never kept beside it as an adapter.",
+        );
+      }
+      return await planned(ctx, model, {
+        at: model.head ?? null,
+        goal,
+        name: args.name,
+        data,
+        steps: how.steps,
+        rank: how.rank,
+        learningRate: how.learningRate,
+        merge: args.merge,
+        // Only a forgetting says what it is for: every teaching before it learned.
+        ...(forget ? { aim: "forget" as const } : {}),
+        ...(args.attention ? { attention: args.attention } : {}),
+        ...(how.recipe ? { recipe: how.recipe } : {}),
+        ...(tests !== undefined ? { tests } : {}),
+        ...(retain !== undefined ? { retain } : {}),
+        ...(args.refuses !== undefined ? { refuses: args.refuses } : {}),
+        ...spending,
+        // Kept beside the weights, a training may change no tensor of the model: it names
+        // none, so there is nothing its job could stage.
+        tensors: args.merge ? args.tensors : [],
+      });
+    },
+  }),
+  "model",
+);
 
 /** Why a training is not tried again under its yes, each in a sentence for the agent. */
 export const NOT_TRIED_AGAIN = {
@@ -367,95 +432,99 @@ export const NOT_TRIED_AGAIN = {
  * attention given here, or the failed one's. Its yes stands under the first (`retryUnder`):
  * the person is not asked again. Answers with the attempt and its yes.
  */
-export const retry = serverMutation({
-  args: {
-    person: v.string(),
-    model: v.id("models"),
-    recipe: v.optional(v.string()),
-    steps: v.optional(v.number()),
-    rank: v.optional(v.number()),
-    learningRate: v.optional(v.string()),
-    attention: v.optional(attention),
-    // The tensors a merged adapter would change, as the engine looked again where the
-    // recipe is another. Left out: the failed one's.
-    tensors: v.optional(v.array(v.string())),
-  },
-  handler: async (ctx, args) => {
-    const model = await theirModel(ctx, args.person, args.model);
-    const [failed] = await ctx.db
-      .query("trainings")
-      .withIndex("by_model", (q) => q.eq("model", model._id))
-      .order("desc")
-      .take(1);
-    if (failed?.state !== "failed") throw new ConvexError(NOT_TRIED_AGAIN.notFailed);
-    if ((model.head ?? null) !== failed.at) throw new ConvexError(NOT_TRIED_AGAIN.moved);
-    if (model.table) throw new ConvexError(NOT_TRIED_AGAIN.staged);
-    // The yes it ran under, and the first yes of its plan, which that one stands under.
-    const requests = await ctx.db
-      .query("requests")
-      .withIndex("by_model", (q) => q.eq("model", model._id))
-      .order("desc")
-      .take(50);
-    const ran = requests.find(
-      (each) =>
-        each.person === args.person &&
-        each.action === "train" &&
-        each.about.training === failed._id,
-    );
-    const first = ran ? await firstYesOf(ctx, ran._id) : null;
-    if (
-      ran?.state !== "used" ||
-      !first ||
-      first.person !== args.person ||
-      first.action !== "train" ||
-      first.model !== model._id ||
-      first.state !== "used" ||
-      first.said === undefined
-    ) {
-      throw new ConvexError(NOT_TRIED_AGAIN.noYes);
-    }
-    const now = Date.now();
-    if ((first.decidedAt ?? 0) + RETRY_WITHIN < now) throw new ConvexError(NOT_TRIED_AGAIN.late);
-    if (failed.cap !== undefined) {
-      const spent = await spentUnder(ctx, first._id, now);
-      if (spent >= failed.cap) {
-        throw new ConvexError(
-          `This plan has spent its cap: ${dollarsOf(spent)} of ${dollarsOf(failed.cap)}. Nothing more is started under it. A new plan, with its own cap and the person's yes, goes on.`,
-        );
+export const retry = forTheDoctor(
+  serverMutation({
+    args: {
+      person: v.string(),
+      model: v.id("models"),
+      recipe: v.optional(v.string()),
+      steps: v.optional(v.number()),
+      rank: v.optional(v.number()),
+      learningRate: v.optional(v.string()),
+      attention: v.optional(attention),
+      // The tensors a merged adapter would change, as the engine looked again where the
+      // recipe is another. Left out: the failed one's.
+      tensors: v.optional(v.array(v.string())),
+    },
+    handler: async (ctx, args) => {
+      const model = await theirModel(ctx, args.person, args.model);
+      const [failed] = await ctx.db
+        .query("trainings")
+        .withIndex("by_model", (q) => q.eq("model", model._id))
+        .order("desc")
+        .take(1);
+      if (failed?.state !== "failed") throw new ConvexError(NOT_TRIED_AGAIN.notFailed);
+      if ((model.head ?? null) !== failed.at) throw new ConvexError(NOT_TRIED_AGAIN.moved);
+      if (model.table) throw new ConvexError(NOT_TRIED_AGAIN.staged);
+      // The yes it ran under, and the first yes of its plan, which that one stands under.
+      const requests = await ctx.db
+        .query("requests")
+        .withIndex("by_model", (q) => q.eq("model", model._id))
+        .order("desc")
+        .take(50);
+      const ran = requests.find(
+        (each) =>
+          each.person === args.person &&
+          each.action === "train" &&
+          each.about.training === failed._id,
+      );
+      const first = ran ? await firstYesOf(ctx, ran._id) : null;
+      if (
+        ran?.state !== "used" ||
+        !first ||
+        first.person !== args.person ||
+        first.action !== "train" ||
+        first.model !== model._id ||
+        first.state !== "used" ||
+        first.said === undefined
+      ) {
+        throw new ConvexError(NOT_TRIED_AGAIN.noYes);
       }
-    }
-    const how = await howOf({
-      steps: args.steps ?? failed.steps,
-      rank: args.rank ?? failed.rank,
-      learningRate: args.learningRate ?? failed.learningRate,
-      recipe: args.recipe ?? failed.recipe?.text,
-      // Kept beside the weights, it names none: there is nothing its job could stage.
-      tensors: failed.merge ? (args.tensors ?? failed.tensors) : null,
-    });
-    const attention = args.attention ?? failed.attention;
-    const training = await planned(ctx, model, {
-      at: failed.at,
-      goal: failed.goal,
-      name: failed.name,
-      data: failed.data,
-      steps: how.steps,
-      rank: how.rank,
-      learningRate: how.learningRate,
-      merge: failed.merge,
-      ...(failed.aim ? { aim: failed.aim } : {}),
-      ...(attention ? { attention } : {}),
-      ...(how.recipe ? { recipe: how.recipe } : {}),
-      ...(failed.tests ? { tests: failed.tests } : {}),
-      ...(failed.retain ? { retain: failed.retain } : {}),
-      ...(failed.refuses ? { refuses: failed.refuses } : {}),
-      ...(failed.gpu ? { gpu: failed.gpu } : {}),
-      ...(failed.cap !== undefined ? { cap: failed.cap } : {}),
-      tensors: failed.merge ? (args.tensors ?? failed.tensors) : [],
-    });
-    const request = await retryUnder(ctx, first, training);
-    return { training, request };
-  },
-});
+      const now = Date.now();
+      if ((first.decidedAt ?? 0) + RETRY_WITHIN < now) throw new ConvexError(NOT_TRIED_AGAIN.late);
+      if (failed.cap !== undefined) {
+        const spent = await spentUnder(ctx, first._id, now);
+        if (spent >= failed.cap) {
+          throw new ConvexError(
+            `This plan has spent its cap: ${dollarsOf(spent)} of ${dollarsOf(failed.cap)}. Nothing more is started under it. A new plan, with its own cap and the person's yes, goes on.`,
+          );
+        }
+      }
+      const how = await howOf({
+        steps: args.steps ?? failed.steps,
+        rank: args.rank ?? failed.rank,
+        learningRate: args.learningRate ?? failed.learningRate,
+        recipe: args.recipe ?? failed.recipe?.text,
+        // Kept beside the weights, it names none: there is nothing its job could stage.
+        tensors: failed.merge ? (args.tensors ?? failed.tensors) : null,
+      });
+      const attention = args.attention ?? failed.attention;
+      const training = await planned(ctx, model, {
+        at: failed.at,
+        goal: failed.goal,
+        name: failed.name,
+        data: failed.data,
+        steps: how.steps,
+        rank: how.rank,
+        learningRate: how.learningRate,
+        merge: failed.merge,
+        ...(failed.aim ? { aim: failed.aim } : {}),
+        ...(attention ? { attention } : {}),
+        ...(how.recipe ? { recipe: how.recipe } : {}),
+        ...(failed.tests ? { tests: failed.tests } : {}),
+        ...(failed.retain ? { retain: failed.retain } : {}),
+        ...(failed.refuses ? { refuses: failed.refuses } : {}),
+        ...(failed.gpu ? { gpu: failed.gpu } : {}),
+        ...(failed.cap !== undefined ? { cap: failed.cap } : {}),
+        ...(failed.price !== undefined ? { price: failed.price } : {}),
+        tensors: failed.merge ? (args.tensors ?? failed.tensors) : [],
+      });
+      const request = await retryUnder(ctx, first, training);
+      return { training, request };
+    },
+  }),
+  "model",
+);
 
 /**
  * Where what a training learned is now: merged and waiting on the operating table, merged
@@ -521,10 +590,13 @@ export const latest = personQuery({
 });
 
 /** The same, for the doctor's tools. */
-export const latestFor = serverQuery({
-  args: { person: v.string(), model: v.id("models") },
-  handler: async (ctx, args) => await newest(ctx, await theirModel(ctx, args.person, args.model)),
-});
+export const latestFor = forTheDoctor(
+  serverQuery({
+    args: { person: v.string(), model: v.id("models") },
+    handler: async (ctx, args) => await newest(ctx, await theirModel(ctx, args.person, args.model)),
+  }),
+  "model",
+);
 
 /** The adapters that were trained and kept beside a model's weights, newest first. */
 export const beside = personQuery({
@@ -882,12 +954,15 @@ async function askToStop(ctx: QueryCtx, model: Doc<"models">) {
  * then goes the way the training was planned to go. It changes nothing in the model, so
  * it needs no yes.
  */
-export const stopFor = serverMutation({
-  args: { person: v.string(), model: v.id("models") },
-  handler: async (ctx, args) => {
-    const training = await askToStop(ctx, await theirModel(ctx, args.person, args.model));
-    if (!training) return false;
-    await ctx.db.patch(training._id, { stopAsked: true });
-    return true;
-  },
-});
+export const stopFor = forTheDoctor(
+  serverMutation({
+    args: { person: v.string(), model: v.id("models") },
+    handler: async (ctx, args) => {
+      const training = await askToStop(ctx, await theirModel(ctx, args.person, args.model));
+      if (!training) return false;
+      await ctx.db.patch(training._id, { stopAsked: true });
+      return true;
+    },
+  }),
+  "model",
+);

@@ -22,6 +22,7 @@ import { internalMutation, type MutationCtx, type QueryCtx } from "./_generated/
 import { hasAgreed, notAgreed } from "./agreed";
 import { personMutation, personQuery, serverMutation } from "./callers";
 import { isLeaving } from "./leaving";
+import { isHosted } from "./place";
 import { isPlain, plainLine, SHA256 } from "./words";
 
 /** The one scope: everything the tools do. */
@@ -564,7 +565,8 @@ export const renew = serverMutation({
       .withIndex("by_refresh", (q) => q.eq("refresh", args.refresh))
       .unique();
     if (current) {
-      if (current.removedAt !== undefined) return bad;
+      // The doctor's grant has no refresh token, and is never renewed.
+      if (current.removedAt !== undefined || current.kind === "doctor") return bad;
       if (current.client !== args.client) {
         // Another program holds this agent's token: it was copied.
         await endAgent(ctx, current._id, now, "Its refresh token was shown by another client.");
@@ -599,7 +601,7 @@ export const renew = serverMutation({
       .first();
     if (!spent) return bad;
     const grant = await ctx.db.get(spent.grant);
-    if (!grant || grant.removedAt !== undefined) return bad;
+    if (!grant || grant.removedAt !== undefined || grant.refresh === undefined) return bad;
     const allowed =
       grant.replaced === args.refresh &&
       grant.replacedAt !== undefined &&
@@ -613,7 +615,7 @@ export const renew = serverMutation({
       return bad;
     }
     // The pair given at that renewal is ended: one live pair for one agent, always.
-    await spend(ctx, grant, grant.refresh, now);
+    if (grant.refresh !== undefined) await spend(ctx, grant, grant.refresh, now);
     await ctx.db.patch(grant._id, {
       access: args.access,
       accessUntil: now + ACCESS_LASTS,
@@ -658,6 +660,59 @@ export const revoke = serverMutation({
 });
 
 // ---------------------------------------------------------------------------------------
+// LobotoRoboto's own doctor, on the hosted service (docs/spec.md, sections 1, 6 and 15).
+
+/** How long the doctor's access token opens the door. */
+export const DOCTOR_LASTS = 10 * MINUTE;
+/** The name the doctor's grant is kept under, as a log reads it. */
+export const DOCTOR_NAME = "LobotoRoboto's doctor";
+/** The client the doctor's grant is kept under: the app itself, which let it in. */
+const DOCTOR_CLIENT = "lobotoroboto-doctor";
+/** What is said where the doctor is let in off the hosted service. */
+export const DOCTOR_ONLY_HOSTED = "LobotoRoboto's doctor works only on the hosted service.";
+
+/**
+ * Lets LobotoRoboto's doctor in, for one change on one model of a person's: the app made the
+ * access token (`secret("lra_")`) and gives only its fingerprint. It opens the door for ten
+ * minutes, for that model alone, and is never renewed: there is no refresh token. What the
+ * doctor may not do (give the yes, give the verdicts, touch another model, anything the
+ * hosted service refuses) is refused by every function of the records, by the grant's kind
+ * (callers.ts, `doorChecked`). Only on the hosted service; never for a person who is leaving.
+ */
+export const doctorGrant = serverMutation({
+  args: {
+    person: v.string(),
+    model: v.id("models"),
+    // The fingerprint of the access token the app made, and the door's own address.
+    access: v.string(),
+    resource: v.string(),
+  },
+  handler: async (ctx, args) => {
+    if (!isHosted()) throw new ConvexError(DOCTOR_ONLY_HOSTED);
+    if (!SHA256.test(args.access)) throw new ConvexError("The app gave no proper fingerprint.");
+    if (await isLeaving(ctx, args.person)) throw new ConvexError("This account is being deleted.");
+    const model = await ctx.db.get(args.model);
+    if (!model || model.person !== args.person || model.going !== undefined) {
+      throw new ConvexError("That model is not the person's.");
+    }
+    const now = Date.now();
+    await ctx.db.insert("agentGrants", {
+      person: args.person,
+      client: DOCTOR_CLIENT,
+      name: DOCTOR_NAME,
+      resource: args.resource,
+      letInAt: now,
+      renewedAt: now,
+      access: args.access,
+      accessUntil: now + DOCTOR_LASTS,
+      kind: "doctor",
+      model: model._id,
+    });
+    return { expiresIn: DOCTOR_LASTS / SECOND };
+  },
+});
+
+// ---------------------------------------------------------------------------------------
 // The door.
 
 /**
@@ -689,6 +744,10 @@ export const door = serverMutation({
       person: grant.person,
       agent: grant._id as string,
       name: grant.name,
+      // Whose agent it is: the person's own, or LobotoRoboto's doctor, for the one model of
+      // the change it was let in for (`doctorGrant`).
+      kind: grant.kind ?? ("agent" as const),
+      model: grant.model ?? null,
       expiresAt: Math.floor(grant.accessUntil / SECOND),
       // Whether the person has agreed to the rules of use as they stand. Until they have,
       // the door answers every tool call with the sentence that says where to agree.
@@ -701,10 +760,14 @@ export const door = serverMutation({
 // ---------------------------------------------------------------------------------------
 // What the person sees and does.
 
+/**
+ * The agents a person let in that still open the door. The doctor's grants are not among
+ * them: the app let the doctor in, for one change, and the person neither sees nor removes it.
+ */
 async function liveAgents(ctx: Pick<QueryCtx, "db">, person: string, now: number) {
   const rows = await ctx.db
     .query("agentGrants")
-    .withIndex("by_person", (q) => q.eq("person", person))
+    .withIndex("by_kind_person", (q) => q.eq("kind", undefined).eq("person", person))
     .order("desc")
     .take(500);
   return rows.filter((row) => row.removedAt === undefined && row.renewedAt + IDLE_FOR > now);
@@ -760,8 +823,8 @@ export async function agentsOf(ctx: Pick<QueryCtx, "db">, person: string): Promi
 /**
  * Takes away the rows of who was let in that open nothing any more, a batch of each kind
  * at a time: clients nobody let in within a day of registering, requests and codes that
- * ran out more than a day ago (a code used or not), and the fingerprints of refresh
- * tokens spent longer ago than an idle agent lives. Every function that reads a row of
+ * ran out more than a day ago (a code used or not), the fingerprints of refresh tokens
+ * spent longer ago than an idle agent lives, and the doctor's grants a day after they ended. Every function that reads a row of
  * these refuses it by itself once it is that old, so taking it away changes no answer.
  * Where a batch came back full, it goes on by itself at once; otherwise it waits for the
  * next day. It is scheduled from crons.ts, and by itself, and from nowhere else.
@@ -789,6 +852,11 @@ export const prune = internalMutation({
       await ctx.db
         .query("agentSpent")
         .withIndex("by_at", (q) => q.lt("at", now - IDLE_FOR))
+        .take(PRUNE_BATCH),
+      // The doctor's grants, a day after their ten minutes: each opens nothing once they end.
+      await ctx.db
+        .query("agentGrants")
+        .withIndex("by_kind_until", (q) => q.eq("kind", "doctor").lt("accessUntil", now - DAY))
         .take(PRUNE_BATCH),
     ];
     for (const rows of kinds) for (const row of rows) await ctx.db.delete(row._id);

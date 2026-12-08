@@ -32,6 +32,7 @@ import {
   noForm,
   POLL_MS,
   pickedIn,
+  refusedToTheDoctor,
   TASKS_EXTENSION,
   type Tool,
   takeAnswer,
@@ -105,12 +106,29 @@ type Context = {
 };
 
 function callerOf(ctx: Context): Caller {
-  const person = ctx.http?.authInfo?.extra?.person;
-  const agent = ctx.http?.authInfo?.extra?.agent;
-  if (typeof person !== "string" || typeof agent !== "string") {
+  const extra = ctx.http?.authInfo?.extra;
+  const person = extra?.person;
+  const agent = extra?.agent;
+  const grant = extra?.grant;
+  if (typeof person !== "string" || typeof agent !== "string" || typeof grant !== "string") {
     throw new Error("The door let a call through without saying whose it is.");
   }
-  return { person, agent };
+  const doctor = extra?.kind === "doctor";
+  return {
+    person,
+    agent,
+    grant,
+    kind: doctor ? "doctor" : "agent",
+    ...(doctor ? { model: typeof extra?.model === "string" ? extra.model : null } : {}),
+  };
+}
+
+/**
+ * The doctor's tools for one caller: every call of theirs to the records names the grant it
+ * came through the door with, so that the records hold their rules by its kind.
+ */
+function doctorFor(caller: Caller) {
+  return theDoctor(caller.person, { agentGrant: caller.grant });
 }
 
 /**
@@ -207,7 +225,7 @@ async function answerInForm(
   ctx: Context & { mcpReq: { requestState: () => FormState | undefined } },
   takes: { tasks: boolean },
 ) {
-  const doctor = theDoctor(caller.person);
+  const doctor = doctorFor(caller);
   const waiting = await doctor.records.waiting(caller.person);
   const asked = waiting.find((each) => each.id === input.request.trim());
   if (!asked) {
@@ -353,9 +371,16 @@ const handler = createMcpHandler(
           const refused = notAgreed(ctx);
           if (refused !== null && !mayBeforeAgreeing(each.name, input))
             return { isError: true, content: [{ type: "text", text: refused }] };
-          const takes = appTakes(ctx);
           try {
             const caller = callerOf(ctx);
+            // LobotoRoboto's doctor shows no forms, and is told at once what is not its to do:
+            // the records refuse it all the same, by its grant's kind.
+            const takes =
+              caller.kind === "doctor" ? { ...appTakes(ctx), forms: false } : appTakes(ctx);
+            if (caller.kind === "doctor") {
+              const why = refusedToTheDoctor(each.name, input);
+              if (why !== null) return { isError: true, content: [{ type: "text", text: why }] };
+            }
             if (each.name === "answer" && takes.forms) {
               return await answerInForm(
                 input as { request: string; approve?: boolean; words?: string },
@@ -364,7 +389,7 @@ const handler = createMcpHandler(
                 takes,
               );
             }
-            const doctor = theDoctor(caller.person);
+            const doctor = doctorFor(caller);
             // What a typed yes is to, read before it is taken: whether it starts long work.
             const asked =
               each.name === "answer" && takes.tasks
@@ -391,12 +416,9 @@ const handler = createMcpHandler(
             if (error instanceof EngineStarting) {
               // (A model not cloned yet has no record to watch: it is asked again, as before.)
               if (
-                takes.tasks &&
+                appTakes(ctx).tasks &&
                 typeof input.model === "string" &&
-                (await theDoctor(callerOf(ctx).person).records.model(
-                  callerOf(ctx).person,
-                  input.model,
-                ))
+                (await doctorFor(callerOf(ctx)).records.model(callerOf(ctx).person, input.model))
               ) {
                 return aTask({ kind: "gpu", model: input.model, tool: each.name }, error.short);
               }
@@ -427,7 +449,7 @@ const handler = createMcpHandler(
           throw new ProtocolError(ProtocolErrorCode.InvalidParams, "No task of that name.");
         }
         const caller = callerOf(ctx);
-        const now = await taskNow(theDoctor(caller.person), caller, named.watched, named.at);
+        const now = await taskNow(doctorFor(caller), caller, named.watched, named.at);
         return {
           taskId: params.taskId,
           status: now.status,
@@ -489,6 +511,11 @@ async function whose(request: Request, bearer?: string) {
     extra: {
       person: holder.person,
       agent: holder.name,
+      // The grant, its kind, and the model of the doctor's change: every call to the records
+      // names the grant, and the records read its kind from it themselves.
+      grant: holder.agent,
+      kind: holder.kind,
+      ...(holder.model === null ? {} : { model: holder.model }),
       ...(holder.agreed ? {} : { notAgreed: holder.notAgreed }),
     },
   };

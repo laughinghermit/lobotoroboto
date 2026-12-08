@@ -67,6 +67,15 @@ export function leastCapOf(cents: number): number {
   return cap;
 }
 
+/**
+ * What the one yes to a plan on the hosted service is (docs/spec.md, sections 6 and 10): the
+ * payment of its price, beside which it is said. Part of what the yes is for, in the same way:
+ * yes.ts writes it beside the price, and a request that says anything else there is not shown
+ * as a question. The person sets no cap and sees no GPU there.
+ */
+export const PAID_WITH_THE_YES =
+  "Your yes is paying this price, in full. It is given back in full if the change fails the tests in this plan, or its work reaches the most it may cost us. Once a change that passed is delivered, it is not given back.";
+
 /** The same, for a merge or a pull, which is made once: there is no retry of it. */
 export const WITHIN_THE_CAP_OF_A_KIND =
   "This one yes allows that GPU, at whatever price Hugging Face asks for it then, within the cap. Nothing more is started under it once the cap is spent.";
@@ -257,6 +266,10 @@ export type ShownTrain = Numbered & {
   gpu?: { machine: string; price: string };
   cap?: string;
   spends?: typeof WITHIN_THE_CAP;
+  // On the hosted service (2026-12-07), in their place: the price of the change ("$149.00"),
+  // and that the yes is its payment. Both, or neither.
+  price?: string;
+  paid?: typeof PAID_WITH_THE_YES;
 };
 
 /** A yes to a GPU for work on a model that changes nothing, up to a cap (2026-11-30). */
@@ -560,6 +573,15 @@ export async function read(request: {
     shown.action === "train" &&
     (shown.cap !== undefined || shown.spends !== undefined || shown.gpu !== undefined) &&
     (!amount(shown.cap) || shown.spends !== WITHIN_THE_CAP || !machine(shown.gpu))
+  ) {
+    throw new NotAsShown(unspent);
+  }
+  // On the hosted service the price and that the yes pays it, both and in these words, and
+  // never beside a cap or a GPU, which the person does not set there.
+  if (
+    shown.action === "train" &&
+    (shown.price !== undefined || shown.paid !== undefined) &&
+    (!amount(shown.price) || shown.paid !== PAID_WITH_THE_YES || shown.cap !== undefined)
   ) {
     throw new NotAsShown(unspent);
   }

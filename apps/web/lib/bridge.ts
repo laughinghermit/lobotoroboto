@@ -20,7 +20,6 @@ export const THE_PERSONS = {
   allow: "Lets this agent work on your models. Only you can let an agent in.",
   refuse: "Answers no to this agent. Only you can answer this.",
   remove: "Removes this agent, so it can no longer work for you. Only you can remove one.",
-  subscribe: "Starts a paid plan. Only you can pick a plan.",
 } as const;
 
 /**

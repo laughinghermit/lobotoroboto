@@ -27,6 +27,7 @@ import {
   KEPT_BY_THE_PERSON,
   KEPT_IF_FULL,
   KEPT_IF_QUICK,
+  PAID_WITH_THE_YES,
   POSTED_PRIVATE,
   PULL_REQUEST,
   PULLED,
@@ -777,13 +778,17 @@ export async function questionOf(
           ...(training.merge ? { earlier: EARLIER_ASKED } : {}),
           // Where a GPU is rented for it: the machine its plan would run on, at its price, the
           // most the whole plan may spend, and what the one yes allows within it (2026-11-30).
-          ...(training.gpu !== undefined && training.cap !== undefined
-            ? {
-                gpu: { machine: training.gpu.machine, price: priceOf(training.gpu.cents) },
-                cap: dollarsOf(training.cap),
-                spends: WITHIN_THE_CAP,
-              }
-            : {}),
+          // On the hosted service, in their place: the change's price, and that the yes pays
+          // it (2026-12-07). Its GPU and its cap are the records' own, and not the person's.
+          ...(training.price !== undefined
+            ? { price: dollarsOf(training.price), paid: PAID_WITH_THE_YES }
+            : training.gpu !== undefined && training.cap !== undefined
+              ? {
+                  gpu: { machine: training.gpu.machine, price: priceOf(training.gpu.cents) },
+                  cap: dollarsOf(training.cap),
+                  spends: WITHIN_THE_CAP,
+                }
+              : {}),
         },
         // Another plan to train on the same text, on the model as it stands, is the same
         // matter: whatever its goal and its settings, merged or kept beside the weights. To

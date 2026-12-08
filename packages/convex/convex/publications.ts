@@ -10,7 +10,7 @@
 import { v } from "convex/values";
 import type { Doc, Id } from "./_generated/dataModel";
 import type { MutationCtx } from "./_generated/server";
-import { personQuery, serverMutation, serverQuery } from "./callers";
+import { forTheDoctor, personQuery, serverMutation, serverQuery } from "./callers";
 import { theirModel } from "./models";
 import { cleaned, plainLine } from "./words";
 import { latestPosting } from "./yes";
@@ -148,11 +148,14 @@ export const latest = personQuery({
 });
 
 /** How a model's newest posting stands, for the doctor's tools. */
-export const latestFor = serverQuery({
-  args: { person: v.string(), model: v.id("models") },
-  handler: async (ctx, args) => {
-    const model = await theirModel(ctx, args.person, args.model);
-    const posting = await latestPosting(ctx, model._id, Date.now());
-    return posting ? shownOf(posting, model.head ?? null) : null;
-  },
-});
+export const latestFor = forTheDoctor(
+  serverQuery({
+    args: { person: v.string(), model: v.id("models") },
+    handler: async (ctx, args) => {
+      const model = await theirModel(ctx, args.person, args.model);
+      const posting = await latestPosting(ctx, model._id, Date.now());
+      return posting ? shownOf(posting, model.head ?? null) : null;
+    },
+  }),
+  "model",
+);
