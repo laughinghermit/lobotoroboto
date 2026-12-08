@@ -54,8 +54,9 @@ describe("a history's lines", () => {
 
   it("quote the person's words, and draw no letter of a terminal before them", () => {
     const html = page(<Beat kind="you" who="you" title="I approve" quoted />);
-    expect(html).toContain("<q");
-    expect(html.replace(/<[^>]*>/g, "")).not.toContain("&gt;");
+    const doc = new DOMParser().parseFromString(html, "text/html");
+    expect(doc.querySelector("q")?.textContent).toBe("I approve");
+    expect(doc.body.textContent).not.toContain(">");
   });
 
   it("make only what waits for the person the current step", () => {
