@@ -83,13 +83,6 @@ export function Guide() {
             </Fragment>
           ))}
         </dl>
-        {/* Signed out, the landing page answers the first questions: they are said once, there. */}
-        {out ? (
-          <p className="max-w-[68ch] text-muted-foreground">
-            Where your data stays, leaving, and running it yourself are answered on the{" "}
-            <InText href="/#questions">home page</InText>.
-          </p>
-        ) : null}
       </Part>
     </Page>
   );
