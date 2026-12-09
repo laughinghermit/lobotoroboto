@@ -8,6 +8,7 @@ import {
   LEAST_LEFT,
   LOOKING_LASTS,
   MOST_AT_ONCE,
+  ONE_AT_A_TIME,
   priceOf,
   roomFor,
   smallestThatFits,
@@ -25,7 +26,7 @@ import {
   yes,
   yesThroughAgent,
 } from "./visit";
-import { asPerson, asServer, asStranger, world } from "./world";
+import { asPerson, asServer, asStranger, signedIn, world } from "./world";
 
 const GB = 1024 ** 3;
 
@@ -76,6 +77,7 @@ async function aModelOf(
 afterEach(() => {
   vi.useRealTimers();
   Reflect.deleteProperty(process.env, "ENGINE_ON");
+  Reflect.deleteProperty(process.env, "PLAN_LIMIT");
 });
 
 describe("which GPU a model gets", () => {
@@ -157,6 +159,18 @@ describe("which GPU a model gets", () => {
 });
 
 describe("a GPU for a person's model", () => {
+  it("tells the job whether it is the hosted service's, from the records alone", async () => {
+    const deployment = world();
+    const server = asServer(deployment);
+    const model = await aModel(deployment);
+    await server.mutation(api.engines.claim, { person: "ada", model, machines: MACHINES });
+    // The same engine, handed out where the deployment is the hosted service.
+    process.env.PLAN_LIMIT = "on";
+    expect(await server.query(api.engines.forModel, { person: "ada", model })).toMatchObject({
+      hosted: true,
+    });
+  });
+
   it("is started by the one caller who is told to, and found by everyone after", async () => {
     const deployment = world();
     const server = asServer(deployment);
@@ -178,6 +192,7 @@ describe("a GPU for a person's model", () => {
       job: null,
       idleFor: IDLE_FOR,
       atMostFor: AT_MOST_FOR,
+      hosted: false,
     });
     // A key of its own, long enough to be one.
     expect(first.engine.key).toMatch(/^[A-Za-z0-9_-]{43}$/);
@@ -243,7 +258,11 @@ describe("a GPU for a person's model", () => {
     });
 
     // Gone, it is no longer found, and the next to ask is told to start a new one.
-    await server.mutation(api.engines.ended, { ...at, why: "Nothing was asked of it." });
+    await server.mutation(api.engines.ended, {
+      ...at,
+      why: "Nothing was asked of it.",
+      gone: true,
+    });
     expect(await server.query(api.engines.forModel, { person: "ada", model })).toBeNull();
     expect(await server.query(api.engines.shownFor, { person: "ada", model })).toBeNull();
     const again = await server.mutation(api.engines.claim, {
@@ -342,18 +361,17 @@ describe("a GPU for a person's model", () => {
     expect(started.is).toBe("start");
   });
 
-  it("is one for a model, and two at most for a person", async () => {
+  it("is one for a model, and one at a time for a person", async () => {
     const deployment = world();
     const server = asServer(deployment);
-    expect(MOST_AT_ONCE).toBe(2);
+    expect(MOST_AT_ONCE).toBe(1);
     const one = await aModel(deployment, "ada", "tiny/one");
     const two = await aModel(deployment, "ada", "tiny/two");
-    const three = await aModel(deployment, "ada", "tiny/three");
     const claim = (model: typeof one, person = "ada") =>
       server.mutation(api.engines.claim, { person, model, machines: MACHINES });
     expect((await claim(one)).is).toBe("start");
-    expect((await claim(two)).is).toBe("start");
-    await expect(claim(three)).rejects.toThrow("2 GPUs run for you already.");
+    expect((await claim(one)).is).toBe("there");
+    await expect(claim(two)).rejects.toThrow(ONE_AT_A_TIME);
     // Another person's GPUs are their own count.
     const bobs = await aModel(deployment, "bob", "tiny/one");
     expect((await claim(bobs, "bob")).is).toBe("start");
@@ -485,33 +503,20 @@ describe("a person's GPUs, as they see them", () => {
     const deployment = world();
     const one = await aModel(deployment, "ada", "tiny/one");
     const two = await aModel(deployment, "ada", "tiny/two");
-    const engine = await aRunningGpu(deployment, one);
+    const ada = asPerson(deployment, "ada");
     vi.setSystemTime(new Date("2026-11-25T12:00:30Z"));
     const claimed = await asServer(deployment).mutation(api.engines.claim, {
       person: "ada",
-      model: two,
+      model: one,
       machines: MACHINES,
     });
     if (claimed.is !== "start") throw new Error("not told to start");
-    const ada = asPerson(deployment, "ada");
-    const mine = await ada.query(api.engines.mine, {});
-    expect(mine).toEqual([
-      {
-        engine,
-        model: one,
-        repo: "tiny/one",
-        state: "running",
-        machine: "Nvidia T4",
-        price: "$0.40 an hour",
-        cents: 40,
-        since: expect.any(Number),
-        cap: null,
-        spent: null,
-      },
+    const starting = await ada.query(api.engines.mine, {});
+    expect(starting).toEqual([
       {
         engine: claimed.engine.id,
-        model: two,
-        repo: "tiny/two",
+        model: one,
+        repo: "tiny/one",
         state: "starting",
         machine: "Nvidia T4",
         price: "$0.40 an hour",
@@ -521,16 +526,27 @@ describe("a person's GPUs, as they see them", () => {
         spent: null,
       },
     ]);
-    // Since when, as the clock stood when each was asked for.
-    const [first, next] = mine.map((each) => each.since - Date.parse("2026-11-25T12:00:00Z"));
-    expect(first).toBeGreaterThanOrEqual(0);
-    expect(first).toBeLessThan(1000);
-    expect(next).toBeGreaterThanOrEqual(30_000);
-    expect(next).toBeLessThan(31_000);
-    expect(JSON.stringify(mine)).not.toContain(claimed.engine.key);
-    // A claim nobody followed is not shown once it lapsed, nor is a GPU that ended.
+    // Since when, as the clock stood when it was asked for.
+    const since = (starting[0]?.since ?? 0) - Date.parse("2026-11-25T12:00:00Z");
+    expect(since).toBeGreaterThanOrEqual(30_000);
+    expect(since).toBeLessThan(31_000);
+    expect(JSON.stringify(starting)).not.toContain(claimed.engine.key);
+    // A claim nobody followed is not shown once it lapsed.
     vi.setSystemTime(new Date("2026-11-25T12:03:00Z"));
-    expect((await ada.query(api.engines.mine, {})).map((each) => each.engine)).toEqual([engine]);
+    expect(await ada.query(api.engines.mine, {})).toEqual([]);
+    // One that runs is shown, and only one runs at a time.
+    const engine = await aRunningGpu(deployment, one);
+    expect(await ada.query(api.engines.mine, {})).toEqual([
+      expect.objectContaining({ engine, model: one, state: "running" }),
+    ]);
+    await expect(
+      asServer(deployment).mutation(api.engines.claim, {
+        person: "ada",
+        model: two,
+        machines: MACHINES,
+      }),
+    ).rejects.toThrow(ONE_AT_A_TIME);
+    // Nor is a GPU that ended.
     await asServer(deployment).mutation(api.engines.ended, {
       person: "ada",
       engine,
@@ -610,6 +626,10 @@ describe("a GPU under a yes with a cap", () => {
   /** The person's yes to a GPU for work on the model that changes nothing, up to a cap. */
   async function aGpuYes(deployment: ReturnType<typeof world>, model: Id<"models">, cap = 500) {
     process.env.ENGINE_ON = "huggingface";
+    // Where jobs run, the switch of charging is set by name (place.ts).
+    process.env.PLAN_LIMIT = "off";
+    // A sign-in from before 2026-12-07, which still holds the permission to start a job.
+    await signedIn(deployment, "ada", "openid,profile,jobs");
     const request = await asServer(deployment).mutation(api.requests.askGpuFor, {
       person: "ada",
       model,
@@ -646,6 +666,9 @@ describe("a GPU under a yes with a cap", () => {
     const deployment = world();
     const model = await large(deployment);
     process.env.ENGINE_ON = "huggingface";
+    // Where jobs run, the switch of charging is set by name (place.ts).
+    process.env.PLAN_LIMIT = "off";
+    await signedIn(deployment, "ada", "openid,profile,jobs");
     const request = await asServer(deployment).mutation(api.requests.askGpuFor, {
       person: "ada",
       model,
@@ -848,16 +871,14 @@ describe("a GPU under a yes with a cap", () => {
     expect(await spent(deployment, request)).toBe(125);
   });
 
-  it("still waits for two at most at once", async () => {
+  it("still waits for the one at a time", async () => {
     const deployment = world();
     const one = await aModel(deployment, "ada", "tiny/one");
-    const two = await aModel(deployment, "ada", "tiny/two");
     const model = await large(deployment);
     await aGpuYes(deployment, model, 500);
-    await aRunningGpu(deployment, one);
-    const second = await aRunningGpu(deployment, two);
-    await expect(claimIt(deployment, model)).rejects.toThrow("2 GPUs run for you already.");
-    await gone(deployment, second);
+    const first = await aRunningGpu(deployment, one);
+    await expect(claimIt(deployment, model)).rejects.toThrow(ONE_AT_A_TIME);
+    await gone(deployment, first);
     expect((await claimIt(deployment, model)).is).toBe("start");
   });
 
@@ -897,20 +918,18 @@ describe("a GPU under a yes with a cap", () => {
     expect((await claimIt(deployment, model)).is).toBe("there");
   });
 
-  it("takes the place of the GPU it ends, toward the two at once", async () => {
+  it("takes the place of the GPU it ends, toward the one at a time", async () => {
     const deployment = world();
-    const other = await aModel(deployment, "ada", "tiny/other");
     const model = await aModel(deployment, "ada", "tiny/model");
-    await aRunningGpu(deployment, other);
     await aRunningGpu(deployment, model);
     await aGpuYes(deployment, model, 500);
     const claimed = await claimIt(deployment, model);
     if (claimed.is !== "start") throw new Error(`not told to start: ${JSON.stringify(claimed)}`);
     // The job of the one that gave its place counts until the app has cancelled it: with the
-    // new one gone again, a third model still waits.
+    // new one gone again, another model still waits.
     await gone(deployment, claimed.engine.id);
-    const third = await aModel(deployment, "ada", "tiny/third");
-    await expect(claimIt(deployment, third)).rejects.toThrow("2 GPUs run for you already.");
+    const other = await aModel(deployment, "ada", "tiny/other");
+    await expect(claimIt(deployment, other)).rejects.toThrow(ONE_AT_A_TIME);
   });
 });
 
@@ -1099,26 +1118,28 @@ describe("a GPU's job is never forgotten while it may run", () => {
     expect((await owed(deployment)).map(({ job, namespace }) => ({ job, namespace }))).toEqual([
       { job: "6b06ee43b6a90bbe997d9672", namespace: "ada-lovelace" },
     ]);
-    // Where Hugging Face said the job is gone, nothing is owed.
+    // Where Hugging Face said the job is gone, nothing is owed. (The one owed is cancelled
+    // first: until then it counts toward the one at a time.)
+    const [cancel] = await owed(deployment);
+    if (!cancel) throw new Error("nothing owed");
+    await server.mutation(api.engines.cancelledFor, { person: "ada", cancel: cancel.id });
     const two = await aModel(deployment, "ada", "tiny/two");
     const gone = await aRunningGpu(deployment, two);
     await server.mutation(api.engines.ended, { person: "ada", engine: gone, why: "x", gone: true });
-    expect(await owed(deployment)).toHaveLength(1);
+    expect(await owed(deployment)).toHaveLength(0);
   });
 
-  it("counts toward the two at once until it is cancelled, or could no longer run", async () => {
+  it("counts toward the one at a time until it is cancelled, or could no longer run", async () => {
     vi.useFakeTimers();
     const deployment = world();
     const server = asServer(deployment);
-    const one = await aModel(deployment, "ada", "tiny/one");
     const two = await aModel(deployment, "ada", "tiny/two");
     const three = await aModel(deployment, "ada", "tiny/three");
-    await aRunningGpu(deployment, one);
     const second = await aRunningGpu(deployment, two);
     await server.mutation(api.engines.ended, { person: "ada", engine: second, why: "x" });
     const claim = () =>
       server.mutation(api.engines.claim, { person: "ada", model: three, machines: MACHINES });
-    await expect(claim()).rejects.toThrow("2 GPUs run for you already.");
+    await expect(claim()).rejects.toThrow(ONE_AT_A_TIME);
     // Once the app has cancelled it, it no longer counts.
     const [cancel] = await owed(deployment);
     if (!cancel) throw new Error("nothing owed");
@@ -1130,15 +1151,12 @@ describe("a GPU's job is never forgotten while it may run", () => {
     vi.useFakeTimers();
     const deployment = world();
     const server = asServer(deployment);
-    const one = await aModel(deployment, "ada", "tiny/one");
     const two = await aModel(deployment, "ada", "tiny/two");
     const three = await aModel(deployment, "ada", "tiny/three");
-    await aRunningGpu(deployment, one);
     const second = await aRunningGpu(deployment, two);
     await server.mutation(api.engines.ended, { person: "ada", engine: second, why: "x" });
     vi.advanceTimersByTime(AT_MOST_FOR * 1000 + 1000);
-    // The first is still a record that runs: a claim that nobody followed is ended, and the
-    // owed cancel that is too old is dropped.
+    // The owed cancel that is too old is dropped.
     const claimed = await server.mutation(api.engines.claim, {
       person: "ada",
       model: three,
@@ -1183,11 +1201,23 @@ describe("a GPU's job is never forgotten while it may run", () => {
     const deployment = world();
     const server = asServer(deployment);
     const one = await aModel(deployment, "ada", "tiny/one");
-    const two = await aModel(deployment, "ada", "tiny/two");
-    const running = await aRunningGpu(deployment, one);
-    await server.mutation(api.engines.claim, { person: "ada", model: two, machines: MACHINES });
+    const claimed = await server.mutation(api.engines.claim, {
+      person: "ada",
+      model: one,
+      machines: MACHINES,
+    });
+    if (claimed.is !== "start") throw new Error("not told to start");
+    // One that is only on its way does not answer yet.
+    expect(await server.query(api.engines.answeringFor, { person: "ada" })).toEqual([]);
+    const at = { person: "ada", engine: claimed.engine.id };
+    await server.mutation(api.engines.started, {
+      ...at,
+      namespace: "ada-lovelace",
+      job: "6b06ee43b6a90bbe997d9672",
+    });
+    await server.mutation(api.engines.answered, at);
     const answering = await server.query(api.engines.answeringFor, { person: "ada" });
-    expect(answering.map((each) => each.id)).toEqual([running]);
+    expect(answering.map((each) => each.id)).toEqual([claimed.engine.id]);
     expect(await server.query(api.engines.answeringFor, { person: "bob" })).toEqual([]);
   });
 });

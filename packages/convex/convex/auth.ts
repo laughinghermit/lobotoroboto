@@ -49,10 +49,12 @@ export function testSignInIsOn(): boolean {
  * picture, and nothing else. Where a changed model can be posted, also to make
  * repositories of the app's own in their account and reach those alone
  * ("contribute-repos", which reaches nothing else of the person's). Where the engine runs
- * in the person's own account, also what that takes, and no more: to start a GPU there
- * ("jobs"), to open the gated models whose makers let the person in ("gated-repos"), and to
- * read their own private models (`PRIVATE_MODELS`); the same "contribute-repos" then keeps
- * a model's working copies in a place of the app's own making. And there too, to open a
+ * as a job, also what reading the person's models takes, and no more: to open the gated
+ * models whose makers let the person in ("gated-repos"), and to read their own private
+ * models (`PRIVATE_MODELS`); the same "contribute-repos" then keeps a model's working copies
+ * in a place of the app's own making. Never to start a job in their account ("jobs", asked
+ * until 2026-12-07): the person runs no job, and the hosted service's jobs run in
+ * LobotoRoboto's own organization (docs/spec.md, sections 6 and 9). And there too, to open a
  * pull request in the person's name on a model's repository (`PULL_REQUESTS`): Hugging
  * Face's way of sending a change to a repository of someone else's, which it reviews. The
  * person agrees to all of it once, on Hugging Face's own page, and nothing later asks for
@@ -63,7 +65,7 @@ export function askedOfHuggingFace(): string[] {
   return [
     "openid",
     "profile",
-    ...(engineIsAJob() ? ["jobs", "gated-repos", PRIVATE_MODELS, PULL_REQUESTS] : []),
+    ...(engineIsAJob() ? ["gated-repos", PRIVATE_MODELS, PULL_REQUESTS] : []),
     ...(canPost() ? ["contribute-repos"] : []),
   ];
 }

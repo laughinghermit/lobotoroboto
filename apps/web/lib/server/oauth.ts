@@ -288,14 +288,14 @@ export function faultPage(why: string): Response {
 
 /**
  * The lockup as the fault page draws it, with nothing fetched: the mark inline (its drawing,
- * app/icon.svg, in the logo's own colours, and their inverse in the dark) beside the name, as the window's bar has them.
+ * app/icon.svg: a plain sharp square, black, and white in the dark) beside the name, as the window's bar has them.
  */
 const LOCKUP_SVG =
-  '<svg width="28" height="28" viewBox="34 34 444 444" aria-hidden="true"><rect class="face" x="60" y="60" width="392" height="392" rx="124" fill="#ffffff" stroke="#0f1524" stroke-width="52"/><circle class="eye" cx="190" cy="236" r="38" fill="#0f1524"/><circle class="eye" cx="322" cy="236" r="38" fill="#0f1524"/><path class="smile" d="M 196 328 Q 256 362 316 328" fill="none" stroke="#0f1524" stroke-width="42" stroke-linecap="round"/></svg>';
+  '<svg width="24" height="24" viewBox="0 0 64 64" aria-hidden="true"><rect class="sq" width="64" height="64" fill="#000000"/></svg>';
 
 /** The fault page's one stylesheet: the window's ground, ink and room, in the system's face. */
 const FAULT_STYLE =
-  "html{font-size:clamp(100%,1vw,200%)}body{margin:0;background:#f4f6f9;color:#1c222b;font:400 1rem/1.5rem ui-sans-serif,system-ui,sans-serif;-webkit-font-smoothing:antialiased}main{min-height:100dvh;box-sizing:border-box;display:grid;align-content:center;justify-items:start;gap:1rem;padding:0 5rem;max-width:48rem}.lockup{display:flex;align-items:center;gap:.5rem;font-weight:600;letter-spacing:-.02em;margin:0 0 1rem}h1{font-size:1.9375rem;line-height:2.25rem;font-weight:600;letter-spacing:-.02em;margin:0}p{margin:0;color:#4e5661}@media (prefers-color-scheme:dark){body{background:#0b0f14;color:#e9ebef}p{color:#a8aeb8}.face{fill:#0b0f14;stroke:#e9ebef}.eye{fill:#e9ebef}.smile{stroke:#e9ebef}}";
+  "html{font-size:clamp(100%,87.5% + 0.15625vw,106.25%)}body{margin:0;background:#ffffff;color:#171717;font:400 1rem/1.5rem ui-sans-serif,system-ui,sans-serif;-webkit-font-smoothing:antialiased}main{min-height:100dvh;box-sizing:border-box;display:grid;align-content:center;justify-items:start;gap:1rem;padding:0 1.5rem;max-width:38rem}.lockup{display:flex;align-items:center;gap:.5rem;font-size:.875rem;font-weight:600;letter-spacing:-.025em;color:#171717;margin:0 0 1rem}h1{font-size:2rem;line-height:2.5rem;font-weight:450;letter-spacing:-.04em;margin:0}p{margin:0;color:#4d4d4d}@media (prefers-color-scheme:dark){body{background:#000000;color:#ededed}.lockup{color:#ededed}p{color:#a1a1a1}.sq{fill:#ffffff}}";
 const FAULT_STYLE_HASH = `sha256-${createHash("sha256").update(FAULT_STYLE).digest("base64")}`;
 
 // ---------------------------------------------------------------------------------------

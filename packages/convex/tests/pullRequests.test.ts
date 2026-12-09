@@ -3,7 +3,7 @@
 // Face asks for it, and told in words the window knows (who can read what goes).
 
 import { afterEach, describe, expect, it } from "vitest";
-import { api, components } from "../convex/_generated/api";
+import { api } from "../convex/_generated/api";
 import type { Id } from "../convex/_generated/dataModel";
 import { openedLine } from "../convex/publications";
 import { PULL_REQUEST, read, type ShownPublish } from "../convex/shown";
@@ -13,7 +13,7 @@ import {
   SHRINK_NO_PULL_REQUEST,
 } from "../convex/yes";
 import { aDraft, aModel, kept, yesThroughAgent } from "./visit";
-import { asPerson, asServer, world } from "./world";
+import { asPerson, asServer, signedIn, world } from "./world";
 
 const RUN = "pull-run-0001";
 const OPENED = "e".repeat(40);
@@ -21,31 +21,14 @@ const TO = "some-org/the-model";
 
 afterEach(() => {
   Reflect.deleteProperty(process.env, "ENGINE_ON");
+  Reflect.deleteProperty(process.env, "PLAN_LIMIT");
 });
-
-/** A person's account with Hugging Face, as Better Auth writes it, with these permissions. */
-async function signedIn(deployment: ReturnType<typeof world>, person: string, scope: string) {
-  await deployment.run(async (ctx) => {
-    await ctx.runMutation(components.betterAuth.adapter.create, {
-      input: {
-        model: "account",
-        data: {
-          accountId: `hf-${person}`,
-          providerId: "huggingface",
-          userId: person,
-          accessToken: "kept-encrypted",
-          scope,
-          createdAt: 0,
-          updatedAt: 0,
-        },
-      },
-    });
-  });
-}
 
 /** A model of Ada's with one change committed, where the engine runs in her account. */
 async function begun(scope = "openid,profile,jobs,gated-repos,write-discussions,contribute-repos") {
   process.env.ENGINE_ON = "huggingface";
+  // Where jobs run, the switch of charging is set by name (place.ts).
+  process.env.PLAN_LIMIT = "off";
   const deployment = world();
   const ada = asPerson(deployment);
   const server = asServer(deployment);
@@ -169,6 +152,7 @@ describe("asking to open a pull request", () => {
     const { askedOfHuggingFace } = await import("../convex/auth");
     expect(askedOfHuggingFace()).toContain("write-discussions");
     Reflect.deleteProperty(process.env, "ENGINE_ON");
+    Reflect.deleteProperty(process.env, "PLAN_LIMIT");
     expect(askedOfHuggingFace()).not.toContain("write-discussions");
     // And there no pull request is opened at all, in a sentence that sends nobody in a loop.
     await expect(ask(server, model)).rejects.toThrow(PULL_REQUESTS_NOT_HERE);

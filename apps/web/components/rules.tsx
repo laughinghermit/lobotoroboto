@@ -2,13 +2,12 @@
 // and asks the records only, for a person who is signed in, when they agreed to them.
 
 import { RULES, RULES_VERSION } from "@lobotoroboto/convex/rulesOfUse";
-import { Separator } from "@ui-sdk/react/separator";
 import { Fragment, type ReactNode } from "react";
 import { AgreedWhen } from "@/components/agree";
 import { Contents } from "@/components/contents";
-import * as L from "@/components/looks";
-import { Head } from "@/components/page";
+import { Head, InText } from "@/components/page";
 import { Title } from "@/components/shell";
+import { Separator } from "@/components/ui/separator";
 
 /** A section's address on the page, from its heading: for the list that leads to it. */
 export function partId(heading: string): string {
@@ -19,23 +18,21 @@ export function partId(heading: string): string {
 }
 
 /**
- * The rules' parts, each a heading and its lines, parted by the UI SDK's Separator: the
- * page's, and the agreeing screen's.
+ * The rules' parts, each a heading and its lines, parted by a hairline: the page's, and the
+ * agreeing screen's.
  */
 export function RulesWords() {
   return RULES.parts.map((part, at) => (
     <Fragment key={part.heading}>
-      {at > 0 ? <Separator className={L.rulesRule} /> : null}
-      <section id={partId(part.heading)} className={L.rulesPart}>
-        <h2 className={L.rulesPartTitle}>{part.heading}</h2>
+      {at > 0 ? <Separator /> : null}
+      <section id={partId(part.heading)} className="flex scroll-mt-20 flex-col gap-3">
+        <h2 className="text-xl/[1.625rem] font-title tracking-heading">{part.heading}</h2>
         {part.lines.length === 1 ? (
-          <p>{part.lines[0]}</p>
+          <p className="leading-7">{part.lines[0]}</p>
         ) : (
-          <ul className={L.lines}>
+          <ul className="flex list-disc flex-col gap-2 pl-5 leading-7">
             {part.lines.map((line) => (
-              <li key={line}>
-                <p>{line}</p>
-              </li>
+              <li key={line}>{line}</li>
             ))}
           </ul>
         )}
@@ -48,41 +45,46 @@ export function RulesWords() {
 export const VERSION_LINE = `Version ${RULES_VERSION}.`;
 
 /**
- * The rules as a document on two columns: at the left their title, version and sections as
- * links, which stay in view under the bar, with whatever is to be done about them (`agree`);
- * at the right the rules themselves on the reading measure. In a narrower window one column,
- * a link down to agreeing after the title, and agreeing at the end.
+ * The rules as a document on two columns, four and eight: at the left their title, version and
+ * sections as links, which stay in view, with whatever is to be done about them (`agree`); at the
+ * right the rules themselves on the reading measure. In a narrower window one column, a link down
+ * to agreeing after the title, and agreeing at the end.
  */
 export function RulesDocument({ says, agree }: { says: ReactNode; agree?: ReactNode }) {
   return (
-    <div className={L.rulesPage}>
+    <div className="mx-auto grid w-full max-w-[1400px] grid-cols-1 gap-x-6 gap-y-10 px-6 py-10 lg:grid-cols-12">
       <Title where={RULES.title} />
-      <div className={L.rulesSide}>
-        <Head title={RULES.title}>
-          <p className={L.headSays}>{says}</p>
-        </Head>
+      {/* In a narrow window its parts stand in one column, in their order: agreeing comes last. */}
+      <div className="max-lg:contents lg:sticky lg:top-20 lg:col-span-4 lg:flex lg:flex-col lg:gap-8 lg:self-start">
+        <div className="max-lg:order-1">
+          <Head title={RULES.title}>
+            <p>{says}</p>
+          </Head>
+        </div>
         {agree ? (
-          <a href="#agree" className={L.rulesJump}>
-            Agree at the end
-          </a>
+          <p className="max-lg:order-2 lg:hidden">
+            <InText href="#agree">Agree at the end</InText>
+          </p>
         ) : null}
-        <Contents
-          parts={RULES.parts.map((part) => ({ id: partId(part.heading), heading: part.heading }))}
-        />
+        <div className="max-lg:order-3">
+          <Contents
+            parts={RULES.parts.map((part) => ({ id: partId(part.heading), heading: part.heading }))}
+          />
+        </div>
         {agree ? (
-          <div id="agree" className={L.rulesAgree}>
+          <div id="agree" className="scroll-mt-20 max-lg:order-5">
             {agree}
           </div>
         ) : null}
       </div>
-      <div className={L.rulesText}>
+      <div className="flex max-w-[68ch] flex-col gap-8 max-lg:order-4 lg:col-span-8">
         <RulesWords />
       </div>
     </div>
   );
 }
 
-/** The rules of use as a page, under the bar: for anyone. */
+/** The rules of use as a page, under the shell: for anyone. */
 export function Rules() {
   return (
     <RulesDocument

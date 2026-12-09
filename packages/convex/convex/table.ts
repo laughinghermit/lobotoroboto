@@ -13,7 +13,7 @@
 import { ConvexError, v } from "convex/values";
 import type { Doc } from "./_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "./_generated/server";
-import { personQuery, serverMutation, serverQuery } from "./callers";
+import { forTheDoctor, personQuery, serverMutation, serverQuery } from "./callers";
 import { isWritten, type Writable } from "./canonical";
 import { mayChange } from "./methods";
 import { theirModel } from "./models";
@@ -371,7 +371,11 @@ export const release = serverMutation({
 const THROWN_AWAY = "The change was thrown away.";
 
 /** Answers with how many requests to keep the change it took back. */
-async function takeOff(ctx: MutationCtx, person: string, model: Doc<"models">): Promise<number> {
+export async function takeOff(
+  ctx: MutationCtx,
+  person: string,
+  model: Doc<"models">,
+): Promise<number> {
   await stopWhatRuns(ctx, model);
   await ctx.db.patch(model._id, { table: undefined });
   return await withdrawWaiting(ctx, person, model._id, "keep", THROWN_AWAY);
@@ -483,7 +487,10 @@ export const on = personQuery({
 });
 
 /** What is on a model's operating table, for the doctor's tools. */
-export const onFor = serverQuery({
-  args: { person: v.string(), model: v.id("models") },
-  handler: async (ctx, args) => await seen(ctx, await theirModel(ctx, args.person, args.model)),
-});
+export const onFor = forTheDoctor(
+  serverQuery({
+    args: { person: v.string(), model: v.id("models") },
+    handler: async (ctx, args) => await seen(ctx, await theirModel(ctx, args.person, args.model)),
+  }),
+  "model",
+);

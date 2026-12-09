@@ -1,544 +1,172 @@
-/* The window's look: a premium, minimal single-page app, in LobotoRoboto's own hand and
-   borrowing no one's shapes (the owner's word, 2026-12-01: "LobotoRoboto should look more
-   like a SPA minimalist ui thats premium, use logo+name when possible"). It only shows:
-   whatever is asked or answered is done in the person's own agent.
+@layer ui-sdk;
 
-   It is written in Tailwind CSS (v4). The measures below are its theme, the one place
-   they are declared; the components carry utilities made from them, and a class outside
-   them does not exist: Tailwind's own scales of size, colour, room and corners are
-   switched off (`--*: initial`). lib/look.test.ts reads this file and the components'
-   classes and holds both to what follows.
+@import "tailwindcss";
+@import "tw-animate-css";
+@import "shadcn/tailwind.css";
 
-   Every colour means one thing, and is used for nothing else. Blue (tap): yours to press,
-   or it waits for you. Green (ok): done, and as it should be. Amber (warn): a check found
-   something, look at it first. Red (cannot-undo): it cannot be taken back. All else is the
-   logo's navy ink and its greys. Moving around the window answers nothing, so the tabs and
-   the list of models are ink: the tab you are on is underlined in ink. Quotation marks
-   stand round the words of somebody else: the model's own words.
+@custom-variant dark (&:is(.dark *));
 
-   Two surface tones, as a code host has them: the canvas under panels with a soft edge,
-   and no shadow anywhere. A list, and what belongs together, sits in a panel with a head
-   row. Nothing opens on top of the window, and nothing dims it. Round is a state, square
-   is a name.
-
-   What everything here is held to:
-   - One unit, the rem, sizes everything: letters, room, marks, buttons and corners. It is
-     the size a person set in their browser (16 where they set none) up to 1,280 wide, and
-     grows gently with the window after that, to 17 at 1,920 and no more (the owner's word,
-     2026-12-02, of a model's page at 1,920: "it's too big"). Nothing but a fine line (1 or 2) is written in pixels. The numbers
-     below are in sixteenths of the unit, which are pixels where a window is 1,600 wide or
-     less.
-   - Room comes from one scale (Carbon's, on Primer's grid of 4): 4, 8, 12, 16, 24, 32, 48,
-     64, 96. What belongs together sits closer than what does not. Sizes are steps of 4 as
-     well. They are the
-     spacing keys below: a key is a number of quarters (`p-3` is 12), and a few are named
-     for what they measure (bar, gutter, by).
-   - Two faces, each with one role. Geist Sans for every word of the window. Geist Mono only
-     for what a machine names or compares: a model's name, a hash, a data set's name, a
-     diff, a measure before and after, and a code to type.
-   - Five sizes of letters, each with one height of line: note, 13 on 20, for what is said
-     beside (a time, a label, a small line under a row); body, 16 on 26, which is every line
-     of reading; lead, 20 on 28, for a part's heading and a question that waits; title, 28 on
-     34, for a page's one heading; and hero, 48 on 52, for the landing's headline only. The
-     mono sets at the size of its role, never smaller, and nothing is under 13. No label is
-     set in capitals. Three weights, each with its roles: 600 (strong) for names and heads,
-     500 (medium) for a commit's sentence and a label, 400 (plain) for the rest. Counts and
-     times are set in tabular figures; the mono's figures are of one width already and its
-     zero is slashed (Geist Sans has `tnum` and no `zero`; Geist Mono has neither, needing
-     none).
-   - Corners: 4 (sm), 6 (md), 8 (lg) and round (full), and the logo's own (face, 32 in a
-     hundred) for a commit's square alone.
-   - A main button is 44 high and a small one 36. Under a finger, whatever can be pressed
-     is at least 44 high.
-   - A line of reading is at most 75 letters long. The extra width of a wide window goes to
-     a second column, never to longer lines.
-   - One bar across the top of every screen, 60 high, parted from the page by a fine rule:
-     the lockup (the logo and the name together, which is Home), at most three tabs
-     (Models, Guide, Settings), and the person's name at the far end. Under it the page
-     scrolls as one. There is no side pane, no panes to resize, and no line across the foot.
-   - One layout (the owner's word, 2026-12-02: "ensure balance in spacing and ensure a good
-     design system"). One content width, the bar's and every page's: the window less a
-     gutter at each side (64, 40 under 1,400 wide, 16 in a narrow window), at most 1,280 in
-     pixels, centred (the edge). One grid on it: twelve columns with a gap of 32, from 1,100
-     wide; a page parts in halves (six and six), the guide in thirds. A model's page is a
-     header over a main column and an About column of 296, 24 apart (the About column under
-     the header below 1,012 wide). A rule between columns stands in the middle of their
-     gap. Room: 8 to 16 within a part, 16 from a heading to its content, 32 between the
-     blocks of a part, 64 between parts, 48 at a page's top under the bar, 96 between the
-     landing's bands; a rule stands in the middle of the room it parts.
-   - Each commit is a small rounded square with the logo's own corner.
-   - The three screens of a change (the question, the work, the end) hold few words: 60
-     at most, counted on what a change puts on the page, your own sentence included.
-   - Words stand at least 4.5 to 1 against their ground, and marks 3 to 1. That holds while
-     a thing is pointed at or pressed too: its words never fade.
-   - A ground belongs to a panel and its parts, to a button, to code, to a chip and a pill;
-     an edge all around to a panel, a plain button, the checkbox and the avatar. Nothing has
-     a shadow. The test names each of them, and a new one is a change to the design.
-   - Motion is quiet and answers what the person did, on one easing (0.2, 0, 0, 1): what is
-     pressed answers in 120 ms, a tab's underline slides to it and what opens in place grows
-     in 200 ms, a page comes in with a fade of 300 ms. Nothing moves by itself but the dot of what waits for the person,
-     the dot of a GPU at work, and the loading screen. For someone who asked their computer
-     for less motion, nothing moves.
-   - No colour is written outside the theme below.
-
-   The UI SDK brings behaviour and no look. The little CSS it needs lives in its own
-   layer, which its own file declares first so that everything here is stronger, with what
-   the page needs before it hydrates. Its states (open, selected, starting and ending) are
-   Tailwind variants on its parts, in components/looks.ts.
-
-   Everything that can be Tailwind is Tailwind, and plain CSS only where it cannot be (the
-   owner's word, 2026-12-03): this file holds Tailwind's directives and theme, the utilities
-   Tailwind has no word for, the keyframes, the bare elements, the media queries that change a
-   token, and the page's view transition. No class has a rule of its own here. */
-@import "@ui-sdk/core/layer.css";
-@layer theme, base, components, utilities;
-
-/* Tailwind's theme and its utilities, and not its preflight: the few element rules the
-   window needs are in the base layer below. */
-@import "tailwindcss/theme.css" layer(theme);
-@import "tailwindcss/utilities.css" layer(utilities);
-
-/* The window's own widths. A second column from 1100; the gutters close in under 1400. */
-@custom-variant wide (@media (min-width: 1100px));
-@custom-variant snug (@media (max-width: 1399px));
-@custom-variant narrow (@media (max-width: 720px));
-/* A model's About column stands beside its main column from 1012 wide, under its header below. */
-@custom-variant beside (@media (min-width: 1012px));
-/* Under a finger. */
-@custom-variant coarse (@media (pointer: coarse));
-/* A control that is switched off. */
-@custom-variant off (&:is(:disabled, [data-disabled]));
-
-@theme static {
-  --*: initial;
-
-  /* Two faces, each with one role: words, and what a machine names or compares. */
-  --font-sans: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
-  --font-mono: var(--font-geist-mono), ui-monospace, "SF Mono", Menlo, Consolas, monospace;
-
-  /* Five sizes of letters, each with its one height of line. */
-  --text-small: 0.8125rem;
-  --text-small--line-height: 1.25rem;
-  --text-body: 1rem;
-  --text-body--line-height: 1.625rem;
-  --text-lead: 1.25rem;
-  --text-lead--line-height: 1.75rem;
-  --text-title: 1.75rem;
-  --text-title--line-height: 2.125rem;
-  --text-hero: 3rem;
-  --text-hero--line-height: 3.25rem;
-  /* Headings sit a little closer than words; the hero closer still. */
-  --tracking-head: -0.02em;
-  --tracking-hero: -0.035em;
-
-  /* Three weights. */
-  --font-weight-plain: 400;
-  --font-weight-medium: 500;
-  --font-weight-strong: 600;
-
-  /* Four corners, each for a kind of thing (round is a state, square is a name): 4 for a chip
-     (a hash, a branch, a tag, a counter) and the checkbox; 6 for a button, code and a row's
-     ground under the pointer; 8 for a panel, a diff and a picture; and round, whatever the
-     length, for a status pill, a dot and the avatar. The logo's own corner is a commit's
-     square alone. Inside another, a corner is the outer one less the room between. */
-  --radius-sm: 0.25rem;
-  --radius-md: 0.375rem;
-  --radius-lg: 0.5rem;
-  --radius-full: 62.5rem;
-  --radius-face: 32%;
-
-  /* Room and sizes, in quarters of the unit: a key is a number of quarters. Then the fine
-     line (px) and the 2 that seats a mark on its line (hair), and the measures the window
-     is named by. */
-  --spacing-0: 0;
-  --spacing-1: 0.25rem;
-  --spacing-2: 0.5rem;
-  --spacing-3: 0.75rem;
-  --spacing-4: 1rem;
-  --spacing-5: 1.25rem;
-  --spacing-6: 1.5rem;
-  --spacing-7: 1.75rem;
-  --spacing-8: 2rem;
-  --spacing-9: 2.25rem;
-  --spacing-10: 2.5rem;
-  --spacing-11: 2.75rem;
-  --spacing-12: 3rem;
-  --spacing-16: 4rem;
-  --spacing-20: 5rem;
-  --spacing-24: 6rem;
-  --spacing-28: 7rem;
-  --spacing-40: 10rem;
-  --spacing-60: 15rem;
-  /* A commit row's status: room for two pills, how its tests went and reverted. */
-  --spacing-status: 13rem;
-  --spacing-px: 1px;
-  --spacing-hair: 2px;
-  /* The bar across the top of every screen. */
-  --spacing-bar: 3.75rem;
-  /* The room at a page's sides, and at the bar's: less in a narrower window. */
-  --spacing-gutter: 4rem;
-  /* Where every page and the bar begin and end: at the gutter, and never wider apart than
-     the content width, which is then centred. */
-  --spacing-edge: max(var(--spacing-gutter), calc(50vw - var(--container-content) / 2));
-  /* A model's history: the first column says whom a line is from ("Agent", the longer of
-     its two words), then the column of marks, then the words. The thread runs through the
-     middle of the marks. */
-  --spacing-by: 4rem;
-  --spacing-pin: calc(var(--spacing-by) + 0.5rem);
-  --spacing-thread: calc(var(--spacing-pin) + 0.75rem);
-  --spacing-moment: calc(var(--spacing-pin) + 2rem);
-  /* The column beside a model's history, and beside Home's question. */
-  --spacing-aside: 17rem;
-  /* The height a page has under the bar, inside its own room above and below. */
-  --spacing-view: calc(100dvh - var(--spacing-bar) - 9rem);
-  /* Whatever is brought into view comes to stand under the bar, and not behind it. */
-  --spacing-scroll: calc(var(--spacing-bar) + 1.5rem);
-
-  /* A line of reading is at most about 75 letters. */
-  --container-read: 38rem;
-  /* The one content width that the bar and every page share, at most: 1,280 in pixels,
-     whatever the unit has grown to, as a code host caps its page. */
-  --container-content: 1280px;
-  --container-strip: 30rem;
-
-  --default-transition-duration: 120ms;
-  --default-transition-timing-function: cubic-bezier(0.2, 0, 0, 1);
-  --ease-out: cubic-bezier(0.2, 0, 0, 1);
-
-  /* The colours, and what each means, each as light-dark(the light's, the dark's): the page
-     follows the computer's own setting (`color-scheme: light dark` below), with no switch.
-     One navy-tinted neutral scale (OKLCH hue about 258) gives every ground, edge and word
-     (the owner's word, 2026-12-03: "I want coherence in colors and tones"); the statuses are
-     Radix Colors' pale step 3 under their step 11, tuned to it.
-     One surface tone (the owner's word, 2026-12-04: "why is this so white ... I need more like
-     coherence and better practices"): the page, the bar and every panel are one ground, as
-     Primer keeps one default ground for a page and its boxes; a panel is told by its soft edge
-     and its head row, never by a lighter ground, and no ground is pure white. One muted tone a
-     step from it, then the grounds of pointing and of picking. Each ground stands at least a
-     stated step of lightness from the one it touches (lib/look.test.ts holds the set and the
-     step). */
-  /* The one surface: the page, the bar (told apart by its soft rule) and every panel. */
-  --color-canvas: light-dark(#f4f6f9, #0b0f14);
-  /* A step from the surface: a panel's head row, a chip, the "before" of a diff, and what waits
-     or runs at the head of a commit list. */
-  --color-muted: light-dark(#e9edf3, #151a20);
-  /* Under the pointer; and what is picked or opened, one step on. */
-  --color-hover: light-dark(#e7eaf0, #1b2026);
-  --color-picked: light-dark(#dde2ea, #222830);
-  /* Two edges. The soft one is a panel's edge and a row's divider, decorative, under 3 to 1;
-     the firm one is what is pressed, a rule that carries structure, and a mark: 3 to 1. */
-  --color-edge-soft: light-dark(#dbe0e7, #262c33);
-  --color-edge: light-dark(#767d8a, #6b737e);
-  /* Three levels of words: the ink, the second (what was done before), the third (what is
-     said beside). Each 4.5 to 1 on every surface. */
-  --color-ink: light-dark(#1c222b, #e9ebef);
-  --color-quiet: light-dark(#4e5661, #a8aeb8);
-  --color-note: light-dark(#5b6370, #8a919b);
-  /* Blue: yours to press, or it waits for you. */
-  --color-tap: light-dark(#2346d8, #93a4ff);
-  /* Blue as the ground of a button. In the dark it is deeper than blue words are. */
-  --color-tap-ground: light-dark(#2346d8, #3f58e6);
-  --color-tap-ink: light-dark(#ffffff, #ffffff);
-  /* Blue's pale ground, under a pill of what waits for you. */
-  --color-tap-pale: light-dark(#edf2fe, #182449);
-  /* What lies over a button with a ground while it is pointed at, and while it is
-     pressed. It moves the ground away from the words, never the words toward the ground. */
-  --color-tap-over: rgba(0, 0, 0, 0.12);
-  --color-tap-press: rgba(0, 0, 0, 0.24);
-  /* Green: done, and as it should be; and its pale ground, under a pill or an answer. */
-  --color-ok: light-dark(#11744a, #4cc38a);
-  --color-ok-pale: light-dark(#e6f6eb, #132d21);
-  /* Amber: a check found something; and its pale ground. */
-  --color-warn: light-dark(#965400, #f0b35a);
-  --color-warn-pale: light-dark(#fff4d5, #302008);
-  /* Red: it cannot be taken back. */
-  --color-cannot-undo: light-dark(#b3261e, #ff6b61);
-  /* The mark's own colours (the owner's word, 2026-12-04: "One logo for white mode, one logo
-     for dark mode"): in the light the navy lines on a white face; in the dark its inverse, the
-     lines in the first level of words on a face of the dark surface, so that it reads as light
-     lines on the dark and not as a white tile. */
-  --color-logo-ink: light-dark(#0f1524, #e9ebef);
-  --color-logo-face: light-dark(#ffffff, #0b0f14);
-  /* What you marked with the pointer. */
-  --color-marked: light-dark(rgba(35, 70, 216, 0.18), rgba(147, 164, 255, 0.3));
+@theme inline {
+  --animate-beam: beam 14s linear infinite;
+  @keyframes beam {
+    to {
+      --beam: 360deg;
+    }
+  }
+  --font-heading: var(--font-sans);
+  --font-sans: var(--font-sans);
+  /* Vercel's type (vercel.com/design.md and its vercel-brand.css): Geist's features, the
+     heading weight, and tracking by size (-0.06em from 40 up, -0.04em at 32 and 24,
+     -0.02em at 20 and 16). */
+  --font-sans--font-feature-settings: "rlig" 1, "calt" 0, "ss11" 1;
+  --font-weight-title: 450;
+  --tracking-display: -0.06em;
+  --tracking-title: -0.04em;
+  --tracking-heading: -0.02em;
+  --color-sidebar-ring: var(--sidebar-ring);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar: var(--sidebar);
+  --color-chart-5: var(--chart-5);
+  --color-chart-4: var(--chart-4);
+  --color-chart-3: var(--chart-3);
+  --color-chart-2: var(--chart-2);
+  --color-chart-1: var(--chart-1);
+  --color-warning-muted: var(--warning-muted);
+  --color-warning: var(--warning);
+  --color-success-muted: var(--success-muted);
+  --color-success: var(--success);
+  --color-info-muted: var(--info-muted);
+  --color-info: var(--info);
+  --color-ring: var(--ring);
+  --color-input: var(--input);
+  --color-border: var(--border);
+  --color-destructive: var(--destructive);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-accent: var(--accent);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-muted: var(--muted);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-secondary: var(--secondary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-primary: var(--primary);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-popover: var(--popover);
+  --color-card-foreground: var(--card-foreground);
+  --color-card: var(--card);
+  --color-foreground: var(--foreground);
+  --color-background: var(--background);
+  --radius-sm: calc(var(--radius) * 0.6);
+  --radius-md: calc(var(--radius) * 0.8);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) * 4 / 3);
+  --radius-2xl: calc(var(--radius) * 1.8);
+  --radius-3xl: calc(var(--radius) * 2.2);
+  --radius-4xl: calc(var(--radius) * 2.6);
 }
 
-/* Light, or dark where the computer asks for it, with form controls and scrollbars following
-   and no flash: the browser knows before the first paint. `data-theme` is a hook for a
-   choice of the person's own, which nothing sets. */
 :root {
-  color-scheme: light dark;
+  --background: oklch(1 0 0);
+  --foreground: oklch(0.205 0 0);
+  --card: oklch(1 0 0);
+  --card-foreground: oklch(0.205 0 0);
+  --popover: oklch(1 0 0);
+  --popover-foreground: oklch(0.205 0 0);
+  --primary: oklch(0.205 0 0);
+  --primary-foreground: oklch(1 0 0);
+  --secondary: oklch(0.961 0 0);
+  --secondary-foreground: oklch(0.205 0 0);
+  --muted: oklch(0.984 0 0);
+  --muted-foreground: oklch(0.42 0 0);
+  --accent: oklch(0.961 0 0);
+  --accent-foreground: oklch(0.205 0 0);
+  --destructive: oklch(54.99% 0.232 25.29);
+  --border: oklch(0 0 0 / 10%);
+  --input: oklch(0 0 0 / 8%);
+  --ring: oklch(57.61% 0.2508 258.23);
+  --info: oklch(53.18% 0.2399 256.99);
+  --info-muted: oklch(97.32% 0.0141 251.56);
+  --success: oklch(51.75% 0.1453 147.65);
+  --success-muted: oklch(97.59% 0.0289 145.42);
+  --warning: oklch(52.79% 0.1496 54.65);
+  --warning-muted: oklch(97.48% 0.0331 85.79);
+  --chart-1: oklch(0.205 0 0);
+  --chart-2: oklch(0.42 0 0);
+  --chart-3: oklch(0.59 0 0);
+  --chart-4: oklch(0.205 0 0);
+  --chart-5: oklch(0.42 0 0);
+  --radius: 0.375rem;
+  --sidebar: var(--background);
+  --sidebar-foreground: var(--foreground);
+  --sidebar-primary: var(--primary);
+  --sidebar-primary-foreground: var(--primary-foreground);
+  --sidebar-accent: var(--accent);
+  --sidebar-accent-foreground: var(--accent-foreground);
+  --sidebar-border: var(--border);
+  --sidebar-ring: var(--ring);
 }
 
-:root[data-theme="light"] {
-  color-scheme: light;
+.dark {
+  --background: oklch(0 0 0);
+  --foreground: oklch(0.946 0 0);
+  --card: oklch(0 0 0);
+  --card-foreground: oklch(0.946 0 0);
+  --popover: oklch(0.205 0 0);
+  --popover-foreground: oklch(0.946 0 0);
+  --primary: oklch(0.946 0 0);
+  --primary-foreground: oklch(0 0 0);
+  --secondary: oklch(0.218 0 0);
+  --secondary-foreground: oklch(0.946 0 0);
+  --muted: oklch(0.027 0 0);
+  --muted-foreground: oklch(0.706 0 0);
+  --accent: oklch(0.218 0 0);
+  --accent-foreground: oklch(0.946 0 0);
+  --destructive: oklch(69.96% 0.2136 22.03);
+  --border: oklch(1 0 0 / 13%);
+  --input: oklch(1 0 0 / 14%);
+  --ring: oklch(71.7% 0.1648 250.794);
+  --info: oklch(71.7% 0.1648 250.794);
+  --info-muted: oklch(22.17% 0.069 259.89);
+  --success: oklch(73.1% 0.2158 148.29);
+  --success-muted: oklch(23.09% 0.0716 149.68);
+  --warning: oklch(77.21% 0.1991 64.28);
+  --warning-muted: oklch(22.46% 0.0538 76.04);
+  --chart-1: oklch(0.946 0 0);
+  --chart-2: oklch(0.706 0 0);
+  --chart-3: oklch(0.59 0 0);
+  --chart-4: oklch(0.946 0 0);
+  --chart-5: oklch(0.706 0 0);
+  --sidebar: var(--background);
+  --sidebar-foreground: var(--foreground);
+  --sidebar-primary: var(--primary);
+  --sidebar-primary-foreground: var(--primary-foreground);
+  --sidebar-accent: var(--accent);
+  --sidebar-accent-foreground: var(--accent-foreground);
+  --sidebar-border: var(--border);
+  --sidebar-ring: var(--ring);
 }
 
-:root[data-theme="dark"] {
-  color-scheme: dark;
-}
-
-/* For someone who asked their computer for more contrast: grey words turn nearly to ink,
-   and every line and edge grows firmer, soft ones too. */
-@media (prefers-contrast: more) {
-  :root {
-    --color-quiet: light-dark(#2b3140, #e3e6ee);
-    --color-note: light-dark(#333a4a, #d5d9e3);
-    --color-edge: light-dark(#4d5466, #b3bac8);
-    --color-edge-soft: light-dark(#7c8390, #6b737e);
-  }
-}
-
-/* A narrower window has less room at a page's sides. */
-@media (max-width: 1399px) {
-  :root {
-    --spacing-gutter: 2.5rem;
-  }
-}
-
-@media (max-width: 720px) {
-  :root {
-    --spacing-gutter: 1rem;
-  }
-}
-
-/* What Tailwind has no word for, said once, from the theme. The few edges that are drawn
-   inside a thing, so that nothing grows by them, are one inset line. */
-@utility box-edge {
-  box-shadow: inset 0 0 0 1px var(--color-edge);
-}
-
-@utility box-edge-strong {
-  box-shadow: inset 0 0 0 1px var(--color-quiet);
-}
-
-@utility box-over {
-  box-shadow: inset 0 0 0 6rem var(--color-tap-over);
-}
-
-@utility box-press {
-  box-shadow: inset 0 0 0 6rem var(--color-tap-press);
-}
-
-@utility box-gone {
-  box-shadow: none;
-}
-
-/* A button answers the pointer and the press with its edge and its ground. */
-@utility transition-press {
-  transition:
-    box-shadow var(--default-transition-duration),
-    background-color var(--default-transition-duration),
-    color var(--default-transition-duration),
-    opacity var(--default-transition-duration);
-}
-
-@utility font-inherit {
-  font: inherit;
-}
-
-@utility justify-self-begin {
-  justify-self: start;
-}
-
-@utility underline-near {
-  text-underline-offset: 0.2em;
-}
-
-@utility outline-offset-near {
-  outline-offset: var(--spacing-1);
-}
-
-/* A fine line along a thing's top, drawn inside it so that nothing grows by it: the rule
-   between the rows of a ruled list. */
-@utility rule-above {
-  box-shadow: inset 0 1px 0 var(--color-edge-soft);
-}
-
-/* The only motion nobody asked for: the dot of what waits for the person, and of a GPU at
-   work, breathes slowly; the logo's eyes blink once in a while on the loading screen; and the
-   loading line runs along its track while it is not known how far a thing is. */
-@utility breathes {
-  animation: breathe 2.4s var(--ease-out) infinite;
-}
-
-@utility blinking {
-  transform-box: fill-box;
-  transform-origin: center;
-  animation: blink 3.6s ease-in-out infinite;
-}
-
-@utility runs-along {
-  animation: along 1.4s var(--ease-out) infinite;
-}
-
-/* The element rules of the window: what a bare tag looks like. Nothing here is a class. */
 @layer base {
   * {
-    box-sizing: border-box;
-    scrollbar-width: thin;
-    scrollbar-color: var(--color-edge) transparent;
+    @apply border-border outline-ring/50;
   }
-
-  /* One unit sizes everything in the window: a hundredth of its width, never under the
-     size a person set in their browser (16 where they set none), growing from 1,280 wide to
-     a sixteenth more at 1,920 and no further. Letters, room, marks and buttons are all
-     written in it (rem), so the same screen keeps its proportions, and a 1,920 wide screen
-     reads it at 17. The page scrolls as
-     one, and what is brought into view stands under the bar. */
-  html {
-    font-size: clamp(100%, 87.5% + 0.15625vw, 106.25%);
-    scroll-padding-top: var(--spacing-scroll);
-  }
-
   body {
-    margin: 0;
-    min-height: 100dvh;
-    background: var(--color-canvas);
-    color: var(--color-ink);
-    font: 400 1rem / 1.625rem var(--font-sans);
-    /* No weight and no slant is ever made up: a face that has none is shown as it is. */
-    font-synthesis: none;
-    accent-color: var(--color-tap);
-    -webkit-font-smoothing: antialiased;
-    -webkit-tap-highlight-color: transparent;
-    text-rendering: optimizeLegibility;
+    @apply bg-background text-foreground;
   }
-
-  ::selection {
-    background: var(--color-marked);
-  }
-
-  p,
-  h1,
-  h2,
-  h3,
-  dl,
-  dd,
-  ul,
-  ol,
-  pre {
-    margin: 0;
-  }
-
-  /* A heading breaks into lines of like length, and a paragraph leaves no word alone on
-     its last line. */
-  h1,
-  h2 {
-    text-wrap: balance;
-  }
-
-  p {
-    text-wrap: pretty;
-  }
-
-  ul,
-  ol {
-    padding: 0;
-    list-style: none;
-  }
-
-  small {
-    font-size: 0.8125rem;
-    line-height: 1.25rem;
-  }
-
-  /* What a machine names or compares is set in the mono: a code, a hash. */
-  code,
-  pre,
-  kbd {
-    font-family: var(--font-mono);
-  }
-
-  a {
-    color: var(--color-tap);
-    text-decoration: none;
-    font-weight: 500;
-  }
-
-  a:hover {
-    text-decoration: underline;
-    text-underline-offset: 0.2em;
-  }
-
-  button {
-    font: inherit;
-    color: inherit;
-    background: none;
-    border: 0;
-    padding: 0;
-    cursor: pointer;
-  }
-
-  button:disabled,
-  button[data-disabled],
-  button[data-pending] {
-    cursor: default;
-  }
-
-  /* Where the keyboard is. The ring takes the corners of what it is around. */
-  :focus-visible {
-    outline: 2px solid var(--color-tap);
-    outline-offset: 2px;
-  }
-
-  /* Someone else's words stand in quotation marks: what a model says, and the text it
-     reads. */
-  q {
-    quotes: "\201C" "\201D" "\2018" "\2019";
+  html {
+    @apply font-sans;
   }
 }
 
-@keyframes along {
-  from {
-    translate: -100%;
-  }
-  to {
-    translate: 320%;
-  }
-}
-
-@keyframes breathe {
-  0%,
-  100% {
-    opacity: 1;
-  }
-  50% {
-    opacity: 0.35;
-  }
-}
-
-@keyframes blink {
-  0%,
-  92%,
-  100% {
-    scale: 1 1;
-  }
-  95% {
-    scale: 1 0.1;
-  }
-}
-
-/* A page that comes in fades in, briefly: the bar stays as it is. */
-::view-transition-old(page),
-::view-transition-new(page) {
-  animation-duration: 300ms;
-  animation-timing-function: var(--ease-out);
-}
-
-/* For someone who asked their computer for less motion: nothing slides, nothing fades,
-   nothing grows and nothing moves by itself. */
-@media (prefers-reduced-motion: reduce) {
-  *,
-  *::before,
-  *::after {
-    animation: none;
-    transition: none;
-  }
-
-  ::view-transition-group(*),
-  ::view-transition-old(*),
-  ::view-transition-new(*) {
-    animation: none;
-  }
+/* The landing page's large mark: its rim light turns slowly, like a lighthouse beam
+   (docs/design.md, "Motion"). The angle is a typed property so that it sweeps rather than
+   jumps; Tailwind cannot register one, so this is the only CSS of our own. */
+@property --beam {
+  syntax: "<angle>";
+  inherits: false;
+  initial-value: 0deg;
 }

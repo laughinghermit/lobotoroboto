@@ -22,6 +22,8 @@ import {
   labelsHold,
   letAgentIn,
   MODEL,
+  modelRows,
+  moment,
   must,
   nothingOnTop,
   onlyButtons,
@@ -58,24 +60,26 @@ let otherDoor: Door | undefined;
 try {
   say("A made-up person signs in, in a real Chrome, and meets the first steps");
   await signedIn(page);
-  const start = page.locator("ol.todo");
-  await start.waitFor();
+  const start = page.getByRole("main");
+  await start.getByText(`${SITE}/api/mcp`, { exact: true }).waitFor();
   must(
     (await page
-      .locator("main header.head")
+      .getByRole("main")
       .getByText(/^Work on a model like a repo: your agent changes it/)
       .count()) === 1,
     "it says the north in one line: the person's own agent does the work",
   );
   must(
-    (await start.locator(":scope > li").count()) === 3,
-    "it gives three things to do, and no more",
+    (await start.getByRole("heading", { level: 2 }).allInnerTexts()).join(" | ") ===
+      "Add LobotoRoboto to your agent | Then tell it what your model should do",
+    "it gives one next step, then what to ask, and no more",
   );
+  await start.getByRole("button", { name: "Details" }).click();
   must(
-    ((await page.locator("pre.code").textContent()) ?? "").includes(
+    ((await start.getByText(/^claude mcp add /).textContent()) ?? "").includes(
       "claude mcp add --transport http lobotoroboto ",
     ) && (await page.getByText(/LOBOTOROBOTO_KEY|lbt_/).count()) === 0,
-    "the line that adds LobotoRoboto stands there, and no code is in it or anywhere",
+    "the line that adds LobotoRoboto stands under Details, and no code is in it or anywhere",
   );
   await barAndHead(page);
   await onlyButtons(page, "the first steps", []);
@@ -106,8 +110,9 @@ try {
   );
   const told = door.getInstructions() ?? "";
   must(
-    told.includes("Start with `models`") && told.includes("which only shows"),
-    "and tells the agent where to start, and that the window only shows",
+    told.includes("Start with `models`") &&
+      told.includes("the person reads it in LobotoRoboto's window"),
+    "and tells the agent where to start, and that the person reads the work in the window",
   );
   const first = await call(door, "models", {});
   must(
@@ -143,27 +148,30 @@ try {
   const fold = page.getByRole("button", { name: /^(Agent )?Asked the model 1 thing\b/ });
   await fold.waitFor();
   await fold.click();
-  const shownAnswer = page.locator("p", { hasText: `Asked ${PROMPT}` }).first();
+  const shownAnswer = page
+    .getByRole("paragraph")
+    .filter({ hasText: `Asked ${PROMPT}` })
+    .first();
   await shownAnswer.waitFor();
   must(
-    (await shownAnswer.locator("q.says").count()) === 1 &&
+    // The question in quotation marks, then what the model said in its own.
+    (await shownAnswer.locator("q").count()) === 2 &&
       ((await shownAnswer.textContent()) ?? "").includes("It says"),
     "what the model said stands beside it, in its own words, in quotation marks",
   );
   must(
-    (await page.locator("section.repo-head h1").getAttribute("title")) === MODEL &&
-      (await page
-        .locator(".moment", { hasText: "Cloned from Hugging Face at " })
-        .filter({ hasText: "Every commit's hash chains back to here." })
+    (await page.getByRole("heading", { level: 1 }).getAttribute("title")) === MODEL &&
+      (await moment(page, "Cloned from Hugging Face at ")
+        .filter({ hasText: "Every change since is written down from here" })
         .count()) === 1,
-    "and its history begins where the chain does: the model as cloned, at its revision on the Hub, saying every commit's hash chains back to it",
+    "and its history begins where the chain does: the model as cloned, at its revision on the Hub, saying every change since is written down from there",
   );
   const noCase = await call(door, "case", { model: MODEL });
   must(noCase.case === null, "no case was opened: the agent only asked the model something");
   await barAndHead(page);
   must(
     (await page.getByRole("tablist", { name: "This model" }).count()) === 1 &&
-      (await page.locator("[aria-label='Commits']").count()) === 1 &&
+      (await page.getByRole("list", { name: "Commits" }).count()) === 1 &&
       (await onlyTheAbout(page)),
     "one page: the model's head, its tabs and its commits, with nothing beside it but its About while no GPU runs",
   );
@@ -186,7 +194,8 @@ try {
     "another person's agent sees none of it",
   );
   await other.page.goto(`${SITE}/models`);
-  must((await other.page.locator("a.repo").count()) === 0, "and neither does their window");
+  await other.page.getByRole("heading", { name: "No models yet", level: 2 }).waitFor();
+  must((await modelRows(other.page).count()) === 0, "and neither does their window");
 
   await door.close();
   await otherDoor.close();
@@ -221,7 +230,9 @@ try {
   );
   must(await nothingOnTop(bare), "nothing opens on top of the rules");
   await bare.getByRole("link", { name: "LobotoRoboto, home", exact: true }).click();
-  await bare.getByRole("heading", { name: "Work on AI models like a repo.", level: 1 }).waitFor();
+  await bare
+    .getByRole("heading", { name: /^Your AI model, changed as you asked\./, level: 1 })
+    .waitFor();
   must(
     (await bare.getByRole("button", { name: "Sign in with Hugging Face" }).count()) === 2,
     "the way back leads to the landing page, with its way to sign in at its top and its end",

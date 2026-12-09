@@ -21,14 +21,14 @@ and run LobotoRoboto.
 - [your-own-copy-in-the-cloud.md](your-own-copy-in-the-cloud.md): on Vercel and Convex
 - [adding-stripe.md](adding-stripe.md): what is built around paying, and the steps left
 
-**Models and measures**
+**Measures**
 
-- [models.md](models.md): which open models the engine's openers open, and why some are
-  refused
-- [measured.md](measured.md): what was measured on real models, and what is not proven
+- [measured.md](measured.md): what was measured on real models, which open models open,
+  and what is not proven
 
 **Working on the code**
 
 - [spec.md](spec.md): the design, and why it is shaped as it is
+- [design.md](design.md): the look of everything a person sees
 - [checks.md](checks.md): what `pnpm check` runs, and the checks run on demand
 - [`AGENTS.md`](../AGENTS.md): the rules for whoever works in the repository

@@ -36,3 +36,7 @@ CLAUDE.local.md
 
 # Made when the app is checked, built or started: the engine's code, packed for a job
 *.generated.ts
+
+# The owner's private notes. Never committed.
+answers.md
+logo.md

@@ -54,6 +54,7 @@ function engine(state: "claimed" | "starting" | "running") {
     job: state === "claimed" ? null : JOB,
     idleFor: 300,
     atMostFor: 21_600,
+    hosted: false,
   };
 }
 
@@ -91,6 +92,12 @@ afterEach(() => {
 
 describe("the job that runs a person's engine", () => {
   const job = jobFor(engine("claimed"), MODEL, "ada-lovelace/lobotoroboto");
+
+  it("tells the engine whether it is the hosted service's, as the records say", () => {
+    expect(job.environment.LOBOTOROBOTO_HOSTED).toBe("off");
+    const hosted = jobFor({ ...engine("claimed"), hosted: true }, MODEL, "s");
+    expect(hosted.environment.LOBOTOROBOTO_HOSTED).toBe("on");
+  });
 
   it("is the machine the records chose, for as long as they said", () => {
     expect(job).toMatchObject({ flavor: "t4-small", atMostFor: 21_600, port: 8787 });
@@ -139,6 +146,7 @@ describe("the job that runs a person's engine", () => {
       LOBOTOROBOTO_MOUNTED: `${MODEL.repo}@${MODEL.revision}=/model`,
       // An idle engine ends itself when the records say.
       LOBOTOROBOTO_IDLE_EXIT: "300",
+      LOBOTOROBOTO_HOSTED: "off",
     });
   });
 
@@ -198,11 +206,11 @@ describe("reaching a person's engine", () => {
     const said = await reach(WHO).catch((error: unknown) => error);
     expect(said).toBeInstanceOf(EngineStarting);
     expect((said as EngineStarting).line).toBe(
-      "A GPU is starting for this model: Nvidia T4, $0.40 an hour, billed by Hugging Face to " +
-        "you. It stops by itself after five idle minutes. Ask again in a minute or two.",
+      "A GPU is starting for this model: Nvidia T4. It stops by itself after five idle minutes. " +
+        "Ask again in a minute or two.",
     );
-    expect((said as EngineStarting).short).toBe("Starting a GPU: Nvidia T4, $0.40 an hour");
-    // A cancel still owed was tried first: it would count toward the two at once.
+    expect((said as EngineStarting).short).toBe("Starting a GPU: Nvidia T4");
+    // A cancel still owed was tried first: it would count toward the one at a time.
     expect(asked[1]).toEqual(["engines:cancelsFor", { person: "ada" }]);
     // The records were handed what Hugging Face offers, and decided.
     expect(asked[2]).toEqual(["engines:claim", { ...WHO, machines: MACHINES }]);
@@ -235,10 +243,10 @@ describe("reaching a person's engine", () => {
     records({
       "engines:forModel": () => null,
       "engines:claim": () => {
-        throw new ConvexError("2 GPUs run for you already.");
+        throw new ConvexError("A GPU runs for you already, and one runs at a time.");
       },
     });
-    await expect(reach(WHO)).rejects.toThrow("2 GPUs run for you already.");
+    await expect(reach(WHO)).rejects.toThrow("A GPU runs for you already, and one runs at a time.");
     await expect(reach(WHO)).rejects.toBeInstanceOf(NoEngine);
   });
 

@@ -14,7 +14,10 @@
       "!**/next-env.d.ts",
       "!pnpm-lock.yaml",
       "!pnpm-workspace.yaml",
-      "!engine/uv.lock"
+      "!engine/uv.lock",
+      "!apps/web/components/ui",
+      "!apps/web/lib/utils.ts",
+      "!apps/web/hooks/use-mobile.ts"
     ]
   },
   "formatter": { "enabled": true, "indentStyle": "space", "indentWidth": 2, "lineWidth": 100 },

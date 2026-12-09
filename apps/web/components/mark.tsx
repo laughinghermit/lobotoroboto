@@ -1,53 +1,16 @@
-// LobotoRoboto's mark: a face in a rounded square, two eyes and a small smile. Few shapes, so
-// that the smile still reads at the size of a browser tab. Its colours are its own (app/globals.css):
-// navy lines on a white face in the light, and their inverse in the dark, light lines on a face
-// of the dark surface (the owner's word, 2026-12-04: "One logo for white mode, one logo for dark
-// mode"). The tab's icon (app/icon.svg) is the same face, and follows the computer's scheme too.
+// LobotoRoboto's mark: a plain square with sharp corners, nothing drawn in it (decided
+// 2026-12-07, sharp since 2026-12-08). It is drawn as shadcn's sidebar blocks draw a brand mark,
+// a square span, with no rounding, filled with the foreground: black on a light ground, white on
+// a dark one.
 
-const INK = "var(--color-logo-ink)";
-const FACE = "var(--color-logo-face)";
+import { cn } from "@/lib/utils";
 
-/** The mark. `size` is its width and height, in the letters' own measure. `small` draws its
- * lines a little bolder, for the sizes of a list or a tab. */
-export function Mark({
-  small = false,
-  size,
-  className,
-}: {
-  small?: boolean;
-  size: string;
-  className?: string;
-}) {
-  const stroke = small ? 52 : 44;
-  const inset = 34 + stroke / 2;
-  const side = 512 - 2 * inset;
+/** The mark. Its size is given by `className` (size-6 in the bar, size-10 on the loading screen). */
+export function Mark({ className }: { className?: string }) {
   return (
-    <svg
-      className={className}
-      width={size}
-      height={size}
-      viewBox="34 34 444 444"
+    <span
       aria-hidden="true"
-    >
-      <rect
-        x={inset}
-        y={inset}
-        width={side}
-        height={side}
-        rx={124}
-        fill={FACE}
-        stroke={INK}
-        strokeWidth={stroke}
-      />
-      <circle cx={190} cy={236} r={small ? 38 : 34} fill={INK} />
-      <circle cx={322} cy={236} r={small ? 38 : 34} fill={INK} />
-      <path
-        d="M 196 328 Q 256 362 316 328"
-        fill="none"
-        stroke={INK}
-        strokeWidth={small ? 42 : 36}
-        strokeLinecap="round"
-      />
-    </svg>
+      className={cn("aspect-square shrink-0 rounded-none bg-foreground", className)}
+    />
   );
 }

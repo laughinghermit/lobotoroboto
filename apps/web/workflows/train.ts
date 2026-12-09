@@ -40,6 +40,7 @@ import {
   isStarting,
   type Starting,
 } from "@/lib/server/engine";
+import { type JudgedApart, judgeApart, judgedSaid } from "./judge";
 import { runTests } from "./tests";
 import { untilUp } from "./until-up";
 
@@ -460,7 +461,14 @@ function heldBackOf(_work: Work): string {
 }
 
 /** What became of a staged training's tests once they ran. */
-type Tested = { judging: boolean; findings: number; kept: boolean; tests: number };
+type Tested = {
+  judging: boolean;
+  findings: number;
+  kept: boolean;
+  tests: number;
+  // On the hosted service, what the judge apart made of them (judge.ts).
+  apart?: JudgedApart;
+};
 
 /**
  * Runs the tests of the training it just staged, at once, on the GPU it trained on: its own
@@ -523,11 +531,21 @@ async function testsOfChange(
   };
 }
 
+/**
+ * The judge apart's own step, on the hosted service (judge.ts): the tests that wait for their
+ * verdicts are judged, and the records decide. Null off the hosted service: the agent judges.
+ */
+async function judgedApart(job: Train): Promise<JudgedApart | null> {
+  "use step";
+  return await judgeApart(job.person, job.model);
+}
+
 /** What the job says of a staged training's tests. */
 function testsSaid(tested: Tested | "lost" | null): string {
   if (tested === null) return "Its tests could not be run: run them with `evaluate`.";
   if (tested === "lost") return "It was taken off the table.";
   const many = tested.tests === 1 ? "Its test ran" : `Its ${tested.tests} tests ran`;
+  if (tested.apart) return judgedSaid(many, tested.apart);
   if (tested.judging) return `${many}, and wait for the agent to judge each one.`;
   if (tested.kept) return `${many}, and nothing failed: it is committed.`;
   return tested.findings > 0
@@ -635,6 +653,16 @@ export async function train(job: Train): Promise<void> {
         return;
       }
       tested = ran;
+      // Waiting for verdicts: on the hosted service the judge apart gives them, in a step of
+      // its own. Where it cannot, the check-up still waits, and nothing is committed.
+      if (tested !== null && tested !== "lost" && tested.judging) {
+        try {
+          const apart = await judgedApart(job);
+          if (apart) tested = { ...tested, judging: false, apart };
+        } catch {
+          // Nothing of why is said: it may hold what the records refused.
+        }
+      }
     }
     // How many steps it took, and where it stopped short to keep its cap for its tests.
     const took = reserved

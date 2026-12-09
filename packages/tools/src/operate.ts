@@ -13,8 +13,8 @@ export const ONLY_IN_THEIR_FORM =
 
 /** What every tool that asks says to the doctor about the yes. */
 export const THE_YES = [
-  "It only asks: nothing happens before the person's yes. The yes is theirs alone: never give",
-  "it for them. When they write their answer to you, pass those words on with `answer`.",
+  "It only asks: nothing happens before the person's yes, which is theirs alone: never give it",
+  "for them. Where it is given is in the server's instructions.",
 ].join(" ");
 
 /**
@@ -36,8 +36,8 @@ export const again = z.string().min(1).max(280).optional();
 
 /** What a change's one yes covers, said to the doctor wherever a change is asked for. */
 export const ONE_YES = [
-  "That one yes is all a change takes: a job makes it on a working copy, the full check-up you",
-  "run with `evaluate` checks it, and it is committed if that finds nothing. If it finds",
+  "That one yes is all a change takes: a job makes it on a working copy, the full check-up",
+  "(`evaluate`) checks it, and it is committed if that finds nothing. If it finds",
   "something, nothing is committed: tell the person what, and they decide. `job` with `wait`",
   "says how it goes.",
 ].join(" ");
@@ -46,7 +46,7 @@ export const operate = tool({
   name: "operate",
   title: "Make a planned change",
   description: [
-    "Make a planned change of any kind: ask the person's yes to make it, or decide what is staged.",
+    "In a copy the person runs themselves: ask the person's yes to make a planned merge, or decide what is staged.",
     "Give `model`, and `plan` (the newest when left out). The full check-up decides: run `evaluate` once `job` says the change waits for it.",
     "Or one alone: `roll_back: true` throws away what is staged; `keep_anyway: true` asks to commit it, when the person wants that.",
     "Back comes `request`.",

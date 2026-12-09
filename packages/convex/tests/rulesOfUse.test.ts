@@ -35,14 +35,27 @@ describe("the rules of use", () => {
     expect(all).not.toMatch(/\bpress\b/);
   });
 
-  it("says what a change may spend: its GPU, its price and a cap, for every retry within it", () => {
+  it("says what a change costs on the hosted service, paid at the yes and given back on failure, and that a copy you run yourself is free", () => {
     const costs = RULES.parts.find((part) => part.heading === "What it costs")?.lines.join(" ");
-    expect(costs).toContain("Each change states the GPU it would run on, its price, and a cap");
-    expect(costs).toContain("every retry of the change, within the cap");
-    expect(costs).toContain("Nothing more is started under it once the cap is spent.");
+    expect(costs).toContain("You pay it in full when you approve the plan.");
     expect(costs).toContain(
-      "A dearer one waits for your yes to it with a cap, given in your agent.",
+      "It is given back in full if the change fails the tests agreed with the plan",
     );
+    expect(costs).toContain("The GPU and the doctor's model are paid by us, inside the price");
+    expect(costs).toContain("A copy you run yourself is free.");
+    // No price is written here: the prices are said in one place (apps/web/lib/tiers.ts).
+    expect(costs).not.toMatch(/\$\d/);
+  });
+
+  it("says where a training and a model's own code run, in each way, and names the judge", () => {
+    const text = RULES.parts.flatMap((part) => part.lines).join(" ");
+    expect(text).not.toMatch(/your (own )?GPU/);
+    expect(text).toContain(
+      "on our GPU in a Hugging Face organization of ours that holds nothing else",
+    );
+    expect(text).toContain("A copy you run yourself never opens such a model.");
+    expect(text).toContain("is deleted when the job ends");
+    expect(text).toContain("Jev, a model of TypeSafe's");
   });
 
   it("uses git's words: a change is committed, and nothing is undone or kept", () => {

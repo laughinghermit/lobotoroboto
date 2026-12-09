@@ -112,8 +112,8 @@ async function aTeaching(door: Door, model: string, name: string, steps: number)
 }
 
 /**
- * Home, at the owner's width: its first words stand within a step of room under the bar, and
- * both its halves hold something.
+ * Home, at the owner's width: its first words stand within a step of room under the page's
+ * own header (the sidebar's trigger), and both its halves hold something.
  */
 async function atHome(page: Page, title: string) {
   await page.goto(`${SITE}/`);
@@ -122,16 +122,18 @@ async function atHome(page: Page, title: string) {
   await page.setViewportSize({ width: 1920, height: 1048 });
   await page.waitForTimeout(400);
   const placed = await page.evaluate(() => {
-    const bar = document.querySelector("header.topbar")?.getBoundingClientRect();
-    const title = document.querySelector(".home h1")?.getBoundingClientRect();
-    const halves = [...document.querySelectorAll(".home > section")].map(
-      (each) => each.getBoundingClientRect().height,
-    );
+    const bar = document.querySelector("main > header")?.getBoundingClientRect();
+    const title = document.querySelector("main h1")?.getBoundingClientRect();
+    const halves = [
+      ...document.querySelectorAll(
+        'main section[aria-labelledby="waits"], main section[aria-labelledby="latest"]',
+      ),
+    ].map((each) => each.getBoundingClientRect().height);
     return { gap: (title?.top ?? 0) - (bar?.bottom ?? 0), halves };
   });
   must(
     placed.gap <= 96 && placed.halves.length === 2 && placed.halves.every((each) => each > 40),
-    `Home starts at the top (${Math.round(placed.gap)} under the bar) and both halves hold something`,
+    `Home starts at the top (${Math.round(placed.gap)} under the page's header) and both halves hold something`,
   );
   await page.setViewportSize({ width: 1280, height: 800 });
 }
@@ -231,7 +233,7 @@ try {
   must((await latest.count()) >= 3, `Home tells the latest changes (${await latest.count()})`);
   must(
     (await page
-      .locator(".home")
+      .getByRole("main")
       .getByText(/^\d+ tests? pass(es)?$/)
       .count()) >= 1,
     "the latest changes say how their tests went, as counts",
@@ -279,8 +281,18 @@ try {
     name: new RegExp(`^${String(combined[0]?.hash ?? "").slice(0, 7)} `),
   });
   await mergeRow.getByRole("button").first().click();
-  const truthful = page.getByText(
-    /^Brought in \d+ commits? from .+: \d+ parts? replaced whole, \d+ parts? combined from both branches$/,
+  // It says what came in, in plain words; how its parts came in opens under that line.
+  const cameIn = mergeRow.getByRole("button", { name: /^Brought in \d+ commits? from .+$/ });
+  await cameIn
+    .first()
+    .waitFor({ timeout: 30_000 })
+    .catch(() => undefined);
+  await cameIn
+    .first()
+    .click()
+    .catch(() => undefined);
+  const truthful = mergeRow.getByText(
+    /^\d+ parts? replaced whole, \d+ parts? combined from both branches\.$/,
   );
   await truthful
     .first()
@@ -289,7 +301,7 @@ try {
   await seen(
     page,
     (await truthful.count()) === 1,
-    "the history says the merge truthfully: what was replaced whole, and what was combined from both",
+    "the history says the merge truthfully: what came in, and, opened, what was replaced whole and what was combined from both",
   );
   await picture(page, "model-merged");
 

@@ -1,10 +1,11 @@
-// What LobotoRoboto costs, in one place (docs/spec.md, section 10; the owner's word,
-// 2026-12-02: "the team hosted pricing tier should be the best one that has the best features.
-// There should be an individual hosted pricing tier ... And the free tier, which is the running
-// locally lobotoroboto"). The landing page's Pricing, Settings and `/llms.txt` read it, so it is
-// said once. The two hosted tiers are coming soon: what they will give is said only inside
-// them, and nothing here has a button. That the code is open source is said once on the
-// landing page, beside it, and not again here. Until they open the hosted service is free.
+// What LobotoRoboto costs, in one place for the window (docs/spec.md, section 10): the landing
+// page's Pricing, Settings and `/llms.txt` read it, so it is said once. The numbers themselves
+// are the records' (packages/convex/convex/prices.ts), since the records price each plan from
+// them; here they are only said. The hosted service is coming soon, paid by the change with
+// the GPU inside the price, and nothing here has a button. That the code is open source is said once on the landing page,
+// beside it, and not again here.
+
+import { PRICES, pricedOf } from "@lobotoroboto/convex/prices";
 
 export type Tier = {
   name: string;
@@ -15,13 +16,20 @@ export type Tier = {
   lead?: string;
   /**
    * What it gives: short phrases, not sentences, every tier answering the same things in the
-   * same order (models, where it trains, who pays the GPU, the record, sharing), and the fullest
-   * adding its own after them (the design system: NN/g on comparison tables).
+   * same order (models, where it trains, who pays the GPU, the record, what is paid for).
    */
   gives: string[];
   /** Open today, or coming soon. */
   soon: boolean;
 };
+
+/** The promise every change is sold with, by its short name and as a checkable sentence. */
+export const GUARANTEE_NAME = "The Pass-or-Refund Guarantee";
+export const GUARANTEE =
+  "If the tests we agreed with you in the plan do not pass, you get the full price back.";
+
+/** The price of one change by the model's size, as a person reads it. */
+export const PER_CHANGE = `${pricedOf(PRICES.small)}, ${pricedOf(PRICES.medium)} or ${pricedOf(PRICES.large)} a change`;
 
 export const TIERS: Tier[] = [
   {
@@ -38,39 +46,24 @@ export const TIERS: Tier[] = [
     soon: false,
   },
   {
-    name: "Individual",
-    price: "$29 a month, 14 days free",
-    for: "One person, with nothing to set up.",
+    name: "The hosted service",
+    price: PER_CHANGE,
+    for: "Anyone with a model on Hugging Face, priced by its size.",
+    lead: "You pay for a finished change, never for a tool.",
     gives: [
       "Any number of models",
-      "Trains on a GPU in your own Hugging Face account",
-      "You pay Hugging Face for the GPU, by the minute",
-      "The record held for you",
-      "Report links that open anywhere",
-    ],
-    soon: true,
-  },
-  {
-    name: "Team",
-    price: "$39 a seat a month, 14 days free",
-    for: "For a Hugging Face organization of yours.",
-    lead: "For teams that answer for a model.",
-    gives: [
-      "The organization's models under one plan",
-      "Trains on a GPU in the organization's account",
-      "Hugging Face bills the GPU to the organization",
-      "One log and one audit sheet across the team",
-      "Review by pull request on Hugging Face",
-      "Fine-tune side by side and merge",
-      "Each member's changes seen live",
+      "Our doctor does the work, on our GPU",
+      "No GPU to rent, no subscription",
+      "The record held for you, each change countersigned",
+      "Paid at your yes, the full price back if the agreed tests do not pass",
     ],
     soon: true,
   },
 ];
 
-/** Said once beneath the tiers on the landing page. */
+/** Said once beneath the tiers: what holds until the hosted service opens. */
 export const UNTIL_THEN =
-  "Until then, the hosted service is free. You pay Hugging Face for the GPU you use, by the minute.";
+  "Until then, your own copy is free on your own machine. Once it opens, the hosted service is paid by the change, with the GPU inside the price.";
 
-/** The hosted tiers, which are coming soon. */
+/** The hosted service, which is coming soon. */
 export const HOSTED = TIERS.filter((each) => each.soon);

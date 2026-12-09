@@ -17,9 +17,8 @@ import {
   TreeItemLabel,
 } from "@ui-sdk/react/tree";
 import type { FunctionReturnType } from "convex/server";
+import { ChevronRight } from "lucide-react";
 import type { ReactNode } from "react";
-import { Chevron } from "@/components/icons";
-import * as L from "@/components/looks";
 import { some } from "@/lib/signed";
 
 type Map = NonNullable<FunctionReturnType<typeof api.graphs.map>>;
@@ -43,17 +42,17 @@ const usedLine = (used: Used) =>
 /** One row of the tree: the turning mark where it opens, its name, and what it says. */
 function Row({ branch, name, children }: { branch: boolean; name: string; children: ReactNode }) {
   return (
-    <TreeItemLabel className={L.treeRow}>
+    <TreeItemLabel className="flex min-w-0 items-baseline gap-2 rounded-md px-1 hover:bg-muted">
       {branch ? (
-        <TreeItemIndicator className={L.treeTurns}>
-          <Chevron className={L.wayMark} />
+        <TreeItemIndicator className="flex-none text-muted-foreground transition-transform duration-200 data-expanded:rotate-90 motion-reduce:transition-none">
+          <ChevronRight aria-hidden="true" className="size-3.5" />
         </TreeItemIndicator>
       ) : (
-        <span className={L.treeSpace} />
+        <span className="size-3.5 flex-none" />
       )}
-      <span className={L.treeWords}>
-        <span className={L.treeName}>{name}</span>
-        <span className={L.treeSays}>{children}</span>
+      <span className="grid min-w-0 flex-1">
+        <span className="font-mono wrap-anywhere text-foreground">{name}</span>
+        <span className="text-muted-foreground">{children}</span>
       </span>
     </TreeItemLabel>
   );
@@ -76,7 +75,7 @@ export function Learned({ map }: { map: Map }) {
       : {}),
   }));
   return (
-    <Tree aria-label="Data sets" mode="none" items={items} className={L.tree}>
+    <Tree aria-label="Data sets" mode="none" items={items} className="grid gap-1">
       {map.data.map((data) => {
         const [only] = data.commits;
         return (
@@ -87,7 +86,7 @@ export function Learned({ map }: { map: Map }) {
                 : `used in ${some(data.commits.length, "commit", "commits")}`}
             </Row>
             {data.commits.length > 1 ? (
-              <TreeGroup className={L.inside}>
+              <TreeGroup className="relative mt-1 grid gap-1 border-l border-border pl-4">
                 {data.commits.map((used) => (
                   <TreeItem
                     key={`${used.commit}:${used.role}`}

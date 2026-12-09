@@ -1,21 +1,18 @@
-import { BY_ITSELF_UP_TO, dollarsOf, GPU_FOR_LOOKING, priceOf } from "@lobotoroboto/convex/shown";
+import { dollarsOf, GPU_FOR_LOOKING, priceOf } from "@lobotoroboto/convex/shown";
 import { z } from "zod";
 import { calledOf, tool } from "./doctor";
 import { modelName } from "./examine";
-import { AGAIN, ASK_THEM, again, THE_YES } from "./operate";
+import { ASK_THEM, again } from "./operate";
 
 /** The most a yes to a GPU may spend, in dollars. */
 const MOST_CAP = 10_000;
 
 export const gpu = tool({
   name: "gpu",
-  title: "A model's GPU: stop it, or ask for one with a cap",
+  title: "Stop a model's GPU",
   description: [
-    "Stop a model's GPU now, to stop the billing: it needs no yes and only saves money. Work on it stops, and the model stays as it was.",
-    `Or give \`cap\` (dollars): ask the person's yes to the GPU the model needs above ${priceOf(BY_ITSELF_UP_TO)}, for work that changes nothing (looking at its data before a plan, a check-up), for six hours, up to the cap. A change names its own GPU and cap with \`train\`.`,
-    THE_YES,
-    AGAIN,
-    "Give `model`. How a GPU stands, its machine and its price, is `job`'s to say.",
+    "Stop a model's GPU now: it needs no yes. Work on it stops, and the model stays as it was.",
+    "Give `model`. How a GPU stands is `job`'s to say.",
   ].join(" "),
   input: z.strictObject({
     model: modelName,
@@ -36,9 +33,7 @@ export const gpu = tool({
       return {
         model: calledOf(model),
         stopped: false as const,
-        why:
-          "The engine runs on LobotoRoboto's own computer. No GPU is rented for this model, " +
-          "and nothing is billed by the minute.",
+        why: "The engine runs on this machine: no GPU job runs for this model, and there is none to stop.",
       };
     }
     if (input.cap !== undefined) {
@@ -81,8 +76,8 @@ export const gpu = tool({
       model: calledOf(model),
       stopped: true as const,
       line:
-        "The GPU for this model was stopped. Hugging Face bills nothing more for it. Work " +
-        "that was running on it was stopped too, and the model is as it was.",
+        "The GPU for this model was stopped. Work that was running on it was stopped too, " +
+        "and the model is as it was.",
       next: "Tell the person. A GPU starts again by itself when work on the model needs one.",
     };
   },

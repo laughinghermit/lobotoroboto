@@ -14,6 +14,12 @@ models, data and GPUs at Hugging Face.
 - **The engine runs as a job.** Two settings say so, and they have to agree: for the app
   `NEXT_PUBLIC_ENGINE_ON=huggingface`, and for the records, in Convex,
   `ENGINE_ON=huggingface`.
+- **The switch of charging, set by name.** Where the engine runs as a job, the records need
+  `PLAN_LIMIT` set to `on` (the hosted service, once paying is set up:
+  [adding-stripe.md](adding-stripe.md)) or `off` (any other copy). Absent or anything else,
+  every rule that asks it refuses, with "Set PLAN_LIMIT to on (the hosted service) or off
+  (your own copy).", so that the hosted service never runs without its rules by a setting
+  left out.
 - **Node 26 on the Vercel project.** The project's Node setting says 26.x, as the repository
   does (`engines`, and `devEngines.runtime` for the package manager).
 - **The site's address.** The app answers the sign-in and the door only at the address
@@ -24,15 +30,17 @@ models, data and GPUs at Hugging Face.
   secret. Without it, those links are left out. The window's first steps need no setting:
   they give the line that adds the MCP server at the address the person is on.
 - **Hugging Face's app.** With the engine as a job, a sign-in asks Hugging Face, in one
-  consent, for five more things besides `openid` and `profile`, and the Hugging Face app has
+  consent, for four more things besides `openid` and `profile`, and the Hugging Face app has
   to allow each of them (ticked among the scopes on the app's own page in Hugging Face's
-  settings): `jobs`, to start a GPU; `contribute-repos`, to
+  settings): `contribute-repos`, to
   keep a model's working copies in a place of the app's own making in the person's account,
   and to post a changed model to a private repository there; `gated-repos`, to read gated
   models the person was granted; `read-repos`, to read the person's own private models
   (Hugging Face also asks it for a pull request on a private repository); and
   `write-discussions`, to open a pull request with a changed model on a repository the
-  person names. Asking for a scope the app does not allow stops everyone from signing in,
+  person names. It asks for no `jobs` (since 2026-12-07): the person runs no job, and a
+  GPU job starts in their own account only for a sign-in from before that still holds it.
+  Asking for a scope the app does not allow stops everyone from signing in,
   so the app is set first. Nothing else is ticked: least access is part of what
   LobotoRoboto promises. A person who signed in before a scope was added holds it once they
   sign out and sign in again, and what needs it says so.
@@ -42,15 +50,26 @@ models, data and GPUs at Hugging Face.
   answers (docs/spec.md, "Countersigned report"). Left unset, which is the rule for any copy
   that is not LobotoRoboto's own, nothing is signed and each report says its chain vouches only
   for itself.
+- **The judge apart (the hosted service's own).** Where `PLAN_LIMIT=on`, each test's verdict
+  comes from Jev (TypeSafe's model, pinned at `typesafe-ai/jev-1.14.0`) through Vercel AI
+  Gateway's decisions endpoint (docs/spec.md, section 6), with zero data retention asked on
+  every call: that needs a paid Gateway account or credits, or each call is refused with a 403
+  and every verdict counts as changed. On Vercel the app reaches the Gateway with the token
+  Vercel signs for each function, so nothing has to be set; `AI_GATEWAY_API_KEY`, a sensitive
+  setting of the project's production, is taken in its place where it is set. It is the
+  Gateway's own key, never printed by `pnpm run cloud:values`, and set by the owner in Vercel
+  alone. A copy of your own with `PLAN_LIMIT=off` calls no judge: your agent judges.
 - **The records' settings.** On Vercel the app holds no key for the records. It shows
   them the token Vercel signs for each function, and the records expect it by five
   settings of theirs: `SERVER_ISSUER` (`https://oidc.vercel.com/<team>`),
   `SERVER_AUDIENCE` (`https://vercel.com/<team>`), `SERVER_ALGORITHM` (`RS256`),
   `SERVER_JWKS` (the issuer's address with `/.well-known/jwks`) and `SERVER_SUBJECT`
   (`owner:<team>:project:<project>:environment:production`). `pnpm run cloud:values`
-  prints them for the Vercel project this folder is tied to, with `ENGINE_ON=huggingface`,
-  as six lines to paste into the records' settings in Convex's dashboard. It reads no
-  secret. The records take them in when they are next deployed, so they are set first.
+  prints them for the Vercel project this folder is tied to, with `ENGINE_ON=huggingface`
+  and `PLAN_LIMIT=on-or-off`, as seven lines to paste into the records' settings in Convex's
+  dashboard. It reads no secret. `on-or-off` is neither word, so it refuses like a switch left
+  out until it is replaced: with `on` for the hosted service or `off` for your own copy. Never
+  paste the lines over a deployment where it is on. The records take them in when they are next deployed, so they are set first.
   `GET /api/alive` then says whether the records take the app for their own side.
 - **The key for forms.** Where the person's app shows forms, the door sends each form with
   a state that comes back with the answer, and signs it so that a state it did not make, an

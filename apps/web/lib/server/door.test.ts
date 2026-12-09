@@ -6,6 +6,7 @@ import { createHash } from "node:crypto";
 import { readdirSync, readFileSync } from "node:fs";
 import { join, relative, sep } from "node:path";
 import type { Doctor } from "@lobotoroboto/tools";
+import { NOT_THE_DOCTORS } from "@lobotoroboto/tools";
 import { getFunctionName } from "convex/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { SKILL_FILES } from "./skills.generated";
@@ -13,6 +14,10 @@ import { SKILL_FILES } from "./skills.generated";
 let doctor: Doctor;
 // Whether the person has agreed to the rules of use as they stand, as the records tell the door.
 let agreed = true;
+// Whose the token is: a person's own agent, or LobotoRoboto's doctor for one model's change.
+let kind: "agent" | "doctor" = "agent";
+// What the door handed when it made the tools for a call.
+const handed: unknown[][] = [];
 vi.mock("@/lib/server/as-server", () => ({
   convexAsServer: async () => ({
     mutation: async (reference: never) =>
@@ -21,6 +26,8 @@ vi.mock("@/lib/server/as-server", () => ({
             person: "ada",
             agent: "g",
             name: "Claude Code",
+            kind,
+            model: kind === "doctor" ? "m1" : null,
             expiresAt: 4e9,
             agreed,
             ...(agreed ? {} : { notAgreed: "Agree to the rules of use first." }),
@@ -34,7 +41,12 @@ vi.mock("@/lib/server/oauth", () => import("./oauth"));
 vi.mock("@/lib/server/countersign", () => ({ countersignAfterAnswering: async () => {} }));
 vi.mock("@/lib/server/form-state", () => import("./form-state"));
 vi.mock("@/lib/server/skills.generated", () => import("./skills.generated"));
-vi.mock("@/lib/server/doctor", () => ({ theDoctor: () => doctor }));
+vi.mock("@/lib/server/doctor", () => ({
+  theDoctor: (...args: unknown[]) => {
+    handed.push(args);
+    return doctor;
+  },
+}));
 vi.mock("@/lib/server/engine", () => {
   class Fault extends Error {}
   class EngineStarting extends Error {
@@ -702,5 +714,59 @@ describe("long work as a task", () => {
     records();
     const wrong = await rpc("tasks/get", { taskId: "lrt_nothing" });
     expect(wrong.body.error).toBeDefined();
+  });
+});
+
+describe("LobotoRoboto's doctor at the door", () => {
+  /** A call of the doctor's, which shows no forms whatever its app says. */
+  async function asTheDoctor(name: string, args: Record<string, unknown>, caps: Caps = {}) {
+    kind = "doctor";
+    try {
+      return await rpc("tools/call", { name, arguments: args }, caps);
+    } finally {
+      kind = "agent";
+    }
+  }
+
+  it("names the grant it came with in every call to the records, as a person's own agent does", async () => {
+    records();
+    handed.length = 0;
+    await rpc("tools/call", { name: "models", arguments: {} });
+    await asTheDoctor("models", {});
+    expect(handed).toEqual([
+      ["ada", { agentGrant: "g" }],
+      ["ada", { agentGrant: "g" }],
+    ]);
+  });
+
+  it("is told at once that the yes, the verdicts and the rest are not its to give, and nothing is asked", async () => {
+    const { asked } = records();
+    for (const [name, args] of [
+      ["answer", { request: "request-1", approve: true, words: "I approve" }],
+      ["evaluate", { model: "tiny/model", verdicts: [] }],
+      ["operate", { model: "tiny/model", keep_anyway: true }],
+      ["push", { model: "tiny/model" }],
+      ["remove", { account: true }],
+      ["revert", { model: "tiny/model", commit: "abc" }],
+      ["gpu", { model: "tiny/model" }],
+      ["examine", { model: "tiny/model", branch: "mine" }],
+    ] as const) {
+      const answered = await asTheDoctor(name, args, { forms: true, tasks: true });
+      expect(answered.body.result.isError, name).toBe(true);
+      expect(answered.body.result.content[0].text, name).toBe(NOT_THE_DOCTORS);
+    }
+    expect(asked).toEqual([]);
+  });
+
+  it("hands on what the records refuse as their own plain sentence", async () => {
+    records();
+    const { ConvexError } = await import("convex/values");
+    const refused = "This change is not paid for.";
+    (doctor.records as { model: unknown }).model = async () => {
+      throw new ConvexError(refused);
+    };
+    const answered = await asTheDoctor("job", { model: "tiny/model" });
+    expect(answered.body.result.isError).toBe(true);
+    expect(JSON.stringify(answered.body.result.content)).toContain(refused);
   });
 });

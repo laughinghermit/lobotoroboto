@@ -10,12 +10,10 @@
 
 import { api } from "@lobotoroboto/convex/api";
 import { BY_ITSELF_UP_TO, priceOf } from "@lobotoroboto/convex/shown";
-import { Button } from "@ui-sdk/react/button";
 import { useMutation } from "convex/react";
 import { useEffect, useId, useRef, useState } from "react";
-import * as L from "@/components/looks";
 import { Head, Page } from "@/components/page";
-import { Trouble } from "@/components/sheets";
+import { Button } from "@/components/ui/button";
 import { armWhenSeen } from "@/lib/arming";
 import { THE_PERSONS } from "@/lib/bridge";
 import { engineIsAJob } from "@/lib/engine-on";
@@ -68,17 +66,15 @@ export function Connect({ handle }: { handle: string }) {
       {asked === undefined ? null : question === null || over ? (
         <Page reads>
           <Head title="This request has run out" />
-          <p className={L.say}>Start it again from your agent.</p>
+          <p>Start it again from your agent.</p>
         </Page>
       ) : (
         <Page reads>
           <Head title="Let this agent work for you?">
-            <p id={only} className={L.headSays}>
-              Only you can answer this. Your agent cannot.
-            </p>
+            <p id={only}>Only you can answer this. Your agent cannot.</p>
           </Head>
-          <section className={L.matter}>
-            <div className={L.lines}>
+          <section className="flex flex-col gap-6 border-t pt-6">
+            <div className="flex flex-col gap-3 leading-7">
               <p>
                 <q>{question.name}</q>
                 {question.from === null ? null : ` (${question.from})`} asks to work on your models:
@@ -92,16 +88,16 @@ export function Connect({ handle }: { handle: string }) {
               ) : null}
               <p>
                 {question.answersAt === null
-                  ? "It answers on this computer."
-                  : `It answers at ${question.answersAt}.`}
+                  ? "It runs on this computer."
+                  : `It runs at ${question.answersAt}.`}
               </p>
               <p>You can remove it in Settings at any time.</p>
             </div>
-            <div className={L.acts}>
+            <div className="flex flex-wrap items-center gap-3">
               {/* Pending while the answer goes, by the UI SDK's own way (`say` returns its
                   Promise); reachable while it waits to count, and saying whose it is. */}
               <Button
-                className={L.btnBlue}
+                size="lg"
                 disabled={!armed}
                 focusableWhenDisabled
                 aria-describedby={only}
@@ -111,14 +107,19 @@ export function Connect({ handle }: { handle: string }) {
                 Allow
               </Button>
               <Button
-                className={L.btnPlain}
+                size="lg"
+                variant="outline"
                 data-agent-confirm={THE_PERSONS.refuse}
                 onClick={() => say(false)}
               >
                 Do not allow
               </Button>
             </div>
-            <Trouble>{trouble}</Trouble>
+            {trouble ? (
+              <p className="text-sm text-muted-foreground" role="alert">
+                {trouble}
+              </p>
+            ) : null}
           </section>
         </Page>
       )}

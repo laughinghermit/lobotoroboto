@@ -21,8 +21,8 @@ The rules are in the server's instructions. This skill says how to do this one j
 6. `examine` with `input`, a text (a sentence to go on from, a caption, two sentences on two
    lines), and `recipe`, to see what it gives to it by the recipe's `show`: its words, or a
    picture you are shown beside the answer. A model trained before is asked by its tests'
-   recipe without one. Ask two or three ways. A recipe runs in the person's GPU job, or on
-   the machine of a copy they run themselves.
+   recipe without one. Ask two or three ways. A recipe runs in LobotoRoboto's GPU job on the
+   hosted service, or on the machine of a copy the person runs themselves.
    With `dataset`, see a data set's files and columns before you plan a training.
 7. If it gets something wrong in the person's eyes, or they want it to know more or to
    refuse less or more, go on with the `train` skill.
@@ -32,8 +32,9 @@ The rules are in the server's instructions. This skill says how to do this one j
    log is named with `log`, `tag` and `at`.
 9. Working as a team on one model's repository on Hugging Face: each person branches and
    commits, sends their commits with `push` and `pull_request`, and the team reviews and
-   merges there. Then `examine` with `pull: true` brings in what the others merged, under
-   the person's yes. Tell them what comes in (`comes_in`) and what the repository's log
+   merges there. In a copy the person runs themselves, `examine` with `pull: true` then
+   brings in what the others merged, under the person's yes; the hosted service does not
+   pull. Tell them what comes in (`comes_in`) and what the repository's log
    tells of it (`told`), quoted. Where others' changes came in, run `evaluate` with every
    part once it is staged: it decides. A tensor both changed, and anything else it cannot
    bring in truthfully, is refused in a sentence: say it as it is. One not held here is
@@ -41,9 +42,8 @@ The rules are in the server's instructions. This skill says how to do this one j
 
 ## What to tell the person
 
-- Before fetching: the model's size, and that a GPU may start for it.
+- Before fetching: the model's size.
 - After asking: what it gave, quoted, and by which recipe.
-- When a GPU starts: the machine and its price an hour.
 - When the model cannot be opened: the `why`, as it is. A private one of the person's
   opens with their sign-in; one made before LobotoRoboto read private models is renewed
   by signing out in the window's Settings and signing in again.

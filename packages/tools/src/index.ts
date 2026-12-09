@@ -27,6 +27,7 @@ import { train } from "./train";
 export { noForm, takeAnswer } from "./answer";
 export type { Audit, Caller, DataLooked, Doctor, ModelRecord, Tool } from "./doctor";
 export { whileItStarts } from "./doctor";
+export { DOCTOR_TOOLS, NOT_THE_DOCTORS, refusedToTheDoctor } from "./doctor-door";
 export { aboutText } from "./examine";
 export { formOf, forTheirApp, pickedIn } from "./form";
 // LobotoRoboto's version (`VERSION`, the tools' own package's), which the door reports as
@@ -82,7 +83,9 @@ export type ToolName = (typeof TOOL_NAMES)[number];
 
 /**
  * The tools whose work waits for the person's yes. None of them gives that yes, and no
- * tool does: `answer` passes on the person's own, in the words they wrote.
+ * tool does: where it is given is in the server's instructions. (`gpu` with a `cap` still
+ * asks one where an engine runs as a job in the person's own account; it is no longer told,
+ * since neither the hosted service nor a copy a person runs themselves asks for a GPU.)
  */
 export const WAITS_FOR_A_YES: ReadonlySet<ToolName> = new Set([
   "operate",
@@ -91,7 +94,6 @@ export const WAITS_FOR_A_YES: ReadonlySet<ToolName> = new Set([
   "facts",
   "remove",
   "push",
-  "gpu",
 ]);
 
 /** The tools, in the order of `TOOL_NAMES`. */

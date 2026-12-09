@@ -2,8 +2,8 @@
 // three sizes where `PICTURES` names a folder: the sign-in, the rules and the guide for whoever
 // is not signed in, an address that leads nowhere, a report's link that opens nothing,
 // agreeing to the rules, the first steps, the guide and Settings in the window, and letting an
-// agent in, and signing out to the landing page. Every screen has the lockup in its one bar,
-// and moving between the tabs never loads the page anew. Part of `pnpm e2e`: short, and it reads no model.
+// agent in, and signing out to the landing page. Every screen has the lockup in its shell,
+// and moving between the pages never loads the page anew. Part of `pnpm e2e`: short, and it reads no model.
 //
 //   node e2e/screens.ts     (from apps/web, with `pnpm dev` running and TEST_SIGN_IN on)
 
@@ -17,11 +17,14 @@ import {
   barAndHead,
   bridgeActs,
   bridgeSees,
+  homeLink,
   later,
   lockupHolds,
   must,
   nothingOnTop,
   onlyButtons,
+  pageLink,
+  pagesShown,
   picture,
   registerClient,
   SITE,
@@ -32,88 +35,107 @@ import {
   whatItSaid,
 } from "./window.ts";
 
+/** The guarantee's promise, as lib/tiers.ts words it. */
+const GUARANTEE_WORDS =
+  "If the tests we agreed with you in the plan do not pass, you get the full price back.";
+
 const { browser, page } = await aChrome();
 const strays = watchSideways(page);
 try {
   say("Whoever is not signed in: the sign-in, in the window's own frame");
   await page.goto(SITE);
-  await page.getByRole("heading", { name: "Work on AI models like a repo.", level: 1 }).waitFor();
+  await page
+    .getByRole("heading", {
+      name: "Your AI model, changed as you asked. Proven, or you pay nothing.",
+      level: 1,
+    })
+    .waitFor();
   await saysNoTensor(page, "the landing page");
   await lockupHolds(page);
+  const header = page.getByRole("banner");
   must(
-    (await page.locator("header.topbar").getByText("LobotoRoboto", { exact: true }).count()) ===
-      1 && (await page.getByText("LobotoRoboto", { exact: true }).count()) === 2,
-    "the bar names the window once, in the lockup with its mark, and the page's last line again",
+    (await header.getByRole("link", { name: "LobotoRoboto, home", exact: true }).count()) === 1 &&
+      (await page.getByText("LobotoRoboto", { exact: true }).count()) === 1,
+    "the header's mark is the way home, and the page's last line names the window",
   );
   must(
-    (await page
-      .locator("header.topbar")
-      .getByText("Free. Training runs on this computer.", { exact: true })
-      .count()) === 1,
-    "the bar of a copy on this computer says, once, that it is free and trains here",
+    ((await header.textContent()) ?? "").trim() === "Guide",
+    "the header holds the mark and the guide's link, and nothing else",
   );
   must(
-    (await page.locator("header.topbar").getByRole("tab").allInnerTexts()).join() === "Guide",
-    "whoever is not signed in has one tab, the guide",
+    (await pagesShown(page)).join() === "Guide",
+    "whoever is not signed in has one page beside the lockup, the guide",
   );
+  // Its questions open in place: every one is opened, so the page is read whole.
+  for (const fold of await page
+    .getByRole("region", { name: "Questions" })
+    .getByRole("button")
+    .all())
+    await fold.click();
   must(
     (await page.getByText("Any AI LoRA can fine-tune:", { exact: false }).count()) === 1,
     "it names the kinds of model it fine-tunes, once",
   );
   await onlyButtons(page, "the sign-in", ["Sign in with Hugging Face"]);
   must(await nothingOnTop(page), "nothing lies on top of it");
-  // The landing page beneath the first screen says nothing twice, in the owner's order: the
-  // three steps, the three values, the offer, and the close beside the name.
+  // The landing page beneath the first screen says nothing twice, as one offer: the three
+  // pillars (the one GitHub comparison stands on the first screen), the changes a buyer can name, the proof (two parts, each a picture of the window on a sample model), how it works,
+  // everything one price holds with the named guarantee leading the price, the questions, and
+  // the close beside who is behind it.
+  const main = page.getByRole("main");
   must(
-    (await page.locator(".landing ~ section h2").allTextContents()).join() ===
-      "How a change goes,What you get,Start free. Leave with everything.,Prove your next change.,The name",
+    (await main.getByRole("heading", { level: 2 }).allTextContents()).join() ===
+      "A repository for your AI model.,Name the change.,Every test, before and after.,See the proof before you pay.,How it works,Everything in one price.,Questions,Prove your next change.,Who is behind it",
     "beneath the first screen, the landing page's parts, in their order",
   );
+  const pillars = page.getByRole("region", { name: "A repository for your AI model." });
   must(
-    (await page.locator("section.steps h3").allTextContents()).join() ===
-      "Say it.,Approve it.,It's committed." &&
-      (await page.locator("section.values h3").allTextContents()).join() ===
-        "Together like a repo,Change control,Auditability",
-    "three steps, then the three values in the owner's order",
+    (await pillars.getByRole("heading", { level: 3 }).allTextContents()).join() ===
+      "Work on it together, like a repo.,Change control.,Auditability.",
+    "the three pillars, in the owner's order",
   );
   must(
-    (await page.getByRole("link", { name: "Open a sample report" }).getAttribute("href")) ===
+    (await page.getByText("Think GitHub, but for your AI model.", { exact: true }).count()) === 1 &&
+      (await page
+        .getByRole("region", {
+          name: "Your AI model, changed as you asked. Proven, or you pay nothing.",
+        })
+        .getByText("Think GitHub, but for your AI model.")
+        .count()) === 1,
+    "the one comparison, said once, on the first screen",
+  );
+  must(
+    (await pillars.getByText("Coming soon", { exact: true }).count()) === 1,
+    "working together says, by a small label, that it is coming soon",
+  );
+  const steps = page.getByRole("region", { name: "How it works" });
+  must(
+    (await steps.getByRole("heading", { level: 3 }).allTextContents()).join() ===
+      "Say it.,Approve and pay.,Receive it.",
+    "how it works, three steps",
+  );
+  must(
+    (await page.getByRole("link", { name: "See a sample report" }).getAttribute("href")) ===
       "/report/sample",
-    "the value of auditability leads to a sample report",
+    "the first screen leads to a sample report",
   );
-  // The picture is of the real window, sharp on a dense screen, held to their own shape
-  // while they load, never opened on top, and light enough to send. Each loads once it comes
-  // near the view, as a person scrolls to it.
-  for (const each of await page.locator("figure img").all()) {
-    await each.scrollIntoViewIfNeeded();
-    await each.evaluate((picture) => (picture as HTMLImageElement).decode());
-  }
-  const shots = await page.locator("figure img").evaluateAll((all) =>
-    (all as HTMLImageElement[]).map((each) => ({
-      alt: each.alt,
-      sized: each.getAttribute("width") !== null && each.getAttribute("height") !== null,
-      edge: getComputedStyle(each).borderTopWidth,
-      src: each.currentSrc,
-      shown: each.getBoundingClientRect().width,
-      natural: each.naturalWidth,
+  // Its pictures are of the window on a sample model, captioned so, one in the reader's theme
+  // for each part.
+  const pictures = await page.locator("main figure img").evaluateAll((all) =>
+    all.map((each) => ({
+      alt: each.getAttribute("alt") ?? "",
+      src: each.getAttribute("src") ?? "",
+      shown: each.getBoundingClientRect().width > 0,
     })),
   );
   must(
-    shots.length === 1 && shots.every((each) => each.alt.length > 40 && each.sized),
-    "one picture of a model's page, with words that say what it shows and its own shape",
+    (await page.locator("main figure").count()) === 2 &&
+      (await page.locator("main img").count()) === 4 &&
+      pictures.every((each) => each.alt.startsWith("A sample model") && /app-/.test(each.src)) &&
+      pictures.filter((each) => each.shown).length === 2 &&
+      (await page.locator("main figcaption", { hasText: /^A sample model\.$/ }).count()) === 2,
+    "two framed pictures, both of the window on a sample model and captioned so, each in the reader's theme alone",
   );
-  must(
-    shots.every((each) => each.edge === "1px"),
-    "the picture has a fine edge, so its white keeps to itself",
-  );
-  for (const each of shots) {
-    const sent = await page.request.get(each.src);
-    const size = (await sent.body()).length;
-    must(
-      size < 150_000 && each.natural >= each.shown,
-      `the picture is sent at ${Math.round(size / 1000)} kB, ${each.natural} pixels wide for ${Math.round(each.shown)} shown`,
-    );
-  }
   const words = (await page.locator("main").textContent()) ?? "";
   must(
     ["sha256", "LoRA", "MCP server"].every((term) => words.split(term).length - 1 <= 1) &&
@@ -121,91 +143,87 @@ try {
     "a builder's word stands at most once, and no tensor is named",
   );
   must(
-    (await page.getByText("A repo for your model's weights.", { exact: false }).count()) === 1,
-    "it says once what it is: a repo for a model's weights",
-  );
-  // About 150 words above the pricing: the first screen, the steps and the values.
-  const above = await page.evaluate(
-    () =>
-      [".landing", "section.steps", "section.values"]
-        .map((each) => document.querySelector(each)?.textContent ?? "")
-        .join(" ")
-        .split(/\s+/)
-        .filter(Boolean).length,
-  );
-  must(above <= 175, `the page says it in about 150 words above the pricing (${above})`);
-  // The three tiers, side by side: the hosted two coming soon, no button among them, and
-  // prices said nowhere else on the page.
-  const pricing = page.locator("section.pricing");
-  must(
-    (await pricing.locator("h3").allInnerTexts()).join() === "Your own copy,Individual,Team" &&
-      (await pricing.getByText("Coming soon", { exact: true }).count()) === 2 &&
-      (await pricing.getByRole("button").count()) === 0,
-    "Pricing shows the three tiers, the hosted two coming soon, with no button",
+    !/\b(clone|commit|branch|merge|revert|rebase|push|pull)\w*\b/i.test(words),
+    "it says no command and no word of git: it sells the result",
   );
   must(
-    (await pricing
-      .getByText(
-        "Until then, the hosted service is free. You pay Hugging Face for the GPU you use, by the minute.",
-      )
+    (await page.getByText("Laughing Hermit", { exact: false }).count()) === 1,
+    "it says once who is behind it",
+  );
+  must(
+    (await page.getByText("Pass-or-Refund Guarantee", { exact: false }).count()) === 1,
+    "the guarantee is named once, over its promise",
+  );
+  must(
+    (await page.getByText(GUARANTEE_WORDS, { exact: true }).count()) === 1,
+    "its promise is the narrow one: the full price back if the agreed tests do not pass",
+  );
+  // The first screen: at most about 150 words, its one button in view at 1,920 and at 1,440.
+  const first = page.getByRole("region", {
+    name: "Your AI model, changed as you asked. Proven, or you pay nothing.",
+  });
+  must(
+    (await first
+      .getByText("The repository for your AI model's weights: every change tested, approved", {
+        exact: false,
+      })
       .count()) === 1,
-    "it says the hosted service is free until then, and the GPU is paid to Hugging Face",
+    "the first screen says what it is: a repository for an AI model's weights",
+  );
+  const above = ((await first.textContent()) ?? "").split(/\s+/).filter(Boolean).length;
+  must(above <= 150, `the first screen says it in at most 150 words (${above})`);
+  for (const [width, height] of [
+    [1920, 1080],
+    [1440, 900],
+  ] as const) {
+    await page.setViewportSize({ width, height });
+    await page.evaluate(() => window.scrollTo(0, 0));
+    const button = await first
+      .getByRole("button", { name: "Sign in with Hugging Face" })
+      .boundingBox();
+    must(
+      button !== null && button.y + button.height <= height,
+      `at ${width} by ${height}, the one button stands on the first screen`,
+    );
+  }
+  // The guarantee and the price: no card and no button, and prices said nowhere else.
+  const pricing = page.getByRole("region", {
+    name: "Everything in one price.",
+  });
+  must(
+    (await pricing.getByRole("button").count()) === 0 &&
+      (await page.locator('[data-slot="card"]').count()) === 0,
+    "the guarantee and the price hold no button and no card",
+  );
+  // The questions open in place, one fold each, and say the guide's own words.
+  const questions = page.getByRole("region", { name: "Questions" });
+  must(
+    (await questions.getByRole("button").allTextContents()).join() ===
+      "Where does my data stay?,Can I leave?,Can I run it myself?,Which AI?",
+    "the questions a buyer asks, each opening in place",
   );
   must(
-    (await page.getByText(/a month|\$15/).count()) ===
-      (await pricing.getByText(/a month/).count()) &&
-      (await pricing.getByText(/a month/).count()) === 2,
-    "prices stand in Pricing and nowhere else",
+    (await pricing.getByText("$149, $499 or $1,499 a change", { exact: false }).count()) === 1 &&
+      (await page.getByText(/\$149|\$1,499/).count()) ===
+        (await pricing.getByText(/\$149|\$1,499/).count()),
+    "the prices ($149, $499 or $1,499 a change) stand under the guarantee and nowhere else",
   );
   for (const [width, height] of [
     [1920, 1048],
     [1280, 800],
   ] as const) {
-    // Three panels side by side, the same height, a fine edge each on the page's own ground,
-    // Team's the firm edge; the end
-    // in two halves sharing a top line, neither empty; and the page's last line.
+    // The end in two halves sharing a top line, neither empty; and the page's last line.
     await page.setViewportSize({ width, height });
     await page.waitForTimeout(300);
     const laid = await page.evaluate(() => {
       const box = (each: Element) => each.getBoundingClientRect();
-      const panels = [...document.querySelectorAll("section.pricing .tier")].map((each) => {
-        const look = getComputedStyle(each);
-        return {
-          top: box(each).top,
-          height: box(each).height,
-          edge: look.borderTopWidth,
-          ink: look.borderTopColor,
-          ground: look.backgroundColor,
-          buttons: each.querySelectorAll("button").length,
-        };
-      });
-      const halves = [...document.querySelectorAll(".closing > div")].map((each) => ({
-        top: box(each).top,
-        words: (each.textContent ?? "").trim().length,
-      }));
-      return {
-        panels,
-        page: getComputedStyle(document.body).backgroundColor,
-        halves,
-        foot: document.querySelectorAll(".foot a").length,
-      };
+      const closing = document.querySelector('[aria-label="Start"]');
+      const halves = [...(closing?.children ?? [])]
+        .map((each) => ({ top: box(each).top, words: (each.textContent ?? "").trim().length }))
+        // The hairline over them holds no words.
+        .filter((each) => each.words > 0);
+      return { halves, foot: document.querySelectorAll('nav[aria-label="About"] a').length };
     });
-    const [own, one, team] = laid.panels;
-    must(
-      laid.panels.length === 3 &&
-        Math.max(...laid.panels.map((each) => each.top)) -
-          Math.min(...laid.panels.map((each) => each.top)) <=
-          1 &&
-        Math.max(...laid.panels.map((each) => each.height)) -
-          Math.min(...laid.panels.map((each) => each.height)) <=
-          1 &&
-        laid.panels.every(
-          (each) => each.edge === "1px" && each.ground === laid.page && each.buttons === 0,
-        ) &&
-        own?.ink === one?.ink &&
-        team?.ink !== one?.ink,
-      `at ${width}, the tiers are three panels side by side, the same height (${laid.panels.map((each) => Math.round(each.height)).join("/")}), a fine edge each and Team's the firm one`,
-    );
     must(
       laid.halves.length === 2 &&
         Math.abs((laid.halves[0]?.top ?? 0) - (laid.halves[1]?.top ?? 0)) <= 1 &&
@@ -222,11 +240,11 @@ try {
   await saysNoTensor(page, "the sample report");
   must((await page.title()).startsWith("Sample change report: "), "its title says it is a sample");
   must(
-    (await page.locator(".proof").getByText("3 tests pass").count()) === 1 &&
-      (await page
-        .locator("section", { has: page.getByRole("heading", { name: "Tests" }) })
-        .locator("li")
-        .count()) === 3,
+    (await page
+      .getByRole("region", { name: /^[0-9a-f]{7} / })
+      .getByText("3 tests pass", { exact: true })
+      .count()) === 1 &&
+      (await page.getByRole("region", { name: "Tests" }).getByRole("row").count()) === 3,
     "it shows the commit's proof line and its three tests",
   );
   await page.getByText("the commit's own hash.", { exact: false }).waitFor();
@@ -235,10 +253,11 @@ try {
       (await page.getByText("not the commit's own hash", { exact: false }).count()) === 0,
     "its hash checks in the reader's browser",
   );
+  // Its one fold (the text the hash was made from) opens in place, and is no button.
+  await onlyButtons(page, "the sample report", [], page.getByRole("main"));
   must(
-    (await page.locator("main button").count()) === 0 &&
-      (await page.locator('meta[name="robots"][content*="noindex"]').count()) === 1,
-    "it has no button, and no page to be found",
+    (await page.locator('meta[name="robots"][content*="noindex"]').count()) === 1,
+    "it has no button but its fold, and no page to be found",
   );
   await picture(page, "report-sample");
 
@@ -267,18 +286,18 @@ try {
   {
     // A document on two columns at the owner's width: the sections as links at the left, the
     // rules on the reading measure at the right, beginning on a column of their own and parted
-    // by the UI SDK's Separator.
+    // by shadcn's Separator.
     await page.setViewportSize({ width: 1920, height: 1048 });
     await page.waitForTimeout(300);
     const laid = await page.evaluate(() => {
-      const left = (selector: string) =>
-        document.querySelector(selector)?.getBoundingClientRect().left ?? 0;
+      const parts = [...document.querySelectorAll('main section[id^="rule-"]')];
+      const column = parts[0]?.parentElement;
       return {
-        title: left("main h1"),
-        text: left(".rules-text"),
+        title: document.querySelector("main h1")?.getBoundingClientRect().left ?? 0,
+        text: parts[0]?.getBoundingClientRect().left ?? 0,
         links: document.querySelectorAll('nav[aria-labelledby="on-this-page"] a').length,
-        parts: document.querySelectorAll(".rules-text section").length,
-        rules: document.querySelectorAll('.rules-text [role="separator"]').length,
+        parts: parts.length,
+        rules: column ? column.querySelectorAll(':scope > [role="separator"]').length : 0,
       };
     });
     must(
@@ -291,79 +310,47 @@ try {
   await page.goto(`${SITE}/guide`);
   await page.getByRole("heading", { name: "Guide", level: 1 }).waitFor();
   await saysNoTensor(page, "the guide");
-  for (const section of ["Prove", "Undo", "Work as a team", "Change", "Start"]) {
-    must(
-      (await page.getByRole("heading", { name: section, level: 2 }).count()) === 1,
-      `the guide has its part “${section}”, in the north's order`,
-    );
-  }
-  // One ruled grid: at each width every row complete, its cells as tall as each other, lines on
-  // every side of every cell, the outer edge as wide as the page's content, and no cell empty.
-  for (const [width, height, columns] of [
-    [1280, 800, 2],
-    [1920, 1048, 3],
-  ] as const) {
-    await page.setViewportSize({ width, height });
-    await page.waitForTimeout(300);
-    const grid = await page.evaluate(() => {
-      const box = document.querySelector(".guide-grid");
-      const head = document.querySelector("main h1")?.getBoundingClientRect();
-      const bar = document.querySelector("header.topbar")?.getBoundingClientRect();
-      const outer = box?.getBoundingClientRect();
-      const look = box ? getComputedStyle(box) : null;
-      const cells = [...document.querySelectorAll(".guide-cell")].map((each) => {
-        const at = each.getBoundingClientRect();
-        const style = getComputedStyle(each);
-        return {
-          name: each.querySelector("h2")?.textContent ?? "",
-          left: Math.round(at.left),
-          top: Math.round(at.top),
-          height: at.height,
-          lines: style.borderRightWidth === "1px" && style.borderBottomWidth === "1px",
-          ground: style.backgroundColor !== "rgba(0, 0, 0, 0)" || style.boxShadow !== "none",
-          words: (each.textContent ?? "").trim().length,
-        };
-      });
-      return {
-        edge: look?.borderTopWidth === "1px" && look?.borderLeftWidth === "1px",
-        round: look?.borderTopLeftRadius !== "0px",
-        left: Math.round(outer?.left ?? 0),
-        right: Math.round(outer?.right ?? 0),
-        contentLeft: Math.round(head?.left ?? 0),
-        contentRight: Math.round((bar?.right ?? 0) - (head?.left ?? 0)),
-        cells,
-      };
+  must(
+    (await page.getByRole("main").getByRole("heading", { level: 2 }).allTextContents()).join() ===
+      "How a change goes,A request, in plain words,What your business gets,Questions,Which AI",
+    "the guide's parts, in their order: the steps, a request, what a business gets, questions, which AI",
+  );
+  // The three steps and the three gains each stand on one row of three at a wide screen, each
+  // part starting at the page's own left edge.
+  await page.setViewportSize({ width: 1920, height: 1048 });
+  await page.waitForTimeout(300);
+  const rows = await page.evaluate(() => {
+    const head = document.querySelector("main h1")?.getBoundingClientRect();
+    return ["how", "gets"].map((id) => {
+      const lefts = [...document.querySelectorAll(`#${id} li`)].map((each) =>
+        Math.round(each.getBoundingClientRect().left),
+      );
+      return { lefts, edge: Math.round(head?.left ?? 0) };
     });
-    const rows = new Map<number, number[]>();
-    for (const cell of grid.cells) rows.set(cell.top, [...(rows.get(cell.top) ?? []), cell.height]);
-    must(
-      new Set(grid.cells.map((each) => each.left)).size === columns &&
-        [...rows.values()].every(
-          (row) => row.length === columns && Math.max(...row) - Math.min(...row) <= 1,
-        ),
-      `at ${width}, the guide is ${columns} columns, every row complete and its cells as tall as each other (${[...rows.values()].map((row) => row.map(Math.round).join("/")).join(", ")})`,
-    );
-    must(
-      grid.edge && grid.round && grid.cells.every((each) => each.lines && !each.ground),
-      `at ${width}, fine lines on every side of every cell and the outer edge, with no ground`,
-    );
-    must(
-      grid.left === grid.contentLeft && Math.abs(grid.right - grid.contentRight) <= 1,
-      `at ${width}, the grid's edge is the page's content width (${grid.left}–${grid.right})`,
-    );
-    must(
-      grid.cells.every((each) => each.words > 40),
-      `at ${width}, no cell of the guide is empty`,
-    );
-  }
+  });
+  must(
+    rows.every(
+      (row) => row.lefts.length === 3 && new Set(row.lefts).size === 3 && row.lefts[0] === row.edge,
+    ),
+    "at 1,920 the steps and the gains each stand on one row of three, from the page's own edge",
+  );
+  must(
+    (await page.locator('a[href="/#questions"]').count()) === 1 &&
+      (await page.getByText("Can I run it myself?", { exact: true }).count()) === 0,
+    "signed out, the guide links the landing page's questions instead of saying them again",
+  );
   await page.setViewportSize({ width: 1280, height: 800 });
+  must(
+    (await page.getByText(/\b(clone|cherry-pick|rebase)\b/i).count()) === 0,
+    "the guide is no list of commands to say",
+  );
   must(
     (await page.getByRole("heading", { name: "Which AI", level: 2 }).count()) === 1 &&
       (await page
         .locator("main dl dt")
         .filter({ hasText: /^Robots$/ })
         .count()) === 1,
-    "the grid's last cell says which AI it works for, one plain line each",
+    "the guide's last part says which AI it works for, one plain line each",
   );
   must((await page.getByText(/example/i).count()) === 0, "the guide names no example recipe");
   must(
@@ -392,10 +379,7 @@ try {
   );
   must((await page.getByRole("checkbox", { name: AGREE_WORDS }).count()) === 1, "one checkbox");
   await lockupHolds(page);
-  must(
-    (await page.locator("header.topbar").getByRole("tab").count()) === 0,
-    "before agreeing, the bar holds no tab",
-  );
+  must((await pagesShown(page)).length === 0, "before agreeing, the shell holds no page to open");
   {
     // At the owner's width the button is in the first screen, and stays in view to the end.
     await page.setViewportSize({ width: 1920, height: 1048 });
@@ -434,7 +418,16 @@ try {
 
   say("The first steps, said once");
   await page.getByRole("heading", { name: "Connect your agent", level: 1 }).waitFor();
-  must((await page.getByText("claude mcp add").count()) === 1, "how to add it, once");
+  must(
+    (await page.getByText(`${SITE}/api/mcp`, { exact: true }).count()) === 1 &&
+      (await page.getByText("claude mcp add").count()) === 0,
+    "the one next step in plain words: LobotoRoboto's address, once, and no line to type",
+  );
+  await page.getByRole("button", { name: "Details" }).click();
+  must(
+    (await page.getByText("claude mcp add").count()) === 1,
+    "the line to type for Claude Code, once, under Details",
+  );
   must(
     (await page.getByText(/moving off OpenAI fine-tuning/).count()) === 1,
     "three things to ask, one of them moving off OpenAI fine-tuning",
@@ -445,9 +438,8 @@ try {
 
   say("The guide and Settings, in the window: one page, never loaded anew");
   must(
-    (await page.locator("header.topbar").getByRole("tab").allInnerTexts()).join() ===
-      "Models,Guide,Settings",
-    "the bar holds three tabs: Models, Guide and Settings",
+    (await pagesShown(page)).join() === "Models,Guide,Settings",
+    "the sidebar holds three pages: Models, Guide and Settings",
   );
   // A mark left on the page's own window survives only where moving swaps the page in place.
   await page.evaluate(() => {
@@ -455,14 +447,13 @@ try {
   });
   const stays = () =>
     page.evaluate(() => (window as unknown as { stays?: string }).stays === "still here");
-  await page.getByRole("tab", { name: "Guide", exact: true }).click();
+  await pageLink(page, "Guide").click();
   await page.getByRole("heading", { name: "Guide", level: 1 }).waitFor();
   await barAndHead(page);
   must(await stays(), "moving to the guide swaps the page in place: nothing is loaded anew");
   must(
-    (await page.getByRole("tab", { name: "Guide", exact: true }).getAttribute("aria-selected")) ===
-      "true",
-    "the guide's tab is the one selected",
+    (await pageLink(page, "Guide").getAttribute("aria-current")) === "page",
+    "the guide's link is the page shown",
   );
   await picture(page, "guide");
   // An agent in the browser that looks behind the other tabs moves nothing of the person's.
@@ -478,13 +469,13 @@ try {
     now[0] === was[0] && now[1] === was[1],
     `a look behind the other tabs, by the bridge, leaves the address and the history as they were: ${now.join(", ")}`,
   );
-  await page.getByRole("tab", { name: "Models", exact: true }).click();
-  await page.getByRole("heading", { name: "No models yet", level: 1 }).waitFor();
+  await pageLink(page, "Models").click();
+  await page.getByRole("heading", { name: "No models yet", level: 2 }).waitFor();
   must(await stays(), "moving to Models swaps the page in place");
-  await page.locator("header.topbar a.home").click();
+  await homeLink(page).click();
   await page.getByRole("heading", { name: "Connect your agent", level: 1 }).waitFor();
   must(await stays(), "the lockup leads home, in place");
-  await page.getByRole("tab", { name: "Settings", exact: true }).click();
+  await pageLink(page, "Settings").click();
   await page.getByRole("heading", { name: "Settings", level: 1 }).waitFor();
   must(await stays(), "moving to Settings swaps the page in place");
   must((await page.title()) === "Settings · LobotoRoboto", "the tab of the browser names the page");
@@ -492,11 +483,13 @@ try {
     (await page.getByRole("heading", { name: "Plan and team", level: 2 }).count()) === 1,
     "Settings says the plan and what a team is",
   );
-  await onlyButtons(page, "Settings", ["Sign out", /^Subscribe for /]);
+  await onlyButtons(page, "Settings", ["Sign out"]);
   await barAndHead(page, "Only you can change what is here.");
   must(
-    (await page.getByText("Paid plans are coming soon: Individual and Team.").count()) === 1,
-    "Settings says the hosted service is free for now, and names the plans coming soon",
+    (await page
+      .getByText("The hosted service is coming soon: $149, $499 or $1,499 a change.")
+      .count()) === 1,
+    "Settings says the hosted service is free for now, and its price coming soon",
   );
   const out = (await bridgeSees(page)).find((each) => each.label === "Sign out");
   must(
@@ -539,27 +532,38 @@ try {
 
   say("Signing out: the landing page at /, address and bar together");
   await page.goto(SITE);
-  await page.getByRole("tab", { name: "Settings", exact: true }).click();
+  await pageLink(page, "Settings").click();
   await page.getByRole("heading", { name: "Settings", level: 1 }).waitFor();
   const before = await page.evaluate(() => performance.timeOrigin);
   await page.getByRole("button", { name: "Sign out", exact: true }).click();
-  await page.getByRole("heading", { name: "Work on AI models like a repo.", level: 1 }).waitFor();
+  await page
+    .getByRole("heading", {
+      name: "Your AI model, changed as you asked. Proven, or you pay nothing.",
+      level: 1,
+    })
+    .waitFor();
   const outTabs = async () =>
-    (await page.locator("header.topbar [role=tab]").allInnerTexts()).join() === "Guide" &&
+    (await pagesShown(page)).join() === "Guide" &&
     (await page
-      .locator("header.topbar a")
+      .getByRole("banner")
+      .getByRole("link")
       .evaluateAll((all) => all.map((each) => each.getAttribute("href")).join())) === "/,/guide";
   must(new URL(page.url()).pathname === "/", "signing out brings the address to /");
-  must(await outTabs(), "the bar then holds only the guide and the lockup");
+  must(await outTabs(), "the header then holds only the guide and the lockup");
   must(
     (await page.evaluate(() => performance.timeOrigin)) === before,
     "signing out does not load the page anew",
   );
   await page.goBack();
-  await page.getByRole("heading", { name: "Work on AI models like a repo.", level: 1 }).waitFor();
+  await page
+    .getByRole("heading", {
+      name: "Your AI model, changed as you asked. Proven, or you pay nothing.",
+      level: 1,
+    })
+    .waitFor();
   must(
     new URL(page.url()).pathname === "/" && (await outTabs()),
-    "the browser's back button leads to no signed-in page, and the bar stays as it is",
+    "the browser's back button leads to no signed-in page, and the header stays as it is",
   );
   await page.goto(`${SITE}/settings`);
   await page.getByRole("heading", { name: "Sign in", level: 1 }).waitFor();
@@ -582,7 +586,7 @@ try {
     await cdp.send("Emulation.setCPUThrottlingRate", { rate: 6 });
     await tab.goto(SITE, { waitUntil: "commit" });
     await tab
-      .locator("main.loading")
+      .locator('main[aria-busy="true"]')
       .waitFor({ timeout: 60_000 })
       .catch(() => {});
     const moving = await tab.evaluate(
@@ -607,7 +611,7 @@ try {
 
 /**
  * A hard reload of a page on a slow line and a slow processor, watched from the first byte:
- * never two marks of waiting at once, nothing shifted, the bar drawn once where it stands,
+ * never two marks of waiting at once, nothing shifted, the lockup drawn once where it stands,
  * and nothing that moves by itself but the loading screen, the waiting dot and the GPU's.
  */
 async function slowReload(tab: Page, path: string, who: string) {
@@ -632,18 +636,23 @@ async function slowReload(tab: Page, path: string, who: string) {
         if (!each.hadRecentInput) seen.shift += each.value;
     }).observe({ type: "layout-shift", buffered: true });
     const look = () => {
-      // A mark of waiting: a progress line, or a part that holds its room.
-      const marks = [...document.querySelectorAll('[role="progressbar"], .waiting')].filter(
-        (each) => each.getBoundingClientRect().width > 0,
-      ).length;
+      // A mark of waiting: a progress line, or a part that holds its room and says it loads.
+      const marks = [
+        ...document.querySelectorAll('[role="progressbar"], [aria-busy="true"] > [role="status"]'),
+      ].filter((each) => each.getBoundingClientRect().width > 0).length;
       seen.most = Math.max(seen.most, marks);
-      const bar = document.querySelector("header.topbar")?.getBoundingClientRect();
+      const bar = document
+        .querySelector('a[aria-label="LobotoRoboto, home"]')
+        ?.getBoundingClientRect();
       if (bar) seen.bar.add(`${Math.round(bar.top)}/${Math.round(bar.height)}`);
       for (const each of document.getAnimations()) {
         const target = (each.effect as KeyframeEffect | null)?.target;
         if (!(target instanceof Element) || each.playState !== "running") continue;
-        // What may move by itself: the loading screen, and the dots that breathe.
-        if (target.closest("main.loading, .breathes, .beat")) continue;
+        // What may move by itself: the loading screen, and the dots that breathe (what waits
+        // for the person, and a job at work).
+        // And the landing page's beam, the one decorative exception (docs/design.md, "Motion").
+        if (target.closest('main[aria-busy="true"], [class*="animate-pulse"], [data-beam]'))
+          continue;
         if ((each.effect?.getTiming().iterations ?? 1) === Number.POSITIVE_INFINITY)
           seen.moved.add(target.className.toString().slice(0, 40));
       }
@@ -666,7 +675,7 @@ async function slowReload(tab: Page, path: string, who: string) {
   });
   must(
     seen.most <= 1 && seen.shift < 0.01 && seen.bar.length <= 1 && seen.moved.length === 0,
-    `${path}, ${who}: at most one mark of waiting at once (${seen.most}), no shift (${seen.shift.toFixed(3)}), the bar where it stands (${seen.bar.join(", ")}), nothing else moves by itself (${seen.moved.join(", ") || "none"})`,
+    `${path}, ${who}: at most one mark of waiting at once (${seen.most}), no shift (${seen.shift.toFixed(3)}), the lockup where it stands (${seen.bar.join(", ")}), nothing else moves by itself (${seen.moved.join(", ") || "none"})`,
   );
   await cdp.detach();
 }

@@ -223,12 +223,12 @@ async function withPictures(
 
 export const evaluate = tool({
   name: "evaluate",
-  title: "The check-up: its tests, judged by you",
+  title: "The check-up: its tests and their verdicts",
   description: [
     "The check-up of a model or of what is staged on it, for any kind of model: every test of the change and every test that stands from earlier changes, each a plain sentence with what the model gave before and after (by its recipe's `show`), and how far each changed tensor moved.",
     "Give `model`. A staged change's tests run by themselves once it is staged. Back comes the check-up that stands: its findings, then each test. With nothing staged, `evaluate` runs the tests that stand on the model as it is.",
-    "When it waits for you (`state` judging), judge every test with `verdicts`: `test` (its number), `verdict` (`passes`, `fails` or `changed`) and `why`, one plain sentence. The records keep each as your judgment. A change is committed by itself when no test fails or changed; otherwise the person decides.",
-    "A test that must refuse shows no output: what the model gave is the person's to read in the window, and a change that moved it is theirs alone to commit, in a form their app shows. `again: true` runs it anew.",
+    "On the hosted service a judge apart gives the verdicts. In a copy the person runs themselves, when it waits for you (`state` judging), judge every test with `verdicts`: `test` (its number), `verdict` (`passes`, `fails` or `changed`) and `why`, one plain sentence. The records keep each as your judgment. A change is committed by itself when no test fails or changed; otherwise the person decides.",
+    "A test that must refuse shows no output: what the model gave is the person's to read in the window. `again: true` runs it anew.",
   ].join(" "),
   input: z.strictObject({
     model: modelName,

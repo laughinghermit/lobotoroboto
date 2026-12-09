@@ -126,7 +126,7 @@ export async function taskNow(
   if (watched.kind === "gpu") {
     const gpu = await doctor.records.gpu(caller.person, model.id);
     if (gpu?.state === "starting") {
-      return { status: "working", line: `Starting a GPU: ${gpu.machine}, ${gpu.price}` };
+      return { status: "working", line: `Starting a GPU: ${gpu.machine}` };
     }
     return {
       status: "completed",

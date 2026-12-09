@@ -60,9 +60,12 @@ async function token(): Promise<string> {
 
 /**
  * A client for Convex that calls as the server's side. Made fresh for each piece of work,
- * and good for as long as that work lasts.
+ * and good for as long as that work lasts. Where the work came through the door, every call
+ * names the grant of the agent it came from (`agentGrant`): a person's own agent, or
+ * LobotoRoboto's doctor, whose kind the records read from it and hold their rules by
+ * (packages/convex/convex/callers.ts).
  */
-export async function convexAsServer(): Promise<AsServer> {
+export async function convexAsServer(through: { agentGrant?: string } = {}): Promise<AsServer> {
   const client = new ConvexHttpClient(need("NEXT_PUBLIC_CONVEX_URL"));
   let signedAt = 0;
   async function signed(): Promise<ConvexHttpClient> {
@@ -78,7 +81,16 @@ export async function convexAsServer(): Promise<AsServer> {
   async function call(kind: "query" | "mutation" | "action", asked: unknown[]): Promise<unknown> {
     const convex = await signed();
     const run = convex[kind] as unknown as (...args: unknown[]) => Promise<unknown>;
-    return await run.apply(convex, asked);
+    const [fn, args, ...rest] = asked;
+    const named =
+      through.agentGrant === undefined
+        ? asked
+        : [
+            fn,
+            { ...((args as object | undefined) ?? {}), agentGrant: through.agentGrant },
+            ...rest,
+          ];
+    return await run.apply(convex, named);
   }
   return {
     query: ((...asked: unknown[]) => call("query", asked)) as unknown as ConvexHttpClient["query"],

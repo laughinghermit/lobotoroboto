@@ -16,7 +16,8 @@
     "./cleanUp": "./convex/cleanUp.ts",
     "./words": "./convex/words.ts",
     "./knows": "./convex/knows.ts",
-    "./rulesOfUse": "./convex/rulesOfUse.ts"
+    "./rulesOfUse": "./convex/rulesOfUse.ts",
+    "./prices": "./convex/prices.ts"
   },
   "scripts": {
     "dev": "CONVEX_AGENT_MODE=anonymous CONVEX_TMPDIR=.convex/tmp convex dev",

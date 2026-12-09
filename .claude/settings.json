@@ -2,8 +2,6 @@
   "permissions": {
     "allow": [
       "Bash(pnpm run typecheck)",
-      "Bash(npm view *)",
-      "Bash(claude plugin validate *)",
       "Bash(pnpm view *)",
       "Bash(vercel inspect *)",
       "Bash(hf jobs inspect *)",
@@ -28,12 +26,8 @@
       "mcp__plugin_vercel_vercel__get_runtime_errors",
       "mcp__plugin_vercel_vercel__list_deployments",
       "mcp__plugin_huggingface-skills_huggingface-skills__hf_whoami",
-      "mcp__plugin_convex_convex__status",
       "Bash(pnpm exec tsc --noEmit)",
       "Bash(pnpm run lint)",
-      "mcp__claude_ai_Google_Sheets__get_values",
-      "mcp__plugin_lobotoroboto_lobotoroboto__models",
-      "mcp__claude_ai_Google_Sheets__get_spreadsheet",
       "mcp__plugin_vercel_vercel__aggregate_pageviews"
     ]
   }

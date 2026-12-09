@@ -26,6 +26,7 @@ import {
   bridgeActs,
   bridgeCommits,
   call,
+  commitRows,
   DATA,
   gotThroughTheDoor,
   keepsToItsColumns,
@@ -34,11 +35,14 @@ import {
   letAgentIn,
   MODEL,
   sheet as matterTitled,
+  modelRows,
+  moment,
   must,
   onlyButtons,
   picture,
   pressesSoFar,
   SHORT,
+  SITE,
   say,
   screenWords,
   seesTheModel,
@@ -130,7 +134,7 @@ try {
   await screenWords(page, matterTitled(page, /\?$/).last(), 60, "the question");
   const said = await yes(planned.request, "I approve");
   must(said.answered === "yes", "the person's words are passed on: the one yes");
-  const work = page.locator(".moment.runs section.matter").first();
+  const work = moment(page, /\S/, "runs").first();
   if (
     await work.waitFor({ timeout: 30_000 }).then(
       () => true,
@@ -138,6 +142,7 @@ try {
     )
   ) {
     await screenWords(page, work, 60, "the work");
+    await picture(page, "model-at-work");
   } else {
     say("  NOTE the work passed before it could be counted");
   }
@@ -203,16 +208,16 @@ try {
     (await node.getByText(/^Can be reverted\./).count()) === 1,
     "opened at its own address: what was done, before and after, its tests, the yes and the way back",
   );
-  // A regex is read against an element's whole text, unnormalized: the head's count follows its
-  // mark and a space. Waited for, as the list fills in from the records.
-  const counted = page.locator(".panel-head").getByText(/^\s*1 commit\s*$/);
+  // A regex is read against an element's whole text, unnormalized. Waited for, as the list fills
+  // in from the records. The list's head is the line just above the commits, in the main column.
+  const counted = page.getByRole("main").getByText(/^\s*1 commit\s*$/);
   await counted
     .first()
     .waitFor({ timeout: 30_000 })
     .catch(() => undefined);
   must(
     (await page
-      .locator("section.repo-head")
+      .getByRole("region", { name: "This model" })
       .getByText(/\b\d+ commits?\b/)
       .count()) === 0 && (await counted.count()) === 1,
     "its commits are counted once in words, in the list's head, and beside the tab as a mark",
@@ -220,6 +225,19 @@ try {
   await node.getByRole("button", { name: "Details" }).click();
   await onlyButtons(page, "the model's page", []);
   await picture(page, "model-committed");
+  // The list of models, Home and Settings once a change is committed, for the gallery; then back.
+  const committedAt = page.url();
+  await page.goto(`${SITE}/models`);
+  await modelRows(page).first().waitFor();
+  await picture(page, "models-list");
+  await page.goto(SITE);
+  await page.getByRole("heading", { level: 1 }).first().waitFor();
+  await picture(page, "home-latest");
+  await page.goto(`${SITE}/settings`);
+  await page.getByRole("heading", { name: "Settings", level: 1 }).waitFor();
+  await picture(page, "settings-with-agent");
+  await page.goto(committedAt);
+  await page.getByRole("complementary", { name: "About this model" }).waitFor();
 
   say("What it learned: a row of the About column, naming the data set, the same for any kind");
   const about = page.getByRole("complementary", { name: "About this model" });
@@ -263,9 +281,13 @@ try {
     await client.close();
   }
   await atTheModel(page);
+  await page.getByRole("tab", { name: "Branches" }).click();
+  await page.waitForTimeout(300);
+  await picture(page, "model-branches");
   await page.getByRole("tab", { name: "Audit" }).click();
   await page.getByRole("link", { name: "Open the report" }).waitFor();
   must(true, "the audit shows the report, with its way to it in blue");
+  await picture(page, "model-audit");
 
   say("log: the sheet holds the commit's whole hash");
   const sheet = await theSheet(door);
@@ -281,13 +303,12 @@ try {
     await call(door, "job", { model: MODEL, wait: 5 });
   }
   await atTheModel(page);
-  await page
-    .locator(".moment.commit")
+  await commitRows(page)
     .getByText(new RegExp(`^Reverted ${hash}: `))
     .first()
     .waitFor({ timeout: 60_000 });
   must(
-    (await page.locator(".moment.commit").getByText("reverted", { exact: true }).count()) === 1,
+    (await commitRows(page).getByText("reverted", { exact: true }).count()) === 1,
     "the revert stands as a commit of its own, saying what it reverted, and the commit says reverted",
   );
   must(

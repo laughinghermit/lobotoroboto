@@ -6,7 +6,14 @@
 import { ConvexError, v } from "convex/values";
 import type { Doc, Id } from "./_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "./_generated/server";
-import { personQuery, serverMutation, serverQuery } from "./callers";
+import {
+  doctorsModel,
+  forTheDoctor,
+  NAMES_NO_MODEL,
+  personQuery,
+  serverMutation,
+  serverQuery,
+} from "./callers";
 import { refuseLeaving } from "./leaving";
 import {
   engineIsAJob,
@@ -15,7 +22,6 @@ import {
   OWN_CODE_ONLY_IN_YOUR_ACCOUNT,
 } from "./place";
 import { access, file } from "./schema";
-import { ENDED_WAITS, mayWorkOn, refuseBeyondFree, refuseWaiting } from "./subscriptions";
 import { cleaned } from "./words";
 import { overlaysOf, SILENT_FOR } from "./yes";
 
@@ -72,11 +78,21 @@ async function modelsOf(ctx: QueryCtx, person: string) {
   return listed;
 }
 
-/** A person's models, newest first, for the doctor's tools. */
-export const listFor = serverQuery({
-  args: { person: v.string() },
-  handler: async (ctx, args) => await modelsOf(ctx, args.person),
-});
+/**
+ * A person's models, newest first, for the doctor's tools. LobotoRoboto's doctor is shown the
+ * one model of its change alone (callers.ts, `doctorsModel`).
+ */
+export const listFor = forTheDoctor(
+  serverQuery({
+    args: { person: v.string() },
+    handler: async (ctx, args) => {
+      const listed = await modelsOf(ctx, args.person);
+      const only = doctorsModel(ctx);
+      return only === undefined ? listed : listed.filter((model) => model.id === only);
+    },
+  }),
+  NAMES_NO_MODEL,
+);
 
 /** One model of a person's, with what it said lately and the doctor's lines beside it. */
 export const one = personQuery({
@@ -221,9 +237,6 @@ export const begin = serverMutation({
         throw new ConvexError("This model is being removed. Bring it in again in a minute.");
       }
       if (already.state === "failed") {
-        // Fetching it again starts a GPU in the person's account: work, which the plan
-        // decides like any other.
-        await refuseWaiting(ctx, args.person, already._id);
         await ctx.db.patch(already._id, { state: "fetching", line: "Fetching" });
       }
       // A pipeline brought in before its parts were counted gets the count where it is told.
@@ -250,8 +263,6 @@ export const begin = serverMutation({
       }
       return already._id;
     }
-    // One model is free. More are for those who subscribe, where the plan's limit holds.
-    await refuseBeyondFree(ctx, args.person);
     await refuseMoreModels(ctx, args.person);
     // A model is called by its name, and no two alike: a copy may be called what this is,
     // or as the window would list it.
@@ -357,11 +368,6 @@ export const working = serverMutation({
     const now = Date.now();
     const gone = model.work !== undefined && now - (model.work.at ?? 0) > SILENT_FOR;
     if (model.work && model.work.run !== args.run && !gone) return false;
-    // Work is begun only on a model the person's plan lets them work on. A job that holds
-    // the model already goes on to its end.
-    if (model.work?.run !== args.run && !(await mayWorkOn(ctx, args.person, model._id))) {
-      throw new ConvexError(ENDED_WAITS);
-    }
     await ctx.db.patch(model._id, {
       work: {
         kind: args.kind,
@@ -428,24 +434,27 @@ export const oneFor = serverQuery({
  * brought in from the Hub by its name there, the newest if several. Never a copy by the
  * name of the model it is a copy of.
  */
-export const named = serverQuery({
-  args: { person: v.string(), repo: v.string() },
-  handler: async (ctx, args) => {
-    const copies = await ctx.db
-      .query("models")
-      .withIndex("by_person_and_name", (q) => q.eq("person", args.person).eq("name", args.repo))
-      .take(MOST_MODELS);
-    const copy = copies.find((model) => model.going === undefined);
-    if (copy) return forTheEngine(copy);
-    const models = await ctx.db
-      .query("models")
-      .withIndex("by_person_and_repo", (q) => q.eq("person", args.person).eq("repo", args.repo))
-      .order("desc")
-      .take(MOST_MODELS);
-    const model = models.find((each) => each.name === undefined);
-    return model && model.going === undefined ? forTheEngine(model) : null;
-  },
-});
+export const named = forTheDoctor(
+  serverQuery({
+    args: { person: v.string(), repo: v.string() },
+    handler: async (ctx, args) => {
+      const copies = await ctx.db
+        .query("models")
+        .withIndex("by_person_and_name", (q) => q.eq("person", args.person).eq("name", args.repo))
+        .take(MOST_MODELS);
+      const copy = copies.find((model) => model.going === undefined);
+      if (copy) return forTheEngine(copy);
+      const models = await ctx.db
+        .query("models")
+        .withIndex("by_person_and_repo", (q) => q.eq("person", args.person).eq("repo", args.repo))
+        .order("desc")
+        .take(MOST_MODELS);
+      const model = models.find((each) => each.name === undefined);
+      return model && model.going === undefined ? forTheEngine(model) : null;
+    },
+  }),
+  "repo",
+);
 
 /** Refuses a model more than one person may hold. */
 export async function refuseMoreModels(ctx: QueryCtx, person: string): Promise<void> {

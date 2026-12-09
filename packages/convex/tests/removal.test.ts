@@ -332,6 +332,12 @@ async function aRowInEveryTable(deployment: World, person: string, model: Id<"mo
         reference: "sub_test",
         at: now,
       }),
+      paymentEvents: await ctx.db.insert("paymentEvents", {
+        person,
+        event: `evt_${person}`,
+        at: now,
+      }),
+      tokenSpend: await ctx.db.insert("tokenSpend", { person, request, cents: 12, at: now }),
       // A person who has agreed to the rules has their row already.
       agreements:
         (
@@ -356,6 +362,24 @@ async function aRowInEveryTable(deployment: World, person: string, model: Id<"mo
         at: now,
       }),
     };
+    made.payments = await ctx.db.insert("payments", {
+      person,
+      request,
+      model,
+      training: made.trainings as Id<"trainings">,
+      askedBy: person,
+      amount: 149_00,
+      reference: `pi_${person}`,
+      at: now,
+      taken: true,
+    });
+    made.refundsOwed = await ctx.db.insert("refundsOwed", {
+      person,
+      reference: `pi_stray_${person}`,
+      amount: 149_00,
+      why: "not_taken",
+      owedAt: now,
+    });
     return made;
   });
 }
@@ -512,6 +536,9 @@ describe("removing a model", () => {
       if (table === "agentGrants" || table === "agentCodes" || table === "agentSpent") continue;
       if (table === "forgettings") continue;
       if (table === "safetyAnswers" || table === "refusalOutputs") continue;
+      // What was paid, and what is owed back, stays until the account goes: a price owed back
+      // is still given back once the model is gone.
+      if (table === "payments") continue;
       expect(await count(deployment, table, { model }), table).toBe(0);
     }
     expect(await deployment.run(async (ctx) => await ctx.db.get(model))).toBeNull();
@@ -648,6 +675,8 @@ describe("deleting an account", () => {
 
   it("tells, where the engine runs in their account, that a bucket may stay", async () => {
     process.env.ENGINE_ON = "huggingface";
+    // Where jobs run, the switch of charging is set by name (place.ts).
+    process.env.PLAN_LIMIT = "off";
     try {
       const deployment = world();
       const ada = asPerson(deployment);
@@ -661,6 +690,7 @@ describe("deleting an account", () => {
       expect(BUCKET_MAY_STAY).toContain("a bucket named lobotoroboto may stay there");
     } finally {
       Reflect.deleteProperty(process.env, "ENGINE_ON");
+      Reflect.deleteProperty(process.env, "PLAN_LIMIT");
     }
   });
 
@@ -708,9 +738,35 @@ describe("deleting an account", () => {
 
     await sweptToTheEnd(deployment);
     for (const table of PERSONS_TABLES) {
+      if (table === "refundsOwed") continue;
       expect(await count(deployment, table, { person }), table).toBe(0);
     }
     expect(await signInLeft(deployment, person)).toBe(0);
+    // What is owed back and not given back yet stays, as only what giving it back takes: the
+    // open change's price, owed back by the yes, and what was owed already.
+    const server = asServer(deployment);
+    const owedBack = await server.query(api.payments.owedBackFor, { person });
+    expect(owedBack.map((each) => [each.reference, each.amount, each.why]).sort()).toEqual([
+      [`pi_${person}`, 149_00, "no_change"],
+      [`pi_stray_${person}`, 149_00, "not_taken"],
+    ]);
+    // Once given back, nothing of it is kept.
+    for (const [at, each] of owedBack.entries()) {
+      expect(
+        await server.mutation(api.payments.refundedFor, {
+          person,
+          payment: each.reference,
+          reference: `re_${at}`,
+          event: `evt_refund_${at}`,
+          at: 9_000 + at,
+        }),
+      ).toEqual({ taken: true });
+    }
+    expect(await server.query(api.payments.owedBackFor, { person })).toEqual([]);
+    // Nothing of theirs is left behind by giving it back: no table holds a row of theirs.
+    for (const table of PERSONS_TABLES) {
+      expect(await count(deployment, table, { person }), table).toBe(0);
+    }
     // Nobody else's records went with them.
     for (const table of PERSONS_TABLES) {
       expect(await count(deployment, table, { person: grace }), table).toBeGreaterThan(0);
@@ -844,6 +900,8 @@ describe("what a removed model leaves in the engine's store", () => {
 
   it("where the engine is a job, owes what only another person's model names: their stores are their own", async () => {
     process.env.ENGINE_ON = "huggingface";
+    // Where jobs run, the switch of charging is set by name (place.ts).
+    process.env.PLAN_LIMIT = "off";
     try {
       const deployment = world();
       const ada = asPerson(deployment, "ada");
@@ -866,6 +924,7 @@ describe("what a removed model leaves in the engine's store", () => {
       expect(owed.flatMap((row) => row.tensors)).toEqual([sha("2")]);
     } finally {
       Reflect.deleteProperty(process.env, "ENGINE_ON");
+      Reflect.deleteProperty(process.env, "PLAN_LIMIT");
     }
   });
 
@@ -1005,6 +1064,8 @@ describe("a person whose account is being deleted", () => {
     await sweptUntil(deployment, async () => (await signInLeft(deployment, person)) === 0);
     await tries();
     for (const table of PERSONS_TABLES) {
+      // Only what is owed back stays, until it is given back (above).
+      if (table === "refundsOwed") continue;
       expect(await count(deployment, table, { person }), table).toBe(0);
     }
     expect(await marks(deployment, person)).toBe(1);
@@ -1034,6 +1095,8 @@ describe("a person whose account is being deleted", () => {
   it("where the engine is a job, owes the whole of their storage, waits for it within the grace, and lets it go after", async () => {
     vi.useFakeTimers();
     process.env.ENGINE_ON = "huggingface";
+    // Where jobs run, the switch of charging is set by name (place.ts).
+    process.env.PLAN_LIMIT = "off";
     try {
       const deployment = world();
       const person = await aSignIn(deployment, "ada");
@@ -1052,6 +1115,7 @@ describe("a person whose account is being deleted", () => {
       expect(await count(deployment, "forgettings", { person })).toBe(0);
     } finally {
       Reflect.deleteProperty(process.env, "ENGINE_ON");
+      Reflect.deleteProperty(process.env, "PLAN_LIMIT");
     }
   });
 });

@@ -56,17 +56,17 @@ export function openedBy(
   return commits.find((each) => each.hash?.startsWith(address.toLowerCase()))?.id ?? null;
 }
 
+/** What a merge did, in one plain sentence: how many commits came in from which branch. */
+export function mergeWords(came: number, called: string): string {
+  return `Brought in ${some(came, "commit", "commits")} from ${called}`;
+}
+
 /**
- * What a merge did, in one sentence: how many commits came in from which branch, how many parts
- * were replaced whole, and how many both branches changed and were combined from both.
+ * How a merge's parts came in, for whoever opens it: how many were replaced whole, and how many
+ * both branches changed and were combined from both.
  */
-export function mergeWords(
-  came: number,
-  called: string,
-  replaced: number,
-  combined: number,
-): string {
-  return `Brought in ${some(came, "commit", "commits")} from ${called}: ${some(replaced, "part", "parts")} replaced whole${combined > 0 ? `, ${some(combined, "part", "parts")} combined from both branches` : ""}`;
+export function partsWords(replaced: number, combined: number): string {
+  return `${some(replaced, "part", "parts")} replaced whole${combined > 0 ? `, ${some(combined, "part", "parts")} combined from both branches` : ""}.`;
 }
 
 /**

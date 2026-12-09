@@ -87,7 +87,8 @@ function reachable(): { file: string; name: string; builder: string }[] {
   const found = [];
   for (const [path, text] of Object.entries(sources)) {
     if (path.includes("/_generated/")) continue;
-    for (const match of text.matchAll(/export const (\w+) = (\w+)\(\{/g)) {
+    // A function opened to LobotoRoboto's doctor is wrapped: `forTheDoctor(builder({`.
+    for (const match of text.matchAll(/export const (\w+) = (?:forTheDoctor\(\s*)?(\w+)\(\{/g)) {
       found.push({
         file: path.replace("../convex/", ""),
         name: match[1] ?? "",
@@ -191,8 +192,12 @@ const BEFORE_AGREEING = [
   "engines.ts: cancelledFor",
   "engines.ts: oweCancel",
   "huggingFace.ts: tokenFor",
-  // A payment, as whoever takes it reports it.
-  "subscriptions.ts: set",
+  // A payment, and a payment given back, as whoever takes it reports it: money taken for a
+  // person who is leaving is still owed back.
+  "payments.ts: paidFor",
+  "payments.ts: refundedFor",
+  // What is owed back, read for a person who is leaving or gone: it is given back all the same.
+  "payments.ts: owedBackFor",
   // A commit's countersignature, across everyone's commits: it names no person and holds no
   // one back (docs/spec.md, "Countersigned report").
   "countersigned.ts: pending",
@@ -223,7 +228,9 @@ describe("agreeing to the rules of use", () => {
         each.builder !== "internalMutation" &&
         !historyOnly(each),
     );
-    expect(others).toEqual([]);
+    // Besides those, one query the deployment reads for itself: which grant a call of an
+    // action came through the door with (doors.ts). Nothing outside reaches it.
+    expect(others).toEqual([{ file: "doors.ts", name: "grantFor", builder: "internalQuery" }]);
   });
 
   it("holds the gate in callers.ts, once for a person and once for the server's side", () => {
@@ -288,6 +295,7 @@ describe("who a function is for", () => {
       functions.filter((each) => !builders.includes(each.builder) && !historyOnly(each)),
     ).toEqual([
       { file: "agents.ts", name: "prune", builder: "internalMutation" },
+      { file: "doors.ts", name: "grantFor", builder: "internalQuery" },
       { file: "removal.ts", name: "sweep", builder: "internalMutation" },
     ]);
     expect(functions.filter(historyOnly)).toEqual(expect.arrayContaining(HISTORY_ONLY));
@@ -368,16 +376,13 @@ describe("who a function is for", () => {
   it("what a person's sign-in may do is read from its permissions, never its token", () => {
     // One helper reads a person's account with Hugging Face for the records' rules, and
     // only the permissions it names: nothing else of the record is selected or handed out.
-    expect(holding('model: "account"')).toEqual(["auth.ts", "hubAccess.ts", "subscriptions.ts"]);
-    // The two others read one field that is no secret: which identity a person holds on
-    // Hugging Face (auth.ts), and whether a person is there at all (subscriptions.ts).
+    expect(holding('model: "account"')).toEqual(["auth.ts", "hubAccess.ts"]);
+    // The other reads one field that is no secret: which identity a person holds on Hugging
+    // Face (auth.ts).
     expect(whole("auth.ts", "async function heldOnHuggingFace(")).toContain(
       'select: ["accountId"]',
     );
-    expect(whole("subscriptions.ts", "async function stillThere(")).toContain('select: ["userId"]');
-    for (const file of ["auth.ts", "subscriptions.ts"]) {
-      expect(written(file), file).not.toMatch(/accessToken|refreshToken|idToken|getAccessToken/);
-    }
+    expect(written("auth.ts")).not.toMatch(/accessToken|refreshToken|idToken|getAccessToken/);
     // Nobody calls it from outside: it is a helper of the records' own, which their check
     // of a pull request's permission reads (requests.ts, `askPullRequestFor`).
     expect(reachable().filter((each) => each.file === "hubAccess.ts")).toEqual([]);
@@ -582,8 +587,19 @@ describe("what only a yes can write", () => {
     expect(holding(/\bsayNo\b/)).toEqual(["requests.ts"]);
     expect(all).not.toMatch(/export\s+(async\s+)?function\s+(sayYes|sayNo|keepStaged)\b/);
     expect(all).not.toMatch(/export\s*\{[^}]*\b(sayYes|sayNo|keepStaged)\b/);
-    // Defined once, and called from one exported function, which is the only one.
-    expect(times(all, "sayYes(")).toBe(2);
+    // Defined once, and called from one exported function, which is the only one, and from
+    // the one helper through which a payment on the hosted service is the yes, with the
+    // window's door (2026-12-07): reached only where payments.ts writes a payment down.
+    expect(times(all, "sayYes(")).toBe(3);
+    expect(whole("requests.ts", "export async function sayYesByPaying(")).toContain(
+      'return await sayYes(ctx, person, id, { through: "window" });',
+    );
+    expect(holding(/\bsayYesByPaying\(/)).toEqual(["payments.ts", "requests.ts"]);
+    expect(
+      reachable()
+        .filter((each) => own(each.file, each.name).includes("sayYesByPaying("))
+        .map((each) => `${each.file}: ${each.name}: ${each.builder}`),
+    ).toEqual(["payments.ts: paidFor: serverMutationBeforeAgreeing"]);
     expect(times(all, "sayNo(")).toBe(2);
     const reaching = (code: string) =>
       reachable()
@@ -611,7 +627,10 @@ describe("what only a yes can write", () => {
       expect(agent.indexOf(check), check).toBeGreaterThan(plain);
       expect(agent.indexOf(check), check).toBeLessThan(first);
     }
-    expect(holding(/\blostARefusal\(/)).toEqual(["yes.ts"]);
+    // payments.ts reads it only to give the price back where a must-refuse test moved, and
+    // requests.ts only so that a change after which one moved is never kept on the hosted
+    // service (`settle`): it only ever keeps less.
+    expect(holding(/\blostARefusal\(/)).toEqual(["payments.ts", "requests.ts", "yes.ts"]);
     expect(holding(/\bformOnly\(/)).toEqual(["requests.ts", "yes.ts"]);
     const formOnly = whole("yes.ts", "export async function formOnly(");
     for (const rule of [
@@ -655,7 +674,12 @@ describe("what only a yes can write", () => {
     expect(times(written("cases.ts"), 'through: "agent"')).toBe(1);
     expect(whole("cases.ts", "export async function auditOf(")).toContain('through: "agent",');
     expect(times(all, 'through: "agent" as const')).toBe(1);
-    expect(times(all, 'through: "window"')).toBe(0);
+    // The window's door is said once more: in the type of an answer, and where a payment on
+    // the hosted service is the yes (`sayYesByPaying`), and nowhere else.
+    expect(times(all, 'through: "window"')).toBe(2);
+    expect(whole("requests.ts", "export async function sayYesByPaying(")).toContain(
+      'through: "window"',
+    );
     expect(yes + no).not.toMatch(/through: "/);
   });
 
@@ -1141,8 +1165,10 @@ describe("what only a yes can take away", () => {
     expect(holding('query("leaving")')).toEqual(["leaving.ts", "removal.ts"]);
     // Besides the history-only functions of a change of one fact (facts.ts, plans.ts and
     // requests.ts), which take nothing away.
+    // And which grant an action's call came through the door with (doors.ts), which reads.
     expect(holding(/\binternal(Mutation|Query|Action)\(/)).toEqual([
       "agents.ts",
+      "doors.ts",
       "facts.ts",
       "plans.ts",
       "removal.ts",
@@ -1267,67 +1293,54 @@ describe("what only a yes can post", () => {
   });
 });
 
-describe("the plan's rule", () => {
-  const builderOf = (file: string, name: string) =>
-    reachable().find((each) => each.file === file && each.name === name)?.builder;
-
-  it("only subscriptions.set writes a subscription, and only the server's side calls it", () => {
-    // The table is reached into by one file, and removal.ts takes a deleted account's
-    // row away: nothing else.
-    expect(holding('"subscriptions"')).toEqual(["removal.ts", "subscriptions.ts"]);
-    expect(holding("subscriptions:")).toEqual(["schema.ts"]);
-    const text = written("subscriptions.ts");
-    expect(writes(text).length).toBe(2);
-    expect(times(own("subscriptions.ts", "set"), "ctx.db.replace(")).toBe(1);
-    expect(times(own("subscriptions.ts", "set"), 'ctx.db.insert("subscriptions"')).toBe(1);
-    const writing = reachable()
-      .filter((each) => each.file === "subscriptions.ts")
-      .filter((each) => writes(own(each.file, each.name)).length > 0)
-      .map((each) => `${each.name}: ${each.builder}`);
-    // A payment is written down also for a person who has not agreed to the rules yet.
-    expect(writing).toEqual(["set: serverMutationBeforeAgreeing"]);
-    // No function of a person's own is in the file that writes it, but the one that reads
-    // their own plan.
-    const persons = reachable()
-      .filter((each) => each.file === "subscriptions.ts")
+describe("paying for a change", () => {
+  const builders = (file: string) =>
+    reachable()
+      .filter((each) => each.file === file)
       .map((each) => `${each.name}: ${each.builder}`)
       .sort();
-    expect(persons).toEqual([
-      "mine: personQuery",
-      "mineFor: serverQuery",
-      "set: serverMutationBeforeAgreeing",
+
+  it("only payments.ts writes what was paid, given back and spent in tokens, for the server's side alone", () => {
+    // Each table is reached into by payments.ts, the spend by engines.ts where it is counted,
+    // and removal.ts takes a deleted account's rows away: nothing else.
+    // hosted.ts reads whether a change was paid for, and writes only that the change that
+    // passed under its yes was delivered, where it is committed (requests.ts, `settle`).
+    expect(holding('"payments"')).toEqual(["hosted.ts", "payments.ts", "removal.ts"]);
+    const hostedWrites = writes(written("hosted.ts"));
+    expect(hostedWrites).toHaveLength(1);
+    expect(hostedWrites[0]).toContain("{ delivered: { commit, at: Date.now() } }");
+    expect(holding('"paymentEvents"')).toEqual(["payments.ts", "removal.ts"]);
+    // What is owed back with no payment row is written by payments.ts alone, and the sweep of
+    // a deleted account leaves it until it is given back.
+    expect(holding('"refundsOwed"')).toEqual(["payments.ts"]);
+    expect(holding('"tokenSpend"')).toEqual(["engines.ts", "payments.ts", "removal.ts"]);
+    for (const table of ["payments", "paymentEvents", "tokenSpend", "refundsOwed"]) {
+      expect(holding(`${table}:`), table).toEqual(["schema.ts"]);
+    }
+    expect(writes(written("engines.ts")).filter((each) => each.includes("tokenSpend"))).toEqual([]);
+    // Nothing of a person's own: the server's side alone, and only a payment and a payment
+    // given back are written down for a person who has not agreed, or is leaving.
+    expect(builders("payments.ts")).toEqual([
+      "checkoutFor: serverQuery",
+      "deliveredFor: serverMutation",
+      "endFor: serverMutation",
+      "modeFor: serverQuery",
+      "owedBackFor: serverQueryBeforeAgreeing",
+      "paidFor: serverMutationBeforeAgreeing",
+      "refundedFor: serverMutationBeforeAgreeing",
+      "standingFor: serverQuery",
+      "tokensSpentFor: serverMutation",
     ]);
-    expect(own("subscriptions.ts", "mine")).toContain("ctx.person.id");
+    // A payment is written once, and filled in: never deleted but with the account. Only what
+    // was owed back with no payment row is deleted, once it was given back.
+    expect(times(written("payments.ts"), "ctx.db.delete(")).toBe(1);
+    expect(written("payments.ts")).toContain("await ctx.db.delete(stray._id);");
   });
 
-  it("one function decides who may work on a model, and every place that starts work asks it", () => {
-    expect(holding(/\bmayWorkOn\(/)).toEqual([
-      "engines.ts",
-      "models.ts",
-      "requests.ts",
-      "subscriptions.ts",
-    ]);
-    expect(holding(/\brefuseWaiting\(/)).toEqual([
-      "engines.ts",
-      "models.ts",
-      "requests.ts",
-      "subscriptions.ts",
-    ]);
-    // A failed model fetched again starts a GPU: the plan is asked first.
-    expect(own("models.ts", "begin")).toContain(
-      "await refuseWaiting(ctx, args.person, already._id);",
-    );
-    expect(own("models.ts", "working")).toContain("mayWorkOn(ctx, args.person, model._id)");
-    expect(own("models.ts", "begin")).toContain("await refuseBeyondFree(ctx, args.person);");
-    expect(own("engines.ts", "claim")).toContain("await refuseWaiting(ctx, model);");
-    expect(own("engines.ts", "forModel")).toContain("await refuseWaiting(ctx, await theirModel(");
-    expect(whole("requests.ts", "async function raise(")).toContain(
-      "await refuseWaiting(ctx, asking.person, asking.model);",
-    );
-    expect(whole("requests.ts", "async function takeTheTable<Work>(")).toContain(
-      "if (!(await mayWorkOn(ctx, request.person, model._id))) return no(ENDED_WAITS);",
-    );
-    expect(builderOf("subscriptions.ts", "set")).toBe("serverMutationBeforeAgreeing");
+  it("never reads what a model gave to a test that must refuse: only whether it moved", () => {
+    const text = written("payments.ts");
+    expect(text).not.toMatch(/refusalOutputs|safetyAnswers|harmful/);
+    expect(text).toContain("lostARefusal(table?.checked)");
   });
 });
 
@@ -1362,6 +1375,7 @@ describe("who is let in", () => {
         "answer: personMutation",
         "asking: personQuery",
         "ask: serverMutation",
+        "doctorGrant: serverMutation",
         "door: serverMutation",
         "exchange: serverMutation",
         "mine: personQuery",
@@ -1376,8 +1390,15 @@ describe("who is let in", () => {
     expect(holding("lrc_")).toEqual(["agents.ts"]);
     expect(own("agents.ts", "answer")).toContain("const code = `lrc_");
     expect(times(written("agents.ts"), 'insert("agentCodes"')).toBe(1);
-    expect(times(written("agents.ts"), 'insert("agentGrants"')).toBe(1);
+    // A grant is made where a code of the person's yes is exchanged, and where the app lets
+    // LobotoRoboto's doctor in, on the hosted service, with no refresh token.
+    expect(times(written("agents.ts"), 'insert("agentGrants"')).toBe(2);
     expect(own("agents.ts", "exchange")).toContain('insert("agentGrants"');
+    const doctor = own("agents.ts", "doctorGrant");
+    expect(doctor).toContain('insert("agentGrants"');
+    expect(doctor).toContain("if (!isHosted()) throw new ConvexError(DOCTOR_ONLY_HOSTED);");
+    expect(doctor).toContain('kind: "doctor",');
+    expect(doctor).not.toContain("refresh");
   });
 
   it("what opens nothing any more is pruned once a day, in one function the clock alone starts", () => {
@@ -1392,7 +1413,7 @@ describe("who is let in", () => {
     expect(times(written("agents.ts"), "internal.agents.prune")).toBe(1);
     expect(prune).toContain("if (kinds.some((rows) => rows.length === PRUNE_BATCH)) {");
     // Each kind is found by its index, a batch at a time, and nothing else is taken away.
-    expect(times(prune, ".take(PRUNE_BATCH)")).toBe(4);
+    expect(times(prune, ".take(PRUNE_BATCH)")).toBe(5);
     expect(prune).not.toMatch(/\.collect\(|\.filter\(/);
     expect(times(prune, "ctx.db.delete(")).toBe(1);
     // The one other row taken away in agents.ts is the oldest waiting client, which makes
@@ -1409,9 +1430,12 @@ describe("who is let in", () => {
     for (const table of ["agentClients", "agentAsks"]) {
       expect(reading(table), table).toEqual(["agents.ts"]);
     }
-    for (const table of ["agentCodes", "agentGrants", "agentSpent"]) {
+    for (const table of ["agentCodes", "agentSpent"]) {
       expect(reading(table), table).toEqual(["agents.ts", "removal.ts"]);
     }
+    // And doors.ts reads which grant a call came through the door with, writing nothing.
+    expect(reading("agentGrants")).toEqual(["agents.ts", "doors.ts", "removal.ts"]);
+    expect(writes(written("doors.ts"))).toEqual([]);
     // The codes of before have no table any more.
     expect(holding('"doorKeys"')).toEqual([]);
   });
@@ -1425,6 +1449,73 @@ describe("who is let in", () => {
     // What the door, the exchange and renewal refuse a leaving person.
     for (const name of ["door", "exchange", "renew"]) {
       expect(own("agents.ts", name), name).toContain("isLeaving(ctx,");
+    }
+  });
+});
+
+describe("LobotoRoboto's doctor", () => {
+  it("reaches only the functions opened to it, each named here", () => {
+    const opened = Object.entries(sources)
+      .filter(([path]) => !path.includes("/_generated/") && path !== "../convex/callers.ts")
+      .flatMap(([path, text]) =>
+        [...text.matchAll(/export const (\w+) = forTheDoctor\(/g)].map(
+          (match) => `${path.replace("../convex/", "")}: ${match[1]}`,
+        ),
+      )
+      .sort();
+    // It looks, notes what the person wants, writes the plan with its tests and recipe, asks
+    // for its yes, tries a training again under that yes, stops one, and reads how a change
+    // stands. Never the yes, the verdicts, a commit anyway, a merge, a pull, a push, a revert,
+    // a removal, an account's deletion or a clone: those refuse it.
+    expect(opened).toEqual(
+      [
+        "cases.ts: briefFor",
+        "cases.ts: historyFor",
+        "cases.ts: openFor",
+        "checkups.ts: latestFor",
+        "checkups.ts: recipeOfFor",
+        "checkups.ts: standingFor",
+        "commits.ts: betweenFor",
+        "commits.ts: listFor",
+        "engines.ts: machineFor",
+        "engines.ts: shownFor",
+        "facts.ts: listFor",
+        "facts.ts: sayFor",
+        "huggingFace.ts: tokenFor",
+        "looks.ts: record",
+        "looks.ts: say",
+        "methods.ts: latestFor",
+        "models.ts: listFor",
+        "models.ts: named",
+        "payments.ts: modeFor",
+        "payments.ts: standingFor",
+        "publications.ts: latestFor",
+        "requests.ts: aboutFor",
+        "requests.ts: askTrainFor",
+        "requests.ts: state",
+        "requests.ts: waitingFor",
+        "table.ts: onFor",
+        "trainings.ts: latestFor",
+        "trainings.ts: retry",
+        "trainings.ts: stopFor",
+        "trainings.ts: write",
+      ].sort(),
+    );
+    // The rule is held in callers.ts, by the grant's kind, which the records read themselves.
+    const callers = written("callers.ts");
+    expect(callers).toContain("if (!door) throw new ConvexError(DOOR_SHUT);");
+    expect(callers).toContain('if (door.kind === "doctor") {');
+    expect(callers).toContain("throw new ConvexError(NOT_FOR_THE_DOCTOR);");
+    expect(callers).toContain("await refuseAnotherModel(");
+    expect(holding("forTheDoctor(").length).toBeGreaterThan(5);
+    // Each says which of its arguments names the model, as its last argument.
+    for (const [path, text] of Object.entries(sources)) {
+      if (path.includes("/_generated/") || path === "../convex/callers.ts") continue;
+      const calls = [...text.matchAll(/export const (\w+) = forTheDoctor\(/g)];
+      const declared = text.match(
+        /\n {2}(NAMES_NO_MODEL|"model"|"request"|"training"|"repo"),\n\);/g,
+      );
+      expect(declared?.length ?? 0, path).toBe(calls.length);
     }
   });
 });

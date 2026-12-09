@@ -1,73 +1,92 @@
+// @vitest-environment jsdom
 import { Timeline } from "@ui-sdk/react/timeline";
+import type { ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
+import { CommitNode } from "./chain";
 import { Beat, InHistory } from "./history";
 
-// Whom a line is from (docs/spec.md, "The window"). The first column says it in text,
-// which is what a screen reader reads too, once. What stays on the page of a run of the
-// agent's lines is the stylesheet's, held by look.test.ts: here are the words and the order.
+// A history's lines (docs/spec.md, "The window"): whom each is from, its mark, and its words,
+// read from the attributes and the text the page gives a screen reader and an agent.
 
-function drawn(...lines: Parameters<typeof Beat>[0][]) {
-  const html = renderToStaticMarkup(
+function page(node: ReactNode): string {
+  return renderToStaticMarkup(
     <InHistory.Provider value>
       <Timeline feed aria-label="log">
-        {lines.map((line, index) => (
-          // biome-ignore lint/suspicious/noArrayIndexKey: a fixed list
-          <Beat key={index} {...line} />
-        ))}
+        {node}
       </Timeline>
     </InHistory.Provider>,
   );
-  // Each event opens with its attribute, and the word is the first thing inside it.
-  return [
-    ...html.matchAll(
-      /<div (?:data-who="(\w+)" )?class="moment[^"]*"[^>]*>(?:<span class="by [^"]*">([^<]*)<\/span>)?/g,
-    ),
-  ].map((each) => ({ who: each[1] ?? null, word: each[2] ?? null }));
 }
 
-describe("whom a line is from", () => {
-  it("says You before the person's lines and Agent before the agent's", () => {
-    expect(
-      drawn(
-        { kind: "you", who: "you", title: "Make it say Dodoma", quoted: true },
-        { who: "agent", title: "Looked at the model" },
-        { kind: "you", who: "you", title: "I approve", quoted: true },
-        { kind: "ok", who: "agent", title: "Committed" },
-      ),
-    ).toEqual([
-      { who: "you", word: "You" },
-      { who: "agent", word: "Agent" },
-      { who: "you", word: "You" },
-      { who: "agent", word: "Agent" },
+/** Each event's whom-from and kind, in order: the outermost parts that carry a kind. */
+function lines(html: string) {
+  const doc = new DOMParser().parseFromString(html, "text/html");
+  return [...doc.querySelectorAll("[data-kind]")]
+    .filter((each) => each.parentElement?.closest("[data-kind]") === null)
+    .map((each) => ({ who: each.getAttribute("data-who"), kind: each.getAttribute("data-kind") }));
+}
+
+/** The mark of the first event: the part with a kind inside the event. */
+function markOf(html: string): Element | null {
+  return new DOMParser()
+    .parseFromString(html, "text/html")
+    .querySelector("[data-kind] [data-kind]");
+}
+
+describe("a history's lines", () => {
+  it("say whom each is from, and are marked by their kind", () => {
+    const html = page(
+      <>
+        <Beat kind="you" who="you" title="Make it say Dodoma" quoted />
+        <Beat who="agent" title="Looked at the model" />
+        <Beat kind="waits" who="agent" title="Change this answer?" />
+        <Beat title="Getting the model" />
+      </>,
+    );
+    expect(lines(html)).toEqual([
+      { who: "you", kind: "you" },
+      { who: "agent", kind: "plain" },
+      { who: "agent", kind: "waits" },
+      { who: null, kind: "plain" },
     ]);
   });
 
-  it("says nothing before a line that is neither's, and keeps the column", () => {
-    expect(drawn({ title: "Getting the model" }, { title: "A branch of another model" })).toEqual([
-      { who: null, word: null },
-      { who: null, word: null },
-    ]);
+  it("quote the person's words, and draw no letter of a terminal before them", () => {
+    const html = page(<Beat kind="you" who="you" title="I approve" quoted />);
+    const doc = new DOMParser().parseFromString(html, "text/html");
+    expect(doc.querySelector("q")?.textContent).toBe("I approve");
+    expect(doc.body.textContent).not.toContain(">");
   });
 
-  it("gives every line of a run of the agent's its word, so that a screen reader has it", () => {
-    // The page shows it on the first only (the stylesheet), and the text is on each line.
-    const run = drawn(
-      { who: "agent", title: "one" },
-      { who: "agent", title: "two" },
-      { who: "you", title: "three" },
-      { who: "agent", title: "four" },
+  it("make only what waits for the person the current step", () => {
+    const html = page(
+      <>
+        <Beat who="agent" title="Looked at the model" />
+        <Beat kind="waits" who="agent" title="Change this answer?" />
+      </>,
     );
-    expect(run.map((line) => line.word)).toEqual(["Agent", "Agent", "You", "Agent"]);
-    // Said once for each line: a line holds its word one time, and no second hidden copy.
-    const html = renderToStaticMarkup(
-      <InHistory.Provider value>
-        <Timeline feed aria-label="log">
-          <Beat who="you" title="asked" />
-        </Timeline>
-      </InHistory.Provider>,
+    expect(html.match(/aria-current="step"/g)).toHaveLength(1);
+  });
+
+  it("open what more there is in place, under the line, and keep it shut until then", () => {
+    const html = page(
+      <Beat who="agent" title="Asked the model 2 things" at={0}>
+        <p>Asked it something.</p>
+      </Beat>,
     );
-    expect(html.match(/You/g)).toHaveLength(1);
-    expect(html).not.toContain('aria-label="You"');
+    expect(html).toMatch(/<button[^>]*aria-expanded="false"/);
+    expect(html).toContain("Asked the model 2 things");
+    expect(html).not.toContain("Asked it something.");
+  });
+
+  it("tone a commit's square by its proof: green where its tests pass, amber where a check found something", () => {
+    const tones = (proof: Parameters<typeof CommitNode>[0]["proof"]) => {
+      const html = page(<CommitNode hash="a1b2c3d" did="Fine-tuned it" proof={proof} />);
+      return markOf(html)?.getAttribute("data-tone") ?? null;
+    };
+    expect(tones([{ mark: "ok", words: "12 tests pass" }])).toBe("ok");
+    expect(tones([{ mark: "warn", words: "11 of 12 tests pass" }])).toBe("warn");
+    expect(tones([{ mark: "back", words: "can be reverted" }])).toBeNull();
   });
 });

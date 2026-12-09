@@ -13,12 +13,14 @@
 // that decides, reading the sheet. A fact alone is never changed directly: what a model knows
 // is changed by fine-tuning it. The browser is for
 // looking at what the window shows of it, and for the few things that are pressed there.
-// The checks run in a window 1280 wide, a laptop's. Every screen has one bar across its top,
-// with the lockup (the logo and the name together, which is Home) and at most three tabs,
-// and every page under it begins with its one heading.
+// The checks run in a window 1280 wide, a laptop's. The shell is shadcn's own: for a person who
+// is in, its sidebar, with the lockup (the logo and the name together, which is Home) at its
+// head and at most three pages under it; for whoever is not, a header with the lockup. Every
+// page beside it begins with its one heading. The checks find a part by its role, its name and
+// the words it shows, as a person and an agent in the browser do.
 
 import { createHash, randomBytes } from "node:crypto";
-import { readFileSync } from "node:fs";
+import { mkdirSync, readFileSync } from "node:fs";
 import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
 import type { Locator, Page, Route } from "playwright-core";
 import { chromium } from "playwright-core";
@@ -74,9 +76,8 @@ export async function seen(page: Page, holds: unknown, what: string): Promise<vo
 /** What the page says now, into the log, and its picture where pictures are kept. */
 export async function whatItSaid(page: Page, why: string): Promise<void> {
   try {
-    const opened = page
-      .locator(".moment.commit")
-      .filter({ has: page.locator("[data-open]") })
+    const opened = commitRows(page)
+      .filter({ has: page.getByRole("button", { expanded: true }) })
       .first();
     const text =
       (await opened.count()) > 0
@@ -220,37 +221,32 @@ export async function screenWords(
 }
 
 /**
- * Holds the gauge's line inside `scope` to the words it should say, and says them. The gauge
- * is one line under a change (how it was done, a strip of layers, which layers): its words
- * are what a person reads, and the strip is told in them. Answers with the words, as shown.
- */
-export async function gaugeHolds(
-  page: Page,
-  scope: Locator,
-  expected: RegExp,
-  what: string,
-  shot?: string,
-): Promise<string> {
-  const line = scope.locator(".gauge").first();
-  await line.waitFor({ timeout: 10_000 });
-  // The line is spans set apart by room, not by spaces: they are read as words apart.
-  const words = (
-    await line.evaluate((each: Element) =>
-      [...each.children].map((part) => part.textContent ?? "").join(" "),
-    )
-  )
-    .replace(/\s+/g, " ")
-    .trim();
-  must(expected.test(words), `${what}: the gauge says “${words}”`);
-  if (shot) await picture(page, shot);
-  return words;
-}
-
-/**
  * A picture of the window as it stands, for whoever wants to look at what a check saw.
  * Taken only when `PICTURES` names a folder: a look is judged in the real window.
  */
 export async function picture(page: Page, name: string): Promise<void> {
+  // With `GALLERY` set to a folder, the screen is also taken into the gallery, whole, at the
+  // owner's screen and a laptop's, in light, and with LOOK=1 in dark too (as `gallery.ts`).
+  const gallery = process.env.GALLERY;
+  if (gallery) {
+    mkdirSync(gallery, { recursive: true });
+    const was = page.viewportSize();
+    const schemes = process.env.LOOK === "1" ? (["light", "dark"] as const) : (["light"] as const);
+    for (const [width, height] of [
+      [1920, 1080],
+      [1280, 800],
+    ] as const) {
+      await page.setViewportSize({ width, height });
+      for (const scheme of schemes) {
+        await page.emulateMedia({ colorScheme: scheme });
+        await page.waitForTimeout(500);
+        const end = scheme === "dark" ? "-dark" : "";
+        await page.screenshot({ path: `${gallery}/${name}-${width}${end}.png`, fullPage: true });
+      }
+      await page.emulateMedia({ colorScheme: "light" });
+    }
+    if (was) await page.setViewportSize(was);
+  }
   if (!process.env.PICTURES) return;
   // Three windows: the owner's own screen, 1,920 by 1,048; a laptop's, 1,280 by 800; and one
   // narrower than the panes, 960 by 1,048. What is still moving is let come to rest first.
@@ -263,6 +259,13 @@ export async function picture(page: Page, name: string): Promise<void> {
     await page.setViewportSize({ width, height });
     await page.waitForTimeout(500);
     await page.screenshot({ path: `${process.env.PICTURES}/${name}-${width}.png` });
+    // With LOOK=1, the owner's screen is taken in dark too: the window follows the computer.
+    if (process.env.LOOK === "1" && width === 1920) {
+      await page.emulateMedia({ colorScheme: "dark" });
+      await page.waitForTimeout(500);
+      await page.screenshot({ path: `${process.env.PICTURES}/${name}-${width}-dark.png` });
+      await page.emulateMedia({ colorScheme: "light" });
+    }
   }
   if (was) await page.setViewportSize(was);
 }
@@ -295,7 +298,11 @@ export function watchSideways(page: Page): string[] {
   return strays;
 }
 
-/** Whether anything lies on top of the window: a box, a panel, or something that dims it. */
+/**
+ * Whether anything lies on top of the window that the person did not open: a box, a panel, or
+ * something that dims it. shadcn's overlays (a menu, a tooltip, a sheet) are allowed where its
+ * components bring them, and each opens only when asked; nothing of the window's own does.
+ */
 export async function nothingOnTop(page: Page): Promise<boolean> {
   return (await page.locator("dialog, [role=dialog], [role=alertdialog]").count()) === 0;
 }
@@ -305,15 +312,12 @@ export async function nothingOnTop(page: Page): Promise<boolean> {
  * two cells never touch or overlap, the widest case (how its tests went, and reverted) included.
  */
 export async function statusClearOfTime(page: Page): Promise<boolean> {
-  for (const row of await page.locator(".moment.commit").all()) {
-    const status = row.locator(".row-status").first();
-    const time = row.locator(".when").first();
-    if ((await status.count()) === 0 || (await time.count()) === 0) continue;
-    const a = await status.boundingBox();
-    const b = await time.boundingBox();
-    if (!a || !b) continue;
-    const pills = await status.locator(":scope > *").all();
-    let end = a.x;
+  for (const row of await commitRows(page).all()) {
+    // Its pills are shadcn's badges, and its time the row's own `time`.
+    const pills = await row.locator('[data-slot="badge"]').all();
+    const time = row.locator("time").first();
+    if (pills.length === 0 || (await time.count()) === 0) continue;
+    let end = 0;
     for (const pill of pills) {
       const box = await pill.boundingBox();
       if (box) end = Math.max(end, box.x + box.width);
@@ -342,8 +346,8 @@ export async function keepsToItsColumns(page: Page): Promise<string[]> {
   ] as const) {
     await page.setViewportSize({ width, height });
     await page.waitForTimeout(300);
-    const about = await page.locator("aside[aria-label='About this model']").boundingBox();
-    const panel = await page.locator(".panel:has([aria-label='Commits'])").first().boundingBox();
+    const about = await page.getByRole("complementary", { name: "About this model" }).boundingBox();
+    const panel = await page.getByRole("list", { name: "Commits" }).boundingBox();
     const rule = await page.getByRole("tablist", { name: "This model" }).boundingBox();
     if (about && panel && panel.x + panel.width > about.x) {
       wrong.push(`at ${width} the commit panel runs past the About column`);
@@ -376,8 +380,10 @@ export async function rowsKeepToTheirPanel(page: Page): Promise<string[]> {
     await page.waitForTimeout(300);
     const past = await page.evaluate(() => {
       const out: string[] = [];
-      for (const row of document.querySelectorAll(".home-change")) {
-        const panel = row.closest(".panel");
+      // Each latest change is a row of the region's list, in its card.
+      const region = document.querySelector('[aria-labelledby="latest"]');
+      for (const row of region?.querySelectorAll("li") ?? []) {
+        const panel = row.closest('[data-slot="card"]');
         if (!panel) continue;
         const box = panel.getBoundingClientRect();
         const inner = box.right - Number.parseFloat(getComputedStyle(panel).borderRightWidth);
@@ -415,7 +421,7 @@ const ABOUT_TERMS = new Set([
  * "About this model", whose terms are only what the model is, and that speaks of no fact.
  */
 export async function onlyTheAbout(page: Page): Promise<boolean> {
-  const asides = await page.locator("aside").all();
+  const asides = await page.getByRole("complementary").all();
   if (asides.length === 0) return true;
   if (asides.length > 1) return false;
   const about = asides[0];
@@ -453,9 +459,15 @@ export async function buttonsOf(
 }
 
 /**
- * Holds the buttons that are shown to what may be there: the window's folds, and the names
- * given (each a string, or a pattern). Any other button is a button for what an agent does,
- * and the window only shows. Answers with the buttons that are not folds, by name.
+ * The shell's own button, which shadcn's sidebar brings: it folds the sidebar to icons (its
+ * rail and its trigger). It moves nothing of the person's.
+ */
+export const SHELL_BUTTONS = ["Toggle Sidebar"];
+
+/**
+ * Holds the buttons that are shown to what may be there: the window's folds, the shell's own,
+ * and the names given (each a string, or a pattern). Any other button is a button for what an
+ * agent does, and the window only shows. Answers with the buttons that are not folds, by name.
  */
 export async function onlyButtons(
   page: Page,
@@ -465,8 +477,12 @@ export async function onlyButtons(
 ): Promise<string[]> {
   const found = await buttonsOf(page, scope);
   const named = (name: string) =>
-    allowed.some((each) => (each instanceof RegExp ? each.test(name) : each === name));
-  const others = found.filter((each) => !each.fold).map((each) => each.name);
+    [...SHELL_BUTTONS, ...allowed].some((each) =>
+      each instanceof RegExp ? each.test(name) : each === name,
+    );
+  const others = found
+    .filter((each) => !each.fold && !SHELL_BUTTONS.includes(each.name))
+    .map((each) => each.name);
   const strange = found.filter((each) => !each.fold && !named(each.name)).map((each) => each.name);
   must(
     strange.length === 0,
@@ -758,201 +774,124 @@ function heading(page: Page): Locator {
   return page.getByRole("heading", { name: SHORT, level: 1 });
 }
 
-/** A matter on a model's page (a question, work, or how it ended), by its title. */
+/** The model's history: its commits, and what waits and runs at their head. */
+export function commitsList(page: Page): Locator {
+  return page.getByRole("list", { name: "Commits" });
+}
+
+/** The rows of a history that are commits: each begins with its short hash. */
+export function commitRows(page: Page): Locator {
+  return page.locator('[role="listitem"][data-kind="commit"]');
+}
+
+/** A matter on a model's page (a question, or how a change ended), by its heading. */
 export function sheet(page: Page, title: string | RegExp): Locator {
-  return page.locator("section.matter", {
-    has: page.getByRole("heading", { name: title, level: 2 }),
-  });
-}
-
-/** One event of a model's history, by the words on its line: its mark, its line, its time. */
-export function moment(page: Page, words: string | RegExp, kind = ""): Locator {
-  return page.locator(`.moment${kind ? `.${kind}` : ""}`, { hasText: words });
-}
-
-/** The person's own line of the history (the mark `>`): their words, in quotation marks. */
-export function youSaid(page: Page, words: string | RegExp): Locator {
-  return page.locator(".moment.you .entry q", { hasText: words });
-}
-
-/** The whole event of the person's own line: its mark, its line and its time. */
-export function youMoment(page: Page, words: string | RegExp): Locator {
-  return page.locator(".moment.you", { has: page.locator(".entry q", { hasText: words }) });
+  // The nearest part around its heading: a matter may stand inside a part of the page.
+  return page.getByRole("heading", { name: title, level: 2 }).locator("xpath=ancestor::section[1]");
 }
 
 /**
- * Holds the first column of a model's history to its rule (docs/spec.md, "The window"):
- * "You" before each of the person's lines, in sight; "Agent" before the agent's, in sight on
- * the first line of a run of them and out of sight (kept for a screen reader) on the ones that
- * follow, in sight again after a line of the person's or one that is neither's; nothing before a
- * line that is neither's. Each event also reads its word once to a screen reader. Answers with
- * what each event shows, in order, as `who:shown` ("you:You", "agent:Agent", "agent:", ":").
+ * One event of a model's history, by the words on its line; `kind` names what it is (a commit,
+ * work that runs, what a check found, the person's own words), as the event says of itself.
+ */
+export function moment(page: Page, words: string | RegExp, kind = ""): Locator {
+  return page.locator(kind ? `[role="listitem"][data-kind="${kind}"]` : '[role="listitem"]', {
+    hasText: words,
+  });
+}
+
+/** The person's own line of the history: their words, in quotation marks. */
+export function youSaid(page: Page, words: string | RegExp): Locator {
+  return page.locator('[role="listitem"][data-kind="you"] q', { hasText: words });
+}
+
+/**
+ * Holds whom a model's history says each line is from (docs/spec.md, "The window": the words
+ * and names stay): every line of the person's own begins with "You", in sight and first to a
+ * screen reader, their words after it in quotation marks where they are passed on. Answers with
+ * what each of the person's lines begins with, in order.
  */
 export async function labelsHold(page: Page, what: string): Promise<string[]> {
-  const events = await page.evaluate(() =>
-    [...document.querySelectorAll<HTMLElement>(".history > .moment")].map((each) => {
-      const by = each.querySelector<HTMLElement>(":scope > .by");
-      return {
-        who: each.dataset.who ?? "",
-        word: by?.textContent ?? "",
-        shown: by ? by.getBoundingClientRect().width > 4 : false,
-        line: (each.textContent ?? "").replace(/\s+/g, " ").trim().slice(0, 40),
-      };
-    }),
-  );
-  if (events.length === 0) return [];
-  const WORD: Record<string, string> = { you: "You", agent: "Agent", "": "" };
+  const theirs = page.locator('[role="listitem"][data-kind="you"]');
   const told: string[] = [];
-  events.forEach((each, at) => {
-    must(
-      each.word === WORD[each.who],
-      `${what}: event ${at} is ${each.who || "neither's"} and its word is “${each.word}”`,
-    );
-    const after = events[at - 1]?.who;
-    const should = each.who === "you" || (each.who === "agent" && after !== "agent");
-    must(
-      each.shown === should,
-      `${what}: event ${at} (${each.who || "neither's"}, after ${after || "nothing or a line that is neither's"}) ${should ? "shows" : "does not show"} its word`,
-    );
-    told.push(`${each.who}:${each.shown ? each.word : ""}${each.who ? "" : `[${each.line}]`}`);
-  });
-  // A screen reader: each labelled event's own words begin with its word, said once. The
-  // accessibility tree gives it either as a text of its own or in front of the event's line.
-  const labelled = page.locator(".history > .moment[data-who]");
-  for (let at = 0; at < (await labelled.count()); at++) {
-    const each = labelled.nth(at);
-    const word = WORD[(await each.getAttribute("data-who")) ?? ""] ?? "";
+  for (let at = 0; at < (await theirs.count()); at++) {
+    const each = theirs.nth(at);
+    // What is shown, as a person reads it.
+    const words = (await each.innerText()).replace(/\s+/g, " ").trim();
+    must(words.startsWith("You "), `${what}: the person's line ${at} begins with “You”`);
     const read = await each.ariaSnapshot();
-    // The word is the event's first text, and the event has one of its own: what is shut or
-    // opened under it has its own words (an opened fold says "You" and "Agent" again).
-    const first = read.split("\n").slice(0, 2).join("\n");
-    const own = await each.locator(":scope > .by").count();
     must(
-      own === 1 && new RegExp(`(?:- text: |: "?)${word}( |"|$)`, "m").test(first),
-      `${what}: a screen reader is told “${word}” once, first, on event ${at}: ${JSON.stringify(read.slice(0, 300))}`,
+      /(?:- text: |: "?)You( |"|$)/m.test(read.split("\n").slice(0, 2).join("\n")),
+      `${what}: a screen reader is told “You” first, on the person's line ${at}`,
     );
+    told.push(words.split(" ")[0] ?? "");
   }
   return told;
 }
 
-/**
- * Holds the same rule inside an earlier request, opened: the request's own line carries
- * "You", the line of how it ended carries "Agent", and each line shut under it carries its
- * word by the same rule (a run of the agent's says it once). Every word that is in sight
- * hangs in the first column, at the left edge of the history's own. Answers with what each
- * line inside shows, as `who:shown`.
- */
-export async function foldLabelsHold(
-  page: Page,
-  earlier: Locator,
-  what: string,
-): Promise<string[]> {
-  const read = await earlier.evaluate((each: Element) => {
-    const left = (by: Element | null) => (by ? Math.round(by.getBoundingClientRect().left) : null);
-    const shown = (by: Element | null) => (by ? by.getBoundingClientRect().width > 4 : false);
-    const own = each.querySelector(":scope > .by");
-    const end = each.querySelector(".ended > .by");
-    const lines = [...each.querySelectorAll(".inside > .event")].map((line) => {
-      const by = line.querySelector(":scope > .by");
-      return {
-        who: line.getAttribute("data-who") ?? "",
-        word: by?.textContent ?? "",
-        shown: shown(by),
-        left: left(by),
-        // How far its word stands from the line's own words, top to top.
-        level: (() => {
-          const words = line.querySelector(":scope > q, :scope > span:not(.by):not(.nay)");
-          return by && words
-            ? Math.abs(by.getBoundingClientRect().top - words.getBoundingClientRect().top)
-            : null;
-        })(),
-      };
-    });
-    return {
-      own: { word: own?.textContent ?? "", left: left(own) },
-      end: { word: end?.textContent ?? "", shown: shown(end), left: left(end) },
-      lines,
-    };
-  });
-  const WORD: Record<string, string> = { you: "You", agent: "Agent", "": "" };
-  must(read.own.word === "You", `${what}: the request's own line says “You”`);
-  must(
-    read.end.word === "Agent" && read.end.shown && read.end.left === read.own.left,
-    `${what}: how it ended says “Agent”, in the first column (${read.end.left} against ${read.own.left})`,
-  );
-  const told: string[] = [];
-  read.lines.forEach((line, at) => {
-    must(
-      line.word === WORD[line.who],
-      `${what}: line ${at} inside is ${line.who || "neither's"} and says “${line.word}”`,
-    );
-    const after = read.lines[at - 1]?.who;
-    const should = line.who === "you" || (line.who === "agent" && after !== "agent");
-    must(
-      line.shown === should,
-      `${what}: line ${at} inside ${should ? "shows" : "does not show"} its word`,
-    );
-    must(
-      line.level !== null && line.level <= 4,
-      `${what}: line ${at} inside has its word level with its words (${line.level}px off)`,
-    );
-    must(
-      !line.shown || line.left === read.own.left,
-      `${what}: line ${at} inside hangs in the first column (${line.left} against ${read.own.left})`,
-    );
-    told.push(`${line.who}:${line.shown ? line.word : ""}`);
-  });
-  return told;
-}
-
-/** The page that is shown under the bar. */
+/** The page that is shown beside the shell. */
 export function shown(page: Page): Locator {
-  return page.locator("main .page");
+  return page.getByRole("main");
+}
+
+/** The lockup, which is Home: one link, named for it. */
+export function homeLink(page: Page): Locator {
+  return page.getByRole("link", { name: "LobotoRoboto, home", exact: true });
 }
 
 /**
- * The bar and the head, on any page: one bar across the top, with the lockup (the logo and
- * the name together, a link home) at its left and at most three tabs; and the page under it,
- * which begins with its one heading. Where `says` is given, the head says it once, under the
- * heading (Settings: that what is there is the person's alone).
+ * The shell's pages, by their names as shown: the sidebar's for a person who is in, the
+ * header's for whoever has not signed in. Home is the lockup, not one of them.
+ */
+export async function pagesShown(page: Page): Promise<string[]> {
+  const nav = page
+    .getByRole("navigation", { name: "Pages" })
+    .or(page.getByRole("list", { name: "Pages" }));
+  if ((await nav.count()) === 0) return [];
+  return (await nav.first().getByRole("link").allInnerTexts()).map((each) => each.trim());
+}
+
+/** The shell's page by its name: a link of the sidebar or of the header. */
+export function pageLink(page: Page, name: string): Locator {
+  return page
+    .getByRole("navigation", { name: "Pages" })
+    .or(page.getByRole("list", { name: "Pages" }))
+    .getByRole("link", { name, exact: true });
+}
+
+/**
+ * The shell and the head, on any page: the lockup once (a link home) and at most three pages
+ * beside it; and the page, which begins with its one heading. Where `says` is given, the page
+ * says it once (Settings: that what is there is the person's alone).
  */
 export async function barAndHead(page: Page, says?: string) {
   await lockupHolds(page);
-  const bars = page.locator("header.topbar");
-  must((await bars.count()) === 1, "one bar across the top of the screen");
-  must((await bars.getByRole("tab").count()) <= 3, "at most three tabs in the bar");
-  // A page's head, or a model's: its name and what it is, over its tabs.
-  const head = page.locator("main :is(header.head, section.repo-head)").first();
-  must((await head.locator("h1").count()) === 1, "the page begins with its one heading");
-  // Every page's first heading starts where the bar's lockup starts: one left edge.
-  const edges = await page.evaluate(() => {
-    const lockup = document.querySelector("header.topbar a.home")?.getBoundingClientRect();
-    const h1 = document
-      .querySelector("main :is(header.head, section.repo-head) h1")
-      ?.getBoundingClientRect();
-    return lockup && h1 ? { lockup: lockup.left, h1: h1.left } : null;
-  });
+  must((await pagesShown(page)).length <= 3, "at most three pages beside the lockup");
+  const main = shown(page);
+  must((await main.count()) === 1, "one page beside the shell");
   must(
-    edges !== null && Math.abs(edges.lockup - edges.h1) <= 1,
-    `the page's heading starts at the lockup's left edge (${JSON.stringify(edges)})`,
+    (await main.getByRole("heading", { level: 1 }).count()) === 1,
+    "the page begins with its one heading",
   );
   if (says) {
     must(
-      (await head.getByText(says, { exact: true }).count()) === 1,
-      `the head says it once: “${says}”`,
+      (await main.getByText(says, { exact: true }).count()) === 1,
+      `the page says it once: “${says}”`,
     );
   }
 }
 
-/** The lockup stands in the bar: the logo and the name together, as one link home. */
+/**
+ * The brand stands in the shell as one link home, named LobotoRoboto: the lockup (the logo and
+ * the name) at the sidebar's head, the mark alone in the bar of whoever is not signed in.
+ */
 export async function lockupHolds(page: Page) {
-  const home = page.locator("header.topbar a.home");
+  const home = homeLink(page);
   must(
     (await home.count()) === 1 &&
       (await home.getAttribute("href")) === "/" &&
-      (await home.locator("svg").count()) === 1 &&
-      (await home.getByText("LobotoRoboto", { exact: true }).count()) === 1,
-    "the lockup stands in the bar: the logo and the name together, leading home",
+      (await home.locator('span[aria-hidden="true"].rounded-none').count()) === 1,
+    "the brand stands in the shell: the mark, leading home, named for the window",
   );
 }
 
@@ -1132,14 +1071,21 @@ export async function aToken(page: Page, name = "Test agent"): Promise<string> {
   return (await letAgentIn(page, name)).access;
 }
 
+/** The rows of the window's list of models: each a link to a model's page. */
+export function modelRows(page: Page): Locator {
+  return page.getByRole("navigation", { name: "Your models" }).getByRole("link");
+}
+
+/** The model's own row in the list, by its own name (a branch of it names it after "of"). */
+function modelRow(page: Page): Locator {
+  return modelRows(page).filter({ has: page.getByText(SHORT, { exact: true }) });
+}
+
 /** Goes to the model's own history, from the window's list of models. */
 export async function atTheModel(page: Page): Promise<void> {
   await page.goto(`${SITE}/models`);
   // The model itself, by its own name: a branch of it names it too, after "a branch of".
-  await page
-    .locator("a.repo", { has: page.getByText(SHORT, { exact: true }) })
-    .first()
-    .click();
+  await modelRow(page).first().click();
   // The model's own address is waited for, so that nothing is clicked on a page that is
   // about to be replaced.
   await page.waitForURL(/\/models\/[^/]+$/);
@@ -1152,7 +1098,7 @@ export async function atTheModel(page: Page): Promise<void> {
  */
 export async function seesTheModel(page: Page): Promise<void> {
   if (new URL(page.url()).pathname !== "/models") await page.goto(`${SITE}/models`);
-  const row = page.locator("a.repo", { has: page.getByText(SHORT, { exact: true }) }).first();
+  const row = modelRow(page).first();
   await row.waitFor({ timeout: 60_000 });
   await row.click();
   await page.waitForURL(/\/models\/[^/]+$/);

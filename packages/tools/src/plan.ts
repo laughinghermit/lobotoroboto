@@ -22,9 +22,8 @@ export const plan = tool({
   name: "plan",
   title: "Plan a merge",
   description: [
-    "Plan a merge (git merge) of another model of the person's into this one. It changes nothing: `operate` then asks the person's yes.",
+    "In a copy the person runs themselves, plan a merge (git merge) of another model of the person's into this one. It changes nothing: `operate` then asks the person's yes. The hosted service does not merge.",
     "Give `model`, `goal` (one plain sentence) and `from`, the other model: what it committed since the two last shared a commit comes in, each tensor whole. A tensor both changed is refused, naming the two commits.",
-    "`cap`: dollars it may spend on GPUs, needed where a GPU is rented; the one yes allows that GPU within it.",
     `Every other change is a fine-tuning: \`train\`. One fact alone is not changed directly. ${NO_DIRECT_EDIT}`,
     "Back come `plan`, what would change, what it is checked on, and what decides if it is committed.",
   ].join(" "),

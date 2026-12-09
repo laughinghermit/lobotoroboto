@@ -67,11 +67,14 @@ export function asksOf(shown: Shown): string {
       const by = recipe
         ? ` It is trained by the recipe ${recipe.sha256.slice(0, 12)} (${recipe.size.toLocaleString("en")} bytes).`
         : "";
-      // What it may spend on GPUs, where one is rented: the machine, its price, the cap.
+      // On the hosted service its price, which the person pays in the window as the yes; where a
+      // GPU is rented in a person's own account, the machine, its price and the cap.
       const spends =
-        shown.cap !== undefined && shown.gpu !== undefined
-          ? ` It runs on ${shown.gpu.machine} (${shown.gpu.price}) and may spend up to ${shown.cap} on GPUs, its retries included.`
-          : "";
+        shown.price !== undefined
+          ? ` Its price is ${shown.price}, paid by the person in LobotoRoboto's window: that payment is the yes.`
+          : shown.cap !== undefined && shown.gpu !== undefined
+            ? ` It runs on ${shown.gpu.machine} (${shown.gpu.price}) and may spend up to ${shown.cap} on GPUs, its retries included.`
+            : "";
       if (shown.training.aim === "forget") {
         return (
           `Make ${calledIn(shown.model)} forget the text of the data set ${quote(shown.training.data.repo)} ` +

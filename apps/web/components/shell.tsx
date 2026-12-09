@@ -1,25 +1,23 @@
 "use client";
 
-// The window's one shell: the bar across the top of every screen, and the page under it. It
-// is the layout of every page of the window (app/(window)/layout.tsx), so moving between
-// Home, Models, a model, the guide, Settings and the rules swaps the page in place: the bar
-// is never drawn again, and the browser never loads a page anew.
+// The window's one shell, the layout of every page of the window (app/(window)/layout.tsx): moving
+// between Home, Models, a model, the guide, Settings and the rules swaps the page in place, the
+// shell is never drawn again, and the browser never loads a page anew.
 //
-// The bar: the lockup at its left (the logo and the name together), which is Home; then at
-// most three tabs (the owner's word, 2026-12-01: "3 tabs at most"), the UI SDK's tabs, each a
-// link whose selection follows the address; and at its right the person's name. Whoever has
-// not signed in sees the guide's tab alone, and whoever has not agreed to the rules of use
-// sees none: nothing else opens before they agree.
+// For a person who is in, it is shadcn's sidebar, composed as its `sidebar-07` block composes it
+// (a sidebar that folds to icons): the lockup at its head, which is Home; Models, Guide and
+// Settings; and the person at its foot. Each of these is a link drawn by the Button, so the UI
+// SDK's bridge can follow it (lib/bridge.ts). Whoever has not signed in, or has not agreed to the
+// rules of use, has no sidebar: a plain header with the lockup, the guide's link for whoever has
+// not signed in, and nothing else, since nothing opens before they agree.
 //
 // What the window knows of the person is asked here once, for every page: who they are and
-// whether they agreed, together, then their models. While the first of these is not known
-// the whole screen is the lockup, waiting.
+// whether they agreed, together, then their models. While the first of these is not known the
+// whole screen is the lockup, waiting.
 
 import { api } from "@lobotoroboto/convex/api";
-import { Avatar, AvatarFallback } from "@ui-sdk/react/avatar";
-import { Progress, ProgressIndicator, ProgressTrack } from "@ui-sdk/react/progress";
-import { Tabs, TabsIndicator, TabsList, TabsPanel, TabsTab } from "@ui-sdk/react/tabs";
 import { useConvexAuth } from "convex/react";
+import { BookOpenIcon, BoxIcon, Settings2Icon } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
@@ -33,11 +31,27 @@ import {
 import { Agree } from "@/components/agree";
 import { SignIn } from "@/components/first";
 import { Lockup, NAME } from "@/components/lockup";
-import * as L from "@/components/looks";
+import { Mark } from "@/components/mark";
+import { Avatar, AvatarFallback } from "@/components/ui/avatar";
+import { Button } from "@/components/ui/button";
+import { Progress } from "@/components/ui/progress";
+import {
+  Sidebar,
+  SidebarContent,
+  SidebarFooter,
+  SidebarGroup,
+  SidebarHeader,
+  SidebarInset,
+  SidebarMenu,
+  SidebarMenuButton,
+  SidebarMenuItem,
+  SidebarProvider,
+  SidebarRail,
+  SidebarTrigger,
+} from "@/components/ui/sidebar";
+import { Skeleton } from "@/components/ui/skeleton";
 import { startBridge } from "@/lib/bridge";
-import { engineIsAJob } from "@/lib/engine-on";
 import { useQuery } from "@/lib/live";
-import { useAgentTabs } from "@/lib/moves";
 import { type Listed, tabTitle } from "@/lib/words";
 
 /**
@@ -61,19 +75,19 @@ export function useWindow(): Known {
   return useContext(Shared);
 }
 
-/** The three tabs, in this order. Home is the lockup, not a tab. */
-const TABS = [
-  { value: "models", name: "Models", href: "/models" },
-  { value: "guide", name: "Guide", href: "/guide" },
-  { value: "settings", name: "Settings", href: "/settings" },
+/** The three pages of the sidebar, in this order. Home is the lockup, not one of them. */
+export const PAGES = [
+  { value: "models", name: "Models", href: "/models", icon: BoxIcon },
+  { value: "guide", name: "Guide", href: "/guide", icon: BookOpenIcon },
+  { value: "settings", name: "Settings", href: "/settings", icon: Settings2Icon },
 ] as const;
 
-type Tab = (typeof TABS)[number]["value"];
+type PageName = (typeof PAGES)[number]["value"];
 
-/** Which tab an address is under, if any: Home, the rules and the rest are under none. */
-function tabOf(path: string): Tab | null {
+/** Which page an address is under, if any: Home, the rules and the rest are under none. */
+export function pageOf(path: string): PageName | null {
   const first = path.split("/")[1] ?? "";
-  return TABS.find((each) => each.value === first)?.value ?? null;
+  return PAGES.find((each) => each.value === first)?.value ?? null;
 }
 
 export function Shell({ children }: { children: ReactNode }) {
@@ -95,7 +109,7 @@ export function Shell({ children }: { children: ReactNode }) {
   const router = useRouter();
   // Signing out, or a session that ends, brings the person to the landing page at `/`, its
   // address with it: the address never stays on a signed-in page that shows someone signed out.
-  // Until it has moved, the bar is already theirs signed out and the page beneath is empty.
+  // Until it has moved, the shell is already theirs signed out and the page beneath is empty.
   const [wasIn, setWasIn] = useState(false);
   const leaving = standing === "out" && wasIn && path !== "/";
   useEffect(() => {
@@ -111,89 +125,189 @@ export function Shell({ children }: { children: ReactNode }) {
     void startBridge();
   }, []);
 
-  const tabs = standing === "in" ? TABS : standing === "out" ? TABS.slice(1, 2) : [];
-  const current = tabOf(path);
-  const shown = current !== null && tabs.some((each) => each.value === current) ? current : null;
-  // A person moves by the tab's link; an agent in the browser moves by the bridge, and the
-  // address follows it, as it would a press, once its move holds (lib/moves.ts).
-  const tabs_ = useAgentTabs(shown, (value) => {
-    const to = TABS.find((each) => each.value === value)?.href;
-    if (to) router.push(to);
-  });
-
   if (standing === "loading") return <Loading />;
 
   const name = standing === "out" ? null : (me?.name ?? null);
   const waits = (models ?? []).some((each) => each.stands.needsYou);
-  // The page comes in with a short fade; the bar stays as it is.
+  // The page comes in with a short fade; the shell stays as it is.
   const page = <ViewTransition name="page">{leaving ? null : children}</ViewTransition>;
 
   return (
     <Shared.Provider value={{ standing, name, models }}>
-      <Tabs
-        value={tabs_.value}
-        // A person moves by the tab's link; an agent in the browser moves by the bridge, and
-        // the address follows it here, as it would a press.
-        onValueChange={tabs_.onValueChange}
-        render={<div className={L.shell} />}
-      >
-        <header className={L.topbar}>
-          <Link
-            href="/"
-            className={L.home}
-            aria-label={`${NAME}, home`}
-            aria-current={path === "/" ? "page" : undefined}
-          >
-            <Lockup />
-          </Link>
-          {tabs.length > 0 ? (
-            <TabsList aria-label="Pages" className={L.tabs}>
-              {tabs.map((tab) => (
-                <TabsTab
-                  key={tab.value}
-                  value={tab.value}
-                  render={<Link href={tab.href} />}
-                  className={L.tab}
-                >
-                  {tab.name}
-                  {tab.value === "models" && waits ? (
-                    <>
-                      <span className={L.waitsDot} aria-hidden="true" />
-                      <span className="sr-only">, something waits for you</span>
-                    </>
-                  ) : null}
-                </TabsTab>
+      {standing === "in" ? (
+        <InShell path={path} name={name} waits={waits}>
+          {page}
+        </InShell>
+      ) : (
+        <OutShell path={path} name={name} out={standing === "out"}>
+          {page}
+        </OutShell>
+      )}
+    </Shared.Provider>
+  );
+}
+
+/** The home link's own words: the lockup's name, and where it leads. */
+const HOME_LABEL = `${NAME}, home`;
+
+/**
+ * The sidebar of a person who is in, as `sidebar-07` composes it, with the page beside it.
+ * Exported for its test.
+ */
+export function InShell({
+  path,
+  name,
+  waits,
+  children,
+}: {
+  path: string;
+  name: string | null;
+  /** Whether something of the person's models waits for their answer. */
+  waits: boolean;
+  children: ReactNode;
+}) {
+  const current = pageOf(path);
+  return (
+    <SidebarProvider>
+      <Sidebar collapsible="icon">
+        <SidebarHeader>
+          <SidebarMenu>
+            <SidebarMenuItem>
+              <SidebarMenuButton
+                size="lg"
+                isActive={path === "/"}
+                className="[&_svg]:size-7"
+                render={
+                  <Button
+                    variant="ghost"
+                    className="justify-start"
+                    aria-label={HOME_LABEL}
+                    aria-current={path === "/" ? "page" : undefined}
+                    render={<Link href="/" />}
+                  />
+                }
+              >
+                <Lockup />
+              </SidebarMenuButton>
+            </SidebarMenuItem>
+          </SidebarMenu>
+        </SidebarHeader>
+        <SidebarContent>
+          <SidebarGroup>
+            <SidebarMenu aria-label="Pages">
+              {PAGES.map((each) => (
+                <SidebarMenuItem key={each.value}>
+                  <SidebarMenuButton
+                    isActive={current === each.value}
+                    tooltip={each.name}
+                    render={
+                      <Button
+                        variant="ghost"
+                        className="justify-start font-normal"
+                        aria-current={current === each.value ? "page" : undefined}
+                        render={<Link href={each.href} />}
+                      />
+                    }
+                  >
+                    <each.icon aria-hidden="true" />
+                    <span>{each.name}</span>
+                    {each.value === "models" && waits ? (
+                      <>
+                        <span
+                          className="ml-auto size-2 shrink-0 rounded-full bg-info motion-safe:animate-pulse"
+                          aria-hidden="true"
+                        />
+                        <span className="sr-only">, something waits for you</span>
+                      </>
+                    ) : null}
+                  </SidebarMenuButton>
+                </SidebarMenuItem>
               ))}
-              <TabsIndicator className={L.indicator} />
-            </TabsList>
-          ) : null}
-          {name ? (
-            <span className={L.who}>
-              {name}
-              <Avatar className={L.avatar}>
+            </SidebarMenu>
+          </SidebarGroup>
+        </SidebarContent>
+        {name ? (
+          <SidebarFooter>
+            <div className="flex items-center gap-2 overflow-hidden p-2 text-sm group-data-[collapsible=icon]:p-0">
+              <Avatar>
                 {/* The name stands beside it: the initial is not read out a second time. */}
                 <AvatarFallback aria-hidden="true">{name.slice(0, 1).toUpperCase()}</AvatarFallback>
               </Avatar>
-            </span>
-          ) : standing === "out" ? (
-            <span className={L.barSays}>
-              {engineIsAJob()
-                ? "Free for now. Training runs on your own Hugging Face GPU."
-                : "Free. Training runs on this computer."}
-            </span>
-          ) : null}
+              <span className="min-w-0 truncate font-medium">{name}</span>
+            </div>
+          </SidebarFooter>
+        ) : null}
+        <SidebarRail />
+      </Sidebar>
+      <SidebarInset>
+        <header className="flex h-16 shrink-0 items-center gap-2 transition-[width,height] ease-linear group-has-data-[collapsible=icon]/sidebar-wrapper:h-12">
+          <div className="flex items-center gap-2 px-4">
+            <SidebarTrigger className="-ml-1" />
+          </div>
         </header>
-        <main className={L.main}>
-          {shown ? (
-            <TabsPanel value={shown} className={L.tabPanel}>
-              {page}
-            </TabsPanel>
-          ) : (
-            page
-          )}
-        </main>
-      </Tabs>
-    </Shared.Provider>
+        {children}
+      </SidebarInset>
+    </SidebarProvider>
+  );
+}
+
+/**
+ * The shell of whoever has not signed in, or has not agreed to the rules of use: a plain header
+ * and the page under it. Exported for its test.
+ */
+export function OutShell({
+  path,
+  name,
+  out,
+  children,
+}: {
+  path: string;
+  name: string | null;
+  /** Whether they have not signed in: then the guide's link stands in the header. */
+  out: boolean;
+  children: ReactNode;
+}) {
+  return (
+    <div className="flex min-h-svh flex-col bg-background">
+      <header className="sticky top-0 z-10 border-b bg-background">
+        <div className="mx-auto flex h-16 w-full max-w-[1400px] items-center gap-6 px-6">
+          <Button
+            variant="ghost"
+            className="h-auto p-0 hover:bg-transparent aria-expanded:bg-transparent dark:hover:bg-transparent"
+            aria-label={HOME_LABEL}
+            aria-current={path === "/" ? "page" : undefined}
+            render={<Link href="/" />}
+          >
+            <Mark className="size-5" />
+          </Button>
+          {out ? (
+            <nav aria-label="Pages">
+              <Button
+                variant="ghost"
+                className="h-auto p-0 font-normal text-muted-foreground hover:bg-transparent hover:text-foreground aria-[current=page]:text-foreground dark:hover:bg-transparent"
+                aria-current={pageOf(path) === "guide" ? "page" : undefined}
+                render={<Link href="/guide" />}
+              >
+                Guide
+              </Button>
+            </nav>
+          ) : null}
+          <div className="ml-auto flex items-center gap-2 text-sm text-muted-foreground">
+            {name ? (
+              <>
+                <span className="font-medium text-foreground">{name}</span>
+                <Avatar size="sm">
+                  <AvatarFallback aria-hidden="true">
+                    {name.slice(0, 1).toUpperCase()}
+                  </AvatarFallback>
+                </Avatar>
+              </>
+            ) : null}
+          </div>
+        </div>
+      </header>
+      <main className="flex flex-1 flex-col">{children}</main>
+    </div>
   );
 }
 
@@ -225,44 +339,37 @@ export function Title({ where }: { where: string | null }) {
   return <title>{tabTitle(models ?? [], where)}</title>;
 }
 
-/**
- * The whole screen while the window finds out who is there: the lockup in the middle, its
- * eyes blinking once in a while, and a thin line that runs under the name.
- */
+/** The whole screen while the window finds out who is there: the lockup, and a line under it. */
 export function Loading() {
   return (
-    <main className={L.loading} aria-busy="true">
+    <main className="flex min-h-svh items-center justify-center bg-background" aria-busy="true">
       <title>{NAME}</title>
-      <span className={L.loadingStack}>
+      <div className="flex w-56 flex-col items-center gap-6">
         <Lockup large />
-        <Progress value={null} aria-label="Loading" className={L.loadingLine}>
-          <ProgressTrack className={L.track}>
-            <ProgressIndicator />
-          </ProgressTrack>
-        </Progress>
-      </span>
+        <Progress value={null} aria-label="Loading" className="w-full" />
+      </div>
     </main>
   );
 }
 
 /**
  * A part of a page that waits for the records: it holds the room its page will take, with the
- * page's heading line kept empty and a fine rule where each of its first rows will stand, so
- * that what arrives takes their place and nothing under the bar moves. It is still: the only
- * mark that moves while the window waits is the loading screen's.
+ * page's heading kept empty and a hairline where each of its first rows will stand, so that
+ * what arrives takes their place and nothing moves. It is still: the only mark that moves while
+ * the window waits is the loading screen's.
  */
 export function Waiting() {
   return (
-    <div className={L.waiting} aria-busy="true">
+    <div className="mx-auto flex w-full max-w-[1200px] flex-col gap-8 px-6 py-10" aria-busy="true">
       <span className="sr-only" role="status">
         Loading
       </span>
-      <span className={L.waitingHead} aria-hidden="true" />
-      <span className={L.waitingRows} aria-hidden="true">
-        <span className={L.waitingRow} />
-        <span className={L.waitingRow} />
-        <span className={L.waitingRow} />
-      </span>
+      <Skeleton className="h-9 w-64 animate-none" aria-hidden="true" />
+      <div className="flex flex-col divide-y border-y" aria-hidden="true">
+        <div className="h-14" />
+        <div className="h-14" />
+        <div className="h-14" />
+      </div>
     </div>
   );
 }

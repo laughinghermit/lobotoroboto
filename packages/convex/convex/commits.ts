@@ -6,7 +6,7 @@
 import { ConvexError, v } from "convex/values";
 import type { Doc, Id } from "./_generated/dataModel";
 import type { QueryCtx } from "./_generated/server";
-import { personQuery, serverQuery } from "./callers";
+import { forTheDoctor, personQuery, serverQuery } from "./callers";
 import { auditOf } from "./cases";
 import { hashLike } from "./hashes";
 import { refusesLessBy } from "./methods";
@@ -260,35 +260,42 @@ export const chain = personQuery({
 });
 
 /** A model's history, for the doctor's tools. */
-export const listFor = serverQuery({
-  args: { person: v.string(), model: v.id("models") },
-  handler: async (ctx, args) => await history(ctx, await theirModel(ctx, args.person, args.model)),
-});
+export const listFor = forTheDoctor(
+  serverQuery({
+    args: { person: v.string(), model: v.id("models") },
+    handler: async (ctx, args) =>
+      await history(ctx, await theirModel(ctx, args.person, args.model)),
+  }),
+  "model",
+);
 
 /**
  * The tensors that differ between two points of a model's history, each by what it was at
  * the one and at the other. With no `from`, the one point is the model as it was fetched.
  * With no `to`, the other is the model as it is now.
  */
-export const betweenFor = serverQuery({
-  args: {
-    person: v.string(),
-    model: v.id("models"),
-    // Each a commit by any of its names: as `log` lists it, its hash or beginning, or a tag.
-    from: v.optional(v.string()),
-    to: v.optional(v.string()),
-  },
-  handler: async (ctx, args) => {
-    const model = await theirModel(ctx, args.person, args.model);
-    const from = args.from
-      ? await stateAt(ctx, model, (await commitNamed(ctx, model, args.from))._id)
-      : new Map<string, string | null>();
-    const to = args.to
-      ? await stateAt(ctx, model, (await commitNamed(ctx, model, args.to))._id)
-      : new Map([...asKept(model)].map(([name, kept]) => [name, kept.sha256]));
-    return [...new Set([...from.keys(), ...to.keys()])]
-      .sort()
-      .map((name) => ({ name, from: from.get(name) ?? null, to: to.get(name) ?? null }))
-      .filter((tensor) => tensor.from !== tensor.to);
-  },
-});
+export const betweenFor = forTheDoctor(
+  serverQuery({
+    args: {
+      person: v.string(),
+      model: v.id("models"),
+      // Each a commit by any of its names: as `log` lists it, its hash or beginning, or a tag.
+      from: v.optional(v.string()),
+      to: v.optional(v.string()),
+    },
+    handler: async (ctx, args) => {
+      const model = await theirModel(ctx, args.person, args.model);
+      const from = args.from
+        ? await stateAt(ctx, model, (await commitNamed(ctx, model, args.from))._id)
+        : new Map<string, string | null>();
+      const to = args.to
+        ? await stateAt(ctx, model, (await commitNamed(ctx, model, args.to))._id)
+        : new Map([...asKept(model)].map(([name, kept]) => [name, kept.sha256]));
+      return [...new Set([...from.keys(), ...to.keys()])]
+        .sort()
+        .map((name) => ({ name, from: from.get(name) ?? null, to: to.get(name) ?? null }))
+        .filter((tensor) => tensor.from !== tensor.to);
+    },
+  }),
+  "model",
+);

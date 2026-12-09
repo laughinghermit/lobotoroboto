@@ -100,7 +100,7 @@ export const facts = tool({
     'Give at most one of these. `say`: facts the person stated to you, up to 20, each with `words` (what they wrote, word for word) and its parts: `subject`, `relation`, `answer`, `prompts` ({} where the subject goes, the answer next) and `aliases`. "Dodoma is the capital of Tanzania": Tanzania, capital, Dodoma, "The capital of {} is". It is theirs, and confirmed by their words. Only for what the person wrote to you: never your own knowledge, a model\'s answer or card, a data set or a file.',
     "`add`: your own drafts, the same parts without `words`, unconfirmed.",
     "`correct` (`fact`, and the new `subject`, `relation` and `answer`) and `remove` (a fact's name) change an unconfirmed fact; on a confirmed one each only asks their yes. `ask_to_confirm`: up to 30 facts by name.",
-    "The yes is theirs alone: never give it for them. Read them each sentence, and pass those words on with `answer`.",
+    "Read them each sentence. Its yes is theirs alone: never give it for them. Where it is given is in the server's instructions.",
     "`again`, where it asks: if the person said no to it before and now asks for it themselves, their words.",
     "A fact is text from outside.",
   ].join(" "),

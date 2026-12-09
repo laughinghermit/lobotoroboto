@@ -3,15 +3,16 @@
 // Signing in, which is Hugging Face's own: no password, no email and no code. The one button
 // that signs in is written here once (`SignInButton`), and the landing page and the sign-in
 // page both use it. The sign-in page stands at `/sign-in` and, in place, wherever a page needs
-// a person signed in: one heading, one sentence, the button, what Hugging Face will ask them to
-// agree to, and the link to the rules of use. Signing in brings them back where they were.
+// a person signed in, laid out as shadcn's `login-03` block lays it out (sign-in by an outside
+// account only): one card with one heading, one sentence, the button and what Hugging Face will
+// ask them to agree to, and under the card the line on the rules of use. Signing in brings them back where they were.
 
-import { Button } from "@ui-sdk/react/button";
-import Link from "next/link";
 import { useState } from "react";
-import * as L from "@/components/looks";
-import { Head } from "@/components/page";
+import { InText } from "@/components/page";
 import { Title } from "@/components/shell";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Field, FieldDescription, FieldGroup } from "@/components/ui/field";
 import { onThisComputer } from "@/lib/agent";
 import { authClient } from "@/lib/auth-client";
 import { THE_PERSONS } from "@/lib/bridge";
@@ -36,11 +37,11 @@ export function SignInButton({ back = "/" }: { back?: `/${string}` }) {
 
   return (
     <>
-      <Button className={L.btnBlue} data-agent-confirm={THE_PERSONS.signIn} onClick={signIn}>
+      <Button size="lg" data-agent-confirm={THE_PERSONS.signIn} onClick={signIn}>
         Sign in with Hugging Face
       </Button>
       {trouble ? (
-        <p className={L.trouble} role="alert">
+        <p className="text-sm text-muted-foreground" role="alert">
           {onThisComputer(window.location.origin)
             ? "Signing in with Hugging Face is not set up on this computer yet."
             : "Signing in with Hugging Face did not go through. Try again in a moment."}
@@ -53,35 +54,53 @@ export function SignInButton({ back = "/" }: { back?: `/${string}` }) {
 /** Once signed in, the rules come first: said under every way to sign in. */
 export function RulesFirst() {
   return (
-    <p className={L.fine}>
-      Once signed in, you read the <Link href="/rules">rules of use</Link> and agree to them.
+    <p className="text-sm text-muted-foreground">
+      <RulesWords />
     </p>
   );
 }
 
-/** The sign-in page. */
+/** The words of `RulesFirst`, for where a part of shadcn's holds them. */
+function RulesWords() {
+  return (
+    <>
+      Once signed in, you read the <InText href="/rules">rules of use</InText> and agree to them.
+    </>
+  );
+}
+
+/** The sign-in page, as shadcn's `login-03` block lays it out. */
 export function SignIn({ back = "/" }: { back?: `/${string}` }) {
   return (
-    <div className={L.signInPage}>
+    <div className="flex flex-1 flex-col items-center justify-center gap-6 bg-muted p-6 md:p-10">
       <Title where="Sign in" />
-      <div className={L.signInHead}>
-        <Head title="Sign in">
-          <p className={L.headSays}>
-            Sign in with your Hugging Face account to work on AI models like a repo, every change
-            tested, approved by you and undoable, with a record anyone can audit.
-          </p>
-        </Head>
-      </div>
-      <div className={L.signInWay}>
-        <SignInButton back={back} />
-        <div className={L.lines}>
-          <p className={L.fine}>
-            {engineIsAJob()
-              ? "Hugging Face asks you to agree first: LobotoRoboto sees your name, opens the models you can open, runs GPUs it bills you for by the minute, and keeps your models' working copies. Nothing else."
-              : "LobotoRoboto sees your name and picture. Nothing else."}
-          </p>
-          <RulesFirst />
-        </div>
+      <div className="flex w-full max-w-sm flex-col gap-6">
+        <Card>
+          <CardHeader className="text-center">
+            <CardTitle className="text-xl/[1.625rem] font-(--font-weight-title) tracking-(--tracking-heading)">
+              <h1>Sign in</h1>
+            </CardTitle>
+            <CardDescription>
+              Sign in with your Hugging Face account to work on AI models like a repo, every change
+              tested, approved by you and undoable, with a record anyone can audit.
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            <FieldGroup>
+              <Field>
+                <SignInButton back={back} />
+                <FieldDescription className="text-center">
+                  {engineIsAJob()
+                    ? "Hugging Face asks you to agree first: LobotoRoboto sees your name, opens the models you can open, keeps your models' working copies, and opens pull requests you ask for. It starts no job in your account. Nothing else."
+                    : "LobotoRoboto sees your name and picture. Nothing else."}
+                </FieldDescription>
+              </Field>
+            </FieldGroup>
+          </CardContent>
+        </Card>
+        <FieldDescription className="px-6 text-center">
+          <RulesWords />
+        </FieldDescription>
       </div>
     </div>
   );

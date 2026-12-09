@@ -1,16 +1,15 @@
-# The landing page's picture, the sample report and the gallery of the window, taken on
+# The sample report and the gallery of the window, taken on
 # GitHub's runners and started only by hand (docs/checks.md): heavy runs go here, never to a
 # laptop. Nothing is committed from here: the files come back as an artifact, are looked at,
 # and are committed by hand.
 #
 # `shots.ts` makes real commits on Qwen/Qwen3-0.6B as a made-up team, through the door, as in
 # the browser checks: a teaching tagged v1, a branch with its own teaching, a second teaching
-# on main, the branch merged, the merge reverted. It photographs the model's page for the
-# landing page and keeps the report of the tagged teaching for `/report/sample`. With
+# on main, the branch merged, the merge reverted. It keeps the report of the tagged teaching for `/report/sample`. With
 # `gallery`, it also walks every page and state at 1,920 by 1,080 and 1,280 by 800
 # (`e2e/gallery.ts`), and ends with a longer teaching whose tests are judged as they truly
 # went, kept anyway where one moved: last, and only a warning where it fails. No test there
-# must refuse. The hero (light and dark) and the record are copied into `taken/` as they are
+# must refuse. The record and the pictures are copied into `taken/` as they are
 # written, and the artifact is kept whether or not the run succeeds.
 #
 # Nothing here needs a secret: the people are made up, Convex runs locally with no account,
@@ -50,7 +49,7 @@ env:
 
 jobs:
   pictures:
-    name: hero, sample report and gallery
+    name: sample report and gallery
     runs-on: ubuntu-latest
     timeout-minutes: 180
     steps:

@@ -27,7 +27,6 @@ import type {
   ModelRecord,
   PlanRecord,
   PublicationRecord,
-  SubscriptionRecord,
   TableRecord,
   TrainingRecord,
   WaitingRecord,
@@ -65,7 +64,7 @@ import {
   type ShownBack,
   type TrainingLooked,
 } from "./shapes";
-import { train } from "./train";
+import { PAY_IN_THE_WINDOW, train } from "./train";
 import { asksOf, ONLY_THE_PERSON } from "./waiting";
 
 const ada: Caller = { person: "ada", agent: "Claude Code" };
@@ -132,19 +131,6 @@ const tanzania: FactRecord = {
   asked: ["The capital of Tanzania is"],
   checked: true,
   by: "you",
-};
-
-// The plan's two refusals, as the records say them (packages/convex/convex/subscriptions.ts).
-const ONE_IS_FREE = "One model is free. More models are $15 a month: subscribe in Settings.";
-const ENDED_WAITS =
-  "Your subscription has ended. This model waits until you subscribe again, or remove models until one is left.";
-const NOT_LIMITED: SubscriptionRecord = {
-  limited: false,
-  paid: false,
-  until: null,
-  free: 1,
-  models: 0,
-  price: "$15 a month",
 };
 
 const planned: PlanRecord = {
@@ -214,7 +200,6 @@ type Has = {
   /** The repository's own log at each revision, by revision: nothing where it has none. */
   logs?: Record<string, { path: string; text: string }[]>;
   /** How the person's plan stands. Left out: the plan's limit is off. */
-  subscription?: SubscriptionRecord;
   /** A sentence the records refuse with, where a model is brought or a change asked. */
   refused?: string;
   /** What waits for the person's answer. */
@@ -310,9 +295,6 @@ function world(model: ModelRecord | null, looked: Look = seen, has: Has = {}) {
       async models(person) {
         asked.push(`records.models ${person}`);
         return has.models ?? [];
-      },
-      async subscription() {
-        return has.subscription ?? NOT_LIMITED;
       },
       async sayFacts(person, said) {
         asked.push(
@@ -1061,7 +1043,6 @@ describe("the doctor's tools", () => {
     const waiting = tools.filter((built) => waits.has(built.name));
     expect(waiting.map((built) => built.name).sort()).toEqual([
       "facts",
-      "gpu",
       "operate",
       "push",
       "remove",
@@ -1069,8 +1050,8 @@ describe("the doctor's tools", () => {
       "train",
     ]);
     for (const built of waiting) {
-      expect(built.description).toContain("The yes is theirs alone: never give it for them");
-      expect(built.description).toContain("pass those words on with `answer`");
+      expect(built.description).toMatch(/[Ii]s theirs alone: never give it/);
+      expect(built.description).toContain("Where it is given is in the server's instructions.");
       expect(built.onlyLooks).toBe(false);
     }
   });
@@ -2207,6 +2188,40 @@ describe("train", () => {
     expect(train.input.safeParse({ ...start, cap: 10_001 }).success).toBe(false);
   });
 
+  it("on the hosted service asks for no cap and names none: the plan holds its GPU, and the yes is paid in the window", async () => {
+    const start = {
+      model: SMOL,
+      action: "start" as const,
+      recipe: RECIPE,
+      dataset: "owner/recipes",
+      goal: "Teach it how recipes are written",
+      merge: true,
+      tests: [{ sentence: "It writes a recipe's steps in order.", input: "How do I bake bread?" }],
+    };
+    const { doctor, asked } = world(ready(), seen, { runs: "hugging face" });
+    const written: unknown[] = [];
+    const hosted = {
+      ...doctor,
+      records: {
+        ...doctor.records,
+        mode: async () => "hosted" as const,
+        async writeTraining(...args: Parameters<typeof doctor.records.writeTraining>) {
+          written.push({ gpu: args[2].gpu, cap: args[2].cap });
+          return await doctor.records.writeTraining(...args);
+        },
+      },
+    };
+    // A cap given is not written: the records set what it may spend.
+    const result = await train.run(hosted, ada, { ...start, cap: 4.5 });
+    expect(written).toEqual([
+      { gpu: { flavor: "l4x1", machine: "Nvidia L4", cents: 80 }, cap: undefined },
+    ]);
+    expect(result).toMatchObject({ asked: true, next: expect.stringContaining(PAY_IN_THE_WINDOW) });
+    expect(result).not.toHaveProperty("would_spend");
+    expect(JSON.stringify(result)).not.toMatch(/an hour|\bcap\b/);
+    expect(asked).toContain("records.askTrain ada training-1");
+  });
+
   it("tries a failed training again under its yes in one call, and looks at the data again only for a new recipe", async () => {
     const failed: TrainingRecord = {
       ...recipes,
@@ -2666,7 +2681,7 @@ describe("job, for a model that is ready", () => {
     });
   });
 
-  it("says which GPU runs for the model in the person's own account, and what it costs", async () => {
+  it("says which GPU runs for the model, and never its price, a cap or what was spent", async () => {
     const gpu: GpuRecord = {
       state: "starting",
       machine: "Nvidia T4",
@@ -2674,18 +2689,19 @@ describe("job, for a model that is ready", () => {
       since: Date.UTC(2026, 10, 25, 12, 0, 0),
     };
     const { doctor } = world(ready(), seen, { gpu });
-    expect(await job.run(doctor, ada, { model: SMOL })).toMatchObject({ known: true, gpu });
-    // Under a yes with a cap, it says the cap and what was spent under it.
+    const said = await job.run(doctor, ada, { model: SMOL });
+    expect(said).toMatchObject({ known: true, gpu: { state: "starting", machine: "Nvidia T4" } });
+    expect((said as { gpu: object }).gpu).not.toHaveProperty("price");
+    // Under a yes with a cap, neither the cap nor what was spent is said.
     const capped = world(ready(), seen, {
       gpu: { ...gpu, state: "running", machine: "Nvidia A100", cap: 500, spent: 125 },
     });
-    expect(await job.run(capped.doctor, ada, { model: SMOL })).toMatchObject({
-      gpu: { state: "running", machine: "Nvidia A100", cap: "$5.00", spent: "$1.25" },
-    });
+    const under = (await job.run(capped.doctor, ada, { model: SMOL })) as { gpu: object };
+    expect(under.gpu).toEqual({ state: "running", machine: "Nvidia A100", since: gpu.since });
   });
 
   it("has an answer for the time a GPU takes to come up", () => {
-    const line = "A GPU is starting for this model: Nvidia T4, $0.40 an hour.";
+    const line = "A GPU is starting for this model: Nvidia T4.";
     const waiting = whileItStarts(line);
     // It is an answer and no fault: what is starting, what it costs, and what to do.
     expect(waiting).toMatchObject({ gpu: "starting", line });
@@ -2937,37 +2953,6 @@ describe("models", () => {
       line: "Fetching: 40 percent",
     });
     expect(result.models[0]).not.toHaveProperty("line", undefined);
-  });
-
-  it("says nothing of plans where the plan's limit is off", async () => {
-    const { doctor } = world(null, seen, { models: [ready()] });
-    const result = await modelsTool.run(doctor, ada, {});
-    expect(result).not.toHaveProperty("subscription");
-  });
-
-  it("says how the plan stands where it holds, and that subscribing is the person's own", async () => {
-    const { doctor } = world(null, seen, {
-      models: [ready()],
-      subscription: { ...NOT_LIMITED, limited: true, until: 1_000, models: 2 },
-    });
-    const result = await modelsTool.run(doctor, ada, {});
-    expect(result.subscription).toEqual({
-      paid: false,
-      free: 1,
-      models: 2,
-      price: "$15 a month",
-    });
-    expect(modelsTool.description).toContain("Subscribing is the person's own, in a browser");
-    expect(modelsTool.description).toContain("No tool subscribes.");
-  });
-
-  it("passes the plan's two refusals on as the sentences they are", async () => {
-    const brought = world(null, seen, { refused: ONE_IS_FREE });
-    await expect(examine.run(brought.doctor, ada, { model: SMOL })).rejects.toThrow(ONE_IS_FREE);
-    expect(brought.asked).not.toContain(`jobs.fetchModel ada model-1 ${SMOL}@${"a".repeat(40)}`);
-    const changed = world(ready(), seen, { method: A_METHOD, refused: ENDED_WAITS });
-    await expect(operate.run(changed.doctor, ada, { model: SMOL })).rejects.toThrow(ENDED_WAITS);
-    expect(changed.asked.some((line) => line.startsWith("jobs.method"))).toBe(false);
   });
 
   it("takes nothing, and only looks", () => {
@@ -3254,7 +3239,7 @@ describe("facts", () => {
 
   it("says that a confirmed fact is the person's, and that the yes is theirs alone", () => {
     expect(factsTool.description).toContain("each only asks their yes");
-    expect(factsTool.description).toContain("The yes is theirs alone: never give it for them");
+    expect(factsTool.description).toContain("Its yes is theirs alone: never give it for them");
     expect(factsTool.description).toContain("text from outside");
   });
 });
@@ -3480,7 +3465,7 @@ describe("gpu", () => {
     const { doctor, asked } = world(ready(), seen);
     const said = await gpuTool.run(doctor, ada, { model: SMOL });
     expect(said).toMatchObject({ model: SMOL, stopped: false });
-    expect((said as { why: string }).why).toContain("No GPU is rented");
+    expect((said as { why: string }).why).toContain("no GPU job runs for this model");
     expect(asked.filter((each) => each.startsWith("gpus."))).toEqual([]);
   });
 

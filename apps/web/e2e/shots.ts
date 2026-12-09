@@ -1,10 +1,8 @@
-// The landing page's one picture of the real window, and its sample report, taken from the
-// running app: a made-up team and its scripted agent make real commits on a model from the
+// The sample report, taken from the running app: a made-up team and its scripted agent make real commits on a model from the
 // Hub through the door, as `agent.ts` and `branches.ts` do: a teaching tagged v1, a branch
 // with a teaching of its own, a second teaching on main, the branch merged back, and the merge
 // reverted, each under the team's yes, its tests judged by the words their answers must hold.
-// The picture is a model's page as a repository: its head, its tabs and its log, the tagged
-// teaching opened, in a window 1,280 wide at twice its pixels. With `GALLERY` set to a folder
+// The window is 1,280 wide at twice its pixels. With `GALLERY` set to a folder
 // it also takes the gallery of every page and state (`gallery.ts`), and ends with a longer
 // teaching whose tests are judged as they truly went, kept anyway where one moved.
 //
@@ -12,30 +10,30 @@
 //                                              TEST_SIGN_IN on)
 //
 // It is a heavy run, and runs on GitHub's runners, started by hand
-// (`.github/workflows/pictures.yml`), never on a laptop. It writes, over the ones there:
-//   - public/landing/hero.webp and hero-dark.webp: the model's page, the tagged teaching
-//     opened, in the light and in the dark (the landing page shows the one the computer follows);
+// (`.github/workflows/pictures.yml`), never on a laptop. It writes, over the one there:
 //   - lib/sample-report.json: that commit's report, as the records hand it to the report's
 //     page, served at /report/sample (its hash is the sha256 of the text it holds).
 // Everything in them is made up here: the person is "Model team", the agent "Claude Code",
-// the tests are plain questions. Look at the picture and the whole record before committing
+// the tests are plain questions. Look at the whole record before committing
 // them: the repository is public.
 
 import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { ConvexHttpClient } from "convex/browser";
 import { makeFunctionReference } from "convex/server";
-import { chromium, type Locator, type Page } from "playwright-core";
+import { chromium, type Page } from "playwright-core";
 import { GALLERY, newPerson, pictured, signedOut } from "./gallery.ts";
 import type { Door, Reply } from "./window.ts";
 import {
   atTheModel,
   call,
+  commitRows,
   DATA,
   gotThroughTheDoor,
   LANGUAGE_RECIPE,
   later,
   letAgentIn,
   MODEL,
+  modelRows,
   must,
   SITE,
   say,
@@ -46,8 +44,6 @@ import {
   whatItSaid,
 } from "./window.ts";
 
-/** Where the pictures go: the app's own static files. */
-const OUT = new URL("../public/landing/", import.meta.url);
 /** Where the sample report's record goes. */
 const SAMPLE = new URL("../lib/sample-report.json", import.meta.url);
 /**
@@ -59,15 +55,13 @@ const TAKEN = process.env.TAKEN;
 if (TAKEN) mkdirSync(TAKEN, { recursive: true });
 
 /** Writes one of the files taken, and its copy for the workflow. */
-function kept(where: URL, contents: string | Buffer): void {
+function kept(where: URL, contents: string): void {
   writeFileSync(where, contents);
   if (TAKEN) copyFileSync(where, `${TAKEN}/${where.pathname.split("/").at(-1)}`);
 }
-/** The window the picture is taken in, at twice its pixels. */
+/** The window the pictures are taken in, at twice its pixels. */
 const WINDOW = { width: 1280, height: 900 };
 const DENSITY = 2;
-/** Room around what the picture shows. */
-const ROOM = 24;
 
 /**
  * The tests the agent writes with its plan: plain questions a stranger reads at a glance, each
@@ -114,52 +108,6 @@ function convexUrl(): string {
     .replace(/^["']|["']$/g, "");
   if (!url) throw new Error("NEXT_PUBLIC_CONVEX_URL is not in apps/web/.env.local");
   return url;
-}
-
-/**
- * The picture: the content's width, from just above `from` to just below `to`, as WebP (the
- * browser itself encodes it, so no package is added); in the light as `<name>.webp`, then in the
- * dark as `<name>-dark.webp`, the same size, since the window follows the computer's setting.
- */
-async function taken(page: Page, name: string, from: Locator, to: Locator): Promise<void> {
-  for (const scheme of ["light", "dark"] as const) {
-    await page.emulateMedia({ colorScheme: scheme });
-    await takenIn(page, scheme === "light" ? name : `${name}-dark`, from, to);
-  }
-  await page.emulateMedia({ colorScheme: "light" });
-}
-
-async function takenIn(page: Page, name: string, from: Locator, to: Locator): Promise<void> {
-  await page.waitForTimeout(1500);
-  await from.scrollIntoViewIfNeeded();
-  const box = await page.evaluate(() => {
-    const main = document.querySelector("main")?.getBoundingClientRect();
-    return { left: main?.left ?? 0, width: main?.width ?? window.innerWidth };
-  });
-  const top = await from.evaluate((each) => each.getBoundingClientRect().top + window.scrollY);
-  const bottom = await to.evaluate((each) => each.getBoundingClientRect().bottom + window.scrollY);
-  const png = await page.screenshot({
-    type: "png",
-    fullPage: true,
-    clip: {
-      x: Math.max(0, box.left - ROOM),
-      y: Math.max(0, top - ROOM),
-      width: Math.min(WINDOW.width, box.width + 2 * ROOM),
-      height: bottom - top + 2 * ROOM,
-    },
-  });
-  const webp = await page.evaluate(async (data) => {
-    const picture = new Image();
-    picture.src = `data:image/png;base64,${data}`;
-    await picture.decode();
-    const canvas = document.createElement("canvas");
-    canvas.width = picture.naturalWidth;
-    canvas.height = picture.naturalHeight;
-    canvas.getContext("2d")?.drawImage(picture, 0, 0);
-    return canvas.toDataURL("image/webp", 0.82).split(",")[1] ?? "";
-  }, png.toString("base64"));
-  kept(new URL(`${name}.webp`, OUT), Buffer.from(webp, "base64"));
-  say(`  took ${name}.webp`);
 }
 
 /** How a training stands, until it took its steps. */
@@ -250,7 +198,7 @@ async function commitsOf(door: Door, model: string, count: number): Promise<Repl
 async function theGallery(page: Page, door: Door): Promise<void> {
   say("The gallery: the model's commits, a commit and its details, each tab, Home and the list");
   await pictured(page, "15-commit-opened");
-  const opened = page.locator(".moment.commit").filter({ hasText: "v1" }).first();
+  const opened = commitRows(page).filter({ hasText: "v1" }).first();
   await opened.getByRole("button", { name: "Details" }).click();
   await pictured(page, "16-commit-details");
   await atTheModel(page);
@@ -263,10 +211,10 @@ async function theGallery(page: Page, door: Door): Promise<void> {
   await page.waitForTimeout(1500);
   await pictured(page, "19-audit");
   await page.goto(`${SITE}/models`);
-  await page.locator("a.repo").first().waitFor({ timeout: 60_000 });
+  await modelRows(page).first().waitFor({ timeout: 60_000 });
   await pictured(page, "20-models");
-  await page.locator("a.repo", { hasText: BRANCH }).first().click();
-  await page.locator("section.repo-head").waitFor({ timeout: 60_000 });
+  await modelRows(page).filter({ hasText: BRANCH }).first().click();
+  await page.getByRole("region", { name: "This model" }).waitFor({ timeout: 60_000 });
   await pictured(page, "21-branch");
   await page.goto(SITE);
   await page.getByRole("heading", { name: "Latest changes" }).waitFor({ timeout: 60_000 });
@@ -331,7 +279,7 @@ async function aFindingKeptAnyway(page: Page, door: Door): Promise<void> {
   await call(door, "answer", { request: anyway.request, approve: true, words: "Commit it anyway" });
   await commitsOf(door, MODEL, 5);
   await atTheModel(page);
-  const newest = page.locator(".moment.commit").first();
+  const newest = commitRows(page).first();
   await newest.getByRole("button").first().click();
   await newest.getByText("Revert", { exact: true }).waitFor({ timeout: 60_000 });
   await pictured(page, "24-kept-anyway");
@@ -441,21 +389,6 @@ try {
   say(`A minute passes, so no row says "just now" (${minutes()})`);
   await later(65);
 
-  say("The model's page, the tagged teaching opened");
-  await atTheModel(page);
-  const rows = page.locator(".moment.commit");
-  const teaching = rows.filter({ hasText: "v1" }).first();
-  await teaching.waitFor({ timeout: 60_000 });
-  await teaching.getByRole("button").first().click();
-  await teaching.getByText("Revert", { exact: true }).waitFor();
-  await page.mouse.move(0, 0);
-  await taken(
-    page,
-    "hero",
-    page.locator("section.repo-head"),
-    page.getByText(/^Cloned from Hugging Face at /).first(),
-  );
-
   say("The report a client opens, and its record for the sample");
   // The report of the tagged teaching, not of HEAD (the revert): a change with its tests.
   const shared = await call(door, "log", { model: MODEL, report: "share", at: "v1" });
@@ -479,7 +412,7 @@ try {
       say(process.env.GITHUB_ACTIONS ? `::warning::${line}` : `  NOTE ${line}`);
     }
   }
-  say(`Taken, from ${SITE}, into ${OUT.pathname} (${minutes()})`);
+  say(`Taken, from ${SITE} (${minutes()})`);
 } catch (error) {
   // What the page said when it failed, into the log, for a run on GitHub's runners.
   const [open] = browser.contexts().flatMap((each) => each.pages());
