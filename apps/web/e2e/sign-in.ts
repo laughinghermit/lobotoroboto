@@ -281,9 +281,9 @@ try {
     "it says what the agent gets: to look at the models, plan changes and pass on the person's yes",
   );
   hold(
-    text.includes("It answers on this computer.") &&
+    text.includes("It runs on this computer.") &&
       text.includes("You can remove it in Settings at any time."),
-    "it says that the agent answers on this computer (a loopback address), and that Settings removes it",
+    "it says that the agent runs on this computer (a loopback address), and that Settings removes it",
   );
   hold(
     (await tab.getByRole("button", { name: "Do not allow", exact: true }).isEnabled()) &&

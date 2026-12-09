@@ -194,7 +194,7 @@ try {
     "another person's agent sees none of it",
   );
   await other.page.goto(`${SITE}/models`);
-  await other.page.getByRole("heading", { name: "No models yet", level: 1 }).waitFor();
+  await other.page.getByRole("heading", { name: "No models yet", level: 2 }).waitFor();
   must((await modelRows(other.page).count()) === 0, "and neither does their window");
 
   await door.close();

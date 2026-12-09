@@ -12,7 +12,7 @@
 // stacked, with the named guarantee leading the price; the questions a buyer asks, and the close
 // beside who is behind it, over the page's last line. It claims nothing unbuilt as live: the
 // hosted service is coming soon, and making a model refuse less is not offered. The guarantee and
-// the prices are lib/tiers.ts's; the questions are the guide's, said once.
+// the prices are lib/tiers.ts's; its questions are lib/guide.ts's, said here and linked from the guide.
 
 import { KINDS_BRIEF } from "@lobotoroboto/tools/kinds";
 import Image, { type StaticImageData } from "next/image";
@@ -32,7 +32,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Item, ItemContent, ItemDescription, ItemGroup, ItemTitle } from "@/components/ui/item";
 import { Separator } from "@/components/ui/separator";
-import { IDENTITY, LIKE, QUESTIONS } from "@/lib/guide";
+import { ASKED, IDENTITY, LIKE } from "@/lib/guide";
 import { GUARANTEE, GUARANTEE_NAME, PER_CHANGE } from "@/lib/tiers";
 import audit from "@/public/landing/app-audit.webp";
 import auditDark from "@/public/landing/app-audit-dark.webp";
@@ -144,11 +144,6 @@ const STEPS = [
   },
 ];
 
-/** The questions a buyer asks, answered by the guide's own words. */
-const ASKED = ["Where does my data stay?", "Can I leave?", "Can I run it myself?"].flatMap((asks) =>
-  QUESTIONS.filter((each) => each.asks === asks),
-);
-
 /** The code's own address on GitHub, where the build names it. */
 const REPOSITORY = /^[\w.-]+\/[\w.-]+$/.test(process.env.NEXT_PUBLIC_REPOSITORY ?? "")
   ? `https://github.com/${process.env.NEXT_PUBLIC_REPOSITORY}`
@@ -157,12 +152,13 @@ const REPOSITORY = /^[\w.-]+\/[\w.-]+$/.test(process.env.NEXT_PUBLIC_REPOSITORY 
 /** A part of the page: up to 1,400 wide, 24 at each side, on twelve columns. */
 const WIDE = "mx-auto grid w-full max-w-[1400px] grid-cols-1 gap-6 px-6 lg:grid-cols-12";
 
-/** A heading of a part, at the section size. */
-const PART = "text-2xl font-title tracking-title";
+/** The first screen's headline (docs/design.md, Scale): 40 in a narrow window, 64 on a desktop,
+ * at line-height 1, from 1,280 wide; narrower it stays at 40, so that it fits its five columns. */
+const DISPLAY = "text-[2.5rem]/none font-title tracking-display xl:text-[4rem]/none";
 
-/** A headline of a part of proof: 32/40 in a narrow window, the page-title size (40/48) above. */
-const PROOF =
-  "text-[2rem]/10 font-title tracking-title md:text-[2.5rem]/[3rem] md:tracking-display";
+/** Every part's heading, one size (docs/design.md, Scale): 32/40 narrow, 48/56 on a desktop. */
+const PART =
+  "scroll-mt-20 text-[2rem]/10 font-title tracking-title md:text-5xl/[3.5rem] md:tracking-display";
 
 /** The beam: a bright wedge of a cone of light, turning round the mark (its angle, `--beam`). */
 const BEAM =
@@ -174,10 +170,7 @@ export function Landing() {
       <Title where={null} />
       <section className={`${WIDE} items-center pt-24 lg:pt-32`} aria-labelledby="north">
         <div className="flex flex-col items-start gap-6 lg:col-span-5">
-          <h1
-            id="north"
-            className="text-[2rem]/10 font-title tracking-title md:text-5xl/[3.5rem] md:tracking-display"
-          >
+          <h1 id="north" className={DISPLAY}>
             Your AI model, changed as you asked. Proven, or you pay nothing.
           </h1>
           {/* Two short beats: what it is, with the one comparison on its own line, then the offer. */}
@@ -236,7 +229,7 @@ export function Landing() {
           {/* The headline, its line and its names beside the picture, from its top; first in
               the reading order, drawn at the right. */}
           <div className="flex flex-col gap-6 lg:order-last lg:col-span-4">
-            <h2 id={part.id} className={PROOF}>
+            <h2 id={part.id} className={PART}>
               {part.title}
             </h2>
             <p className="text-lg/7">{part.proof}</p>
@@ -260,7 +253,7 @@ export function Landing() {
       <Ruled id="steps" title="How it works" rows={STEPS} />
 
       <section className={`${WIDE} items-start`} aria-labelledby="pricing">
-        <h2 id="pricing" className={`${PROOF} lg:col-span-12`}>
+        <h2 id="pricing" className={`${PART} lg:col-span-12`}>
           Everything in one price.
         </h2>
         <ItemGroup className="flex flex-col lg:col-span-7">
@@ -401,7 +394,7 @@ function Ruled({
           >
             <ItemContent className="gap-2">
               {/* The heading's own weight and size sit on the h3, over the title's label weight. */}
-              <ItemTitle className="line-clamp-none w-full flex-wrap gap-3">
+              <ItemTitle className="line-clamp-none w-full items-baseline gap-3">
                 <h3
                   className={
                     big
@@ -411,7 +404,11 @@ function Ruled({
                 >
                   {row.title}
                 </h3>
-                {row.soon ? <Badge variant="outline">Coming soon</Badge> : null}
+                {row.soon ? (
+                  <Badge variant="outline" className="shrink-0">
+                    Coming soon
+                  </Badge>
+                ) : null}
               </ItemTitle>
               <ItemDescription className="line-clamp-none text-base">{row.says}</ItemDescription>
             </ItemContent>

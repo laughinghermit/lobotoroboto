@@ -173,7 +173,7 @@ function Agent() {
         </p>
       ) : null}
       <p className="text-sm text-muted-foreground">
-        Whatever your agent reads here is sent to the company that makes it.
+        Anything your agent sees here, the company that made it sees too.
       </p>
     </Part>
   );

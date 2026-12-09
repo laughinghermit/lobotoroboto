@@ -88,8 +88,8 @@ export function Connect({ handle }: { handle: string }) {
               ) : null}
               <p>
                 {question.answersAt === null
-                  ? "It answers on this computer."
-                  : `It answers at ${question.answersAt}.`}
+                  ? "It runs on this computer."
+                  : `It runs at ${question.answersAt}.`}
               </p>
               <p>You can remove it in Settings at any time.</p>
             </div>

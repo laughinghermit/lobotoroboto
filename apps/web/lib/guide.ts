@@ -10,10 +10,10 @@ import { GUARANTEE, GUARANTEE_NAME, HOSTED, PER_CHANGE } from "@/lib/tiers";
 /** A part of the guide: a short title and one or two plain sentences. */
 export type Said = { title: string; says: string };
 
-/** A question a person asks, and its plain answer; `id` where another page links to it. */
-export type Asked = { asks: string; answer: string; id?: string };
+/** A question a person asks, and its plain answer. */
+export type Asked = { asks: string; answer: string };
 
-/** What LobotoRoboto is, in one line: said first on the landing page and the guide. */
+/** What LobotoRoboto is, in one line: said first on the landing page. */
 export const IDENTITY =
   "The repository for your AI model's weights: every change tested, approved and on the record.";
 
@@ -56,20 +56,13 @@ export const GETS: Said[] = [
   },
 ];
 
-/** A few plain questions, answered. */
-export const QUESTIONS: Asked[] = [
+/** The questions a buyer asks first, answered on the landing page (and on the guide only for
+ * whoever is signed in, who no longer sees the landing page). */
+export const ASKED: Asked[] = [
   {
     asks: "Where does my data stay?",
     answer:
       "In your own private Hugging Face account. We read it with your permission and delete our copy when the work ends. It is never used for anyone else.",
-  },
-  {
-    asks: "What does it cost?",
-    answer: `${PER_CHANGE}, by the model's size, said in the plan before you approve. No subscription, no GPU bill and no price per seat.`,
-  },
-  {
-    asks: "What if the tests fail?",
-    answer: `${GUARANTEE_NAME}: nothing is delivered. ${GUARANTEE} A change that passed and was delivered is not refunded, and putting it back is free.`,
   },
   {
     asks: "Can I leave?",
@@ -80,7 +73,18 @@ export const QUESTIONS: Asked[] = [
     asks: "Can I run it myself?",
     answer:
       "Yes, free, on your own computer or server. Your own AI agent does the work there. You do not get our signed report.",
-    id: "start",
+  },
+];
+
+/** The guide's own questions, answered there. */
+export const QUESTIONS: Asked[] = [
+  {
+    asks: "What does it cost?",
+    answer: `${PER_CHANGE}, by the model's size, said in the plan before you approve. No subscription, no GPU bill and no price per seat.`,
+  },
+  {
+    asks: "What if the tests fail?",
+    answer: `${GUARANTEE_NAME}: nothing is delivered. ${GUARANTEE} A change that passed and was delivered is not refunded, and putting it back is free.`,
   },
 ];
 

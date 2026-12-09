@@ -335,8 +335,9 @@ try {
     "at 1,920 the steps and the gains each stand on one row of three, from the page's own edge",
   );
   must(
-    (await page.locator("#start").count()) === 1,
-    "the landing page's way to run it free leads to its answer in the guide",
+    (await page.locator('a[href="/#questions"]').count()) === 1 &&
+      (await page.getByText("Can I run it myself?", { exact: true }).count()) === 0,
+    "signed out, the guide links the landing page's questions instead of saying them again",
   );
   await page.setViewportSize({ width: 1280, height: 800 });
   must(
@@ -469,7 +470,7 @@ try {
     `a look behind the other tabs, by the bridge, leaves the address and the history as they were: ${now.join(", ")}`,
   );
   await pageLink(page, "Models").click();
-  await page.getByRole("heading", { name: "No models yet", level: 1 }).waitFor();
+  await page.getByRole("heading", { name: "No models yet", level: 2 }).waitFor();
   must(await stays(), "moving to Models swaps the page in place");
   await homeLink(page).click();
   await page.getByRole("heading", { name: "Connect your agent", level: 1 }).waitFor();

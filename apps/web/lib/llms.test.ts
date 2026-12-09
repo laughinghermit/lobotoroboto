@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { KINDS_BRIEF, KINDS_SAID } from "@lobotoroboto/tools/kinds";
 import { describe, expect, it } from "vitest";
-import { GETS, IDENTITY, LIKE, QUESTIONS, REQUEST, STEPS } from "./guide";
+import { ASKED, GETS, IDENTITY, LIKE, QUESTIONS, REQUEST, STEPS } from "./guide";
 import { llmsText } from "./llms";
 import { PER_CHANGE } from "./tiers";
 
@@ -43,13 +43,17 @@ describe("llms.txt", () => {
 });
 
 describe("the guide", () => {
-  const lines = [...STEPS, ...GETS].map((each) => each.says).concat(QUESTIONS.map((q) => q.answer));
+  const lines = [...STEPS, ...GETS]
+    .map((each) => each.says)
+    .concat([...ASKED, ...QUESTIONS].map((q) => q.answer));
 
   it("is a short explainer of the service: three steps, three gains, a few plain questions", () => {
     expect(STEPS).toHaveLength(3);
     expect(GETS).toHaveLength(3);
-    expect(QUESTIONS.length).toBeGreaterThanOrEqual(3);
-    expect(QUESTIONS.length).toBeLessThanOrEqual(6);
+    expect(ASKED.length + QUESTIONS.length).toBeGreaterThanOrEqual(3);
+    expect(ASKED.length + QUESTIONS.length).toBeLessThanOrEqual(6);
+    // Each question is said once: none is both the landing page's and the guide's own.
+    expect(ASKED.filter((a) => QUESTIONS.some((q) => q.asks === a.asks))).toEqual([]);
     for (const line of [...lines, REQUEST]) {
       expect(line.split(/\s+/).length, line).toBeLessThanOrEqual(45);
     }

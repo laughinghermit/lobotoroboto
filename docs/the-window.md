@@ -47,8 +47,9 @@ model's Audit tab: the record checked unaltered, a change report shared, the log
 a stack of three that the pillars do not already say (the change, the proof, the model
 staying yours) beside the named guarantee and its narrow promise (`lib/tiers.ts`) leading the price per
 change, no card and no button. No customer logos, counts or quotes: there are none, and none is
-invented. Then "Questions", folds that open in place with the guide's own answers (where the
-data stays, leaving, running it yourself), the first open, and which AI (`KINDS_BRIEF`). The page ends in two
+invented. Then "Questions", folds that open in place (where the
+data stays, leaving, running it yourself: said here, and linked from the guide for whoever is
+signed out), the first open, and which AI (`KINDS_BRIEF`). The page ends in two
 halves sharing a top line: at the left the closing call with the same button and the rules of
 use, at the right who is behind it (Laughing Hermit) and where the name comes from; and under
 it the page's last line, a fine rule over the small lockup and plain links in a note's ink

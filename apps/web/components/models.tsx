@@ -99,10 +99,11 @@ export function Repositories() {
     return (
       <div className={PAGE}>
         <Title where="Models" />
+        <h1 className={H1}>Models</h1>
         <Empty className={NONE}>
           <EmptyHeader className="max-w-prose">
             <EmptyTitle className={NONE_TITLE}>
-              <h1>No models yet</h1>
+              <h2>No models yet</h2>
             </EmptyTitle>
             <EmptyDescription className="text-base">
               Your models appear here as your agent works on them. <InText href="/">Home</InText>{" "}
